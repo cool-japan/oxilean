@@ -48,15 +48,25 @@ pub fn elaborate_decl(env: &Environment, decl: &Decl) -> Result<PendingDecl, Dec
             val,
             where_clauses,
             attrs,
-        } => elaborate_definition(
-            env,
-            name,
-            univ_params,
-            ty.as_ref(),
-            val,
-            where_clauses,
-            attrs,
-        ),
+        } => {
+            let pending = elaborate_definition(
+                env,
+                name,
+                univ_params,
+                ty.as_ref(),
+                val,
+                where_clauses,
+                attrs,
+            )?;
+            // `opaque name : T := v` is checked like a definition but its
+            // value stays hidden from definitional unfolding.
+            match pending {
+                PendingDecl::Definition { name, ty, val, .. } if decl.is_opaque() => {
+                    Ok(PendingDecl::Opaque { name, ty, val })
+                }
+                other => Ok(other),
+            }
+        }
         Decl::Theorem {
             name,
             univ_params,
@@ -168,20 +178,31 @@ pub fn elaborate_decl(env: &Environment, decl: &Decl) -> Result<PendingDecl, Dec
         }
         Decl::InstanceDecl {
             name,
+            univ_params,
             class_name,
             ty,
+            val,
             ..
         } => {
             let mut ctx = ElabContext::new(env);
+            register_univ_params_ctx(&mut ctx, univ_params);
             let elab_ty = elaborate_expr(&mut ctx, ty)?;
             let inst_name = name
                 .as_ref()
                 .map(Name::str)
                 .unwrap_or_else(|| Name::str(format!("inst_{}", class_name)));
+            // `instance ... := value`: the value is checked against the full
+            // instance type. The `where` form keeps the type as placeholder
+            // value (its methods are not assembled into a structure here).
+            let elab_val = match val {
+                Some(v) => elaborate_with_expected_type(&mut ctx, v, &elab_ty)
+                    .or_else(|_| elaborate_expr(&mut ctx, v))?,
+                None => elab_ty.clone(),
+            };
             Ok(PendingDecl::Definition {
                 name: inst_name,
-                ty: elab_ty.clone(),
-                val: elab_ty,
+                ty: elab_ty,
+                val: elab_val,
                 attrs: vec![AttributeKind::Instance],
             })
         }

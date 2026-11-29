@@ -180,12 +180,18 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
         }
         D::InstanceDecl {
             ty,
+            val,
             defs,
             class_name,
             ..
         } => {
-            out.insert(class_name.clone());
+            if class_name != "_" {
+                out.insert(class_name.clone());
+            }
             collect_located(ty, out);
+            if let Some(v) = val {
+                collect_located(v, out);
+            }
             for (_, e) in defs {
                 collect_located(e, out);
             }

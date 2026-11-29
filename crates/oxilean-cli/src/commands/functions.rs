@@ -42,7 +42,7 @@ pub fn check_source(source: &str) -> CommandResult<()> {
     if let Err(e) = register_polyrith_helper(&mut env) {
         eprintln!("Warning: failed to register polyrith_helper: {e}");
     }
-    loop {
+    while !parser.is_eof() {
         match parser.parse_decl() {
             Ok(surface_decl) => {
                 let mut ctx = ElabContext::new(&env);
@@ -518,6 +518,31 @@ mod tests {
     fn test_check_source_error_handling() {
         let result = check_source("invalid syntax %%%");
         assert!(result.is_err());
+    }
+    #[test]
+    fn test_check_source_rejects_duplicate_def_names() {
+        // Control for the example test below: the environment refuses a
+        // second constant with the same name.
+        assert!(check_source("def a : Type := Prop").is_ok());
+        match check_source("def a : Type := Prop\ndef a : Type := Prop") {
+            Ok(()) => panic!("duplicate def names must be rejected"),
+            Err(e) => assert!(e.message.starts_with("Type error"), "{}", e.message),
+        }
+    }
+    #[test]
+    fn test_check_source_accepts_several_examples() {
+        let src =
+            "def a : Type := Prop\nexample : Type := Prop\nexample : Type := a\nexample := Prop";
+        if let Err(e) = check_source(src) {
+            panic!("a file with several examples must check, got {}", e.message);
+        }
+    }
+    #[test]
+    fn test_check_source_accepts_abbrev_and_opaque() {
+        let src = "abbrev T : Type := Prop\nopaque o : Type\nopaque p : Type := Prop";
+        if let Err(e) = check_source(src) {
+            panic!("abbrev / opaque must check, got {}", e.message);
+        }
     }
     #[test]
     fn test_check_source_preserves_context() {

@@ -597,7 +597,7 @@ impl Repl {
                 let tokens = lexer.tokenize();
                 let mut parser = Parser::new(tokens);
                 let mut decl_count = 0;
-                loop {
+                while !parser.is_eof() {
                     match parser.parse_decl() {
                         Ok(_decl) => {
                             decl_count += 1;

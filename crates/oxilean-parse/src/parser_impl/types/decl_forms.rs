@@ -1,0 +1,283 @@
+//! Lean 4 declaration commands beyond `theorem` / `def` / `axiom`:
+//! `abbrev`, `opaque`, `example` and the full `instance` grammar.
+//!
+//! `abbrev` and `example` are *contextual* keywords: the lexer keeps them as
+//! identifiers, and they only start a declaration when they sit in
+//! declaration position and the following token fits the command
+//! (`abbrev <ident>`, `example :` / `example :=`). Everywhere else (binder
+//! names, declaration names, expression atoms) they stay plain identifiers.
+
+use super::*;
+use crate::tokens::Span;
+
+impl Parser {
+    /// Check whether the current token is `abbrev` or `example` used as a
+    /// declaration keyword (judged by the token that follows it).
+    pub(super) fn at_contextual_decl_start(&self) -> bool {
+        match &self.current().kind {
+            TokenKind::Ident(s) if s == "abbrev" => {
+                matches!(self.peek().kind, TokenKind::Ident(_))
+            }
+            TokenKind::Ident(s) if s == "example" => {
+                matches!(self.peek().kind, TokenKind::Colon | TokenKind::Assign)
+            }
+            _ => false,
+        }
+    }
+    /// Like [`Parser::at_contextual_decl_start`], but additionally requires
+    /// the keyword to be the first token of its source line.
+    ///
+    /// Used where an expression could otherwise swallow the keyword as an
+    /// application argument (`def a := f` followed by `example : T := v` on
+    /// the next line). A same-line use such as `f example` keeps parsing as
+    /// an application.
+    pub(super) fn at_contextual_decl_line_start(&self) -> bool {
+        self.at_contextual_decl_start() && self.current_starts_line()
+    }
+    /// Check whether the current token is the first token on its line.
+    fn current_starts_line(&self) -> bool {
+        match self.pos.checked_sub(1).and_then(|p| self.tokens.get(p)) {
+            Some(prev) => prev.span.line < self.current().span.line,
+            None => true,
+        }
+    }
+    /// Check whether the current token starts the next method of an
+    /// `instance ... where` block that is being parsed: either `name :=`, or
+    /// an identifier that is the first token of its line and does not sit to
+    /// the right of the current method name (so a method written with
+    /// binders, `name x y := e`, is not swallowed as application arguments).
+    pub(super) fn at_instance_method_start(&self) -> bool {
+        match self.instance_method_col {
+            Some(col) => {
+                matches!(self.current().kind, TokenKind::Ident(_))
+                    && (self.peek().kind == TokenKind::Assign
+                        || (self.current_starts_line() && self.current().span.column <= col))
+            }
+            None => false,
+        }
+    }
+    /// Span of the most recently consumed token (or the current one at the
+    /// start of input).
+    fn prev_span(&self) -> Span {
+        match self.pos.checked_sub(1).and_then(|p| self.tokens.get(p)) {
+            Some(prev) => prev.span.clone(),
+            None => self.current().span.clone(),
+        }
+    }
+    /// Parse a contextual declaration (`abbrev` or `example`); the caller has
+    /// checked [`Parser::at_contextual_decl_start`].
+    pub(super) fn parse_contextual_decl(&mut self) -> Result<Located<Decl>, ParseError> {
+        if self.check_ident("abbrev") {
+            self.parse_abbrev()
+        } else {
+            self.parse_example()
+        }
+    }
+    /// Parse the part of a definition after its keyword:
+    /// `name {u, v} [: type] := value`, shared by `def` and `abbrev`.
+    pub(super) fn parse_definition_tail(
+        &mut self,
+        start: Span,
+        attrs: Vec<AttributeKind>,
+    ) -> Result<Located<Decl>, ParseError> {
+        let name = self.parse_ident()?;
+        let univ_params = self.parse_univ_params()?;
+        let ty = if self.consume(TokenKind::Colon) {
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+        self.expect(TokenKind::Assign)?;
+        let val = self.parse_expr()?;
+        let end = val.span.clone();
+        Ok(Located::new(
+            Decl::Definition {
+                name,
+                univ_params,
+                ty,
+                val,
+                where_clauses: vec![],
+                attrs,
+            },
+            start.merge(&end),
+        ))
+    }
+    /// Parse `abbrev name {u} [: type] := value`: a reducible definition.
+    fn parse_abbrev(&mut self) -> Result<Located<Decl>, ParseError> {
+        let start = self.current().span.clone();
+        self.advance();
+        self.parse_definition_tail(start, vec![AttributeKind::Reducible])
+    }
+    /// Parse `example [: type] := value`.
+    ///
+    /// An example has no name in the source. It becomes a `Definition`
+    /// marked with `AttributeKind::Custom(EXAMPLE_ATTR)` and named
+    /// `_example_<n>`, where n counts the examples this parser has read, so
+    /// that several examples in one file never clash when elaborated.
+    fn parse_example(&mut self) -> Result<Located<Decl>, ParseError> {
+        let start = self.current().span.clone();
+        self.advance();
+        self.example_count += 1;
+        let name = format!("{}{}", EXAMPLE_NAME_PREFIX, self.example_count);
+        let ty = if self.consume(TokenKind::Colon) {
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+        self.expect(TokenKind::Assign)?;
+        let val = self.parse_expr()?;
+        let end = val.span.clone();
+        Ok(Located::new(
+            Decl::Definition {
+                name,
+                univ_params: vec![],
+                ty,
+                val,
+                where_clauses: vec![],
+                attrs: vec![AttributeKind::Custom(EXAMPLE_ATTR.to_string())],
+            },
+            start.merge(&end),
+        ))
+    }
+    /// Parse `opaque name {u} : type [:= value]`.
+    ///
+    /// Without a value the result is an `Axiom`, with one a `Definition`;
+    /// both carry `AttributeKind::Custom(OPAQUE_ATTR)`.
+    pub(super) fn parse_opaque(&mut self) -> Result<Located<Decl>, ParseError> {
+        let start = self.current().span.clone();
+        self.expect(TokenKind::Opaque)?;
+        let name = self.parse_ident()?;
+        let univ_params = self.parse_univ_params()?;
+        self.expect(TokenKind::Colon)?;
+        let ty = self.parse_expr()?;
+        let attrs = vec![AttributeKind::Custom(OPAQUE_ATTR.to_string())];
+        if self.consume(TokenKind::Assign) {
+            let val = self.parse_expr()?;
+            let end = val.span.clone();
+            Ok(Located::new(
+                Decl::Definition {
+                    name,
+                    univ_params,
+                    ty: Some(ty),
+                    val,
+                    where_clauses: vec![],
+                    attrs,
+                },
+                start.merge(&end),
+            ))
+        } else {
+            let end = ty.span.clone();
+            Ok(Located::new(
+                Decl::Axiom {
+                    name,
+                    univ_params,
+                    ty,
+                    attrs,
+                },
+                start.merge(&end),
+            ))
+        }
+    }
+    /// Parse an instance:
+    /// `instance [(priority := p)] [name [{u, v}]] : type [:= value | where m := e ...]`.
+    pub(super) fn parse_instance(&mut self) -> Result<Located<Decl>, ParseError> {
+        let start = self.current().span.clone();
+        self.expect(TokenKind::Instance)?;
+        let priority = if self.check(&TokenKind::LParen)
+            && matches!(&self.peek().kind, TokenKind::Ident(s) if s == "priority")
+            && self.peek2().kind == TokenKind::Assign
+        {
+            self.advance();
+            self.advance();
+            self.advance();
+            let prio = self.parse_expr()?;
+            self.expect(TokenKind::RParen)?;
+            Some(Box::new(prio))
+        } else {
+            None
+        };
+        let name = match &self.current().kind {
+            TokenKind::Ident(_)
+                if matches!(self.peek().kind, TokenKind::Colon | TokenKind::LBrace) =>
+            {
+                Some(self.parse_ident()?)
+            }
+            _ => None,
+        };
+        let univ_params = if name.is_some() {
+            self.parse_univ_params()?
+        } else {
+            Vec::new()
+        };
+        self.expect(TokenKind::Colon)?;
+        let ty = self.parse_expr()?;
+        let class_name = instance_class_name(&ty.value);
+        let mut val = None;
+        let mut defs = Vec::new();
+        if self.consume(TokenKind::Assign) {
+            val = Some(self.parse_expr()?);
+        } else if self.consume(TokenKind::Where) {
+            let saved = self.instance_method_col;
+            let methods = self.parse_instance_methods();
+            self.instance_method_col = saved;
+            defs = methods?;
+        }
+        let end = self.prev_span();
+        Ok(Located::new(
+            Decl::InstanceDecl {
+                name,
+                univ_params,
+                priority,
+                class_name,
+                ty,
+                val,
+                defs,
+            },
+            start.merge(&end),
+        ))
+    }
+    /// Parse the `name := body` methods of an `instance ... where` block.
+    fn parse_instance_methods(
+        &mut self,
+    ) -> Result<Vec<(String, Located<SurfaceExpr>)>, ParseError> {
+        let mut defs = Vec::new();
+        while !self.is_eof() && !self.check(&TokenKind::End) && !self.is_decl_start() {
+            if !(matches!(self.current().kind, TokenKind::Ident(_))
+                && self.peek().kind == TokenKind::Assign)
+            {
+                break;
+            }
+            self.instance_method_col = Some(self.current().span.column);
+            let method_name = self.parse_ident()?;
+            self.expect(TokenKind::Assign)?;
+            let method_body = self.parse_expr()?;
+            defs.push((method_name, method_body));
+        }
+        Ok(defs)
+    }
+}
+
+/// Head constant of an instance type: strip leading Pi/`forall` binders and
+/// application arguments, then return the name (dotted for a projection
+/// chain such as `Module.Free`), or `"_"` when the head is not a name.
+pub(super) fn instance_class_name(ty: &SurfaceExpr) -> String {
+    let mut expr = ty;
+    loop {
+        match expr {
+            SurfaceExpr::Pi(_, body) => expr = &body.value,
+            SurfaceExpr::App(fun, _) => expr = &fun.value,
+            other => return dotted_name(other).unwrap_or_else(|| "_".to_string()),
+        }
+    }
+}
+
+/// Render `Var` / `Proj` chains (`A.B.C`) as a dotted name.
+fn dotted_name(expr: &SurfaceExpr) -> Option<String> {
+    match expr {
+        SurfaceExpr::Var(name) => Some(name.clone()),
+        SurfaceExpr::Proj(base, field) => {
+            dotted_name(&base.value).map(|prefix| format!("{}.{}", prefix, field))
+        }
+        _ => None,
+    }
+}

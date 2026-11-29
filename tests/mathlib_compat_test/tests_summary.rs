@@ -1,528 +1,296 @@
 //! Overall summary test and debug tests.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
-use super::normalize::normalize_lean4_to_oxilean;
-use super::test_infra::{
-    mathlib4_root, print_stats, run_compat_on_dir, run_compat_recursive, try_parse_decl,
+use super::corpus::{
+    all_decls_tsv, failures_tsv, kind_stats, lean_files_flat, lean_files_recursive, scan_files,
+    scan_files_keeping_all, total_stats, CorpusStats, FileReport,
 };
-use super::types::CompatStats;
+use super::extract::DeclKind;
+use super::normalize::normalize_lean4_to_oxilean;
+use super::test_infra::{mathlib4_root, try_parse_decl};
+use super::tests_tools::env_path;
 
+/// Lowest overall parse rate the summary accepts, in percent.
+///
+/// The rate counts a declaration only when the parser consumed all of it. The
+/// floor sits a little below the measured rate so that a regression in the
+/// normalizer or the parser fails this test instead of only lowering a number
+/// in its output.
+const MIN_OVERALL_RATE: f64 = 99.0;
+
+/// Number of distinct failure messages listed in the summary.
+const TOP_MESSAGES: usize = 30;
+
+/// One top-level part of a Mathlib4 checkout and the `.lean` files in it.
+struct Group {
+    name: String,
+    files: Vec<PathBuf>,
+}
+
+/// Split a Mathlib4 checkout into its top-level parts.
+///
+/// `root` is the `Mathlib/` directory of the checkout and `checkout` the
+/// directory that contains it. Every directory in `root` is one group, the
+/// `.lean` files directly in `root` form one more, and the `Archive/` and
+/// `Counterexamples/` trees next to `root` are scanned as well. Reading the
+/// directory instead of keeping a list means that a top-level directory added
+/// to Mathlib later is measured without a change here.
+fn corpus_groups(root: &Path, checkout: &Path) -> Vec<Group> {
+    let mut groups = Vec::new();
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect()
+        })
+        .unwrap_or_default();
+    dirs.sort();
+    let root_name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Mathlib".to_string());
+    for dir in dirs {
+        let Some(name) = dir.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        groups.push(Group {
+            name: format!("{root_name}/{name}"),
+            files: lean_files_recursive(&dir),
+        });
+    }
+    groups.push(Group {
+        name: format!("{root_name}/*.lean"),
+        files: lean_files_flat(root),
+    });
+    for extra in ["Archive", "Counterexamples"] {
+        let dir = checkout.join(extra);
+        if dir.is_dir() {
+            groups.push(Group {
+                name: extra.to_string(),
+                files: lean_files_recursive(&dir),
+            });
+        }
+    }
+    groups.retain(|g| !g.files.is_empty());
+    groups
+}
+
+/// Commit and commit date of the git checkout at `checkout`, for the report.
+fn mathlib_revision(checkout: &Path) -> String {
+    let git = |args: &[&str]| -> Option<String> {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(checkout)
+            .args(args)
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        (!text.is_empty()).then_some(text)
+    };
+    match (
+        git(&["rev-parse", "HEAD"]),
+        git(&["log", "-1", "--format=%cs"]),
+    ) {
+        (Some(commit), Some(date)) => format!("{commit} ({date})"),
+        (Some(commit), None) => commit,
+        _ => "unknown (not a git checkout)".to_string(),
+    }
+}
+
+/// One table row of the summary.
+fn stats_row(name: &str, stats: &CorpusStats) -> String {
+    format!(
+        "{name:<34} {:>6} {:>8} {:>8} {:>8.3}% {:>9} {:>7}",
+        stats.files,
+        stats.total,
+        stats.ok,
+        stats.rate(),
+        stats.trailing,
+        stats.errors
+    )
+}
+
+/// The per-keyword part of the summary: one row per declaration keyword.
+fn kind_lines(reports: &[FileReport]) -> Vec<String> {
+    let kinds = kind_stats(reports);
+    let mut lines = vec![format!(
+        "{:<12} {:>8} {:>8} {:>9} {:>7}",
+        "keyword", "decls", "parsed", "rate", "failed"
+    )];
+    for kind in DeclKind::ALL {
+        if let Some(stats) = kinds.get(&kind) {
+            lines.push(format!(
+                "{:<12} {:>8} {:>8} {:>8.3}% {:>7}",
+                kind.keyword(),
+                stats.total,
+                stats.ok,
+                stats.rate(),
+                stats.failed()
+            ));
+        }
+    }
+    lines
+}
+
+/// Scan a whole Mathlib4 checkout and report the parse rate.
+///
+/// Needs `MATHLIB4_ROOT` (or `.env.mathlib`) to point at the `Mathlib/`
+/// directory of a checkout. Environment variables:
+///
+/// - `MATHLIB_COMPAT_DUMP=<file>`: write every declaration that did not parse
+///   to `<file>`, tab-separated, one per line.
+/// - `MATHLIB_COMPAT_ALL=<file>`: write every declaration, parsed or not, with
+///   its normalized text to `<file>`.
 #[test]
 #[ignore]
 fn test_overall_compat_summary() {
-    let mathlib4_root = match mathlib4_root() {
-        Some(r) => r,
-        None => return,
+    let Some(mathlib4_root) = mathlib4_root() else {
+        println!("[SKIP] MATHLIB4_ROOT is not set and .env.mathlib does not name a checkout");
+        return;
     };
     let root = Path::new(&mathlib4_root);
-    if !root.exists() {
+    if !root.is_dir() {
         println!("[SKIP] Mathlib4 not found at {mathlib4_root}");
         return;
     }
-    let flat_dirs = [
-        // Data categories
-        ("Data/Nat", 100usize),
-        ("Data/List", 100),
-        ("Data/Bool", 50),
-        ("Data/Option", 50),
-        ("Data/Prod", 50),
-        ("Data/Sum", 50),
-        ("Data/Int", 50),
-        ("Data/Fin", 50),
-        ("Data/Multiset", 100),
-        ("Data/Finset", 100),
-        ("Data/Set", 100),
-        ("Data/Rat", 50),
-        ("Data/PNat", 50),
-        ("Data/Fintype", 100),
-        ("Data/ENat", 50),
-        ("Data/Finsupp", 100),
-        ("Data/Nat/GCD", 50),
-        ("Data/Nat/Factorial", 50),
-        ("Data/ZMod", 50),
-        ("Data/Complex", 50),
-        // Algebra categories
-        ("Algebra", 50),
-        ("Algebra/Group", 100),
-        ("Algebra/Ring", 100),
-        ("Algebra/Field", 50),
-        ("Algebra/Module", 100),
-        ("Algebra/Order/Group", 50),
-        ("Algebra/Order/Ring", 50),
-        ("Algebra/BigOperators", 50),
-        ("Algebra/Algebra", 50),
-        ("Algebra/Group/Subgroup", 50),
-        ("Algebra/Group/Hom", 50),
-        ("Algebra/Group/Submonoid", 50),
-        ("Algebra/GroupWithZero", 100),
-        ("Algebra/CharP", 50),
-        // Group/Ring/Field theory
-        ("GroupTheory/Coset", 50),
-        ("GroupTheory", 100),
-        ("GroupTheory/QuotientGroup", 50),
-        ("RingTheory", 100),
-        ("RingTheory/Coprime", 50),
-        ("FieldTheory", 100),
-        // Order
-        ("Order", 100),
-        ("Order/Filter", 100),
-        // Number theory
-        ("NumberTheory", 100),
-        ("NumberTheory/ArithmeticFunction", 50),
-        // Linear algebra & Combinatorics
-        ("LinearAlgebra", 100),
-        ("Combinatorics/SimpleGraph", 100),
-        // Topology & Measure theory
-        ("Topology", 100),
-        ("SetTheory/Cardinal", 50),
-        ("SetTheory/Ordinal", 50),
-        ("MeasureTheory/Measure", 100),
-        // New: Analysis
-        ("Analysis/Normed", 50),
-        ("Analysis/InnerProductSpace", 50),
-        ("Analysis/Calculus", 50),
-        ("Analysis/SpecificLimits", 50),
-        ("Analysis/Complex", 100),
-        ("Analysis/Convex", 100),
-        // New: Category Theory
-        ("CategoryTheory/Functor", 50),
-        ("CategoryTheory/Limits", 100),
-        ("CategoryTheory/Monoidal", 100),
-        ("CategoryTheory/Adjunction", 50),
-        // New: Geometry
-        ("Geometry/Euclidean", 50),
-        ("Geometry/Manifold", 50),
-        // New: Probability & Dynamics
-        ("Probability/ProbabilityMassFunction", 50),
-        ("Dynamics", 50),
-        // New: Computability
-        ("Computability", 100),
-        // New: Algebraic Geometry/Topology
-        ("AlgebraicGeometry", 100),
-        ("AlgebraicTopology", 50),
-        // New: Model/Representation/Information Theory
-        ("ModelTheory", 50),
-        ("RepresentationTheory", 50),
-        ("InformationTheory", 50),
-        // Phase 2: Tactic & Control
-        ("Tactic", 200),
-        ("Condensed", 50),
-        ("Control", 50),
-        // Phase 2: Combinatorics (additional)
-        ("Combinatorics", 50),
-        ("Combinatorics/Additive", 50),
-        ("Combinatorics/SetFamily", 50),
-        // Phase 2: Analysis (additional)
-        ("Analysis/SpecialFunctions", 50),
-        ("Analysis/CStarAlgebra", 50),
-        ("Analysis/LocallyConvex", 50),
-        ("Analysis/Fourier", 50),
-        // Phase 2: MeasureTheory (main)
-        ("MeasureTheory", 50),
-        // Phase 2: Probability (additional)
-        ("Probability/Kernel", 50),
-        // Phase 2: Category Theory (additional)
-        ("CategoryTheory/Abelian", 50),
-        ("CategoryTheory/Category", 50),
-        // Phase 2: Topology (additional)
-        ("Topology/Algebra", 100),
-        // Phase 3: Topology expansion
-        ("Topology/MetricSpace", 100),
-        ("Topology/UniformSpace", 50),
-        ("Topology/Order", 100),
-        ("Topology/ContinuousMap", 50),
-        // Phase 3: Algebra expansion
-        ("Algebra/Polynomial", 100),
-        ("Algebra/Homology", 100),
-        ("Algebra/Lie", 100),
-        ("Algebra/Star", 50),
-        ("Algebra/MvPolynomial", 50),
-        // Phase 3: LinearAlgebra expansion
-        ("LinearAlgebra/Matrix", 100),
-        // Phase 3: MeasureTheory expansion
-        ("MeasureTheory/Integral", 100),
-        ("MeasureTheory/Function", 100),
-        // Phase 3: RingTheory expansion
-        ("RingTheory/Ideal", 50),
-        // Phase 3: GroupTheory expansion
-        ("GroupTheory/GroupAction", 50),
-        // Phase 3: NumberTheory expansion
-        ("NumberTheory/LSeries", 50),
-        // Phase 4: Major expansion
-        ("Algebra/Order/Field", 50),
-        ("Algebra/DirectSum", 50),
-        ("Algebra/MonoidAlgebra", 50),
-        ("CategoryTheory/Bicategory", 50),
-        ("CategoryTheory/ConcreteCategory", 50),
-        ("Topology/Category", 50),
-        ("Topology/Instances", 50),
-        ("Topology/Separation", 50),
-        ("Topology/Compactness", 50),
-        ("Topology/Connected", 50),
-        ("Topology/Sheaves", 50),
-        ("RingTheory/Polynomial", 100),
-        ("RingTheory/Localization", 100),
-        ("RingTheory/PowerSeries", 100),
-        ("RingTheory/DedekindDomain", 50),
-        ("RingTheory/Valuation", 50),
-        ("NumberTheory/NumberField", 50),
-        ("NumberTheory/ModularForms", 50),
-        ("NumberTheory/Padics", 50),
-        ("LinearAlgebra/TensorProduct", 50),
-        ("LinearAlgebra/AffineSpace", 50),
-        ("LinearAlgebra/QuadraticForm", 50),
-        ("GroupTheory/Perm", 50),
-        ("Order/Interval", 50),
-        ("MeasureTheory/Constructions", 50),
-        ("MeasureTheory/Group", 50),
-        ("Analysis/NormedSpace", 50),
-        ("Analysis/Analytic", 50),
-        ("Analysis/BoxIntegral", 50),
-        ("Data/Real", 50),
-        ("Data/Matrix", 50),
-        ("Data/DFinsupp", 50),
-        ("Data/ENNReal", 50),
-        ("Combinatorics/Enumerative", 50),
-        ("Combinatorics/Matroid", 50),
-        ("Probability/Distributions", 50),
-        ("Geometry/RingedSpace", 50),
-        ("SetTheory/Game", 50),
-        // Phase 5: Deep expansion
-        ("RingTheory/WittVector", 50),
-        ("RingTheory/RingHom", 50),
-        ("RingTheory/TensorProduct", 50),
-        ("RingTheory/UniqueFactorizationDomain", 50),
-        ("RingTheory/Smooth", 50),
-        ("Order/Category", 50),
-        ("Order/SuccPred", 50),
-        ("Order/Hom", 50),
-        ("LinearAlgebra/RootSystem", 50),
-        ("LinearAlgebra/Dimension", 50),
-        ("LinearAlgebra/CliffordAlgebra", 50),
-        ("LinearAlgebra/Basis", 50),
-        ("LinearAlgebra/Multilinear", 50),
-        ("Analysis/Asymptotics", 50),
-        ("MeasureTheory/MeasurableSpace", 50),
-        ("Probability/Independence", 50),
-        ("Probability/Moments", 50),
-        ("CategoryTheory/Galois", 50),
-        ("CategoryTheory/Filtered", 50),
-        ("GroupTheory/MonoidLocalization", 50),
-        // Phase 6: Untested large subdirectories
-        ("CategoryTheory/Localization", 100),
-        ("CategoryTheory/Preadditive", 50),
-        ("CategoryTheory/ObjectProperty", 50),
-        ("CategoryTheory/MorphismProperty", 50),
-        ("CategoryTheory/Triangulated", 50),
-        ("CategoryTheory/Shift", 50),
-        ("CategoryTheory/Presentable", 50),
-        ("CategoryTheory/Comma", 50),
-        ("CategoryTheory/Subobject", 50),
-        ("CategoryTheory/Monad", 50),
-        ("CategoryTheory/Closed", 50),
-        ("CategoryTheory/SmallObject", 50),
-        ("CategoryTheory/Enriched", 50),
-        ("CategoryTheory/Generator", 50),
-        ("CategoryTheory/Idempotents", 50),
-        ("CategoryTheory/FiberedCategory", 50),
-        ("CategoryTheory/GradedObject", 50),
-        ("CategoryTheory/EffectiveEpi", 50),
-        ("CategoryTheory/Groupoid", 50),
-        ("AlgebraicTopology/SimplicialSet", 100),
-        ("AlgebraicTopology/ModelCategory", 50),
-        ("AlgebraicTopology/DoldKan", 50),
-        ("AlgebraicTopology/SimplexCategory", 50),
-        ("AlgebraicGeometry/Morphisms", 100),
-        ("AlgebraicGeometry/EllipticCurve", 50),
-        ("Tactic/Linter", 50),
-        ("Tactic/NormNum", 50),
-        ("Tactic/CategoryTheory", 50),
-        ("RingTheory/Spectrum", 50),
-        ("RingTheory/Finiteness", 50),
-        ("RingTheory/MvPolynomial", 50),
-        ("RingTheory/LocalRing", 50),
-        ("RingTheory/Flat", 50),
-        ("Condensed/Light", 50),
-        ("RepresentationTheory/Homological", 50),
-        ("Topology/Homotopy", 50),
-        ("Topology/EMetricSpace", 50),
-        ("MeasureTheory/VectorMeasure", 50),
-        ("MeasureTheory/OuterMeasure", 50),
-        ("MeasureTheory/Covering", 50),
-        ("Analysis/Distribution", 50),
-        ("Analysis/Real", 50),
-        ("Analysis/Meromorphic", 50),
-        ("Dynamics/Ergodic", 50),
-        ("Probability/Process", 50),
-        ("Probability/Martingale", 50),
-        ("Geometry/Convex", 50),
-        ("FieldTheory/Galois", 50),
-        ("FieldTheory/IntermediateField", 50),
-        ("NumberTheory/Cyclotomic", 50),
-        ("Data/NNRat", 50),
-        ("Data/Finite", 50),
-        ("LinearAlgebra/FreeModule", 50),
-        ("LinearAlgebra/Eigenspace", 50),
-        ("Order/CompleteLattice", 50),
-        ("GroupTheory/FreeGroup", 50),
-        ("GroupTheory/SpecificGroups", 50),
-        ("SetTheory/ZFC", 50),
-        // Phase 7: Deep third-level dirs + remaining second-level
-        ("CategoryTheory/Limits/Shapes", 100),
-        ("CategoryTheory/Limits/Constructions", 50),
-        ("Analysis/Normed/Group", 100),
-        ("Analysis/Normed/Ring", 50),
-        ("Analysis/Normed/Field", 50),
-        ("Analysis/Calculus/FDeriv", 50),
-        ("Analysis/SpecialFunctions/Trigonometric", 50),
-        ("Analysis/SpecialFunctions/Log", 50),
-        ("Analysis/SpecialFunctions/Pow", 50),
-        ("Analysis/SpecialFunctions/Gamma", 50),
-        ("Topology/Algebra/Module", 50),
-        ("Topology/Algebra/Group", 50),
-        ("Algebra/Order/Monoid", 50),
-        ("Algebra/Order/Hom", 50),
-        ("Algebra/Homology/ShortComplex", 50),
-        ("Data/Nat/Prime", 50),
-        ("Probability/Kernel/Composition", 50),
-        ("MeasureTheory/Function/LpSeminorm", 50),
-        ("Geometry/Manifold/VectorBundle", 50),
-        ("Geometry/Manifold/MFDeriv", 50),
-        ("RingTheory/Ideal/Quotient", 50),
-        ("Combinatorics/SimpleGraph/Connectivity", 50),
-        // More second-level untested
-        ("Algebra/ContinuedFractions", 50),
-        ("Algebra/GCDMonoid", 50),
-        ("RingTheory/IntegralClosure", 50),
-        ("RingTheory/HahnSeries", 50),
-        ("RingTheory/GradedAlgebra", 50),
-        ("RingTheory/Adjoin", 50),
-        ("LinearAlgebra/BilinearForm", 50),
-        ("LinearAlgebra/PiTensorProduct", 50),
-        ("LinearAlgebra/Finsupp", 50),
-        ("NumberTheory/LegendreSymbol", 50),
-        ("Order/UpperLower", 50),
-        ("MeasureTheory/OuterMeasure", 50),
-        ("FieldTheory/Minpoly", 50),
-        ("FieldTheory/Finite", 50),
-        ("Dynamics/TopologicalEntropy", 50),
-        ("Condensed/Discrete", 50),
-        // Phase 7b: More third-level dirs
-        ("Analysis/Normed/Module", 50),
-        ("Analysis/Calculus/Deriv", 50),
-        ("Order/Interval/Set", 50),
-        ("Algebra/Category/ModuleCat", 50),
-        ("Algebra/Order", 50),
-        ("RingTheory/MvPowerSeries", 50),
-        ("RingTheory/Noetherian", 50),
-        ("Combinatorics/Quiver", 50),
-        ("Algebra/Regular", 50),
-        // Phase 7c: More third-level untested dirs
-        ("Algebra/Category/Grp", 50),
-        ("Order/Filter/AtTopBot", 50),
-        ("Analysis/Normed/Operator", 50),
-        ("Algebra/Homology/HomotopyCategory", 50),
-        ("Topology/Algebra/InfiniteSum", 50),
-        ("Algebra/Homology/Embedding", 50),
-        ("RingTheory/Spectrum/Prime", 50),
-        ("CategoryTheory/Limits/Types", 50),
-        ("Algebra/Module/Submodule", 50),
-        ("Algebra/Group/Action", 50),
-        ("Analysis/Calculus/ContDiff", 50),
-        ("Analysis/CStarAlgebra/ContinuousFunctionalCalculus", 50),
-        ("Algebra/Algebra/Subalgebra", 50),
-        ("MeasureTheory/Integral/IntervalIntegral", 50),
-        ("CategoryTheory/Limits/Preserves", 50),
-        ("Analysis/Normed/Algebra", 50),
-        ("Algebra/Polynomial/Degree", 50),
-        ("Algebra/Order/Module", 50),
-        ("Algebra/Homology/DerivedCategory", 50),
-        ("Algebra/GroupWithZero/Action", 50),
-        // Phase 8: 4th-level dirs + remaining untested
-        ("CategoryTheory/Limits/Shapes/Pullback", 50),
-        ("CategoryTheory/Limits/Preserves/Shapes", 50),
-        ("Algebra/Category/ModuleCat/Presheaf", 50),
-        ("Algebra/BigOperators/Group/Finset", 50),
-        ("Algebra/Category/ModuleCat/Sheaf", 50),
-        ("Algebra/Order/Monoid/Unbundled", 50),
-        ("Algebra/Homology/DerivedCategory/Ext", 50),
-        ("Algebra/Group/Pointwise/Set", 50),
-        ("CategoryTheory/Sites/Coherent", 50),
-        ("Data/QPF", 50),
-        ("RingTheory/Extension", 50),
-        ("RingTheory/AdicCompletion", 50),
-        ("Analysis/RCLike", 50),
-        ("Analysis/Matrix", 50),
-        ("Analysis/Polynomial", 50),
-        ("Geometry/Euclidean/Angle", 50),
-        ("GroupTheory/Congruence", 50),
-        // Phase 9
-        ("Util", 50),
-        ("Data", 50),
-        ("Analysis", 50),
-        ("Logic/Equiv", 50),
-        ("Probability", 50),
-        ("Logic/Function", 50),
-        ("Data/Nat/Choose", 50),
-        ("CategoryTheory/Monoidal/Cartesian", 50),
-        ("Algebra/Category/Ring", 50),
-        ("Topology/Category/TopCat", 50),
-        ("Tactic/Widget", 50),
-        ("Topology/Algebra/Order", 50),
-        ("Tactic/FunProp", 50),
-        ("RingTheory/KrullDimension", 50),
-        ("MeasureTheory/Measure/Haar", 50),
-        ("Data/Nat/Cast", 50),
-        ("Data/Fin/Tuple", 50),
-        ("CategoryTheory/Monoidal/Closed", 50),
-        ("CategoryTheory/Bicategory/Functor", 50),
-        ("Analysis/SpecialFunctions/Complex", 50),
-        ("Analysis/Normed/Unbundled", 50),
-        ("Analysis/Normed/Affine", 50),
-        ("Algebra/Ring/Action", 50),
-        ("Algebra/Module/Presentation", 50),
-        ("Topology/Category/Profinite", 50),
-        ("Topology/Category/LightProfinite", 50),
-        ("RingTheory/RootsOfUnity", 50),
-        ("RingTheory/Coalgebra", 50),
-        ("RingTheory/Algebraic", 50),
-        ("Probability/Kernel/Disintegration", 50),
-        ("Order/Interval/Finset", 50),
-        ("MeasureTheory/Integral/Lebesgue", 50),
-        ("MeasureTheory/Function/ConditionalExpectation", 50),
-        ("MeasureTheory/Constructions/BorelSpace", 50),
-        ("LinearAlgebra/Matrix/Charpoly", 50),
-        ("Analysis/NormedSpace/OperatorNorm", 50),
-        ("Analysis/Normed/Lp", 50),
-        ("Analysis/Calculus/TangentCone", 50),
-        ("AlgebraicGeometry/Sites", 50),
-        ("Algebra/Module/LinearMap", 50),
-        ("Topology/Sets", 50),
-        ("Topology/Algebra/Valued", 50),
-        ("RingTheory/Unramified", 50),
-        ("RingTheory/LocalProperties", 50),
-        ("RingTheory/Etale", 50),
-        ("RingTheory/AlgebraicIndependent", 50),
-        ("RepresentationTheory/Homological/GroupCohomology", 50),
-        ("Order/Monotone", 50),
-        ("NumberTheory/ModularForms/EisensteinSeries", 50),
-        ("Data/Set/Finite", 50),
-        ("Combinatorics/SimpleGraph/Regularity", 50),
-        ("CategoryTheory/Limits/Indization", 50),
-        ("CategoryTheory/Category/Cat", 50),
-        ("Analysis/Complex/UpperHalfPlane", 50),
-        ("Algebra/Ring/Subring", 50),
-        ("Algebra/Polynomial/Eval", 50),
-        ("Algebra/Order/GroupWithZero", 50),
-        ("Algebra/Module/LocalizedModule", 50),
-        ("Algebra/Lie/Weights", 50),
-        ("Algebra/Category/MonCat", 50),
-    ];
-    let recursive_dirs = [
-        ("Algebra", 10000usize),
-        ("AlgebraicGeometry", 10000),
-        ("AlgebraicTopology", 10000),
-        ("Analysis", 10000),
-        ("CategoryTheory", 10000),
-        ("Combinatorics", 10000),
-        ("Computability", 10000),
-        ("Condensed", 10000),
-        ("Control", 10000),
-        ("Data", 10000),
-        ("Deprecated", 10000),
-        ("Dynamics", 10000),
-        ("FieldTheory", 10000),
-        ("Geometry", 10000),
-        ("GroupTheory", 10000),
-        ("InformationTheory", 10000),
-        ("Lean", 10000),
-        ("LinearAlgebra", 10000),
-        ("Logic", 10000),
-        ("MeasureTheory", 10000),
-        ("ModelTheory", 10000),
-        ("NumberTheory", 10000),
-        ("Order", 10000),
-        ("Probability", 10000),
-        ("RepresentationTheory", 10000),
-        ("RingTheory", 10000),
-        ("SetTheory", 10000),
-        ("Tactic", 10000),
-        ("Testing", 10000),
-        ("Topology", 10000),
-        ("Util", 10000),
-    ];
-    let mut total_stats = CompatStats::default();
-    // Skip flat dirs covered by recursive dirs (avoid double-counting)
-    let recursive_prefixes: Vec<&str> = recursive_dirs.iter().map(|(d, _)| *d).collect();
-    for (dir_name, max_files) in &flat_dirs {
-        let covered = recursive_prefixes
-            .iter()
-            .any(|r| *dir_name == *r || dir_name.starts_with(&format!("{r}/")));
-        if covered {
-            continue;
-        }
-        let dir = root.join(dir_name);
-        if dir.exists() {
-            let s = run_compat_on_dir(&dir, *max_files);
-            total_stats.merge(s);
-        }
+    let checkout = root.parent().unwrap_or(root);
+    let revision = mathlib_revision(checkout);
+    let groups = corpus_groups(root, checkout);
+    let all_out = env_path("MATHLIB_COMPAT_ALL");
+
+    let header = format!(
+        "{:<34} {:>6} {:>8} {:>8} {:>9} {:>9} {:>7}",
+        "group", "files", "decls", "parsed", "rate", "leftover", "errors"
+    );
+    let mut table = vec![header.clone(), "-".repeat(header.len())];
+    let mut total = CorpusStats::default();
+    let mut reports: Vec<FileReport> = Vec::new();
+    for group in &groups {
+        let group_reports = if all_out.is_some() {
+            scan_files_keeping_all(checkout, &group.files)
+        } else {
+            scan_files(checkout, &group.files)
+        };
+        let stats = total_stats(&group_reports);
+        table.push(stats_row(&group.name, &stats));
+        total.add(&stats);
+        reports.extend(group_reports);
     }
-    for (dir_name, max_files) in &recursive_dirs {
-        let dir = root.join(dir_name);
-        if dir.exists() {
-            let s = run_compat_recursive(&dir, *max_files);
-            total_stats.merge(s);
-        }
+    table.push("-".repeat(header.len()));
+    table.push(stats_row("TOTAL", &total));
+
+    // Failure messages, most frequent first.
+    let mut by_message: HashMap<&str, usize> = HashMap::new();
+    for failure in reports.iter().flat_map(|r| r.failures.iter()) {
+        *by_message.entry(failure.message.as_str()).or_insert(0) += 1;
     }
-    // Also scan Archive/ and Counterexamples/ (sibling dirs of Mathlib/)
-    for extra_dir in &["../Archive", "../Counterexamples"] {
-        let dir = root.join(extra_dir);
-        if dir.exists() {
-            let s = run_compat_recursive(&dir, 10000);
-            total_stats.merge(s);
-        }
-    }
+    let mut messages: Vec<(&str, usize)> = by_message.into_iter().collect();
+    messages.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+
     println!("\n========================================");
     println!("OVERALL MATHLIB4 COMPAT SUMMARY");
     println!("========================================");
-    print_stats("All Categories", &total_stats);
+    println!("Mathlib4 revision: {revision}");
+    println!("Checkout: {}", checkout.display());
+    println!();
+    for line in &table {
+        println!("{line}");
+    }
+    println!();
+    println!(
+        "Parsed to the end of the input: {} of {} declarations ({:.3}%)",
+        total.ok,
+        total.total,
+        total.rate()
+    );
+    println!(
+        "Parsed with leftover tokens:    {} (accepted by `parse_decl` alone: {} = {:.3}%)",
+        total.trailing,
+        total.lenient_ok(),
+        total.lenient_rate()
+    );
+    println!("Rejected:                       {}", total.errors);
+    let by_keyword = kind_lines(&reports);
+    println!("\nBy declaration keyword:");
+    for line in &by_keyword {
+        println!("{line}");
+    }
+    if !messages.is_empty() {
+        println!("\nMost frequent failure messages:");
+        for (message, count) in messages.iter().take(TOP_MESSAGES) {
+            println!("  {count:>6}  {message}");
+        }
+        if messages.len() > TOP_MESSAGES {
+            println!(
+                "  ... and {} more distinct messages",
+                messages.len() - TOP_MESSAGES
+            );
+        }
+    }
     println!("========================================\n");
+
+    if let Some(out) = env_path("MATHLIB_COMPAT_DUMP") {
+        std::fs::write(&out, failures_tsv(&reports))
+            .unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
+        println!("Failures written to {}", out.display());
+    }
+    if let Some(out) = &all_out {
+        std::fs::write(out, all_decls_tsv(&reports))
+            .unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
+        println!("All declarations written to {}", out.display());
+    }
+
+    let mut report = String::from("# OxiLean Mathlib4 Parser Compatibility Report\n\n");
+    report.push_str(&format!("Mathlib4 revision: {revision}\n\n"));
+    report.push_str("## Summary\n\n");
+    report.push_str(&format!("- Files processed: {}\n", total.files));
+    report.push_str(&format!("- Declarations tested: {}\n", total.total));
+    report.push_str(&format!(
+        "- Parsed to the end of the input: {} ({:.3}%)\n",
+        total.ok,
+        total.rate()
+    ));
+    report.push_str(&format!(
+        "- Parsed with leftover tokens: {}\n",
+        total.trailing
+    ));
+    report.push_str(&format!("- Rejected: {}\n\n", total.errors));
+    report.push_str("## By top-level directory\n\n```text\n");
+    for line in &table {
+        report.push_str(line);
+        report.push('\n');
+    }
+    report.push_str("```\n\n## By declaration keyword\n\n```text\n");
+    for line in &by_keyword {
+        report.push_str(line);
+        report.push('\n');
+    }
+    report.push_str("```\n");
+    let report_path = std::env::temp_dir().join("oxilean_compat_report.md");
+    match std::fs::write(&report_path, &report) {
+        Ok(()) => println!("Report written to {}", report_path.display()),
+        Err(e) => println!("Could not write {}: {e}", report_path.display()),
+    }
+
     assert!(
-        total_stats.success_rate() >= 0.0,
-        "Overall compat rate should be non-negative"
+        total.total > 0,
+        "no declarations were found under {}",
+        root.display()
     );
-    let report = format!(
-        "# OxiLean Mathlib4 Parser Compatibility Report\n\n\
-         Date: 2026-03-05\n\n\
-         ## Summary\n\
-         Files processed: {}\n\
-         Total declarations tested: {}\n\
-         Parsed successfully: {}\n\
-         Compatibility rate: {:.1}%\n\n\
-         ## Categories\n\
-         - {} flat directories + {} recursive directories\n\
-         - max_files: 50 (flat), 100 (recursive)\n\n\
-         ## Normalizations Applied (v3)\n\
-         - \u{21A6} (U+21A6 mapsto) -> ->\n\
-         - \u{2115} -> Nat, \u{2124} -> Int, \u{211D} -> Real, \u{211A} -> Rat, \u{2102} -> Complex\n\
-         - `fun x => body` -> `fun x -> body`\n\
-         - Head binders: `theorem foo (x : T) : P` -> `theorem foo : forall (x : T), P`\n\
-         - `:= by <tactic>` -> `:= sorry` (proof replaced)\n\
-         - Dotted names: `Nat.add_comm` -> `Nat_add_comm`\n\
-         - `_root_.` prefix stripped\n\
-         - `Sort*`/`Type*` -> `Type`\n\
-         - `@[attr]` stripped\n\
-         - \u{2286} -> Subset, \u{2208} -> Mem, \u{222A} -> Union, \u{2229} -> Inter, \u{2205} -> empty_set\n\
-         - Bounded quantifiers: `ISup k < n, body` -> `ISup (fun k -> body)`\n\
-         - Array subscripts: `ident[n]` -> `ident`\n\
-         - def without return type: `def f (x : T) :=` -> `def f := sorry`\n",
-        total_stats.files_processed, total_stats.total, total_stats.parsed_ok,
-        total_stats.success_rate(),
-        flat_dirs.len(), recursive_dirs.len()
+    assert!(
+        total.rate() >= MIN_OVERALL_RATE,
+        "overall parse rate {:.3}% ({}/{}) is below the floor of {MIN_OVERALL_RATE}%",
+        total.rate(),
+        total.ok,
+        total.total
     );
-    let _ = std::fs::write("/tmp/oxilean_compat_report.md", &report);
-    println!("Report written to /tmp/oxilean_compat_report.md");
 }
 #[test]
 #[allow(dead_code)]

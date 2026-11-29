@@ -336,7 +336,7 @@ pub use ast::SurfaceExpr as OldSurfaceExpr;
 pub use ast_impl::{
     AstNotationKind, AttributeKind, Binder, BinderKind, CalcStep as AstCalcStep, Constructor, Decl,
     DoAction, FieldDecl, Literal, Located, MatchArm, Pattern, SortKind, SurfaceExpr, TacticRef,
-    WhereClause,
+    WhereClause, EXAMPLE_ATTR, EXAMPLE_NAME_PREFIX, OPAQUE_ATTR,
 };
 pub use command::{Command, CommandParser, NotationKind, OpenItem};
 pub use diagnostic::{Diagnostic, DiagnosticCollector, DiagnosticLabel, Severity};

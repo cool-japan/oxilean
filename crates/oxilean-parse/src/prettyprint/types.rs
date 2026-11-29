@@ -746,7 +746,8 @@ impl PrettyPrinter {
                 ty,
                 ..
             } => {
-                write!(self.buffer, "axiom {}", name)?;
+                let keyword = if decl.is_opaque() { "opaque" } else { "axiom" };
+                write!(self.buffer, "{} {}", keyword, name)?;
                 if !univ_params.is_empty() {
                     write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
                 }
@@ -760,7 +761,18 @@ impl PrettyPrinter {
                 val,
                 ..
             } => {
-                write!(self.buffer, "definition {}", name)?;
+                if decl.is_example() {
+                    write!(self.buffer, "example")?;
+                } else {
+                    let keyword = if decl.is_abbrev() {
+                        "abbrev"
+                    } else if decl.is_opaque() {
+                        "opaque"
+                    } else {
+                        "definition"
+                    };
+                    write!(self.buffer, "{} {}", keyword, name)?;
+                }
                 if !univ_params.is_empty() {
                     write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
                 }
@@ -809,9 +821,22 @@ impl PrettyPrinter {
                 extends,
                 fields,
             } => self.print_class(name, univ_params, extends, fields),
-            Decl::InstanceDecl { class_name, .. } => {
-                write!(self.buffer, "instance {} ...", class_name)
-            }
+            Decl::InstanceDecl {
+                name,
+                univ_params,
+                priority,
+                ty,
+                val,
+                defs,
+                ..
+            } => self.print_instance(
+                name.as_deref(),
+                univ_params,
+                priority.as_deref(),
+                ty,
+                val.as_ref(),
+                defs,
+            ),
             Decl::SectionDecl { name, .. } => write!(self.buffer, "section {} ...", name),
             Decl::Variable { binders } => {
                 write!(self.buffer, "variable")?;
@@ -871,6 +896,44 @@ impl PrettyPrinter {
                 write!(self.buffer, "universe {}", names.join(" "))
             }
         }
+    }
+    /// Pretty print an instance declaration:
+    /// `instance (priority := p) name {u} : type := value` or the `where`
+    /// form with one method per line.
+    fn print_instance(
+        &mut self,
+        name: Option<&str>,
+        univ_params: &[String],
+        priority: Option<&Located<SurfaceExpr>>,
+        ty: &Located<SurfaceExpr>,
+        val: Option<&Located<SurfaceExpr>>,
+        defs: &[(String, Located<SurfaceExpr>)],
+    ) -> fmt::Result {
+        write!(self.buffer, "instance")?;
+        if let Some(prio) = priority {
+            write!(self.buffer, " (priority := ")?;
+            self.print_expr(&prio.value)?;
+            write!(self.buffer, ")")?;
+        }
+        if let Some(n) = name {
+            write!(self.buffer, " {}", n)?;
+            if !univ_params.is_empty() {
+                write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
+            }
+        }
+        write!(self.buffer, " : ")?;
+        self.print_expr(&ty.value)?;
+        if let Some(v) = val {
+            write!(self.buffer, " := ")?;
+            self.print_expr(&v.value)?;
+        } else if !defs.is_empty() {
+            write!(self.buffer, " where")?;
+            for (method, body) in defs {
+                write!(self.buffer, "\n  {} := ", method)?;
+                self.print_expr(&body.value)?;
+            }
+        }
+        Ok(())
     }
     /// Pretty print a structure declaration.
     #[allow(dead_code)]

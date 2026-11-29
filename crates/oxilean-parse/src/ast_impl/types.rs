@@ -418,11 +418,19 @@ pub enum Decl {
     InstanceDecl {
         /// Optional instance name
         name: Option<String>,
-        /// Class being instantiated
+        /// Universe parameters (`instance foo {u, v} : ...`)
+        univ_params: Vec<String>,
+        /// Priority from a `(priority := p)` clause, kept as written
+        /// (boxed to keep `Decl` small)
+        priority: Option<Box<Located<SurfaceExpr>>>,
+        /// Head constant of the instance type after stripping leading
+        /// binders and application arguments (`"_"` when it is not a name)
         class_name: String,
         /// The instance type
         ty: Located<SurfaceExpr>,
-        /// Method definitions
+        /// Body of the `:= value` form (`None` for the `where` form)
+        val: Option<Located<SurfaceExpr>>,
+        /// Method definitions of the `where` form
         defs: Vec<(String, Located<SurfaceExpr>)>,
     },
     /// Section declaration
@@ -516,12 +524,49 @@ impl Decl {
             _ => &[],
         }
     }
+    /// Check whether the typed attributes contain `Custom(marker)`.
+    fn has_custom_attr(&self, marker: &str) -> bool {
+        self.typed_attrs()
+            .iter()
+            .any(|a| matches!(a, AttributeKind::Custom(s) if s == marker))
+    }
+    /// Check if this declaration was written with the `example` command.
+    ///
+    /// An `example` is a `Definition` whose `attrs` hold
+    /// `AttributeKind::Custom(EXAMPLE_ATTR)`; its name is synthesised by the
+    /// parser (see [`EXAMPLE_NAME_PREFIX`]).
+    pub fn is_example(&self) -> bool {
+        matches!(self, Decl::Definition { .. }) && self.has_custom_attr(EXAMPLE_ATTR)
+    }
+    /// Check if this declaration was written with the `opaque` command.
+    ///
+    /// An `opaque` constant is an `Axiom` (no value) or a `Definition` (with a
+    /// value) whose `attrs` hold `AttributeKind::Custom(OPAQUE_ATTR)`.
+    pub fn is_opaque(&self) -> bool {
+        matches!(self, Decl::Axiom { .. } | Decl::Definition { .. })
+            && self.has_custom_attr(OPAQUE_ATTR)
+    }
+    /// Check if this declaration was written with the `abbrev` command
+    /// (a `Definition` whose only typed attribute is `Reducible`).
+    pub fn is_abbrev(&self) -> bool {
+        matches!(self, Decl::Definition { attrs, .. } if attrs.as_slice() == [AttributeKind::Reducible])
+    }
     /// Check if this declaration is a mutual block.
     #[allow(dead_code)]
     pub fn is_mutual(&self) -> bool {
         matches!(self, Decl::Mutual { .. })
     }
 }
+/// Marker stored as `AttributeKind::Custom(EXAMPLE_ATTR)` on the `Definition`
+/// produced by an `example` command.
+pub const EXAMPLE_ATTR: &str = "example";
+/// Marker stored as `AttributeKind::Custom(OPAQUE_ATTR)` on the `Axiom` or
+/// `Definition` produced by an `opaque` command.
+pub const OPAQUE_ATTR: &str = "opaque";
+/// Prefix of the names the parser gives to `example` declarations: the n-th
+/// `example` read by one parser is named `_example_n` (n starts at 1), so two
+/// examples in one file never clash in the environment.
+pub const EXAMPLE_NAME_PREFIX: &str = "_example_";
 /// Kind of notation declaration in the AST.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AstNotationKind {

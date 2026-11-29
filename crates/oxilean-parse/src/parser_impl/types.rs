@@ -12,11 +12,23 @@ pub struct Parser {
     tokens: Vec<Token>,
     /// Current position
     pos: usize,
+    /// Number of `example` declarations read so far (names them uniquely)
+    example_count: usize,
+    /// Column of the method name whose body is being parsed inside an
+    /// `instance ... where` block (`None` outside such a block). A body ends
+    /// at `name :=`, or at an identifier that starts a line at or left of
+    /// this column (the next method, possibly written with binders)
+    instance_method_col: Option<usize>,
 }
 impl Parser {
     /// Create a new parser from tokens.
     pub fn new(tokens: Vec<Token>) -> Self {
-        Self { tokens, pos: 0 }
+        Self {
+            tokens,
+            pos: 0,
+            example_count: 0,
+            instance_method_col: None,
+        }
     }
     /// Get the current token.
     fn current(&self) -> &Token {
@@ -103,9 +115,13 @@ impl Parser {
         if self.check(&TokenKind::Attribute) {
             return self.parse_attribute_keyword();
         }
+        if self.at_contextual_decl_start() {
+            return self.parse_contextual_decl();
+        }
         match &self.current().kind {
             TokenKind::Axiom => self.parse_axiom(),
             TokenKind::Definition => self.parse_definition(),
+            TokenKind::Opaque => self.parse_opaque(),
             TokenKind::Theorem | TokenKind::Lemma => self.parse_theorem(),
             TokenKind::Inductive => self.parse_inductive(),
             TokenKind::Import => self.parse_import(),
@@ -150,27 +166,7 @@ impl Parser {
     fn parse_definition(&mut self) -> Result<Located<Decl>, ParseError> {
         let start = self.current().span.clone();
         self.expect(TokenKind::Definition)?;
-        let name = self.parse_ident()?;
-        let univ_params = self.parse_univ_params()?;
-        let ty = if self.consume(TokenKind::Colon) {
-            Some(self.parse_expr()?)
-        } else {
-            None
-        };
-        self.expect(TokenKind::Assign)?;
-        let val = self.parse_expr()?;
-        let end = val.span.clone();
-        Ok(Located::new(
-            Decl::Definition {
-                name,
-                univ_params,
-                ty,
-                val,
-                where_clauses: vec![],
-                attrs: vec![],
-            },
-            start.merge(&end),
-        ))
+        self.parse_definition_tail(start, vec![])
     }
     /// Parse a theorem or lemma: `theorem name : type := proof`
     fn parse_theorem(&mut self) -> Result<Located<Decl>, ParseError> {
@@ -370,7 +366,7 @@ impl Parser {
                     info: BinderKind::Default,
                 };
                 expr = Located::new(SurfaceExpr::Pi(vec![binder], Box::new(rhs)), span);
-            } else if self.can_start_expr() {
+            } else if self.can_start_expr() && !self.at_contextual_decl_line_start() {
                 let arg = self.parse_primary()?;
                 let span = start.merge(&arg.span);
                 expr = Located::new(SurfaceExpr::App(Box::new(expr), Box::new(arg)), span);
@@ -379,51 +375,6 @@ impl Parser {
             }
         }
         Ok(expr)
-    }
-    /// Parse an instance: `instance [name] : ClassName Type where method := ...`
-    fn parse_instance(&mut self) -> Result<Located<Decl>, ParseError> {
-        let start = self.current().span.clone();
-        self.expect(TokenKind::Instance)?;
-        let name = if let TokenKind::Ident(_) = &self.current().kind {
-            if self.peek().kind == TokenKind::Colon {
-                let n = self.parse_ident()?;
-                Some(n)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        self.expect(TokenKind::Colon)?;
-        let class_name = self.parse_ident()?;
-        let ty = self.parse_expr()?;
-        let mut defs = Vec::new();
-        if self.consume(TokenKind::Where) {
-            while !self.is_eof() && !self.check(&TokenKind::End) && !self.is_decl_start() {
-                if let TokenKind::Ident(_) = &self.current().kind {
-                    if self.peek().kind == TokenKind::Assign {
-                        let method_name = self.parse_ident()?;
-                        self.expect(TokenKind::Assign)?;
-                        let method_body = self.parse_expr()?;
-                        defs.push((method_name, method_body));
-                    } else {
-                        break;
-                    }
-                } else {
-                    break;
-                }
-            }
-        }
-        let end = self.current().span.clone();
-        Ok(Located::new(
-            Decl::InstanceDecl {
-                name,
-                class_name,
-                ty,
-                defs,
-            },
-            start.merge(&end),
-        ))
     }
     /// Parse a section: `section Name ... end Name`
     fn parse_section(&mut self) -> Result<Located<Decl>, ParseError> {
@@ -555,6 +506,7 @@ impl Parser {
                 | TokenKind::Export
                 | TokenKind::Hash
         ) || (self.check(&TokenKind::At) && self.peek().kind == TokenKind::LBracket)
+            || self.at_contextual_decl_start()
     }
     /// Parse universe parameters: `{u, v}` - only when LBrace follows
     fn parse_univ_params(&mut self) -> Result<Vec<String>, ParseError> {
@@ -646,7 +598,10 @@ impl Parser {
                 );
                 expr = Located::new(SurfaceExpr::App(Box::new(app1), Box::new(rhs)), span);
             } else if prec == 100 {
-                if self.can_start_expr() {
+                if self.can_start_expr()
+                    && !self.at_contextual_decl_line_start()
+                    && !self.at_instance_method_start()
+                {
                     let arg = self.parse_app_arg()?;
                     let span = start.merge(&arg.span);
                     expr = Located::new(SurfaceExpr::App(Box::new(expr), Box::new(arg)), span);
@@ -834,7 +789,8 @@ impl Parser {
             }
             TokenKind::Type => {
                 self.advance();
-                if let TokenKind::Ident(u) = &self.current().kind {
+                let level_follows = !self.at_contextual_decl_line_start();
+                if let (TokenKind::Ident(u), true) = (&self.current().kind, level_follows) {
                     let u = u.clone();
                     let end = self.current().span.clone();
                     self.advance();
@@ -864,7 +820,8 @@ impl Parser {
             }
             TokenKind::Sort => {
                 self.advance();
-                if let TokenKind::Ident(u) = &self.current().kind {
+                let level_follows = !self.at_contextual_decl_line_start();
+                if let (TokenKind::Ident(u), true) = (&self.current().kind, level_follows) {
                     let u = u.clone();
                     let end = self.current().span.clone();
                     self.advance();
@@ -1673,3 +1630,8 @@ enum Assoc {
 
 #[cfg(test)]
 mod calc_tests;
+#[cfg(test)]
+mod contextual_ident_tests;
+mod decl_forms;
+#[cfg(test)]
+mod decl_forms_tests;

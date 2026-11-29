@@ -151,7 +151,7 @@ impl BuildExecutor {
         }
         let mut parser = oxilean_parse::Parser::new(tokens);
         let mut decls = Vec::new();
-        loop {
+        while !parser.is_eof() {
             match parser.parse_decl() {
                 Ok(d) => decls.push(d),
                 Err(e) => {

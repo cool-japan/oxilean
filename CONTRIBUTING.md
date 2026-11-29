@@ -1,6 +1,6 @@
 # Contributing to OxiLean
 
-Thank you for your interest in contributing to OxiLean! This document provides guidelines for contributing to our proof assistant (Lean4-like kernel) implemented in Rust. The project consists of 17 crates with over 1.36M lines of Rust code (1,360,584 lines) across 6,168 files, with 33,733 tests.
+Thank you for your interest in contributing to OxiLean! This document provides guidelines for contributing to our proof assistant (Lean4-like kernel) implemented in Rust. The project consists of 17 crates with over 1.36M lines of Rust code (1,369,900 lines) across 6,185 files, with 33,955 tests.
 
 ---
 
@@ -110,9 +110,9 @@ docs: update BLUEPRINT with quotient types section
 
 ### Trust Boundary
 
-**Only `oxilean-kernel` is inside the trust boundary.** When contributing:
+**Only `oxilean-kernel` is inside the trust boundary — and, for `oxilean-verify`, the export reader `oxilean-export`.** When contributing:
 
-1. **Kernel changes** require extra scrutiny — any bug here could cause unsoundness
+1. **Kernel and export-reader changes** require extra scrutiny — any bug here could cause unsoundness
 2. **Parser/Elaborator changes** are less critical — bugs cause proof failure, not unsoundness
 3. **Keep the kernel minimal** — if a feature can be implemented outside the kernel, it should be
 

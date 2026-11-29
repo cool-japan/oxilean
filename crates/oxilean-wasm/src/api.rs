@@ -462,6 +462,9 @@ fn base_keyword_completions() -> Vec<CompletionItem> {
         ("structure", "structure", CompletionKind::Keyword),
         ("class", "type class", CompletionKind::Keyword),
         ("instance", "instance", CompletionKind::Keyword),
+        ("abbrev", "reducible definition", CompletionKind::Keyword),
+        ("example", "anonymous example", CompletionKind::Keyword),
+        ("opaque", "opaque constant", CompletionKind::Keyword),
         ("forall", "universal quantifier", CompletionKind::Keyword),
         ("fun", "lambda", CompletionKind::Keyword),
         ("let", "let binding", CompletionKind::Keyword),
@@ -563,6 +566,33 @@ mod tests {
         assert_eq!(result.declarations.len(), 1);
         assert_eq!(result.declarations[0].name, "myDef");
         assert!(matches!(result.declarations[0].kind, DeclKind::Definition));
+    }
+
+    #[test]
+    fn test_check_new_declaration_forms() {
+        let mut ox = OxiLean::new();
+        let src = "abbrev T : Type := Prop\nexample : Type := Prop\nexample := Prop\nopaque o : Type\ninstance instT : Type := Prop\ninstance (priority := low) : Inhabited Nat := sorry";
+        let result = ox.check(src);
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        let names: Vec<&str> = result
+            .declarations
+            .iter()
+            .map(|d| d.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "T",
+                "_example_1",
+                "_example_2",
+                "o",
+                "instT",
+                "inst_Inhabited"
+            ]
+        );
+        assert!(matches!(result.declarations[4].kind, DeclKind::Instance));
+        // The anonymous instance reports its full type, not only `Nat`.
+        assert_eq!(result.declarations[5].ty, "Inhabited Nat");
     }
 
     #[test]

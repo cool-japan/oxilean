@@ -1,28 +1,57 @@
 # OxiLean
 
-> **Pure Rust Interactive Theorem Prover**
-> An implementation of the Calculus of Inductive Constructions (CiC), inspired by Lean 4
-
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](https://www.rust-lang.org/)
 [![Docs.rs](https://docs.rs/oxilean-kernel/badge.svg)](https://docs.rs/oxilean-kernel)
 [![Crates.io](https://img.shields.io/crates/v/oxilean-kernel.svg)](https://crates.io/crates/oxilean-kernel)
 [![npm](https://img.shields.io/npm/v/@cooljapan/oxilean)](https://www.npmjs.com/package/@cooljapan/oxilean)
 
-> **v0.1.6 — an independent check of the Lean proof of the Riemann Hypothesis.**
-> `oxilean-verify` re-checked every one of the 204,583 declarations of the compact
-> edition of the Lean proof of RH and of GRH for Dirichlet L-functions
-> ([lsernau/grh-lean](https://github.com/lsernau/grh-lean) `72fead10`) —
-> **204,583 verified · 0 unsupported · 0 rejected** — and its new `--compare` mode
-> confirmed that the five theorems prove exactly the challenge statements from
-> `propext`, `Classical.choice` and `Quot.sound` only. A seventh, independent
-> kernel, written in Rust, next to the six that had accepted the proof.
-> **Verification report** (environment, timings, reproduction):
-> [riemann_verified.en.md](riemann_verified.en.md) · 日本語: [riemann_verified.md](riemann_verified.md)
+**The Pure Rust Formal Verification Engine Built for AI Agents, RLVR, and Zero-Install Execution.**
+
+> *Verify the proof, not the author.*
+
+OxiLean is an independent, zero-C++ Lean 4 proof checker and verification stack engineered in **Pure Rust**. Designed for high-concurrency **AI reasoning pipelines**, **autonomous coding agents**, and **in-browser WebAssembly verification**, OxiLean replaces heavy legacy runtimes with a zero-dependency, fuel-bounded Trusted Computing Base (TCB).
+
+[WASM Demo (Kernel in a Tab)](#kernel-in-a-tab-wasm-165-kb-gzip) · [Read the Manifesto](MANIFEST.md) · [Verification Benchmarks](#oxilean-verify--independent-lean-4-proof-checker) · [Sponsor on GitHub](https://github.com/sponsors/cool-japan)
+
+---
+
+### Proven at Scale — Zero C++, Zero External TCB Dependencies
+
+| Metric | Result | What It Proves |
+| :--- | :--- | :--- |
+| **Lean proof of RH / GRH, compact edition** ([lsernau/grh-lean](https://github.com/lsernau/grh-lean) `72fead10`) | **204,583 verified** (`0 unsupported`, `0 rejected`) | Every declaration of the export — the proof and the Mathlib and Lean core beneath it — re-checked by an independent kernel; `--compare` confirms that the five theorems prove exactly the challenge statements, from `propext`, `Classical.choice` and `Quot.sound` only |
+| **Lean 4 Core Library (`Init`)** | **57,277 / 57,277 (100%)** | Every declaration of Lean 4's foundational library verified in 34 seconds on one thread (Apple M3; Lean v4.32.0-rc1 export, 0.1.4 tree) |
+| **Mutation Testing vs Lean's Kernel** | **59,710 mutants / 0 disagreements** | Each theorem's proof checked against another theorem's statement, by OxiLean and by Lean's own kernel: the same 430 accepted, the same 59,118 rejected, 162 declined as `unsupported` — zero false accepts (0.1.4 tree) |
+| **TCB Footprint** | **0 external runtime crates** | Pure Rust (`oxilean-kernel` + `oxilean-export`), `#![forbid(unsafe_code)]` — zero FFI, zero C/C++ |
+| **Deployment Target** | **Native CLI · Rust Crate · WebAssembly** | Embed directly in RL workers, serverless functions, or a browser tab |
+
+The RH / GRH check adds a seventh, independent kernel to the six that Andrew Sutherland reports accepting the same export (Lean's default and paranoid kernels, nanoda, lean4lean, con-leche and con-ron; exports and logs at [math.mit.edu/~drew/shortgrh](https://math.mit.edu/~drew/shortgrh/)). Verification report — environment, timings, reproduction: [riemann_verified.en.md](riemann_verified.en.md) · 日本語: [riemann_verified.md](riemann_verified.md)
+
+---
+
+### Why OxiLean Instead of Legacy Toolchains?
+
+Legacy proof assistants were built for interactive human authoring. OxiLean is built for **automated verification at machine scale**:
+
+* **Built for RLVR & Agent Loops:** Embed directly as a lightweight Rust library (`oxilean_verify::verify_stream`) or subprocess (`--json` report, exit codes) without heavyweight C++ runtimes or gigabyte toolchain caches — start-up takes about 5 ms, where Lean's `leanchecker` takes about 200 ms (Apple M3). Its input is the kernel-level export a Lean toolchain writes (lean4export NDJSON): elaboration and export still happen in Lean, wherever that runs, and the check needs no Lean binary.
+* **Never Hangs Your Cluster:** Every declaration runs under a deterministic, work-based **fuel budget** and, with `--decl-timeout` (30 s in the `corpus` preset), a wall-clock deadline. A pathological AI-generated term that exhausts either is reported `unsupported` by name — never `rejected` — and the run moves on to the next declaration.
+* **Honest Three-Bucket Semantics:** Every check resolves explicitly to `verified`, `unsupported` (with strict dependency cascading), or `rejected`. Unimplemented features are quarantined—never silently accepted.
+* **Zero-Install Browser Verification:** Compile the exact same Pure Rust kernel to WASM (~165 KB gzipped) and verify exported proofs client-side, with 0 bytes uploaded; under node it replays all of Lean core `Init` in 54 s with the native binary's verdicts ([details](#kernel-in-a-tab-wasm-165-kb-gzip)).
+
+---
+
+### Human or AI? The Kernel Doesn't Care.
+
+Unlike legacy ecosystems that reject AI-assisted engineering, **OxiLean is Verification-Gated Open Source**. Patches, benchmarks, and formalizations authored with LLMs or autonomous agents are explicitly welcome.
+
+We enforce a strict boundary:
+* **Peripheral layers** (tooling, integrations, the surface parser and elaborator, agent interfaces) move at AI speed.
+* **The TCB (`oxilean-kernel` / `oxilean-export`)** is protected by the same gates for human and machine contributors alike — the kernel test suite with its negative fixtures (wrong proofs that Lean's kernel rejects and that must stay rejected), zero clippy warnings, and the zero-dependency, `forbid(unsafe_code)` and allow-list gates (`scripts/gate-*.sh`), all run before each release — and is measured beyond them: cargo-fuzz targets on the export reader and replay, a differential run against lean4lean (0 disagreements), and the 59,710-mutant run against Lean's own kernel.
 
 ## Overview
 
-OxiLean is a **memory-safe, high-performance Interactive Theorem Prover (ITP)** written entirely in Rust with zero C/Fortran dependencies. Inspired by Lean 4, it brings formal verification to the Rust ecosystem with:
+OxiLean is also a **memory-safe, high-performance Interactive Theorem Prover (ITP)** written entirely in Rust with zero C/Fortran dependencies. Inspired by Lean 4, it brings formal verification to the Rust ecosystem with:
 
 - **Zero-dependency kernel** -- Trusted Computing Base with zero external crate dependencies
 - **1.36M+ lines of Rust** across 6,185 source files and 17 crates
@@ -93,7 +122,7 @@ declarations, reproduction steps, and the five kernel and CLI changes the
 check led to: **[riemann_verified.en.md](riemann_verified.en.md)**
 (日本語: [riemann_verified.md](riemann_verified.md)).
 
-### Three-bucket semantics (never a wrong verdict)
+### Three-bucket semantics (never a guess)
 
 Every declaration gets exactly one verdict; nothing is skipped silently:
 
@@ -103,6 +132,11 @@ Every declaration gets exactly one verdict; nothing is skipped silently:
 | `unsupported` | a **named** missing feature or limit (e.g. a per-declaration resource limit); the checker declines rather than guess | `0` (counted + named in the report) |
 | `rejected` | **the alarm**: we checked it and it is *not* a proof | `1` |
 | — broken input file, bad flag, I/O error | "this file is broken" is a different conversation than "this proof is wrong" | `2` |
+
+A limit or a missing feature is never a verdict. A bug can still be: three
+nested-inductive shapes that Lean's kernel accepts are rejected (C25, C28 and
+C29 in `TODO_VERIFY.md`; *Known differences* under 0.1.5 in [CHANGELOG.md](CHANGELOG.md)),
+a completeness gap, not a wrong accept.
 
 ### Result on Lean core (`Init`) — re-measured 2026-11-11
 

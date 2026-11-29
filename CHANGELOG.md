@@ -14,6 +14,9 @@ Copyright (c) COOLJAPAN OU (Team KitaSan)
 ### Added
 
 ### Changed
+- Dependencies: `toml` 0.8 → 1.2. Since `toml` 0.9, `toml::Value::from_str` reads a single TOML value, not a document, so `oxilean-build` now parses a workspace manifest into `toml::Table` (regression test `test_parse_manifest_multiline_members`); `oxilake`'s typed `toml::from_str` / `toml::to_string_pretty` needed no change
+- Dependencies: `getrandom` 0.3 → 0.4. On wasm32, `oxilean-wasm` declares a single `getrandom` 0.4 with `wasm_js` instead of the 0.3 and 0.4 shims; `oxiz` no longer pulls in `getrandom` 0.3 (through `ahash`), so 0.3 left the lockfile. `num-bigint` stays at 0.4, which `num-rational` (newest release 0.4.2), `oxiz` and `egg` still require
+- Lints: the workspace is clean under clippy 1.100 as well as 1.95 (`--workspace --all-features --all-targets -- -D warnings`); the fixes in `oxilean-meta`, `oxilean-std`, `oxilean-elab` and the Mathlib compatibility tests change no behaviour
 
 ### Fixed
 

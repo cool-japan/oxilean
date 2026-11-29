@@ -22,14 +22,4 @@ impl CompatStats {
             100.0 * self.parsed_ok as f64 / self.total as f64
         }
     }
-    pub(super) fn merge(&mut self, other: CompatStats) {
-        self.total += other.total;
-        self.parsed_ok += other.parsed_ok;
-        self.files_processed += other.files_processed;
-        for f in other.failures.into_iter().take(3) {
-            if self.failures.len() < 5 {
-                self.failures.push(f);
-            }
-        }
-    }
 }

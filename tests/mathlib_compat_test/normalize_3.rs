@@ -1,6 +1,8 @@
 //! Normalization functions (part 3): list literals, subscripts, sigma, dfinsupp,
 //! type ascriptions, head binders.
 
+use super::normalize_2::find_top_level_assign;
+
 /// Normalize single-element list literals `[a]` in type positions.
 ///
 /// In Lean 4, `[a]` is syntactic sugar for `List.cons a List.nil`.
@@ -337,6 +339,7 @@ pub(super) fn normalize_sigma_in_binders(src: &str) -> String {
                         j += 1;
                     }
                     let body: String = chars[body_start..j].iter().collect();
+                    let body = normalize_sigma_in_binders(&body);
                     let binder: String = chars[binder_start..binder_end].iter().collect();
                     if has_type_ann {
                         // Find the colon position after binder_end, skip past it
@@ -345,7 +348,7 @@ pub(super) fn normalize_sigma_in_binders(src: &str) -> String {
                             .unwrap_or(binder_end);
                         let type_str: String =
                             chars[colon_pos + 1..type_end].iter().collect::<String>();
-                        let type_str = type_str.trim();
+                        let type_str = normalize_sigma_in_binders(type_str.trim());
                         result.push_str(&format!("{kw} (fun ({binder} : {type_str}) -> {body})"));
                     } else {
                         result.push_str(&format!("{kw} (fun {binder} -> {body})"));
@@ -455,7 +458,8 @@ pub(super) fn normalize_dfinsupp_type(src: &str) -> String {
 /// In Lean 4, `def f := (expr : Type)` or `theorem t := show Type from expr`
 /// can cause parsing issues. This strips the ascription after `:=`.
 pub(super) fn strip_term_type_ascriptions(src: &str) -> String {
-    if let Some(assign_pos) = src.find(":= ") {
+    let proof_assign = find_top_level_assign(src).filter(|&p| src[p..].starts_with(":= "));
+    if let Some(assign_pos) = proof_assign {
         let before = &src[..assign_pos + 3];
         let after = src[assign_pos + 3..].trim();
         if after == "sorry" || after.starts_with("sorry ") {
@@ -660,20 +664,8 @@ fn collect_binders_before_colon(s: &str) -> (String, &str) {
             {
                 i += 1;
             }
-            let mut j = i;
-            while j < s_bytes.len() && s_bytes[j] == b' ' {
-                j += 1;
-            }
-            let next_ch = if j < s_bytes.len() { s_bytes[j] } else { 0 };
-            let next_next = if j + 1 < s_bytes.len() {
-                s_bytes[j + 1]
-            } else {
-                0
-            };
-            if next_ch == b':' && next_next != b'=' {
-                i = start;
-                break;
-            }
+            // A bare identifier is an untyped binder, also right before the head colon
+            // (`theorem foo (p : Submodule R A) hmul : P`).
             if let Ok(ident) = std::str::from_utf8(&s_bytes[start..i]) {
                 if !binders.is_empty() {
                     binders.push(' ');

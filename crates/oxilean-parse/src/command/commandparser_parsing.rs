@@ -323,6 +323,14 @@ impl CommandParser {
                     "postfix" => self.parse_notation(NotationKind::Postfix),
                     "derive" | "deriving" => self.parse_derive(),
                     "syntax" => self.parse_syntax(),
+                    // Contextual declaration keywords: handed to the
+                    // declaration parser like `def` / `theorem` above.
+                    "abbrev" | "example" => {
+                        let remaining: Vec<Token> = self.tokens[self.pos..].to_vec();
+                        let mut decl_parser = DeclParser::new(remaining);
+                        let located_decl: Located<Decl> = decl_parser.parse_decl()?;
+                        Ok(Command::Decl(located_decl.value))
+                    }
                     _ => Err(ParseError::new(
                         ParseErrorKind::InvalidSyntax(format!("unknown command: {}", s)),
                         token.span.clone(),
@@ -718,12 +726,42 @@ impl CommandParser {
             span,
         })
     }
-    /// Parse `instance [<name> :] <type> [priority <n>] := <body>` or `by <tactic>`.
+    /// Parse `instance [(priority := <n>)] [<name>] : <type> [priority <n>] := <body>`.
+    ///
+    /// An anonymous instance (`instance : C a := ...`) gets the name `_`.
     pub(super) fn parse_instance(&mut self) -> Result<Command, ParseError> {
         let start_span = self.current_span();
         self.advance();
+        let mut priority = None;
+        if self.check(&TokenKind::LParen)
+            && matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                Some(TokenKind::Ident(s)) if s == "priority")
+            && matches!(
+                self.tokens.get(self.pos + 2).map(|t| &t.kind),
+                Some(TokenKind::Assign)
+            )
+        {
+            self.advance();
+            self.advance();
+            self.advance();
+            if let Some(TokenKind::Nat(n)) = self.current().map(|t| &t.kind) {
+                priority = Some(*n as u32);
+                self.advance();
+            } else {
+                // Symbolic priorities (`low`, `high`, ...) carry no number.
+                while self
+                    .current()
+                    .is_some_and(|t| !matches!(t.kind, TokenKind::RParen | TokenKind::Eof))
+                {
+                    self.advance();
+                }
+            }
+            self.expect(&TokenKind::RParen)?;
+        }
         let name = if self.check_ident("_") {
             self.advance();
+            "_".to_string()
+        } else if self.check(&TokenKind::Colon) {
             "_".to_string()
         } else {
             self.parse_ident()?
@@ -741,7 +779,6 @@ impl CommandParser {
             }
         }
         let ty_str = ty_parts.join(" ");
-        let mut priority = None;
         if self.check_ident("priority") {
             self.advance();
             if let Some(token) = self.current() {

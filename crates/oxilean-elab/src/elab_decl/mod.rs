@@ -14,3 +14,6 @@ pub use functions::*;
 pub use types::*;
 pub use validationerror_traits::*;
 pub use validationwarning_traits::*;
+
+#[cfg(test)]
+mod decl_forms_tests;

@@ -1,9 +1,10 @@
 //! Basic normalization and parsing tests (non-ignore).
 
+use super::extract::extract_statements;
 use super::normalize::normalize_lean4_to_oxilean;
 use super::normalize_2::normalize_bounded_quantifiers;
 use super::normalize_3::{normalize_head_binders, normalize_subscript_indexing};
-use super::test_infra::{extract_single_line_decls, try_parse_decl, try_parse_decl_err};
+use super::test_infra::{try_parse_decl, try_parse_decl_err};
 
 #[test]
 fn test_normalization_basics() {
@@ -89,7 +90,7 @@ open Bar
 namespace Baz
 theorem foo : True := trivial
 "#;
-    let decls = extract_single_line_decls(content);
+    let decls = extract_statements(content);
     assert!(
         !decls.is_empty(),
         "Should extract at least some declarations"
@@ -279,9 +280,9 @@ fn test_diag_error_categories() {
                     Ok(c) => c,
                     Err(_) => continue,
                 };
-                let decls = extract_single_line_decls(&content);
+                let decls = extract_statements(&content);
                 for decl in &decls {
-                    let normalized = normalize_lean4_to_oxilean(decl);
+                    let normalized = super::normalize_heads::normalize_statement(decl);
                     *total += 1;
                     match try_parse_decl_err(&normalized) {
                         Ok(()) => {
@@ -371,10 +372,10 @@ fn test_by_let_in_type_stripped() {
     );
 }
 
-/// Test that `let _ :=` in type position is stripped.
+/// Test that `let _ := v; body` in type position is translated, not dropped.
 #[test]
-fn test_let_in_type_stripped() {
-    let input = "theorem smul_toAlgebra (r : R) (s : S) : let _ := RingHom.toAlgebra i";
+fn test_let_in_type_translated() {
+    let input = "theorem smul_toAlgebra (r : R) (s : S) : let _ := RingHom.toAlgebra i; r • s = i r * s := sorry";
     let normalized = normalize_lean4_to_oxilean(input);
     eprintln!("NORM: {normalized}");
     let result = try_parse_decl_err(&normalized);
@@ -467,9 +468,9 @@ fn diag_categorize_failures() {
                     Err(_) => continue,
                 };
                 *fc += 1;
-                let decls = super::test_infra::extract_single_line_decls(&content);
+                let decls = super::extract::extract_statements(&content);
                 for decl in &decls {
-                    let normalized = normalize_lean4_to_oxilean(decl);
+                    let normalized = super::normalize_heads::normalize_statement(decl);
                     if !super::test_infra::try_parse_decl(&normalized) {
                         *tf += 1;
                         let err = match super::test_infra::try_parse_decl_err(&normalized) {
