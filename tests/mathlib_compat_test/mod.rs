@@ -22,6 +22,7 @@ mod tests_categories;
 mod tests_regress_bars;
 mod tests_regress_bigops;
 mod tests_regress_binders;
+mod tests_regress_blocks;
 mod tests_regress_filters;
 mod tests_regress_integrals;
 mod tests_regress_lets;
