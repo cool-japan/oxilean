@@ -3,17 +3,16 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use super::normalize_2::{
-    normalize_big_prod_sum, normalize_bounded_forall, normalize_bounded_quantifiers,
-    normalize_default_binder_values, normalize_exists_quantifier, normalize_exists_unique,
-    normalize_fun_bare_binders, normalize_inline_by, normalize_lean_method_names,
-    normalize_subtype_braces, parenthesize_bare_forall_binders, parenthesize_dot_exprs,
-    replace_proof_with_sorry, strip_attributes, strip_explicit_at_prefix,
+    normalize_big_prod_sum, normalize_default_binder_values, normalize_exists_quantifier,
+    normalize_exists_unique, normalize_fun_bare_binders, normalize_inline_by,
+    normalize_lean_method_names, normalize_subtype_braces, parenthesize_bare_forall_binders,
+    parenthesize_dot_exprs, replace_proof_with_sorry, strip_attributes, strip_explicit_at_prefix,
     strip_universe_annotations, strip_where_block,
 };
 use super::normalize_3::{
     normalize_dfinsupp_type, normalize_fun_comma_lambda, normalize_head_binders,
-    normalize_list_literal_in_type, normalize_sigma_in_binders, normalize_subscript_indexing,
-    strip_term_type_ascriptions, strip_tick_subscript,
+    normalize_list_literal_in_type, normalize_sigma_in_binders, strip_term_type_ascriptions,
+    strip_tick_subscript,
 };
 use super::normalize_bars::{
     brace_literal_shape, build_set_literal, has_depth0_char, normalize_bar_notations, BraceShape,
@@ -22,15 +21,14 @@ use super::normalize_bigops::{
     normalize_scoped_big_operators, parenthesize_nested_binder_types,
     split_multi_name_sigma_binders,
 };
-use super::normalize_binders::{
-    annotate_untyped_head_binders, matching_close_bracket, normalize_quote_macro,
-};
+use super::normalize_binders::{annotate_untyped_head_binders, normalize_quote_macro};
 use super::normalize_filters::normalize_filter_binders;
 use super::normalize_lets::{binder_keyword_at, normalize_let_terms};
 use super::normalize_postfix::{
     normalize_cdot_projection_fn, normalize_forall_not_mem_binder,
     normalize_postfix_part_projection, rename_keyword_field_names,
 };
+use super::normalize_quantifiers::{normalize_binder_chain_groups, normalize_binder_predicates};
 use super::normalize_symbols::{
     normalize_carrier_lift_prefix, normalize_restricted_product, normalize_symbol_words,
 };
@@ -69,17 +67,22 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     // Block terms (`match`, `fun |`, `do`, `calc`) reach the parser intact
     let s = super::normalize_matches::protect_block_terms(&s);
     let s = annotate_untyped_head_binders(&s);
+    let s = super::normalize_chains::tactic_type_to_term(&s);
     let s = parenthesize_nested_binder_types(&s);
     let s = split_multi_name_sigma_binders(&s);
     let s = normalize_scoped_big_operators(&s);
     let s = normalize_bar_notations(&s); // |a|, {t | bs}, μ[|s], e(p|R), Proj| U, a | b
+    let s = normalize_cdot_projection_fn(&s); // (f ·.1) → (fun cdot_arg -> f cdot_arg.1)
     let s = normalize_metaprogramming(&s);
     // Term syntax: `open scoped X in t` → `t`, `return e` → `pure e`, `a == b` → `a BEq b`
     let s = strip_term_open_in(&s);
     let s = normalize_return_term(&s);
     let s = normalize_beq_operator(&s);
     let s = super::normalize_integrals::normalize_integral_notations(&s); // ∫ᵛ … ∂[B; μ], ∂ a, ∂_{v}
-                                                                          // Replace Unicode prime with ASCII apostrophe (valid in identifiers)
+    let s = normalize_restricted_product(&s); // Πʳ i, [R i, A i]_[𝓕]
+    let s = super::normalize_postfix::normalize_postfix_type_notations(&s); // Cᵒᵖ → (Opposite C)
+    let s = super::normalize_operands::normalize_bracket_operands(&s); // →ₗ[R], =O[l], R[X], Cᵒᵖ
+                                                                       // Replace Unicode prime with ASCII apostrophe (valid in identifiers)
     let s = s.replace('\u{2032}', "'"); // ′ → '
                                         // Greek letters as identifiers
     let s = s.replace('\u{0393}', "Gamma"); // Γ → Gamma
@@ -95,11 +98,8 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace('\u{211A}', "Rat");
     let s = s.replace('\u{2102}', "Complex");
     let s = normalize_carrier_lift_prefix(&s); // ↧X → (CatOf X)
-    let s = normalize_restricted_product(&s); // Πʳ i, [R i, A i]_[𝓕]
     let s = normalize_symbol_words(&s); // ⋔, ^^, +-+, !₂[
-                                        // Exterior algebra arrow notation: [⋀^ι]→ₗ[R] → LinearMap
-    let s = normalize_exterior_arrow(&s);
-    // Partial function arrow →. must come before generic → replacement
+                                        // Partial function arrow →. must come before generic → replacement
     let s = s.replace("\u{2192}.", " PartialFun ");
     // Arrow+subscript+bracket operators (must come before generic → replacement)
     let s = normalize_arrow_subscript_brackets(&s);
@@ -136,7 +136,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace('\u{2A06}', " ISup ");
     let s = s.replace('\u{2A05}', " IInf ");
     let s = normalize_finsum_finprod(&s);
-    let s = strip_filtered_tprod_tsum(&s); // ∏'[L] → TProd, ∑'[L] → Tsum (before bare ∏'/∑')
     let s = s.replace("\u{220F}'", " TProd "); // ∏' tprod (infinite product)
     let s = s.replace("\u{2211}'", " Tsum "); // ∑' tsum (infinite sum)
                                               // Strip superscript markers from ∏/∑ before converting to BigProd/BigSum
@@ -217,7 +216,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace('\u{298B}', "("); // ⦋ left subscript bracket → (
     let s = s.replace('\u{298C}', ")"); // ⦌ right subscript bracket → )
     let s = s.replace('\u{22A0}', " TensorProd2 "); // ⊠ tensor product (categorical)
-    let s = s.replace('\u{22C0}', " BigWedge "); // ⋀ big wedge / exterior power
     let s = s.replace('\u{222F}', " SurfaceIntegral "); // ∯ surface integral
     let s = s.replace('\u{22A1}', " BoxDot "); // ⊡ boxed dot operator
     let s = s.replace('\u{291E}', " RightArrow2 "); // ⤞ rightwards two-headed arrow
@@ -246,7 +244,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace('\u{25CB}', " DisjSups "); // ○ disjoint suprema
     let s = s.replace('\u{25C3}', " ShelfAct "); // ◃ shelf/rack action
     let s = s.replace('\u{2A33}', " Nmul "); // ⨳ smash product / Nmul
-    let s = s.replace('\u{2A02}', " BigTensorProd "); // ⨂ big tensor product
     let s = s.replace('\u{27F9}', " LongImpl "); // ⟹ long double arrow (impl)
     let s = s.replace('\u{223C}', " SimRel "); // ∼ similarity relation
     let s = s.replace('\u{22A8}', " Models "); // ⊨ models/satisfies
@@ -261,14 +258,11 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace('\u{2118}', "WeierstrassP"); // ℘ Weierstrass P function
     let s = s.replace('\u{229B}', " CircledAst "); // ⊛ circled asterisk (Day convolution)
     let s = s.replace('\u{229A}', " CircComp "); // ⊚ circled ring operator (composition)
-    let s = s.replace("=\u{1DA0}", " FilterEventualEq "); // =ᶠ filter eventual equality (before ᶜ→Compl)
     let s = normalize_math_flat_parens(&s); // ⟮...⟯ → strip content
     let s = s.replace('\u{29CF}', " GameLF "); // ⧏ game less-fuzzy
     let s = s.replace('\u{29D0}', " GameGF "); // ⧐ game greater-fuzzy
                                                // Strip combining diacritical marks (U+0300-U+036F) — OxiLean lexer can't handle them
     let s = strip_combining_marks(&s);
-    // Landau notation: =O[...] → IsBigO, =o[...] → IsLittleO
-    let s = normalize_landau_notation(&s);
     let s = s.replace("\u{27C2}\u{2098}", " MutSing "); // ⟂ₘ mutually singular (BEFORE ⟂)
     let s = s.replace('\u{27C2}', " Perp "); // ⟂ perpendicular
                                              // Mathematical alphanumeric symbols
@@ -335,7 +329,7 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace("forall*", "forall");
     let s = s.replace("exists*", "exists");
     let s = normalize_norm_notation(&s);
-    let s = normalize_postfix_part_projection(&s); // (e)⁺.f → (PosPart (e)).f
+    let s = normalize_postfix_part_projection(&s); // ‖x‖₊ → (NNNorm x), ‖x‖ₑ → (ENorm x)
     let s = s.replace('₆', "6");
     let s = s.replace('₇', "7");
     let s = s.replace('₈', "8");
@@ -380,7 +374,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace("≃+", " AddEquiv ");
     let s = s.replace("≃*", " MulEquiv ");
     let s = s.replace("≃o", " OrderIso ");
-    let s = normalize_equiv_subscript_brackets(&s);
     let s = s.replace("\u{2243}\u{209B}\u{2097}", " SemilinearEquiv "); // ≃ₛₗ bare
     let s = s.replace("≃ₗ", " LinearEquiv ");
     let s = s.replace('\u{2243}', " Equiv ");
@@ -419,11 +412,11 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     // Strip `&` (Lean 4 borrow/reference/vector projection like `v &0`)
     let s = s.replace('&', " ");
     let s = s.replace("<+:", " IsPrefix ");
-    let s = strip_mod_bracket_notation(&s);
     let s = s.replace(" <| ", " ");
     let s = s.replace(" |> ", " ");
     let s = s.replace("|>.", " ");
     let s = normalize_abs_val_notation(&s);
+    let s = super::normalize_bars::group_bracket_word_contents(&s); // (Norm f x) → (Norm (f x))
     let s = s.replace('\u{2308}', "(ceil ");
     let s = s.replace('\u{2309}', ")");
     let s = s.replace('\u{230A}', "(floor ");
@@ -447,7 +440,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace(" // ", " Subtype ");
     let s = s.replace(" /. ", " RatDiv ");
     let s = s.replace(" $ ", " ");
-    let s = normalize_matrix_literal(&s); // Must run BEFORE ![] and ![
     let s = s.replace("![]", "VectorNil");
     let s = s.replace("![", "MatVec [");
     let s = s.replace("{#", "{ #").replace("\u{00AC}#", "\u{00AC} #"); // {#s}, ¬#s → ` Card ` below
@@ -474,7 +466,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = normalize_fun_comma_lambda(&s); // fun x, body → fun x -> body (after => → ->)
     let s = strip_where_block(&s);
     let s = normalize_let_terms(&s); // `let x := v; b` → `let x := v in b`, `letI`/`haveI`
-    let s = strip_named_args(&s);
     let s = replace_proof_with_sorry(&s);
     // Normalize struct literal bodies: `:= { field := val }` -> `:= sorry`
     let s = normalize_struct_literal_body(&s);
@@ -482,7 +473,7 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     // e.g. `def f : T | pat1 -> body1 | pat2 -> body2` → `def f : T := sorry`
     let s = strip_equation_branches(&s);
     // Strip empty type ascriptions: `(expr :)` → `(expr)` (Lean 4 coercion idiom)
-    let s = s.replace(" :)", ")");
+    let s = super::normalize_chains::strip_empty_ascription(&s);
     // Strip `?` from identifiers (Lean 4 optional/tactic syntax names like `elabrw??Command`)
     let s = s.replace('?', "");
     // Strip backtick from identifiers (Lean 4 name quoting)
@@ -524,7 +515,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = normalize_semicolons_in_parens(&s);
     let s = s.replace("#check ", "-- #check ");
     let s = s.replace("#eval ", "-- #eval ");
-    let s = normalize_cdot_projection_fn(&s); // (f ·.1) → (fun cdot_arg -> f cdot_arg.1)
     let s = normalize_numeric_field_access(&s);
     let s = s.replace(" <+~ ", " Subperm "); // <+~ subperm (BEFORE <+)
     let s = s.replace("<+~ ", " Subperm "); // <+~ at start
@@ -537,19 +527,15 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace(" // ", " suchThat ");
     let s = normalize_quantifier_brace_binders(&s); // `∀ (n) {a b},` → `∀ (n) (a b),`
     let s = normalize_set_literals(&s);
-    // Formal power series: R[[X]] → R[X] (list literals of lists are left intact)
-    let s = normalize_double_brackets(&s);
     let s = s.replace('\u{2039}', "( ");
     let s = s.replace('\u{203A}', " )");
     let s = s.replace('\u{21A5}', " coe_subtype ");
     let s = s.replace('\u{2191}', " coe ");
     let s = s.replace('\u{2193}', " coe_down ");
     let s = normalize_cons_without_spaces(&s);
-    let s = normalize_filter_restriction(&s);
     let s = space_before_comparison_ops(&s);
-    let s = normalize_bounded_quantifiers(&s);
     let s = normalize_forall_not_mem_binder(&s); // ∀ i ∉ s, P → ∀ (i : _) (_ : i NotMem s), P
-    let s = normalize_bounded_forall(&s);
+    let s = normalize_binder_predicates(&s); // ∀ x ∈ s, P → ∀ (x : _), x  Mem  s -> P
     let s = normalize_finset_card_notation(&s);
     let s = normalize_set_builder_notation(&s);
     let s = normalize_with_filter(&s);
@@ -563,9 +549,7 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = normalize_bare_big_quantifiers(&s);
     let s = normalize_big_prod_sum(&s);
     let s = normalize_bare_big_quantifiers(&s);
-    let s = normalize_tensor_subscript_brackets(&s);
     let s = normalize_bare_big_quantifiers(&s);
-    let s = normalize_subscript_indexing(&s);
     let s = strip_tick_subscript(&s); // Strip 'ident after ] or ) (proof obligation annotations)
     let s = normalize_list_literal_in_type(&s);
     // Normalize empty list literal `[]` → `ListNil` (after list_literal and subscript normalizations)
@@ -574,7 +558,7 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = normalize_default_binder_values(&s);
     let s = normalize_fun_bare_binders(&s);
     let s = normalize_dfinsupp_type(&s);
-    let s = normalize_dite(&s);
+    let s = super::normalize_chains::normalize_dependent_if(&s);
     let s = normalize_if_then_else(&s);
     let s = normalize_head_binders(&s);
     let s = strip_term_type_ascriptions(&s);
@@ -584,10 +568,7 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = normalize_exists_unique(&s);
     let s = normalize_exists_quantifier(&s);
     let s = normalize_exists_quantifier(&s); // second pass for nested ∃
-    let s = strip_typeclass_forall_brackets(&s);
-    //let s = strip_remaining_instance_brackets(&s);
-    let s = strip_quantifier_binder_groups(&s);
-    let s = strip_prop_condition_binders(&s);
+    let s = normalize_binder_chain_groups(&s); // ∀ (f : T) [C f], P → ∀ (f : T) (_ : C f), P
     let s = parenthesize_bare_forall_binders(&s);
     let s = normalize_sigma_in_binders(&s);
     // Rename `.then` → `.then_` to avoid keyword clash (then is if/then/else keyword)
@@ -598,11 +579,9 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = rename_keyword_field_names(&s); // x.class → x.class_
     let s = parenthesize_dot_exprs(&s);
     // Strip `.method` calls on complex (non-ident) expressions: `) .method` → `) `
-    let s = strip_paren_dot_method(&s);
+    let s = super::normalize_chains::keep_paren_dot_method(&s);
     // Strip restriction bar `)|` → `) ` after dot-expr parenthesization
     let s = s.replace(")| ", ") ");
-    // Strip bounded quantifiers in fun binders: `fun (r > 0) ->` → `fun r ->`
-    let s = normalize_fun_bounded_binders(&s);
     // Second pass: handle nested set builders exposed after }.field stripping
     let s = normalize_set_builder_notation(&s);
     let s = normalize_singleton_sets(&s);
@@ -616,7 +595,7 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     // Strip `!` postfix from identifiers (Lean 4 syntax like `l1!`, `l2!`)
     let s = normalize_exclamation_postfix(&s);
     // Strip `bif ... then ... else ...` → `sorry` (Boolean if)
-    let s = normalize_bif(&s);
+    let s = super::normalize_chains::normalize_bif_cond(&s);
     // Normalize operator sections: (*), (+), (-), etc. → named functions
     let s = s.replace("(*)", "mul_op");
     let s = s.replace("(+)", "add_op");
@@ -624,7 +603,7 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace("(/)", "div_op");
     // Strip `singleton (...)` artifacts of implicit lambda binders: `fun {_ _}` → `fun ((_ _))`
     let s = s.replace("fun (singleton (", "fun ((");
-    // Normalize `[ident` artifacts from subscript stripping (like `[L` or `[l`)
+    // `Append [x]` → `Append (x)`
     let s = normalize_bracket_ident_artifact(&s);
     // Fix `hole_0` → `_` (wildcard/hole)
     let s = s.replace("hole_0", "_");
@@ -1440,67 +1419,6 @@ fn normalize_exclamation_postfix(src: &str) -> String {
     result
 }
 
-/// Normalize `bif ... then ... else ...` (Boolean if) → replace whole construct with `sorry`.
-///
-/// OxiLean parser doesn't handle `bif`. Replace `bif P then A else B` with `sorry`.
-fn normalize_bif(src: &str) -> String {
-    if !src.contains("bif ") {
-        return src.to_string();
-    }
-    // Simple approach: find `bif ` and replace until matching close or end
-    let mut result = src.to_string();
-    while let Some(pos) = result.find("bif ") {
-        // Check it's at a word boundary
-        if pos > 0 {
-            let prev = result.as_bytes()[pos - 1];
-            if prev.is_ascii_alphanumeric() || prev == b'_' {
-                // Not a word boundary, skip
-                break;
-            }
-        }
-        // Find the extent of the bif expression
-        let after = &result[pos..];
-        let chars: Vec<char> = after.chars().collect();
-        let clen = chars.len();
-        let mut j = 4; // skip "bif "
-        let mut depth = 0usize;
-        let mut found_else = false;
-        while j < clen {
-            match chars[j] {
-                '(' | '[' | '{' => {
-                    depth += 1;
-                    j += 1;
-                }
-                ')' | ']' | '}' if depth == 0 => break,
-                ')' | ']' | '}' => {
-                    depth = depth.saturating_sub(1);
-                    j += 1;
-                }
-                'e' if depth == 0 && j + 4 <= clen => {
-                    let word: String = chars[j..j + 4].iter().collect();
-                    if word == "else" {
-                        found_else = true;
-                    }
-                    j += 1;
-                }
-                _ => j += 1,
-            }
-        }
-        if found_else {
-            let end_byte: usize = after
-                .char_indices()
-                .nth(j)
-                .map(|(i, _)| i)
-                .unwrap_or(after.len());
-            let replacement = format!("{}sorry{}", &result[..pos], &result[pos + end_byte..]);
-            result = replacement;
-        } else {
-            break;
-        }
-    }
-    result
-}
-
 /// Normalize empty list literal `[]` → `List.nil` in expression positions.
 ///
 /// After normalization, `[]` can appear in type expressions. OxiLean parser
@@ -1520,13 +1438,8 @@ fn normalize_empty_list_literal(src: &str) -> String {
     result
 }
 
-/// Normalize bracket-identifier artifacts from subscript stripping.
-///
-/// After `normalize_subscript_indexing` strips `ident[idx]` → `ident`,
-/// some cases produce `[ident` artifacts. Strip these.
+/// A list literal after `Append`: `l Append [a]` → `l Append (a)`.
 fn normalize_bracket_ident_artifact(src: &str) -> String {
-    // Pattern: `= [L` or `= [l` where [ was left over
-    // Also: `Append [ident...] → `Append (ident...)` (convert bracket list to parens)
     let mut result = src.to_string();
     // `Append [expr]` → `Append (expr)` (list literal in append context)
     if result.contains("Append [") {
@@ -1669,75 +1582,6 @@ fn balance_parens_before_sorry(src: &str) -> String {
         }
     }
     src.to_string()
-}
-
-/// Strip `.method` calls on complex (non-identifier) expressions.
-///
-/// After `parenthesize_dot_exprs` handles `ident.method` → `(ident.method)`,
-/// some `.method` patterns remain on non-identifier expressions like `(expr) .method`.
-/// Strip these to just `(expr)` since OxiLean can't handle them.
-fn strip_paren_dot_method(src: &str) -> String {
-    if !src.contains(") .") && !src.contains(").") && !src.contains(" .") {
-        return src.to_string();
-    }
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < len {
-        // Pattern 1: `) .method` (with space)
-        if chars[i] == ')' && i + 2 < len && chars[i + 1] == ' ' && chars[i + 2] == '.' {
-            let mut j = i + 3;
-            if j < len && (chars[j].is_alphabetic() || chars[j] == '_') {
-                while j < len && (chars[j].is_alphanumeric() || chars[j] == '_' || chars[j] == '\'')
-                {
-                    j += 1;
-                }
-                result.push(')');
-                i = j;
-                continue;
-            }
-        }
-        // Pattern 2: `).method` (no space) -- also strip the dot-method access
-        if chars[i] == ')' && i + 1 < len && chars[i + 1] == '.' {
-            let mut j = i + 2;
-            if j < len && (chars[j].is_alphabetic() || chars[j] == '_') {
-                while j < len && (chars[j].is_alphanumeric() || chars[j] == '_' || chars[j] == '\'')
-                {
-                    j += 1;
-                }
-                result.push(')');
-                i = j;
-                continue;
-            }
-        }
-        // Pattern 3: `ident .method` -- strip space-dot-method after identifier
-        // Only when preceded by an alphanumeric/underscore/quote (end of ident)
-        if i > 0
-            && chars[i] == ' '
-            && i + 2 < len
-            && chars[i + 1] == '.'
-            && chars[i + 2].is_alphabetic()
-        {
-            let prev = chars[i - 1];
-            if prev.is_alphanumeric() || prev == '_' || prev == '\'' {
-                // Check this isn't inside a forall/fun binder list (don't strip `.` that's part of dot notation)
-                // Only strip if the dot-method is followed by space, paren, or end
-                let mut j = i + 2;
-                while j < len && (chars[j].is_alphanumeric() || chars[j] == '_' || chars[j] == '\'')
-                {
-                    j += 1;
-                }
-                // Skip the space and dot-method, keep the space
-                result.push(' ');
-                i = j;
-                continue;
-            }
-        }
-        result.push(chars[i]);
-        i += 1;
-    }
-    result
 }
 
 /// Extended destructuring binder normalization.
@@ -1903,7 +1747,9 @@ fn find_expr_end(src: &str) -> usize {
 }
 
 fn fix_sorry_inside_parens(src: &str) -> String {
-    if let Some(pos) = src.find(":= sorry") {
+    if let Some(pos) =
+        super::normalize_2::find_top_level_assign(src).filter(|&p| src[p..].starts_with(":= sorry"))
+    {
         let after = src[pos + 8..].trim();
         if !after.is_empty()
             && (after.starts_with(')') || after.starts_with(']') || after.starts_with('}'))
@@ -1968,117 +1814,6 @@ fn normalize_implicit_arrow_binders(src: &str) -> String {
         }
     }
     result
-}
-
-/// Strip comparison bounds from fun binders: `fun (r > 0) ->` → `fun r ->`.
-/// Also handles multi-binder: `fun (i) (j >= i) ->` → `fun (i) j ->`.
-/// Also handles bare: `fun a ≤ c -> body` → `fun a -> body`.
-/// BigInter/ISup etc. can produce bounded quantifiers inside fun binders.
-fn normalize_fun_bounded_binders(src: &str) -> String {
-    if !src.contains("fun ") {
-        return src.to_string();
-    }
-    let mut result = src.to_string();
-    let cmps: &[&str] = &[
-        " > ",
-        " < ",
-        " >= ",
-        " <= ",
-        " != ",
-        " Mem ",
-        " \u{2265} ",
-        " \u{2264} ",
-    ];
-    for cmp in cmps {
-        loop {
-            let changed = try_strip_fun_bounded_binder(&mut result, cmp);
-            if !changed {
-                break;
-            }
-        }
-    }
-    result
-}
-
-/// Try to strip one bounded binder from a fun expression.
-/// Returns true if a change was made.
-fn try_strip_fun_bounded_binder(result: &mut String, cmp: &str) -> bool {
-    let cmp_pos = match result.find(cmp) {
-        Some(p) => p,
-        None => return false,
-    };
-    // Case 1: Parenthesized — `(ident CMP expr)` after fun context
-    let before = result[..cmp_pos].to_string();
-    if let Some(paren_pos) = before.rfind('(') {
-        let ident_str = before[paren_pos + 1..].trim().to_string();
-        if !ident_str.is_empty()
-            && ident_str
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '_' || c == '\'')
-        {
-            let before_paren = result[..paren_pos].trim_end().to_string();
-            let is_fun_context = before_paren.ends_with("fun")
-                || before_paren.ends_with(')')
-                || before_paren.ends_with(']');
-            if is_fun_context {
-                let after_cmp = result[cmp_pos + cmp.len()..].to_string();
-                let mut depth = 0usize;
-                let mut close_pos = None;
-                for (i, ch) in after_cmp.char_indices() {
-                    match ch {
-                        '(' | '[' | '{' => depth += 1,
-                        ')' if depth == 0 => {
-                            close_pos = Some(i);
-                            break;
-                        }
-                        ')' | ']' | '}' => depth = depth.saturating_sub(1),
-                        _ => {}
-                    }
-                }
-                if let Some(cp) = close_pos {
-                    let full_end = cmp_pos + cmp.len() + cp + 1;
-                    *result = format!(
-                        "{}{} {}",
-                        &result[..paren_pos],
-                        ident_str,
-                        &result[full_end..]
-                    );
-                    return true;
-                }
-            }
-        }
-    }
-    // Case 2: Bare — `fun ident CMP expr ->` (no parens around the bounded binder)
-    let before_trimmed = before.trim_end().to_string();
-    if let Some(sp) = before_trimmed.rfind(' ') {
-        let ident_str = before_trimmed[sp + 1..].to_string();
-        let before_ident = before_trimmed[..sp].trim_end().to_string();
-        if !ident_str.is_empty()
-            && ident_str
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '_' || c == '\'')
-            && before_ident.ends_with("fun")
-        {
-            let after_cmp = result[cmp_pos + cmp.len()..].to_string();
-            if let Some(arrow_pos) = after_cmp.find("->") {
-                let ident_byte_start = {
-                    // Find byte position of ident in original result
-                    let trimmed_start = before.trim_end().len() - before_trimmed.len();
-                    let _ = trimmed_start;
-                    sp + 1
-                };
-                let full_end = cmp_pos + cmp.len() + arrow_pos;
-                *result = format!(
-                    "{}{} {}",
-                    &result[..ident_byte_start],
-                    ident_str,
-                    &result[full_end..]
-                );
-                return true;
-            }
-        }
-    }
-    false
 }
 
 /// Normalize destructuring binders: `fun ((a, b) : T) ->` → `fun (ab_ : T) ->`
@@ -2200,8 +1935,7 @@ fn rename_keyword_fields(src: &str) -> String {
     let keywords = [".then", ".end", ".from", ".Type", ".Func"];
     let mut s = rename_keyword_field(src, "structure");
     for kw in &keywords {
-        let replacement = format!("{}_", kw);
-        s = s.replace(kw, &replacement);
+        s = rename_keyword_field(&s, &kw[1..]);
     }
     s
 }
@@ -2463,39 +2197,6 @@ pub(super) fn normalize_filter_var_part(vars: &str) -> String {
         result
     }
 }
-/// Normalize `∑ᶠ`/`∏ᶠ` finsum/finprod notation.
-/// Strip filtered tprod/tsum: `∏'[L] b, f b` → `TProd b, f b`, `∑'[L] b, f b` → `Tsum b, f b`
-fn strip_filtered_tprod_tsum(src: &str) -> String {
-    let mut result = src.to_string();
-    for (pat, repl) in [("\u{220F}'", " TProd "), ("\u{2211}'", " Tsum ")] {
-        while let Some(pos) = result.find(&format!("{pat}[")) {
-            let after_bracket = pos + pat.len() + 1; // position after '['
-                                                     // Find matching ']'
-            let mut depth = 1;
-            let mut end = after_bracket;
-            for ch in result[after_bracket..].chars() {
-                match ch {
-                    '[' => depth += 1,
-                    ']' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-                end += ch.len_utf8();
-            }
-            if depth == 0 {
-                // Replace ∏'[...] with TProd
-                result = format!("{}{}{}", &result[..pos], repl, &result[end + 1..]);
-            } else {
-                break;
-            }
-        }
-    }
-    result
-}
 fn normalize_finsum_finprod(src: &str) -> String {
     let s = src.replace("\u{2211}\u{1DA0}", " BigSum ");
     let s = s.replace("\u{220F}\u{1DA0}", " BigProd ");
@@ -2518,7 +2219,6 @@ fn normalize_bare_big_quantifiers(src: &str) -> String {
         "AvgIntegralInv",
         "ContourIntegral",
         "CurveIntegral",
-        "BigTensorProd",
         "BigDirectSum",
         "DFinsupp",
     ] {
@@ -2823,26 +2523,6 @@ fn normalize_subtype_sets(src: &str) -> String {
         } else {
             result.push(chars[i]);
             i += 1;
-        }
-    }
-    result
-}
-/// Strip modular arithmetic bracket notation: `[ZMOD n]`, `[MOD n]`, `[PMOD n]`.
-///
-/// Lean 4: `a ≡ b [MOD n]` uses bracket notation for modular congruence.
-/// OxiLean has no such syntax — strip the brackets entirely.
-fn strip_mod_bracket_notation(s: &str) -> String {
-    let mut result = s.to_string();
-    for prefix in &["[ZMOD", "[MOD", "[PMOD", "[NMOD"] {
-        while let Some(start) = result.find(prefix) {
-            if let Some(end_offset) = result[start..].find(']') {
-                let end = start + end_offset + 1;
-                let before = result[..start].trim_end().to_string();
-                let after = result[end..].trim_start().to_string();
-                result = format!("{} {}", before, after);
-            } else {
-                break;
-            }
         }
     }
     result
@@ -3329,272 +3009,6 @@ fn normalize_postfix_primorial(src: &str) -> String {
     result
 }
 
-/// Strip typeclass instance brackets containing forall: `[∀ i : T, P i]` → empty.
-fn strip_typeclass_forall_brackets(src: &str) -> String {
-    if !src.contains('[') {
-        return src.to_string();
-    }
-    let mut result = String::with_capacity(src.len());
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut i = 0;
-    while i < len {
-        if chars[i] == '[' {
-            // Check if we're in a forall/exists binder context:
-            // look backward for `forall`/`∀`/`)` possibly with spaces
-            let trimmed = result.trim_end();
-            let in_quantifier = trimmed.ends_with(')')
-                || trimmed.ends_with('\u{2200}')
-                || trimmed.ends_with("forall")
-                || trimmed.ends_with("exists");
-            if in_quantifier {
-                // Check what's inside the bracket
-                let bracket_start = i;
-                let mut depth = 1usize;
-                let mut j = i + 1;
-                while j < len && depth > 0 {
-                    match chars[j] {
-                        '[' => depth += 1,
-                        ']' => depth -= 1,
-                        _ => {}
-                    }
-                    j += 1;
-                }
-                if depth == 0 {
-                    let inner: String = chars[bracket_start + 1..j - 1].iter().collect();
-                    // Strip typeclass instance binders: `[∀...]`, `[(expr)]`, `[inst : T]`
-                    // These are instance binders that OxiLean doesn't handle
-                    let inner_trimmed = inner.trim();
-                    let is_typeclass_skip = inner_trimmed.starts_with('\u{2200}')
-                        || inner_trimmed.starts_with("forall")
-                        || inner_trimmed.starts_with('(')
-                        || !inner_trimmed.contains(':');
-                    if is_typeclass_skip {
-                        // Skip the entire bracket group
-                        i = j;
-                        continue;
-                    }
-                    // Named typeclass binder `[inst : T]` → convert to `(inst : T)`
-                    if inner_trimmed.contains(':') {
-                        result.push('(');
-                        result.push_str(inner_trimmed);
-                        result.push(')');
-                        i = j;
-                        continue;
-                    }
-                }
-            }
-        }
-        result.push(chars[i]);
-        i += 1;
-    }
-    result
-}
-
-/// Strip remaining `[ClassName Arg1 Arg2]` instance brackets that weren't caught
-/// by `strip_typeclass_forall_brackets` (which only triggers in quantifier context).
-/// These are typeclass instance binders that appear after type names or in other positions.
-/// Only strips brackets whose content starts with an uppercase letter (typeclass name pattern)
-/// and contains no commas at depth 0 (to avoid stripping list literals).
-#[allow(dead_code)]
-fn strip_remaining_instance_brackets(src: &str) -> String {
-    if !src.contains('[') {
-        return src.to_string();
-    }
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < len {
-        if chars[i] == '[' {
-            let bracket_start = i;
-            let mut depth = 1usize;
-            let mut j = i + 1;
-            let mut has_comma_at_depth1 = false;
-            while j < len && depth > 0 {
-                match chars[j] {
-                    '[' => depth += 1,
-                    ']' => depth -= 1,
-                    ',' if depth == 1 => has_comma_at_depth1 = true,
-                    _ => {}
-                }
-                j += 1;
-            }
-            if depth == 0 && !has_comma_at_depth1 {
-                let inner: String = chars[bracket_start + 1..j - 1].iter().collect();
-                let inner_trimmed = inner.trim();
-                let starts_upper = inner_trimmed
-                    .chars()
-                    .next()
-                    .is_some_and(|c| c.is_uppercase());
-                // Named instance: [inst : ClassName ...] — lowercase name, uppercase type
-                let is_named_instance = !starts_upper
-                    && inner_trimmed.contains(':')
-                    && inner_trimmed.split_once(':').is_some_and(|(_, ty)| {
-                        ty.trim_start()
-                            .chars()
-                            .next()
-                            .is_some_and(|c| c.is_uppercase())
-                    });
-                if starts_upper || is_named_instance {
-                    // Instance binder — strip or convert
-                    if inner_trimmed.contains(':') {
-                        // Named: [inst : T] → (inst : T)
-                        result.push('(');
-                        result.push_str(inner_trimmed);
-                        result.push(')');
-                    }
-                    // else: unnamed [ClassName args], just skip entirely
-                    i = j;
-                    continue;
-                }
-            }
-        }
-        result.push(chars[i]);
-        i += 1;
-    }
-    result
-}
-
-/// Strip `(IDENT.IsXxx)` propositional condition binders in forall/exists binder positions.
-/// Only strips short-ident dot-PascalField groups preceded by `)` and followed by binder chars.
-/// Example: `forall (P : Ideal R) (P.IsMaximal), body` → `forall (P : Ideal R), body`
-fn strip_prop_condition_binders(src: &str) -> String {
-    if !src.contains('.') {
-        return src.to_string();
-    }
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < len {
-        if chars[i] == '(' && i + 1 < len {
-            // Only in binder context: preceded by `)`
-            let trimmed = result.trim_end();
-            if trimmed.ends_with(')') {
-                // Find matching close paren
-                let mut depth = 1usize;
-                let mut j = i + 1;
-                let mut has_colon = false;
-                let mut has_assign = false;
-                let mut first_dot_pos: Option<usize> = None;
-                while j < len && depth > 0 {
-                    match chars[j] {
-                        '(' => depth += 1,
-                        ')' => depth -= 1,
-                        '.' if depth == 1 && first_dot_pos.is_none() => {
-                            first_dot_pos = Some(j);
-                        }
-                        ':' if depth == 1 && j + 1 < len && chars[j + 1] == '=' => {
-                            has_assign = true;
-                        }
-                        ':' if depth == 1 => has_colon = true,
-                        _ => {}
-                    }
-                    j += 1;
-                }
-                if depth == 0 && !has_colon && !has_assign {
-                    if let Some(dot_pos) = first_dot_pos {
-                        let ident: String = chars[i + 1..dot_pos].iter().collect();
-                        let ident = ident.trim();
-                        let field: String = chars[dot_pos + 1..j - 1].iter().collect();
-                        let field = field.trim();
-                        // Short ident (≤5 chars) and field starts uppercase
-                        if !ident.is_empty()
-                            && ident.len() <= 5
-                            && ident.chars().all(|c| c.is_alphanumeric() || c == '_')
-                            && field.chars().next().is_some_and(|c| c.is_uppercase())
-                        {
-                            // Check followed by `,`, `)`, `(` (binder chain)
-                            let next_char = chars[j..]
-                                .iter()
-                                .copied()
-                                .find(|c| !c.is_whitespace())
-                                .unwrap_or(' ');
-                            if matches!(next_char, ')' | ',' | '(' | '[') {
-                                let tlen = result.trim_end().len();
-                                if tlen < result.len() {
-                                    result.truncate(tlen);
-                                    result.push(' ');
-                                }
-                                i = j;
-                                continue;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        result.push(chars[i]);
-        i += 1;
-    }
-    result
-}
-
-/// Strip `(∀ ...)` and `(∃ ...)` binder groups in forall/exists binder positions.
-/// Only strips when preceded by `)` (after another binder group) and followed by
-/// another binder `(`, `)`, or `,` — confirming we're in a binder chain.
-/// Example: `forall (f : T) (∀ (X : C), IsIso (f.app X)), P` → `forall (f : T), P`
-fn strip_quantifier_binder_groups(src: &str) -> String {
-    if !src.contains("(\u{2200}") && !src.contains("(forall") && !src.contains("(\u{2203}") {
-        return src.to_string();
-    }
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < len {
-        if chars[i] == '(' && i + 1 < len {
-            let next = chars[i + 1];
-            // Check for `(∀`, `(∃`, or `(forall`
-            let is_quant_start = next == '\u{2200}'
-                || next == '\u{2203}'
-                || (i + 7 < len && chars[i + 1..i + 8].iter().collect::<String>() == "forall ");
-            if is_quant_start {
-                // Only strip if preceded by `)` (binder chain context)
-                let trimmed = result.trim_end();
-                let in_binder_chain = trimmed.ends_with(')')
-                    || trimmed.ends_with('\u{2200}')
-                    || trimmed.ends_with("forall");
-                if in_binder_chain {
-                    // Find the matching closing paren
-                    let mut depth = 1usize;
-                    let mut j = i + 1;
-                    while j < len && depth > 0 {
-                        match chars[j] {
-                            '(' => depth += 1,
-                            ')' => depth -= 1,
-                            _ => {}
-                        }
-                        j += 1;
-                    }
-                    if depth == 0 {
-                        // Verify followed by `)`, `,`, `(`, or `->` (binder chain continuation)
-                        let next_char = chars[j..]
-                            .iter()
-                            .copied()
-                            .find(|c| !c.is_whitespace())
-                            .unwrap_or(' ');
-                        if matches!(next_char, ')' | ',' | '(' | '[' | '{') {
-                            // Strip this group
-                            let trimmed_len = result.trim_end().len();
-                            if trimmed_len < result.len() {
-                                result.truncate(trimmed_len);
-                                result.push(' ');
-                            }
-                            i = j;
-                            continue;
-                        }
-                    }
-                }
-            }
-        }
-        result.push(chars[i]);
-        i += 1;
-    }
-    result
-}
-
 /// Normalize `{{expr}}` double braces → `(singleton (singleton expr))`.
 fn normalize_double_braces(src: &str) -> String {
     if !src.contains("{{") {
@@ -3667,103 +3081,6 @@ fn normalize_kleene_star(src: &str) -> String {
                 result.push_str(" * ");
             }
             i += 1;
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
-    }
-    result
-}
-
-/// Normalize exterior algebra arrow notation: `[⋀^ι]→ₗ[R]` → `LinearMap`.
-/// Strips the `[⋀^...]` prefix and lets the remaining `→ₗ[R]` be handled by arrow normalization.
-fn normalize_exterior_arrow(src: &str) -> String {
-    if !src.contains('\u{22C0}') {
-        return src.to_string();
-    }
-    let mut result = String::with_capacity(src.len());
-    let mut rest = src;
-    while let Some(pos) = rest.find('[') {
-        // Check if next char is ⋀
-        let after_bracket = &rest[pos + 1..];
-        if after_bracket.starts_with('\u{22C0}') {
-            result.push_str(&rest[..pos]);
-            // Find closing ]
-            if let Some(close) = after_bracket.find(']') {
-                rest = &after_bracket[close + 1..];
-            } else {
-                rest = after_bracket;
-            }
-        } else {
-            result.push_str(&rest[..pos + 1]);
-            rest = after_bracket;
-        }
-    }
-    result.push_str(rest);
-    result
-}
-
-/// Strip universe-level annotations `.{u, v}` from qualified names.
-/// `Foo.{u}` → `Foo`, `Bar.{u, v + 1}` → `Bar`.
-/// These appear in Lean 4 type expressions that OxiLean doesn't support.
-/// Strip `where` method blocks from declarations.
-/// `theorem foo : T where method := body` → `theorem foo : T := sorry`
-/// The `where` block in Lean 4 defines methods for structure/class instances,
-/// which OxiLean does not support. We strip from ` where ` to end of statement.
-/// Strip named arguments: `(name := val)` → `(val)`.
-///
-/// Lean 4 supports named arguments in function calls like `map (f₂ := f₁)`.
-/// OxiLean does not support this syntax, so we strip the `name := ` part.
-fn strip_named_args(src: &str) -> String {
-    if !src.contains(":= ") {
-        return src.to_string();
-    }
-    let mut result = String::with_capacity(src.len());
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut i = 0;
-    while i < len {
-        // Look for pattern: `(ident := ` where ident is alphanumeric/underscore
-        if chars[i] == '(' && i + 1 < len {
-            let start = i;
-            let mut j = i + 1;
-            // skip spaces
-            while j < len && chars[j] == ' ' {
-                j += 1;
-            }
-            // read identifier
-            let id_start = j;
-            while j < len
-                && (chars[j].is_alphanumeric()
-                    || chars[j] == '_'
-                    || chars[j] == '\u{2080}'
-                    || chars[j] == '\u{2081}'
-                    || chars[j] == '\u{2082}')
-            {
-                j += 1;
-            }
-            let id_end = j;
-            if id_end > id_start {
-                // skip spaces
-                while j < len && chars[j] == ' ' {
-                    j += 1;
-                }
-                // check for `:=`
-                if j + 1 < len && chars[j] == ':' && chars[j + 1] == '=' {
-                    j += 2;
-                    // skip spaces
-                    while j < len && chars[j] == ' ' {
-                        j += 1;
-                    }
-                    // emit `(` then continue from the value
-                    result.push('(');
-                    i = j;
-                    continue;
-                }
-            }
-            // Not a named arg pattern
-            result.push(chars[start]);
-            i = start + 1;
         } else {
             result.push(chars[i]);
             i += 1;
@@ -4165,92 +3482,25 @@ fn normalize_lie_brackets(src: &str) -> String {
     s
 }
 
-/// Normalize equiv+subscript+bracket operators like `≃ₗ[R]`, `≃ₐ[R]`.
-fn normalize_equiv_subscript_brackets(src: &str) -> String {
-    let patterns: &[(&str, &str, bool)] = &[
-        ("\u{2243}\u{209B}\u{2097}[", " SemilinearEquiv ", true), // ≃ₛₗ[
-        ("\u{2243}\u{2097}[", " LinearEquiv ", true),             // ≃ₗ[
-        ("\u{2243}\u{2090}[", " AlgEquiv ", true),                // ≃ₐ[
-    ];
-    let mut s = src.to_string();
-    for &(pat, replacement, strip_bracket) in patterns {
-        if !s.contains(pat) {
-            continue;
-        }
-        if strip_bracket {
-            let mut result = String::with_capacity(s.len());
-            let mut rest = s.as_str();
-            while let Some(pos) = rest.find(pat) {
-                result.push_str(&rest[..pos]);
-                result.push_str(replacement);
-                let after = &rest[pos + pat.len()..];
-                if let Some(close) = matching_close_bracket(after) {
-                    rest = &after[close + 1..];
-                } else {
-                    rest = after;
-                }
-            }
-            result.push_str(rest);
-            s = result;
-        } else {
-            s = s.replace(pat, replacement);
-        }
-    }
-    s
-}
-
-/// Normalize arrow+subscript+bracket operators like `→ₗ[R]`, `→ₐ[R]`, `→ₘ[μ]`, `→ₗ.`.
+/// Normalize the arrow+subscript operators that are left without a bracket:
+/// `L₁ →ₗ⁅R⁆ L₂` (a Lie algebra hom) → `L₁  LinearMap ⁅R⁆ L₂`, `A →ₐ B` → `A  AlgHom  B`.
 ///
-/// These are Lean 4 notation for typed morphisms:
-/// - `→ₗ[R]` = LinearMap over R
-/// - `→ₗ.` or `→ₗ.[R]` = LinearPMap (partial linear map)
-/// - `→ₐ[R]` = AlgHom over R
-/// - `→ₘ[μ]` = AEEqFun (measure-valued)
-///
-/// We replace the entire `→ₗ[...]` including brackets with a simple type name.
+/// The forms with a bracket (`→ₗ[R]`, `→ₐ[R]`, `→ₛₗ.[σ]`) are rewritten earlier, with their
+/// operands, by normalize_operands.rs.
 fn normalize_arrow_subscript_brackets(src: &str) -> String {
-    // Patterns: →ₗ.[...] must come before →ₗ[...]
-    let patterns: &[(&str, &str, bool)] = &[
-        // →ₛₗ.[σ] semilinear partial map (before →ₛₗ)
-        ("\u{2192}\u{209B}\u{2097}.[", " LinearPMap ", true),
-        ("\u{2192}\u{209B}\u{2097}[", " SemilinearMap ", true), // →ₛₗ[
-        ("\u{2192}\u{209B}\u{2097}", " SemilinearMap ", false), // →ₛₗ (bare)
-        ("\u{2192}\u{2097}.[", " LinearPMap ", true),           // →ₗ.[
-        ("\u{2192}\u{2097}[", " LinearMap ", true),             // →ₗ[
-        ("\u{2192}\u{2097}.", " LinearPMap ", false),           // →ₗ. (no bracket)
-        ("\u{2192}\u{2097}", " LinearMap ", false),             // →ₗ (bare)
-        ("\u{2192}\u{2091}+*[", " MulSemiringActionHom ", true), // →ₑ+*[
-        ("\u{2192}\u{2091}+[", " DistribMulActionHom ", true),  // →ₑ+[
-        ("\u{2192}\u{2091}[", " MulActionHom ", true),          // →ₑ[
-        ("\u{2192}\u{2091}+*", " MulSemiringActionHom ", false), // →ₑ+* (bare)
-        ("\u{2192}\u{2091}+", " DistribMulActionHom ", false),  // →ₑ+ (bare)
-        ("\u{2192}\u{2091}", " MulActionHom ", false),          // →ₑ (bare)
-        ("\u{2192}\u{2090}[", " AlgHom ", true),                // →ₐ[
-        ("\u{2192}\u{2090}", " AlgHom ", false),                // →ₐ (bare)
-        ("\u{2192}\u{2098}[", " AEEqFun ", true),               // →ₘ[
-        ("\u{2192}\u{2098}", " AEEqFun ", false),               // →ₘ (bare)
+    let patterns: &[(&str, &str)] = &[
+        ("\u{2192}\u{209B}\u{2097}", " SemilinearMap "), // →ₛₗ
+        ("\u{2192}\u{2097}.", " LinearPMap "),           // →ₗ.
+        ("\u{2192}\u{2097}", " LinearMap "),             // →ₗ
+        ("\u{2192}\u{2091}+*", " MulSemiringActionHom "), // →ₑ+*
+        ("\u{2192}\u{2091}+", " DistribMulActionHom "),  // →ₑ+
+        ("\u{2192}\u{2091}", " MulActionHom "),          // →ₑ
+        ("\u{2192}\u{2090}", " AlgHom "),                // →ₐ
+        ("\u{2192}\u{2098}", " AEEqFun "),               // →ₘ
     ];
     let mut s = src.to_string();
-    for &(pat, replacement, strip_bracket) in patterns {
-        if !s.contains(pat) {
-            continue;
-        }
-        if strip_bracket {
-            let mut result = String::with_capacity(s.len());
-            let mut rest = s.as_str();
-            while let Some(pos) = rest.find(pat) {
-                result.push_str(&rest[..pos]);
-                result.push_str(replacement);
-                let after = &rest[pos + pat.len()..];
-                if let Some(close) = matching_close_bracket(after) {
-                    rest = &after[close + 1..];
-                } else {
-                    rest = after;
-                }
-            }
-            result.push_str(rest);
-            s = result;
-        } else {
+    for &(pat, replacement) in patterns {
+        if s.contains(pat) {
             s = s.replace(pat, replacement);
         }
     }
@@ -4412,46 +3662,6 @@ fn normalize_cons_without_spaces(src: &str) -> String {
     result
 }
 
-/// Normalize filter restriction notation: `Nhds[≠]` → `Nhds`, `Nhds[S]` → `Nhds`.
-/// Strips `[content]` immediately after known filter identifiers.
-fn normalize_filter_restriction(src: &str) -> String {
-    let prefixes = ["Nhds", "Principal", "atTop", "atBot"];
-    let mut s = src.to_string();
-    for prefix in &prefixes {
-        let mut result = String::with_capacity(s.len());
-        let mut rest = s.as_str();
-        let pat = format!("{}[", prefix);
-        while let Some(pos) = rest.find(&pat) {
-            result.push_str(&rest[..pos]);
-            result.push_str(prefix);
-            let after = &rest[pos + pat.len()..];
-            if let Some(close) = find_matching_close_bracket(after) {
-                rest = &after[close + 1..];
-            } else {
-                rest = after;
-            }
-        }
-        result.push_str(rest);
-        s = result;
-    }
-    s
-}
-
-/// Byte index of the `]` closing an already-opened `[`, skipping nested brackets:
-/// for `Nhds[[[a, b]] SDiff {c}] c` the text after `Nhds[` closes before ` c`.
-fn find_matching_close_bracket(after_open: &str) -> Option<usize> {
-    let mut depth = 0usize;
-    for (i, ch) in after_open.char_indices() {
-        match ch {
-            '[' => depth += 1,
-            ']' if depth == 0 => return Some(i),
-            ']' => depth -= 1,
-            _ => {}
-        }
-    }
-    None
-}
-
 /// Normalize `Integral x in S, body` → `Integral S (fun x -> body)`.
 /// Also handles `IntegralInv x in S, body`.
 fn normalize_integral_in(src: &str) -> String {
@@ -4589,27 +3799,6 @@ fn normalize_integral_in_op(src: &str, op: &str) -> String {
     result
 }
 
-/// Normalize `⨂[R]` tensor product subscript bracket notation.
-fn normalize_tensor_subscript_brackets(src: &str) -> String {
-    if !src.contains("BigTensorProd [") {
-        return src.to_string();
-    }
-    let mut result = String::with_capacity(src.len());
-    let mut rest = src;
-    while let Some(pos) = rest.find("BigTensorProd [") {
-        result.push_str(&rest[..pos]);
-        result.push_str("BigTensorProd ");
-        let after = &rest[pos + "BigTensorProd [".len()..];
-        if let Some(close) = after.find(']') {
-            rest = &after[close + 1..];
-        } else {
-            rest = after;
-        }
-    }
-    result.push_str(rest);
-    result
-}
-
 /// Normalize `..` spread syntax: ` .. ` → ` sorry `.
 fn normalize_spread_syntax(src: &str) -> String {
     if !src.contains("..") {
@@ -4687,40 +3876,7 @@ fn normalize_semicolons_in_parens(src: &str) -> String {
     }
     result
 }
-/// Normalize tilde-relation syntax: `x ~[r] y` → `x RelApp r y`,
-/// `(· ~[r] ·)` → `(fun x y -> x RelApp r y)`.
-/// Normalize dependent if (dite): `if hi : cond then` → `if cond then`.
-fn normalize_dite(src: &str) -> String {
-    if !src.contains("if ") {
-        return src.to_string();
-    }
-    let mut result = String::with_capacity(src.len());
-    let mut rest = src;
-    while let Some(pos) = rest.find("if ") {
-        result.push_str(&rest[..pos]);
-        let after_if = &rest[pos + 3..];
-        // Check for `if ident : cond then` pattern
-        let trimmed = after_if.trim_start();
-        if let Some(colon_pos) = trimmed.find(" : ") {
-            // Check that before the colon is a simple identifier
-            let before_colon = &trimmed[..colon_pos];
-            if before_colon
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '_' || c == '\'')
-                && !before_colon.is_empty()
-            {
-                let after_colon = &trimmed[colon_pos + 3..];
-                result.push_str("if ");
-                rest = after_colon;
-                continue;
-            }
-        }
-        result.push_str("if ");
-        rest = after_if;
-    }
-    result.push_str(rest);
-    result
-}
+
 /// Normalize `if COND then EXPR1 else EXPR2` → `(ite COND EXPR1 EXPR2)`.
 ///
 /// This prevents `then`/`else` keywords from confusing later normalization passes
@@ -4913,8 +4069,14 @@ fn find_else_end(src: &str, start: usize, base_depth: usize) -> usize {
             b':' if depth == base_depth && i + 1 < len && bytes[i + 1] == b'=' => {
                 return i;
             }
-            b',' if depth == base_depth => {
+            b',' | b';' if depth == base_depth => {
                 return i;
+            }
+            b':' | b'i' if depth == base_depth => {
+                match super::normalize_chains::else_branch_end(src, start, i, base_depth) {
+                    Some(end) => return end,
+                    None => i += 1,
+                }
             }
             // An `else` left at this depth belongs to an enclosing `if`
             // (inner `if`s are converted first): `if a then if b then 1 else 0 else 2`.
@@ -5062,46 +4224,6 @@ fn normalize_shift_prime(src: &str) -> String {
     }
     result
 }
-/// Normalize Landau notation: `=O[l]` → `IsBigO`, `=o[l]` → `IsLittleO`.
-fn normalize_landau_notation(src: &str) -> String {
-    if !src.contains("=O[") && !src.contains("=o[") && !src.contains("=\u{0398}[") {
-        return src.to_string();
-    }
-    let mut result = String::with_capacity(src.len());
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut i = 0;
-    while i < len {
-        if chars[i] == '=' && i + 2 < len && chars[i + 2] == '[' {
-            let mid = chars[i + 1];
-            let replacement = match mid {
-                'O' => Some(" IsBigO "),
-                'o' => Some(" IsLittleO "),
-                '\u{0398}' => Some(" IsTheta "), // Θ
-                _ => None,
-            };
-            if let Some(rep) = replacement {
-                i += 3;
-                let mut depth = 1;
-                while i < len && depth > 0 {
-                    if chars[i] == '[' {
-                        depth += 1;
-                    } else if chars[i] == ']' {
-                        depth -= 1;
-                    }
-                    i += 1;
-                }
-                result.push_str(rep);
-                continue;
-            }
-        }
-        {
-            result.push(chars[i]);
-            i += 1;
-        }
-    }
-    result
-}
 /// Strip combining diacritical marks (U+0300-U+036F).
 fn strip_combining_marks(src: &str) -> String {
     src.chars()
@@ -5137,6 +4259,7 @@ fn normalize_math_flat_parens(src: &str) -> String {
     }
     result
 }
+
 /// Normalize `R<x>` angle bracket adjoin notation → `(Adjoin R x)`.
 fn normalize_angle_adjoin(src: &str) -> String {
     if !src.contains('<') {
@@ -5188,42 +4311,6 @@ fn normalize_angle_adjoin(src: &str) -> String {
     }
     result
 }
-/// Normalize `!![a, b; c, d]` matrix literals → `(MatLit sorry)`.
-fn normalize_matrix_literal(src: &str) -> String {
-    if !src.contains("!![") {
-        return src.to_string();
-    }
-    let mut result = String::with_capacity(src.len());
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut i = 0;
-    while i < len {
-        if i + 2 < len && chars[i] == '!' && chars[i + 1] == '!' && chars[i + 2] == '[' {
-            // Find matching ]
-            let mut j = i + 3;
-            let mut depth = 1usize;
-            while j < len && depth > 0 {
-                match chars[j] {
-                    '[' => depth += 1,
-                    ']' => depth -= 1,
-                    _ => {}
-                }
-                j += 1;
-            }
-            if depth == 0 {
-                result.push_str("(MatLit sorry)");
-                i = j;
-            } else {
-                result.push(chars[i]);
-                i += 1;
-            }
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
-    }
-    result
-}
 fn space_before_comparison_ops(src: &str) -> String {
     let mut result = String::with_capacity(src.len() + 16);
     let mut prev = '\0';
@@ -5238,6 +4325,9 @@ fn space_before_comparison_ops(src: &str) -> String {
     }
     result
 }
+
+/// Normalize the bare tilde relation `~r` → ` TildeRel r ` (`x ~[r] y` is
+/// normalize_operands.rs's).
 fn normalize_tilde_relation(src: &str) -> String {
     if !src.contains('~') {
         return src.to_string();
@@ -5247,30 +4337,7 @@ fn normalize_tilde_relation(src: &str) -> String {
     let len = chars.len();
     let mut i = 0;
     while i < len {
-        if chars[i] == '~' && i + 1 < len && chars[i + 1] == '[' {
-            // ~[expr] → RelApp expr
-            let mut j = i + 2;
-            let mut depth = 1usize;
-            while j < len && depth > 0 {
-                match chars[j] {
-                    '[' => depth += 1,
-                    ']' => depth -= 1,
-                    _ => {}
-                }
-                j += 1;
-            }
-            if depth == 0 {
-                let inner: String = chars[i + 2..j - 1].iter().collect();
-                result.push_str(&format!("RelApp {}", inner.trim()));
-                i = j;
-            } else {
-                result.push(chars[i]);
-                i += 1;
-            }
-        } else if chars[i] == '~'
-            && i + 1 < len
-            && (chars[i + 1].is_alphabetic() || chars[i + 1] == '_')
-        {
+        if chars[i] == '~' && i + 1 < len && (chars[i + 1].is_alphabetic() || chars[i + 1] == '_') {
             // ~ident → TildeRel ident (bare tilde relation like ~r)
             let j_start = i + 1;
             let mut j = j_start;
@@ -5284,38 +4351,6 @@ fn normalize_tilde_relation(src: &str) -> String {
             result.push(chars[i]);
             i += 1;
         }
-    }
-    result
-}
-/// Normalize `R[[X]]` double brackets (formal power series) to `R[X]`.
-///
-/// Only a `[[ … ]]` pair attached to a preceding name is collapsed; list
-/// literals of lists such as `[[], [a]]` or `[b, [a]]` are left intact.
-fn normalize_double_brackets(src: &str) -> String {
-    if !src.contains("[[") {
-        return src.to_string();
-    }
-    let chars: Vec<char> = src.chars().collect();
-    let mut result = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < chars.len() {
-        if i + 1 < chars.len() && chars[i] == '[' && chars[i + 1] == '[' {
-            let attached = i > 0 && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '_');
-            if let Some(inner_close) = attached
-                .then(|| super::normalize_terms::matching_bracket(&chars, i + 1))
-                .flatten()
-            {
-                if chars.get(inner_close + 1) == Some(&']') {
-                    result.push('[');
-                    result.extend(&chars[i + 2..inner_close]);
-                    result.push(']');
-                    i = inner_close + 2;
-                    continue;
-                }
-            }
-        }
-        result.push(chars[i]);
-        i += 1;
     }
     result
 }

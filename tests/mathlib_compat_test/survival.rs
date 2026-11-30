@@ -23,7 +23,10 @@
 //! - Identifiers inside `by` blocks are not checked: proofs are outside the
 //!   metric.
 //! - Parts of a notation's own syntax are not operands and are blanked out
-//!   first ([`NOTATION_PARTS`]: the `X` of `R[X]`, the `MOD` of `[MOD n]`).
+//!   first ([`NOTATION_PARTS`]: the `X` of `R[X]`, the `MOD` of `[MOD n]`,
+//!   the `L` of `E →L[𝕜] F`, the `o` of `α ≃o β`). The table is the
+//!   script's built-in one followed by its notation-parts file, entry by
+//!   entry, in the same order.
 //! - An identifier of the normalized text also counts once for each of its
 //!   `_`-separated parts, so `K_field` keeps a `K`.
 //!
@@ -33,6 +36,15 @@
 //! dropped by design and only counted: *only universe levels* (inside `.{…}`
 //! and after `Type` / `Sort`) and *only parts of head instance binders* (the
 //! `[…]` binders before the declaration's colon).
+//!
+//! The dump ([`lost_tsv`]) has one row per declaration with an identifier
+//! gone or occurring fewer times. Its `lost` field lists the gone
+//! identifiers, then the ones that occur fewer times, each marked `~`
+//! (`Subtype p ~a ~b`); a row with nothing gone lists only the `~` ones.
+//! This is the only format. It is the script's `--unmasked` one and the
+//! more informative: listing only the gone identifiers would hide the `~`
+//! ones, and a comparison with an older dump would then report them as new
+//! once the gone ones are repaired.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -169,21 +181,60 @@ pub(super) const RENAMES: [(char, &str); 18] = [
     ('𝔼', "BigSum"),
 ];
 
+/// What must hold right before a match of a [`NotationPart`]. It is read in
+/// the text as it was before the part was applied.
+#[derive(Clone, Copy)]
+enum Before {
+    /// Nothing.
+    Any,
+    /// A word boundary (`\b`) between the character before and the first
+    /// character of the alternative.
+    Boundary,
+    /// One of these texts ends right before the match: a lookbehind
+    /// `(?<=…)`, or a prefix the regular expression captures and writes back
+    /// (`(→|≃)A\[` replaced by `\1[`).
+    Text(&'static [&'static str]),
+    /// The character before is neither a word character (`\w`) nor one of
+    /// these characters: `(?<![\w'])`.
+    NoWordNor(&'static str),
+}
+
+/// What must hold right after a match of a [`NotationPart`]. It is read in
+/// the text as it was before the part was applied.
+#[derive(Clone, Copy)]
+enum After {
+    /// Nothing.
+    Any,
+    /// A word boundary (`\b`) between the last character of the alternative
+    /// and the character after.
+    Boundary,
+    /// One of these texts follows: `(?=p\]|2\])`.
+    Text(&'static [&'static str]),
+    /// The character after is neither a word character (`\w`) nor one of
+    /// these characters: `(?![\w'])`.
+    NoWordNor(&'static str),
+    /// This character occurs before the next white space: `(?=\S*⟮)`.
+    InWord(char),
+    /// This character occurs somewhere after: `(?=.*⁄)`.
+    Later(char),
+}
+
 /// One part of a notation's own syntax, blanked out of the statement before
 /// the comparison (the operand next to it is still checked).
 ///
-/// It behaves like the regular expression made of its alternatives: at each
-/// position of the text, the first alternative that occurs there (with its
-/// word boundaries) is replaced, and the scan continues after it.
+/// It behaves like the regular expression made of its alternatives and its
+/// conditions before and after: at each position of the text, the first
+/// alternative that occurs there and meets both conditions is replaced, and
+/// the scan continues after it.
 pub(super) struct NotationPart {
     /// The texts that are replaced, tried in this order.
     alternatives: &'static [&'static str],
     /// The replacement.
     replacement: &'static str,
-    /// Require a word boundary (`\b`) before the alternative.
-    boundary_before: bool,
-    /// Require a word boundary (`\b`) after the alternative.
-    boundary_after: bool,
+    /// The condition before the alternative.
+    before: Before,
+    /// The condition after the alternative.
+    after: After,
 }
 
 impl NotationPart {
@@ -192,44 +243,112 @@ impl NotationPart {
         NotationPart {
             alternatives,
             replacement,
-            boundary_before: false,
-            boundary_after: false,
+            before: Before::Any,
+            after: After::Any,
         }
     }
 
     /// Only where a word boundary precedes the alternative (`\bQ\(`).
     const fn word_start(mut self) -> Self {
-        self.boundary_before = true;
+        self.before = Before::Boundary;
         self
     }
 
     /// Only where a word boundary follows the alternative (`MOD\b`).
     const fn word_end(mut self) -> Self {
-        self.boundary_after = true;
+        self.after = After::Boundary;
         self
+    }
+
+    /// Only where one of `texts` ends right before the alternative
+    /// (`(?<=[≃↪→])o`, or the kept prefix of `(→|≃)A\[` → `\1[`).
+    const fn preceded_by(mut self, texts: &'static [&'static str]) -> Self {
+        self.before = Before::Text(texts);
+        self
+    }
+
+    /// Only where the character before is neither a word character nor one
+    /// of `chars` (`(?<![\w'])`).
+    const fn not_preceded_by_word_or(mut self, chars: &'static str) -> Self {
+        self.before = Before::NoWordNor(chars);
+        self
+    }
+
+    /// Only where one of `texts` follows the alternative (`(?=p\]|2\])`).
+    const fn followed_by(mut self, texts: &'static [&'static str]) -> Self {
+        self.after = After::Text(texts);
+        self
+    }
+
+    /// Only where the character after is neither a word character nor one of
+    /// `chars` (`(?![\w'])`).
+    const fn not_followed_by_word_or(mut self, chars: &'static str) -> Self {
+        self.after = After::NoWordNor(chars);
+        self
+    }
+
+    /// Only where `c` occurs after the alternative before the next white
+    /// space (`(?=\S*⟮)`).
+    const fn followed_in_word_by(mut self, c: char) -> Self {
+        self.after = After::InWord(c);
+        self
+    }
+
+    /// Only where `c` occurs somewhere after the alternative (`(?=.*⁄)`).
+    const fn followed_later_by(mut self, c: char) -> Self {
+        self.after = After::Later(c);
+        self
+    }
+
+    /// Whether the condition before holds for a match at `i` whose first
+    /// character is `first`.
+    fn before_holds(&self, text: &[char], i: usize, first: Option<char>) -> bool {
+        let before = i.checked_sub(1).and_then(|p| text.get(p)).copied();
+        match self.before {
+            Before::Any => true,
+            Before::Boundary => is_boundary(before, first),
+            Before::Text(texts) => texts.iter().any(|t| {
+                let n = t.chars().count();
+                i >= n && has_at(text, i - n, t)
+            }),
+            Before::NoWordNor(chars) => before.is_none_or(|c| !is_word(c) && !chars.contains(c)),
+        }
+    }
+
+    /// Whether the condition after holds for a match ending in `last` that
+    /// stops before `end`.
+    fn after_holds(&self, text: &[char], end: usize, last: Option<char>) -> bool {
+        let after = text.get(end).copied();
+        match self.after {
+            After::Any => true,
+            After::Boundary => is_boundary(last, after),
+            After::Text(texts) => texts.iter().any(|t| has_at(text, end, t)),
+            After::NoWordNor(chars) => after.is_none_or(|c| !is_word(c) && !chars.contains(c)),
+            After::InWord(wanted) => text
+                .get(end..)
+                .unwrap_or_default()
+                .iter()
+                .take_while(|c| !is_space(**c))
+                .any(|c| *c == wanted),
+            After::Later(wanted) => text
+                .get(end..)
+                .unwrap_or_default()
+                .iter()
+                .take_while(|c| **c != '\n')
+                .any(|c| *c == wanted),
+        }
     }
 
     /// Length in characters of the alternative that matches at `i`.
     fn match_at(&self, text: &[char], i: usize) -> Option<usize> {
         self.alternatives.iter().find_map(|alt| {
-            let mut len = 0;
-            for (k, a) in alt.chars().enumerate() {
-                if text.get(i + k) != Some(&a) {
-                    return None;
-                }
-                len = k + 1;
-            }
-            let first = alt.chars().next();
-            let last = alt.chars().last();
-            let before = i.checked_sub(1).and_then(|p| text.get(p)).copied();
-            let after = text.get(i + len).copied();
-            if self.boundary_before && !is_boundary(before, first) {
+            if !has_at(text, i, alt) {
                 return None;
             }
-            if self.boundary_after && !is_boundary(last, after) {
-                return None;
-            }
-            Some(len)
+            let len = alt.chars().count();
+            let fits = self.before_holds(text, i, alt.chars().next())
+                && self.after_holds(text, i + len, alt.chars().last());
+            fits.then_some(len)
         })
     }
 
@@ -257,19 +376,125 @@ impl NotationPart {
     }
 }
 
-/// Parts of notations that are not operands: the `X` of `R[X]`, the `MOD` of
-/// `[MOD n]`, the `O` of `=O[l]`. Applied in this order, one after the other.
-/// Adding a notation is adding one line.
-pub(super) const NOTATION_PARTS: [NotationPart; 9] = [
+/// Parts of notations that are not operands, applied in this order, one
+/// after the other: the `X` of `R[X]`, the `MOD` of `[MOD n]`, the `O` of
+/// `=O[l]`, the `L` of `E →L[𝕜] F`, the `o` of `α ≃o β`. Each entry is one
+/// regular expression of the screening script (its built-in table, then its
+/// notation-parts file, line by line). Adding a notation is adding one entry.
+pub(super) const NOTATION_PARTS: [NotationPart; 39] = [
+    // `R[X]`: polynomials in the indeterminate `X`.
     NotationPart::new(&["[X]"], "[ ]"),
+    // `R⟦X⟧`: formal power series in `X`.
     NotationPart::new(&["⟦X⟧"], "⟦ ⟧"),
+    // `a ≡ b [MOD n]`, `[ZMOD n]`, `[PMOD p]`, `[SMOD n]`: congruences.
     NotationPart::new(&["[ZMOD", "[PMOD", "[SMOD", "[MOD"], "[").word_end(),
+    // `f =o[l] g`, `f =O[l] g`, `f =Θ[l] g`: asymptotics.
     NotationPart::new(&["=o[", "=O[", "=Θ["], "=["),
+    // `Q(α)`: Qq's quoted type.
     NotationPart::new(&["Q("], "(").word_start(),
+    // `q(e)`: Qq's quoted expression.
     NotationPart::new(&["q("], "(").word_start(),
+    // `_root_.f`: the root namespace.
     NotationPart::new(&["_root_."], "").word_start(),
+    // `ℤ_[p]`: the p-adic integers.
     NotationPart::new(&["ℤ_["], "ℤ["),
+    // `ℚ_[p]`: the p-adic numbers.
     NotationPart::new(&["ℚ_["], "ℚ["),
+    // `A →ₐc[R] B`, `A →ₗc[R] B`, `G →+c[a, b] H` and their `≃` forms:
+    // bialgebra and coalgebra homomorphisms, maps that add a constant.
+    NotationPart::new(&["c["], "[").preceded_by(&["→+", "→ₐ", "→ₗ", "≃+", "≃ₐ", "≃ₗ"]),
+    // `E →L[𝕜] F`, `E →SL[σ] F`, `E →L⋆[𝕜] F`, `E →Lₚₜ[𝕜] F`, `E →SLᵤ[σ, 𝔖] F`,
+    // `E →L_c[𝕜] F`, `E ≃L[𝕜] F`, `E ≃SL[σ] F`: continuous (semi)linear maps
+    // and equivalences, with the topologies of pointwise and uniform
+    // convergence and of compact convergence.
+    NotationPart::new(
+        &[
+            "SL_c[",
+            "SLₚₜ[",
+            "SLᵤ[",
+            "SL⋆[",
+            "SL[",
+            "L_c[",
+            "Lₚₜ[",
+            "Lᵤ[",
+            "L⋆[",
+            "L[",
+        ],
+        "[",
+    )
+    .preceded_by(&["→", "≃"]),
+    // `E →WOT[𝕜] F`, `E →SWOT[σ] F`: maps with the weak operator topology.
+    NotationPart::new(&["→SWOT[", "→WOT["], "→["),
+    // `A →A[R] B`, `A ≃A[R] B`: continuous algebra homomorphisms and
+    // equivalences.
+    NotationPart::new(&["A["], "[").preceded_by(&["→", "≃"]),
+    // `E →P[R] F`: positive linear maps.
+    NotationPart::new(&["→P["], "→["),
+    // `𝓝[s] x`: neighbourhoods within a set.
+    NotationPart::new(&["𝓝["], "["),
+    // `ℍ[R]`, `ℍ[R, c₁, c₂, c₃]`: quaternions (`ℍ` is not read as an
+    // identifier: the entry changes no row).
+    NotationPart::new(&["ℍ["], "["),
+    // `ℤ_[p]`, `ℚ_[2]`, `ℤ_[primesEquiv v]`: the p-adic integers and numbers,
+    // which the `ℤ_[` and `ℚ_[` entries above have made `ℤ[p]` ... (`ℤ`, `ℚ`
+    // and `ℂ` are not read as identifiers: the entry changes no row).
+    NotationPart::new(&["ℤ[", "ℚ[", "ℂ["], "[")
+        .not_preceded_by_word_or("'")
+        .followed_by(&["p]", "2]", "primesEquiv "]),
+    // `ℤ[i]`: the Gaussian integers.
+    NotationPart::new(&["ℤ[i]"], "[ ]"),
+    // `R[ε]`: dual numbers.
+    NotationPart::new(&["[ε]"], "[ ]"),
+    // `R[T;T⁻¹]`: Laurent polynomials.
+    NotationPart::new(&["[T;T⁻¹]"], "[ ]"),
+    // `C^n⟮I, M; I', M'⟯`, `Cₛ^n⟮I; F, V⟯`: smooth maps and smooth sections.
+    NotationPart::new(&["Cₛ^", "C^"], "^")
+        .not_preceded_by_word_or("'")
+        .followed_in_word_by('⟮'),
+    // `Δ_[h] f`: the forward difference.
+    NotationPart::new(&["Δ_["], "["),
+    // `ℂ_[p]`: the p-adic complex numbers.
+    NotationPart::new(&["ℂ_["], "["),
+    // `α ≃o β`, `α →o β`, `α ↪o β`, `α →+*o β`: order isomorphisms,
+    // homomorphisms and embeddings, ordered ring homomorphisms (the last
+    // entry blanks each of these as well: this one changes no row).
+    NotationPart::new(&["o"], "")
+        .preceded_by(&["≃", "→", "↪", "+*"])
+        .not_followed_by_word_or("'"),
+    // `π₁ →ⁱL π₂`: intertwining maps of representations.
+    NotationPart::new(&["→ⁱL"], "→ⁱ").not_followed_by_word_or("'"),
+    // `𝓝ˢ s`: neighbourhoods of a set.
+    NotationPart::new(&["𝓝ˢ"], ""),
+    // `∂Δ[n]`: the boundary of the standard simplex.
+    NotationPart::new(&["∂Δ["], "["),
+    // `𝓤[u]`: the uniformity of the uniform structure `u`.
+    NotationPart::new(&["𝓤["], "["),
+    // `𝔸[R, K]`, `𝔸ᶠ[R, K]`: adele rings, finite adele rings.
+    NotationPart::new(&["𝔸ᶠ[", "𝔸["], "["),
+    // `⟪f, g⟫_[𝕜, w]`, `⟪f, g⟫ₙ_[𝕜]`: weighted and normalised inner products.
+    NotationPart::new(&["⟫ₙ_[", "⟫_["], "⟫["),
+    // `Πʳ i, [R i, A i]_[𝓕]`: restricted products.
+    NotationPart::new(&["]_["], "]["),
+    // `J(a | b)`: the Jacobi symbol.
+    NotationPart::new(&["J("], "(").not_preceded_by_word_or(".'"),
+    // `∫⋯∫⁻_s, f ∂μ`: the marginal integral.
+    NotationPart::new(&["∫⋯∫⁻_"], "∫⋯∫⁻ "),
+    // `α →*o β`, `α →+o β`, `α →*₀o β`, `α ≃*o β`, `α ≃+*o β` (and every `o`
+    // after `≃ ↪ → * + ₀` that no word character follows): ordered monoid,
+    // group and ring homomorphisms and isomorphisms.
+    NotationPart::new(&["o"], "")
+        .preceded_by(&["≃", "↪", "→", "*", "+", "₀"])
+        .not_followed_by_word_or("'"),
+    // `𝓕⁻ f`: the inverse Fourier transform (one token, `FourierInv`).
+    NotationPart::new(&["𝓕⁻"], "⁻"),
+    // `Ω[S⁄R]`: the Kähler differentials.
+    NotationPart::new(&["Ω["], "[").followed_later_by('⁄'),
+    // `R[X][Y]`: bivariate polynomials, after the `[X]` entry above.
+    NotationPart::new(&["[ ][Y]"], "[ ][ ]"),
+    // `K⟮X⟯`: rational functions.
+    NotationPart::new(&["⟮X⟯"], "⟮ ⟯"),
+    // `A⁰_ f`: a local notation for `HomogeneousLocalization.Away 𝒜 f`.
+    NotationPart::new(&["⁰_"], "⁰"),
 ];
 
 /// A word character of a regular expression (`\w`): a letter, a digit or
@@ -685,26 +910,34 @@ pub(super) enum Survival {
     UniverseOnly,
     /// Only parts of head instance binders are missing (declared).
     InstanceOnly,
-    /// These identifiers of the statement do not occur at all, sorted.
-    Gone(Vec<String>),
+    /// Some identifiers of the statement do not occur at all.
+    Gone {
+        /// The identifiers that do not occur, sorted.
+        gone: Vec<String>,
+        /// The identifiers that occur, but fewer times than in the
+        /// statement, sorted.
+        fewer: Vec<String>,
+    },
     /// No identifier is gone, but these occur fewer times than in the
     /// statement, sorted.
     Fewer(Vec<String>),
 }
 
 impl Survival {
-    /// The lost identifiers as the dump writes them: separated by spaces,
-    /// each of [`Survival::Fewer`] marked `~`. Empty when nothing is lost.
+    /// The lost identifiers as the dump writes them, separated by spaces:
+    /// the gone ones, then the ones that occur fewer times, each marked `~`.
+    /// Empty when nothing is lost.
     pub(super) fn lost(&self) -> String {
-        match self {
-            Survival::Gone(words) => words.join(" "),
-            Survival::Fewer(words) => words
-                .iter()
-                .map(|w| format!("~{w}"))
-                .collect::<Vec<_>>()
-                .join(" "),
-            _ => String::new(),
-        }
+        let (gone, fewer): (&[String], &[String]) = match self {
+            Survival::Gone { gone, fewer } => (gone, fewer),
+            Survival::Fewer(fewer) => (&[], fewer),
+            _ => (&[], &[]),
+        };
+        gone.iter()
+            .cloned()
+            .chain(fewer.iter().map(|w| format!("~{w}")))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
@@ -740,7 +973,7 @@ pub(super) fn screen(decl: &str, normalized: &str) -> Survival {
     gone.sort();
     fewer.sort();
     if !gone.is_empty() {
-        Survival::Gone(gone)
+        Survival::Gone { gone, fewer }
     } else if !fewer.is_empty() {
         Survival::Fewer(fewer)
     } else {
@@ -809,10 +1042,10 @@ impl SurvivalReport {
             Survival::Complete => return,
             Survival::UniverseOnly => self.stats.universe_only += 1,
             Survival::InstanceOnly => self.stats.instance_only += 1,
-            Survival::Gone(_) => self.stats.gone += 1,
+            Survival::Gone { .. } => self.stats.gone += 1,
             Survival::Fewer(_) => self.stats.fewer += 1,
         }
-        if matches!(survival, Survival::Gone(_) | Survival::Fewer(_)) {
+        if matches!(survival, Survival::Gone { .. } | Survival::Fewer(_)) {
             self.lost.push(LostDecl {
                 lost: survival.lost(),
                 decl: decl.to_string(),
@@ -862,6 +1095,21 @@ mod tests {
         list.iter().map(|w| (*w).to_string()).collect()
     }
 
+    /// [`Survival::Gone`] with these identifiers gone and none fewer.
+    fn gone(list: &[&str]) -> Survival {
+        Survival::Gone {
+            gone: words(list),
+            fewer: Vec::new(),
+        }
+    }
+
+    /// `text` after every entry of [`NOTATION_PARTS`].
+    fn blank(text: &str) -> String {
+        NOTATION_PARTS
+            .iter()
+            .fold(text.to_string(), |acc, part| part.apply(acc))
+    }
+
     #[test]
     fn an_operand_that_disappears_is_gone() {
         // `∑ i ∈ s, f i` lost its range `s`.
@@ -870,15 +1118,22 @@ mod tests {
                 "theorem sum_le (f : ι → ℕ) : ∑ i ∈ s, f i ≤ ∑ i, f i := sorry",
                 "theorem sum_le (f : ι -> Nat) : LE (BigSum (fun i -> f i)) (BigSum (fun i -> f i)) := sorry",
             ),
-            Survival::Gone(words(&["s"]))
+            gone(&["s"])
         );
         // The body of a definition is part of what is checked.
         let survival = screen(
             "def finZero (n : ℕ) : Fin (n + 1) := ⟨0, Nat.succ_pos n⟩",
             "def finZero (n : Nat) : Fin (n + 1) := (0, sorry)",
         );
-        assert_eq!(survival, Survival::Gone(words(&["succ_pos"])));
-        assert_eq!(survival.lost(), "succ_pos");
+        // `n` occurs three times in the statement and twice in the text.
+        assert_eq!(
+            survival,
+            Survival::Gone {
+                gone: words(&["succ_pos"]),
+                fewer: words(&["n"]),
+            }
+        );
+        assert_eq!(survival.lost(), "succ_pos ~n");
     }
 
     #[test]
@@ -890,6 +1145,23 @@ mod tests {
         );
         assert_eq!(survival, Survival::Fewer(words(&["s"])));
         assert_eq!(survival.lost(), "~s");
+    }
+
+    #[test]
+    fn a_row_with_a_gone_identifier_also_lists_the_fewer_ones() {
+        // `Subtype p` is gone, and `a` and `b` lost the binder `{a b : …}`.
+        let survival = screen(
+            "theorem coe_inj {a b : Subtype p} : (a : α) = b ↔ a = b := sorry",
+            "theorem coe_inj : (a : α) = b ↔ a = b := sorry",
+        );
+        assert_eq!(
+            survival,
+            Survival::Gone {
+                gone: words(&["Subtype", "p"]),
+                fewer: words(&["a", "b"]),
+            }
+        );
+        assert_eq!(survival.lost(), "Subtype p ~a ~b");
     }
 
     #[test]
@@ -914,7 +1186,7 @@ mod tests {
                 "theorem x (β : Type max u) : f β := sorry",
                 "theorem x (β : Type) : f β := sorry",
             ),
-            Survival::Gone(words(&["u"]))
+            gone(&["u"])
         );
     }
 
@@ -1019,14 +1291,162 @@ mod tests {
             ),
             Survival::Complete
         );
-        let blank = |s: &str| {
-            NOTATION_PARTS
-                .iter()
-                .fold(s.to_string(), |acc, part| part.apply(acc))
-        };
         assert_eq!(
             blank("[ZMODx n] [MOD n] f =O[l] g Q(√2) xQ(a) _root_.f a_root_.g ℤ_[p]"),
-            "[ZMODx n] [ n] f =[l] g (√2) xQ(a) f a_root_.g ℤ[p]"
+            "[ZMODx n] [ n] f =[l] g (√2) xQ(a) f a_root_.g [p]"
+        );
+    }
+
+    #[test]
+    fn every_notation_part_blanks_its_notation_and_keeps_the_operands() {
+        // Mathlib declarations, at least one with each notation and one with
+        // its letter as an operand (often the same declaration), and what is
+        // left of them once every part is blanked out. The texts are those of
+        // the screening script.
+        let rows = [
+            ("def trans (e₁ : G ≃+c[a, b] H) (e₂ : H ≃+c[b, c] K) : G ≃+c[a, c] K := sorry",
+             "def trans (e₁ : G ≃+[a, b] H) (e₂ : H ≃+[b, c] K) : G ≃+[a, c] K := sorry"),
+            ("theorem measurable (L : E →L[R] F) : Measurable L := sorry",
+             "theorem measurable (L : E →[R] F) : Measurable L := sorry"),
+            ("def _root_.ContinuousLinearMap.WOTofCLM : (E →SL[σ] F) →L[𝕜₂] (E →SWOT[σ] F) := sorry",
+             "def ContinuousLinearMap.WOTofCLM : (E →[σ] F) →[𝕜₂] (E →[σ] F) := sorry"),
+            ("def id : F →WOT[𝕜₂] F := sorry",
+             "def id : F →[𝕜₂] F := sorry"),
+            ("def id : A →A[R] A := sorry",
+             "def id : A →[R] A := sorry"),
+            ("def id : E₁ →P[R] E₁ := sorry",
+             "def id : E₁ →[R] E₁ := sorry"),
+            ("def dblU (P : Fin 3 → R) : R := sorry",
+             "def dblU (P : Fin 3 → R) : R := sorry"),
+            ("lemma nhdsWithin_univ (a : α) : 𝓝[Set.univ] a = 𝓝 a := sorry",
+             "lemma nhdsWithin_univ (a : α) : [Set.univ] a = 𝓝 a := sorry"),
+            ("def coe : R → ℍ[R] := sorry",
+             "def coe : R → [R] := sorry"),
+            ("def I : ℍ := sorry",
+             "def I : ℍ := sorry"),
+            ("def valuation : ℚ_[p] → ℤ := sorry",
+             "def valuation : [p] → ℤ := sorry"),
+            ("instance : Div ℤ[i] := sorry",
+             "instance : Div [ ] := sorry"),
+            ("theorem blocks_pos' (i : ℕ) (h : i < c.length) : 0 < c.blocks[i] := sorry",
+             "theorem blocks_pos' (i : ℕ) (h : i < c.length) : 0 < c.blocks[i] := sorry"),
+            ("lemma eps_pow_two [Semiring R] : (ε : R[ε]) ^ 2 = 0 := sorry",
+             "lemma eps_pow_two [Semiring R] : (ε : R[ ]) ^ 2 = 0 := sorry"),
+            ("theorem isUnit_T (n : ℤ) : IsUnit (T n : R[T;T⁻¹]) := sorry",
+             "theorem isUnit_T (n : ℤ) : IsUnit (T n : R[ ]) := sorry"),
+            ("def id : C^n⟮I, M; I, M⟯ := sorry",
+             "def id : ^n⟮I, M; I, M⟯ := sorry"),
+            ("def Ω (J : GrothendieckTopology C) : Sheaf J (Type max u v) := sorry",
+             "def Ω (J : GrothendieckTopology C) : Sheaf J (Type max u v) := sorry"),
+            ("lemma fwdDiff_add (h : M) (f g : M → G) : Δ_[h] (f + g) = Δ_[h] f + Δ_[h] g := sorry",
+             "lemma fwdDiff_add (h : M) (f g : M → G) : [h] (f + g) = [h] f + [h] g := sorry"),
+            ("def HeckeCoset (Δ : Submonoid G) (H₁ H₂ : Subgroup G) := sorry",
+             "def HeckeCoset (Δ : Submonoid G) (H₁ H₂ : Subgroup G) := sorry"),
+            ("instance valued : Valued ℂ_[p] ℝ≥0 := sorry",
+             "instance valued : Valued [p] ℝ≥0 := sorry"),
+            ("lemma fwdDiff_const (g : G) : Δ_[h] (fun _ ↦ g : M → G) = fun _ ↦ 0 := sorry",
+             "lemma fwdDiff_const (g : G) : [h] (fun _ ↦ g : M → G) = fun _ ↦ 0 := sorry"),
+            ("def toOrderHom (f : α →*o β) : α →o β := sorry",
+             "def toOrderHom (f : α →* β) : α → β := sorry"),
+            ("def ToType.mk {o : Ordinal} : Set.Iio o ≃o o.ToType := sorry",
+             "def ToType.mk {o : Ordinal} : Set.Iio o ≃ o.ToType := sorry"),
+            ("def id : π₁ →ⁱL π₁ := sorry",
+             "def id : π₁ →ⁱ π₁ := sorry"),
+            ("theorem nhdsSet_singleton : 𝓝ˢ {x} = 𝓝 x := sorry",
+             "theorem nhdsSet_singleton :  {x} = 𝓝 x := sorry"),
+            ("def ι {n : ℕ} (i : Fin (n + 2)) : Δ[n] ⟶ (∂Δ[n + 1] : SSet.{u}) := sorry",
+             "def ι {n : ℕ} (i : Fin (n + 2)) : Δ[n] ⟶ ([n + 1] : SSet.{u}) := sorry"),
+            ("lemma uniformity_aux : 𝓤 (PiLp p β) = 𝓤[UniformSpace.comap ofLp inferInstance] := sorry",
+             "lemma uniformity_aux : 𝓤 (PiLp p β) = [UniformSpace.comap ofLp inferInstance] := sorry"),
+            ("instance : Norm 𝔸[R, K] := sorry",
+             "instance : Norm [R, K] := sorry"),
+            ("theorem binomialSeries_radius_ge_one {𝕂 : Type*} [RCLike 𝕂] {𝔸 : Type*} [NormedDivisionRing 𝔸] [NormedAlgebra 𝕂 𝔸] {a : 𝕂} : 1 ≤ (binomialSeries 𝔸 a).radius := sorry",
+             "theorem binomialSeries_radius_ge_one {𝕂 : Type*} [RCLike 𝕂] {𝔸 : Type*} [NormedDivisionRing 𝔸] [NormedAlgebra 𝕂 𝔸] {a : 𝕂} : 1 ≤ (binomialSeries 𝔸 a).radius := sorry"),
+            ("lemma wInner_one_const_left (a : 𝕜) (f : ι → 𝕜) : ⟪const _ a, f⟫_[𝕜] = (∑ i, f i) * conj a := sorry",
+             "lemma wInner_one_const_left (a : 𝕜) (f : ι → 𝕜) : ⟪const _ a, f⟫[𝕜] = (∑ i, f i) * conj a := sorry"),
+            ("instance : DFunLike (Πʳ i, [R i, A i]_[𝓕]) ι R := sorry",
+             "instance : DFunLike (Πʳ i, [R i, A i][𝓕]) ι R := sorry"),
+            ("theorem one_left (b : ℕ) : J(1 | b) = 1 := sorry",
+             "theorem one_left (b : ℕ) : (1 | b) = 1 := sorry"),
+            ("theorem lmarginal_univ [Fintype δ] {f : (∀ i, X i) → ℝ≥0∞} : ∫⋯∫⁻_univ, f ∂μ = fun _ => ∫⁻ x, f x ∂Measure.pi μ := sorry",
+             "theorem lmarginal_univ [Fintype δ] {f : (∀ i, X i) → ℝ≥0∞} : ∫⋯∫⁻ univ, f ∂μ = fun _ => ∫⁻ x, f x ∂Measure.pi μ := sorry"),
+            ("def inl : α →*₀o WithZero (αˣ ×ₗ βˣ) := sorry",
+             "def inl : α →*₀ WithZero (αˣ ×ₗ βˣ) := sorry"),
+            ("theorem fourierMultiplierCLM_apply (g : E → 𝕜) (f : 𝓢(E, F)) : fourierMultiplierCLM F g f = 𝓕⁻ (smulLeftCLM F g (𝓕 f)) := sorry",
+             "theorem fourierMultiplierCLM_apply (g : E → 𝕜) (f : 𝓢(E, F)) : fourierMultiplierCLM F g f = ⁻ (smulLeftCLM F g (𝓕 f)) := sorry"),
+            ("def differentialsSolution : pres.differentialsRelations.Solution Ω[S⁄R] := sorry",
+             "def differentialsSolution : pres.differentialsRelations.Solution [S⁄R] := sorry"),
+            ("abbrev evalEval (x y : R) (p : R[X][Y]) : R := sorry",
+             "abbrev evalEval (x y : R) (p : R[ ][ ]) : R := sorry"),
+            ("def jump (f : K⟮X⟯) (x : K) : ℤ := sorry",
+             "def jump (f : K⟮ ⟯) (x : K) : ℤ := sorry"),
+            ("def carrier : Ideal (A⁰_ f) := sorry",
+             "def carrier : Ideal (A⁰ f) := sorry"),
+        ];
+        for (decl, expected) in rows {
+            assert_eq!(blank(decl), expected, "\n  lean: {decl}");
+        }
+    }
+
+    #[test]
+    fn notation_parts_respect_what_comes_before_and_after() {
+        // `J(` after a word character, `.` or `'` is no Jacobi symbol;
+        // `C^` needs `⟮` before the next white space and no word character
+        // or `'` before it; `o` and `L` followed by a word character or `'`
+        // are part of a longer identifier; the p-adic entry needs `p]`, `2]`
+        // or `primesEquiv ` after the bracket; `c[` needs the arrow before it.
+        let rows = [
+            (
+                "x'J(a | b) a.J(1 | b) xJ(a) -J(b | a)",
+                "x'J(a | b) a.J(1 | b) xJ(a) -(b | a)",
+            ),
+            (
+                "C^n x⟮ xC^n⟮ 'C^n⟮ (C^∞⟮I, M; 𝕜⟯ Cₛ^n⟮I; F⟯",
+                "C^n x⟮ xC^n⟮ 'C^n⟮ (^∞⟮I, M; 𝕜⟯ ^n⟮I; F⟯",
+            ),
+            (
+                "α ≃o' β α ≃oa β α ≃o β x+o y *o) ₀o",
+                "α ≃o' β α ≃oa β α ≃ β x+ y *) ₀",
+            ),
+            ("π →ⁱL' σ π →ⁱLx σ π →ⁱL σ", "π →ⁱL' σ π →ⁱLx σ π →ⁱ σ"),
+            (
+                "ℤ_[q] xℤ_[p] ℤ_[p] ℚ_[2] ℤ_[primesEquiv v] ℂ[2]",
+                "ℤ[q] xℤ[p] [p] [2] [primesEquiv v] [2]",
+            ),
+            ("a →+c[x] b →c[x] c ≃ₗc[R] d", "a →+[x] b →c[x] c ≃ₗ[R] d"),
+            // `Ω[` needs a `⁄` after it.
+            ("Ω[n] Ω[R[Y]⁄R] Ω[a] ⁄ Ω[b]", "[n] [R[Y]⁄R] [a] ⁄ Ω[b]"),
+        ];
+        for (text, expected) in rows {
+            assert_eq!(blank(text), expected);
+        }
+    }
+
+    #[test]
+    fn the_o_of_an_order_isomorphism_is_no_operand() {
+        // `e : α ≃o β`: the `o` belongs to the arrow.
+        assert_eq!(
+            screen(
+                "def symm (e : α ≃o β) : β ≃o α := sorry",
+                "def symm : forall (e : α  OrderIso  β), β  OrderIso  α := sorry",
+            ),
+            Survival::Complete
+        );
+        // `{o : Ordinal}`: this `o` is an operand, and is still checked.
+        let decl = "def ToType.mk {o : Ordinal} : Set.Iio o ≃o o.ToType := sorry";
+        assert_eq!(
+            screen(
+                decl,
+                "def ToType_mk : forall (o : Ordinal), (Set.Iio) o  OrderIso  (o.ToType) := sorry",
+            ),
+            Survival::Complete
+        );
+        assert_eq!(
+            screen(
+                decl,
+                "def ToType_mk : forall (o : Ordinal), (Set.Iio)  OrderIso  (o.ToType) := sorry",
+            ),
+            Survival::Fewer(words(&["o"]))
         );
     }
 

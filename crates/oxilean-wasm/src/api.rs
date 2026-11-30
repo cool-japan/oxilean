@@ -297,26 +297,20 @@ fn parse_source_recovering(source: &str, errors: &mut Vec<String>) -> Vec<Locate
 /// Extract a `DeclInfo` from a parsed `Decl` using surface-level information.
 fn decl_info_from_parse(decl: &Decl) -> Option<DeclInfo> {
     match decl {
-        Decl::Theorem { name, ty, .. } => Some(DeclInfo {
+        Decl::Theorem { name, .. } => Some(DeclInfo {
             name: name.clone(),
             kind: DeclKind::Theorem,
-            ty: print_expr(&ty.value),
+            ty: signature_type_hint(decl),
         }),
-        Decl::Definition { name, ty, val, .. } => {
-            let ty_str = match ty {
-                Some(t) => print_expr(&t.value),
-                None => print_expr(&val.value),
-            };
-            Some(DeclInfo {
-                name: name.clone(),
-                kind: DeclKind::Definition,
-                ty: ty_str,
-            })
-        }
-        Decl::Axiom { name, ty, .. } => Some(DeclInfo {
+        Decl::Definition { name, .. } => Some(DeclInfo {
+            name: name.clone(),
+            kind: DeclKind::Definition,
+            ty: signature_type_hint(decl),
+        }),
+        Decl::Axiom { name, .. } => Some(DeclInfo {
             name: name.clone(),
             kind: DeclKind::Axiom,
-            ty: print_expr(&ty.value),
+            ty: signature_type_hint(decl),
         }),
         Decl::Inductive { name, ty, .. } => Some(DeclInfo {
             name: name.clone(),
@@ -336,10 +330,7 @@ fn decl_info_from_parse(decl: &Decl) -> Option<DeclInfo> {
             ty: "Type".to_string(),
         }),
         Decl::InstanceDecl {
-            name,
-            class_name,
-            ty,
-            ..
+            name, class_name, ..
         } => {
             let inst_name = name
                 .clone()
@@ -347,7 +338,7 @@ fn decl_info_from_parse(decl: &Decl) -> Option<DeclInfo> {
             Some(DeclInfo {
                 name: inst_name,
                 kind: DeclKind::Instance,
-                ty: print_expr(&ty.value),
+                ty: signature_type_hint(decl),
             })
         }
         // Non-declaration commands don't produce DeclInfo
@@ -385,18 +376,26 @@ fn decl_name(decl: &Decl) -> Option<String> {
 /// Get a human-readable type hint from a parsed `Decl`.
 fn decl_type_hint(decl: &Decl) -> String {
     match decl {
-        Decl::Theorem { ty, .. } => print_expr(&ty.value),
-        Decl::Definition { ty, val, .. } => match ty {
-            Some(t) => print_expr(&t.value),
-            None => print_expr(&val.value),
-        },
-        Decl::Axiom { ty, .. } => print_expr(&ty.value),
+        Decl::Theorem { .. }
+        | Decl::Definition { .. }
+        | Decl::Axiom { .. }
+        | Decl::InstanceDecl { .. } => signature_type_hint(decl),
         Decl::Inductive { ty, .. } => ty
             .as_ref()
             .map_or_else(|| "_".to_string(), |t| print_expr(&t.value)),
         Decl::Structure { .. } | Decl::ClassDecl { .. } => "Type".to_string(),
-        Decl::InstanceDecl { ty, .. } => print_expr(&ty.value),
         _ => "_".to_string(),
+    }
+}
+
+/// The type hint of an axiom, definition, theorem or instance: its type
+/// with the binders of the signature folded in (`∀ (n : Nat), P n` for
+/// `theorem t (n : Nat) : P n`); for a definition written without a type,
+/// its value with the binders folded in, as before.
+fn signature_type_hint(decl: &Decl) -> String {
+    match decl.full_type().or_else(|| decl.full_value()) {
+        Some(e) => print_expr(&e.value),
+        None => "_".to_string(),
     }
 }
 

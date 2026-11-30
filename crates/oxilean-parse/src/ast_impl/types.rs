@@ -348,6 +348,9 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
+        /// Binders written between the name and the colon, as written
+        /// (`theorem foo {α : Type} [Monoid α] (x : α) : …`)
+        binders: Vec<Binder>,
         /// Type
         ty: Located<SurfaceExpr>,
         /// Attributes
@@ -359,6 +362,9 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
+        /// Binders written between the name and the colon, as written
+        /// (`theorem foo {α : Type} [Monoid α] (x : α) : …`)
+        binders: Vec<Binder>,
         /// Type (optional, can be inferred)
         ty: Option<Located<SurfaceExpr>>,
         /// Value
@@ -374,6 +380,9 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
+        /// Binders written between the name and the colon, as written
+        /// (`theorem foo {α : Type} [Monoid α] (x : α) : …`)
+        binders: Vec<Binder>,
         /// Type (statement)
         ty: Located<SurfaceExpr>,
         /// Proof
@@ -456,8 +465,11 @@ pub enum Decl {
     InstanceDecl {
         /// Optional instance name
         name: Option<String>,
-        /// Universe parameters (`instance foo {u, v} : ...`)
+        /// Universe parameters (`instance foo.{u, v} : ...`)
         univ_params: Vec<String>,
+        /// Binders written before the colon, as written
+        /// (`instance [Monoid α] : Inhabited α`)
+        binders: Vec<Binder>,
         /// Priority from a `(priority := p)` clause, kept as written
         /// (boxed to keep `Decl` small)
         priority: Option<Box<Located<SurfaceExpr>>>,

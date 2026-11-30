@@ -46,28 +46,48 @@ fn matching_open(chars: &[char], close: usize) -> Option<usize> {
     None
 }
 
-/// Index of the innermost unmatched `(` to the left of `pos`, if any.
+/// Index of the innermost unmatched `(` to the left of `pos`, if any. Anonymous
+/// constructors `⟨…⟩` are not a scope of `·` and are looked through.
 fn enclosing_open(chars: &[char], pos: usize) -> Option<usize> {
     let mut depth = 0usize;
     let mut k = pos;
     while k > 0 {
         k -= 1;
         match chars[k] {
-            ')' => depth += 1,
+            ')' | '⟩' => depth += 1,
             '(' if depth == 0 => return Some(k),
-            '(' => depth -= 1,
+            '(' | '⟨' => depth = depth.saturating_sub(1),
             _ => {}
         }
     }
     None
 }
 
+/// True when `chars[open + 1..close]` has a `,` outside nested brackets: the group is
+/// a tuple `(a, b)`, not a parenthesized term.
+fn is_tuple_group(chars: &[char], open: usize, close: usize) -> bool {
+    let mut depth = 0usize;
+    for &c in &chars[open + 1..close] {
+        match c {
+            '(' | '[' | '{' | '⟨' => depth += 1,
+            ')' | ']' | '}' | '⟩' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Lean cdot function with a projected placeholder: `(f ·.1)` → `(fun cdot_arg -> f cdot_arg.1)`.
 ///
 /// Lean 4 turns the innermost parentheses around `·` into a lambda; every `·`
 /// directly inside that group becomes one argument (`(g ·.1 ·.2)` takes two).
+/// Anonymous constructors are not such a scope (`(f ⟨_, ·.2⟩)` →
+/// `(fun cdot_arg -> f ⟨_, cdot_arg.2⟩)`), and a tuple keeps its parentheses in the
+/// body (`(·.1, ·.2)` → `(fun cdot_arg1 cdot_arg2 -> (cdot_arg1.1, cdot_arg2.2))`).
 /// Only groups where some `·` is immediately projected (`·.field`, `·.1`) are
 /// rewritten; plain placeholders such as `(f · - a)` keep their existing form.
+/// Runs while `⟨…⟩` is still written as such.
 pub(super) fn normalize_cdot_projection_fn(src: &str) -> String {
     const CDOT: char = '\u{00B7}';
     if !src.contains(CDOT) {
@@ -119,7 +139,12 @@ pub(super) fn normalize_cdot_projection_fn(src: &str) -> String {
                 _ => body.push(c),
             }
         }
-        let rewritten = format!("(fun {} -> {})", names.join(" "), body.trim());
+        let body = if is_tuple_group(&chars, open, close) {
+            format!("({})", body.trim())
+        } else {
+            body.trim().to_string()
+        };
+        let rewritten = format!("(fun {} -> {})", names.join(" "), body);
         let mut next: Vec<char> = chars[..open].to_vec();
         next.extend(rewritten.chars());
         next.extend_from_slice(&chars[close + 1..]);
@@ -132,7 +157,7 @@ pub(super) fn normalize_cdot_projection_fn(src: &str) -> String {
 ///
 /// Lean 4 expands `∀ x ∉ s, p` to `∀ x, x ∉ s → p`; the membership hypothesis is
 /// kept as an anonymous binder so the body extent never has to be computed.
-/// Runs after `∉` has become ` NotMem ` and before `normalize_bounded_forall`.
+/// Runs after `∉` has become ` NotMem ` and before `normalize_binder_predicates`.
 pub(super) fn normalize_forall_not_mem_binder(src: &str) -> String {
     if !src.contains("NotMem") {
         return src.to_string();
@@ -248,25 +273,21 @@ pub(super) fn rename_keyword_field_names(src: &str) -> String {
     result
 }
 
-/// Postfix part/norm then projection: `(e)⁺.f` → `(PosPart (e)).f`, `‖x‖₊.f` → `(NNNorm x).f`.
+/// Postfix norms: `‖x‖₊` → `(NNNorm x)`, `‖x‖ₑ` → `(ENorm x)`, also when projected
+/// (`‖x‖₊.f` → `(NNNorm x).f`).
 ///
-/// `⁺`/`⁻` are Mathlib's `posPart`/`negPart` and `‖x‖₊` is `nnnorm`. When such a
-/// postfix form on a parenthesized operand is projected, the operand is wrapped
-/// in an explicit application so the later `).field` rewrite applies.
-/// Runs after `‖…‖` became `(Norm …)` and before `⁺`/`⁻`/`₊` are replaced.
+/// `‖x‖₊` is Mathlib's `nnnorm` and `‖x‖ₑ` is `enorm`. The postfix parts `(e)⁺` / `(e)⁻`
+/// are rewritten earlier, by normalize_operands.rs (`(PostfixPlus (e))`, `(NegPart (e))`).
+/// Runs after `‖…‖` became `(Norm …)` and before `₊` is replaced.
 pub(super) fn normalize_postfix_part_projection(src: &str) -> String {
-    if !src.contains(['\u{207A}', '\u{207B}', '\u{208A}']) {
+    if !src.contains(['\u{208A}', '\u{2091}']) {
         return src.to_string();
     }
     let mut chars: Vec<char> = src.chars().collect();
     let mut i = 0;
-    while i + 2 < chars.len() {
-        let is_target = chars[i] == ')'
-            && matches!(chars[i + 1], '\u{207A}' | '\u{207B}' | '\u{208A}')
-            && chars[i + 2] == '.'
-            && chars
-                .get(i + 3)
-                .is_some_and(|&c| c.is_alphabetic() || c == '_');
+    while i + 1 < chars.len() {
+        let mark = chars[i + 1];
+        let is_target = chars[i] == ')' && matches!(mark, '\u{208A}' | '\u{2091}');
         if !is_target {
             i += 1;
             continue;
@@ -276,16 +297,13 @@ pub(super) fn normalize_postfix_part_projection(src: &str) -> String {
             continue;
         };
         let inner: String = chars[open..=i].iter().collect();
-        let replacement = match chars[i + 1] {
-            '\u{207A}' => format!("(PosPart {inner})"),
-            '\u{207B}' => format!("(NegPart {inner})"),
-            _ => match inner.strip_prefix("(Norm ") {
-                Some(rest) => format!("(NNNorm {rest}"),
-                None => {
-                    i += 1;
-                    continue;
-                }
-            },
+        let replacement = match inner.strip_prefix("(Norm ") {
+            Some(rest) if mark == '\u{208A}' => format!("(NNNorm {rest}"),
+            Some(rest) => format!("(ENorm {rest}"),
+            None => {
+                i += 1;
+                continue;
+            }
         };
         let mut next: Vec<char> = chars[..open].to_vec();
         next.extend(replacement.chars());
@@ -295,4 +313,145 @@ pub(super) fn normalize_postfix_part_projection(src: &str) -> String {
         i = resume;
     }
     chars.into_iter().collect()
+}
+
+/// Postfix type and term notations of Mathlib and the function each one stands for
+/// (`postfix:max "ᵐᵒᵖ" => MulOpposite`, `notation:max α "ᵒᵖ" => Opposite α`,
+/// `postfix:1024 "ˣ" => Units`, `postfix:1024 "ᶜ" => compl`, `postfix:max "ᶜˢ" => Finset.compls`,
+/// …). Longest spelling first.
+const POSTFIX_WORDS: [(&str, &str); 13] = [
+    ("ᵐᵒᵖ", "MulOpposite"),
+    ("ᵃᵒᵖ", "AddOpposite"),
+    ("ᴹᵒᵖ", "MonoidalOpposite"),
+    ("ᵒᵖ", "Opposite"),
+    ("ᵒᵈ", "OrderDual"),
+    ("ˢʸᵐ", "SymAlg"),
+    ("ᵈᵐᵃ", "DomMulAct"),
+    ("ᵈᵃᵃ", "DomAddAct"),
+    ("ᶜˢ", "FinsetCompls"),
+    ("ᶜ", "Compl"),
+    ("ˣ", "Units"),
+    ("ᵀ", "Transpose"),
+    ("ᴴ", "ConjTranspose"),
+];
+
+/// Closing bracket of a max-precedence operand (`(…)`, `[…]`, `{…}`, `⟨…⟩`, `⁅…⁆`, `⟦…⟧`).
+fn is_operand_close(c: char) -> bool {
+    matches!(c, ')' | ']' | '}' | '⟩' | '⁆' | '⟧')
+}
+
+/// Start (in `chars`) of the max-precedence term that ends at `chars.len()`: a
+/// dotted identifier (`X.obj`, `CommRingCat.{u}`), a bracket group, or a bracket
+/// group glued to the identifier before it (`R[X]`, `Γ(X, U)`).
+fn max_term_start(chars: &[char]) -> Option<usize> {
+    let mut k = chars.len();
+    let mut taken = false;
+    while let Some(&last) = k.checked_sub(1).and_then(|j| chars.get(j)) {
+        if is_operand_close(last) {
+            let mut depth = 0usize;
+            let mut j = k;
+            loop {
+                j = j.checked_sub(1)?;
+                match chars[j] {
+                    ')' | ']' | '}' | '⟩' | '⁆' | '⟧' => depth += 1,
+                    '(' | '[' | '{' | '⟨' | '⁅' | '⟦' => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            k = j;
+            taken = true;
+        } else if is_ident_char(last) || (taken && last == '.') {
+            while k > 0 && (is_ident_char(chars[k - 1]) || chars[k - 1] == '.') {
+                k -= 1;
+            }
+            taken = true;
+        } else {
+            break;
+        }
+        // Continue only through a glued identifier or `.` before a bracket, or through a
+        // bracket group that a `.field` projection follows (`(f x).symm`).
+        let glued = k
+            .checked_sub(1)
+            .is_some_and(|j| is_ident_char(chars[j]) || chars[j] == '.');
+        let projected = chars.get(k) == Some(&'.')
+            && k.checked_sub(1).is_some_and(|j| is_operand_close(chars[j]));
+        if !glued && !projected {
+            break;
+        }
+    }
+    let first = *chars.get(k)?;
+    (taken && (first.is_alphabetic() || first == '_' || "([{⟨⁅⟦".contains(first))).then_some(k)
+}
+
+/// Start of the operand of a postfix mark at the end of `out`: a max-precedence term
+/// ([`max_term_start`]) that is not part of a longer superscript token and not an operator.
+///
+/// `C⋆ᵐᵒᵈ(A, E)` (`WithCStarModule`) is one token whose superscript run `ᵐᵒᵈ` merely ends in
+/// `ᵒᵈ`, and in `Σˣ f` (a local notation of `ModelTheory.DirectLimit`) the mark follows the
+/// binder symbol `Σ`: neither is an `OrderDual` or a `Units`.
+fn postfix_operand_start(out: &[char]) -> Option<usize> {
+    let start = max_term_start(out)?;
+    let first = out[start];
+    let last = *out.last()?;
+    let operator = matches!(first, 'Σ' | 'Π' | 'λ');
+    (!operator && !is_modifier_letter(first) && !is_modifier_letter(last)).then_some(start)
+}
+
+/// Whether `c` is a superscript (modifier) letter, such as `ᵐ`, `ᵒ`, `ˣ` or `ᴹ`.
+fn is_modifier_letter(c: char) -> bool {
+    matches!(c as u32, 0x2B0..=0x2FF | 0x1D2C..=0x1D61 | 0x1D9B..=0x1DBF | 0x2071 | 0x207F)
+}
+
+/// Postfix notations on a max-precedence operand become an application of the
+/// function they stand for, so that the operand stays a separate term:
+/// `Cᵒᵖ ⥤ D` → `(Opposite C) ⥤ D`, `Mˣᵐᵒᵖ` → `(MulOpposite (Units M))`,
+/// `(CommAlgCat R)ᵒᵖ` → `(Opposite (CommAlgCat R))`, `sᶜ` → `(Compl s)`,
+/// `Aᵀ` → `(Transpose A)`, `Mᵐ⁰` → `(WithZero (Multiplicative M))`.
+///
+/// Runs on the raw Lean text, before the superscript letters are rewritten one by one
+/// (`ᵒ` → `o`, `ᵖ` → `p`), which would glue `C` and `ᵒᵖ` into the identifier `Cop`.
+pub(super) fn normalize_postfix_type_notations(src: &str) -> String {
+    const MARKS: [char; 8] = ['ᵐ', 'ᵃ', 'ᴹ', 'ᵒ', 'ˢ', 'ᵈ', 'ᶜ', 'ˣ'];
+    if !src.contains(MARKS) && !src.contains(['ᵀ', 'ᴴ']) {
+        return src.to_string();
+    }
+    let chars: Vec<char> = src.chars().collect();
+    let mut out: Vec<char> = Vec::with_capacity(chars.len() + 32);
+    let mut i = 0;
+    while i < chars.len() {
+        let rest = &chars[i..];
+        let notation = POSTFIX_WORDS
+            .iter()
+            .find(|(mark, _)| {
+                let mut it = mark.chars();
+                let n = mark.chars().count();
+                rest.len() >= n && rest[..n].iter().all(|&c| it.next() == Some(c))
+            })
+            .map(|&(mark, word)| (mark.chars().count(), word.to_string()))
+            .or_else(|| {
+                (rest.len() >= 2 && rest[0] == 'ᵐ' && rest[1] == '⁰').then(|| (2, String::new()))
+            });
+        if let Some((len, word)) = notation {
+            if let Some(start) = postfix_operand_start(&out) {
+                let operand: String = out[start..].iter().collect();
+                out.truncate(start);
+                let applied = if word.is_empty() {
+                    format!("(WithZero (Multiplicative {operand}))")
+                } else {
+                    format!("({word} {operand})")
+                };
+                out.extend(applied.chars());
+                i += len;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out.into_iter().collect()
 }

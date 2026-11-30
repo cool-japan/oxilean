@@ -3,8 +3,8 @@
 use super::corpus::assert_normalizes;
 use super::extract::extract_statements;
 use super::normalize::normalize_lean4_to_oxilean;
-use super::normalize_2::normalize_bounded_quantifiers;
-use super::normalize_3::{normalize_head_binders, normalize_subscript_indexing};
+use super::normalize_3::normalize_head_binders;
+use super::normalize_quantifiers::normalize_binder_predicates;
 use super::test_infra::{try_parse_decl, try_parse_decl_err};
 
 #[test]
@@ -118,20 +118,16 @@ fn test_parse_simple_oxilean_decls() {
 }
 #[test]
 fn test_bounded_quantifier_normalization() {
-    let s = normalize_bounded_quantifiers("ISup k < n + 1, u k");
-    assert!(s.contains("fun k ->"), "Expected lambda form: {s}");
-    assert!(!s.contains("< n + 1"), "Bound should be dropped: {s}");
-    let s = normalize_bounded_quantifiers("IInf k \u{2264} n, f k");
-    assert!(s.contains("fun k ->"), "Expected lambda form for IInf: {s}");
-}
-#[test]
-fn test_subscript_normalization() {
-    let s = normalize_subscript_indexing("l[0]");
-    assert_eq!(s, "l", "Subscript should be dropped: {s}");
-    let s = normalize_subscript_indexing("xs[n]");
-    assert_eq!(s, "xs", "Variable subscript should be dropped: {s}");
-    let s = normalize_subscript_indexing("[1, 2, 3]");
-    assert_eq!(s, "[1, 2, 3]", "List literal should be preserved: {s}");
+    let s = normalize_binder_predicates("ISup k < n + 1, u k");
+    assert_eq!(
+        s, "ISup k, ISup (_ : k < n + 1), u k",
+        "The bound must stay: {s}"
+    );
+    let s = normalize_binder_predicates("IInf k \u{2264} n, f k");
+    assert_eq!(
+        s, "IInf k, IInf (_ : k \u{2264} n), f k",
+        "The bound must stay: {s}"
+    );
 }
 #[test]
 fn test_paren_dot_field_normalization() {
@@ -178,10 +174,7 @@ fn test_def_without_return_type() {
     let s = normalize_head_binders("def Xor' (a b : Prop) := sorry");
     assert!(s.starts_with("def Xor"), "Should start with def Xor: {s}");
     assert!(s.contains(":= sorry"), "Should have sorry: {s}");
-    assert!(
-        !s.contains("(a b : Prop)"),
-        "Binders should be dropped: {s}"
-    );
+    assert!(s.contains("(a b : Prop)"), "Binders should be kept: {s}");
     assert!(
         try_parse_decl(&s),
         "def without return type should parse after normalization: {s}"

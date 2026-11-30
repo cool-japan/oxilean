@@ -73,57 +73,6 @@ pub(super) fn normalize_list_literal_in_type(src: &str) -> String {
     }
     result
 }
-/// Normalize array/list subscript indexing notation.
-///
-/// `ident[0]` -> `ident` (drop numeric subscript for parsing purposes)
-/// `ident[n]` -> `ident` (drop variable subscript too)
-/// This handles cases like `l[0]` appearing in types where OxiLean
-/// does not support subscript syntax.
-pub(super) fn normalize_subscript_indexing(src: &str) -> String {
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < len {
-        if chars[i] == '[' {
-            let preceded_by_ident = i > 0
-                && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '_' || chars[i - 1] == '\'');
-            if preceded_by_ident {
-                let bracket_start = i;
-                let mut j = i + 1;
-                let mut depth = 1usize;
-                while j < len && depth > 0 {
-                    match chars[j] {
-                        '[' => depth += 1,
-                        ']' => depth = depth.saturating_sub(1),
-                        _ => {}
-                    }
-                    j += 1;
-                }
-                if depth == 0 {
-                    let inner: String = chars[bracket_start + 1..j - 1].iter().collect();
-                    let inner_trimmed = inner.trim();
-                    let no_nested_brackets =
-                        !inner_trimmed.contains('[') && !inner_trimmed.contains(']');
-                    if no_nested_brackets && !inner_trimmed.is_empty() {
-                        i = j;
-                        continue;
-                    }
-                }
-                let raw: String = chars[bracket_start..j].iter().collect();
-                result.push_str(&raw);
-                i = j;
-            } else {
-                result.push(chars[i]);
-                i += 1;
-            }
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
-    }
-    result
-}
 /// Try to parse parenthesized binder groups after Sigma/PSigma.
 ///
 /// Handles: `Sigma (x : T) (y : U), body` → nested `Sigma T (fun (x : T) -> Sigma U (fun (y : U) -> body))`
@@ -582,12 +531,9 @@ pub(super) fn normalize_head_binders(src: &str) -> String {
     }
     if !colon_rest.starts_with(':') || colon_rest.starts_with(":=") {
         if colon_rest.starts_with(":=") {
-            // def/theorem with bare binders and no type → strip binders, use sorry
-            if kw == "def" {
-                return format!("def {name} := sorry");
-            }
-            // theorem/lemma/axiom without type annotation → add dummy type
-            return format!("{kw} {name} : _ := sorry");
+            // def/theorem with binders and no type: the binders stay, the omitted type is `_`
+            let binders_explicit = explicit_binder_groups(binders.trim());
+            return format!("{kw} {name} : forall {binders_explicit}, _ := sorry");
         }
         if name_changed {
             return format!("{kw} {name} {}", after_name);
@@ -595,9 +541,38 @@ pub(super) fn normalize_head_binders(src: &str) -> String {
         return src.to_string();
     }
     let type_and_proof = colon_rest[1..].trim_start();
-    let binders_explicit = binders.trim().replace('{', "(").replace('}', ")");
+    let binders_explicit = explicit_binder_groups(binders.trim());
     format!("{kw} {name} : forall {binders_explicit}, {type_and_proof}")
 }
+/// The binder groups `binders` with every implicit group `{x : T}` made explicit, `(x : T)`.
+/// Only the braces that delimit a group change: a set literal inside a binder type stays a set
+/// literal (`(h : s \ {c} = t)` keeps its `{c}`).
+fn explicit_binder_groups(binders: &str) -> String {
+    let mut depth = 0usize;
+    binders
+        .chars()
+        .map(|c| match c {
+            '(' | '[' | '{' => {
+                depth += 1;
+                if c == '{' && depth == 1 {
+                    '('
+                } else {
+                    c
+                }
+            }
+            ')' | ']' | '}' => {
+                depth = depth.saturating_sub(1);
+                if c == '}' && depth == 0 {
+                    ')'
+                } else {
+                    c
+                }
+            }
+            _ => c,
+        })
+        .collect()
+}
+
 /// Scan a string for bracket-delimited binder groups that contain `:` annotations.
 /// Returns (collected_binders_string, remainder_starting_at_colon_or_assign).
 fn collect_binders_before_colon(s: &str) -> (String, &str) {

@@ -205,13 +205,12 @@ fn structure_constructor_binder_updates() {
 }
 
 #[test]
-fn legacy_universe_list_right_after_the_name() {
-    // As the old parser read it: `{u}` / `{u, v}` after the name are
-    // universe parameters, not implicit binders.
+fn universe_list_is_written_with_a_dot_and_braces_are_binders() {
+    // Universe parameters are written as in Lean 4, `Name.{u, v}`.
     for (src, univs) in [
-        ("structure S {u} where x : Sort u", vec!["u"]),
-        ("structure S {u, v} where x : Sort u", vec!["u", "v"]),
-        ("class C {u} where x : Sort u", vec!["u"]),
+        ("structure S.{u} where x : Sort u", vec!["u"]),
+        ("structure S.{u, v} where x : Sort u", vec!["u", "v"]),
+        ("class C.{u} where x : Sort u", vec!["u"]),
     ] {
         match parse_full(src) {
             Decl::Structure {
@@ -230,7 +229,7 @@ fn legacy_universe_list_right_after_the_name() {
             other => panic!("expected Structure or ClassDecl, got {other:?}"),
         }
     }
-    match parse_full("inductive T {u} : Sort u") {
+    match parse_full("inductive T.{u} : Sort u") {
         Decl::Inductive {
             univ_params,
             params,
@@ -241,7 +240,36 @@ fn legacy_universe_list_right_after_the_name() {
         }
         other => panic!("expected Inductive, got {other:?}"),
     }
-    // Later `{x}` groups are implicit binders.
+    // A `{…}` right after the name is an implicit binder group, also when it
+    // holds bare names (Mathlib's `structure IsIdeal {P}`).
+    for src in [
+        "structure IsIdeal {P} where x : P",
+        "structure S {u, v} where x : Sort u",
+        "class C {α} where x : α",
+    ] {
+        match parse_full(src) {
+            Decl::Structure {
+                univ_params,
+                params,
+                ..
+            }
+            | Decl::ClassDecl {
+                univ_params,
+                params,
+                ..
+            } => {
+                assert!(univ_params.is_empty(), "`{src}`");
+                assert!(!params.is_empty(), "`{src}`");
+                assert!(
+                    params
+                        .iter()
+                        .all(|p| p.info == BinderKind::Implicit && p.ty.is_none()),
+                    "`{src}`"
+                );
+            }
+            other => panic!("expected Structure or ClassDecl, got {other:?}"),
+        }
+    }
     match parse_full("structure S (n : Nat) {x} where") {
         Decl::Structure { params, .. } => assert_eq!(params[1].info, BinderKind::Implicit),
         other => panic!("expected Structure, got {other:?}"),
@@ -522,7 +550,7 @@ fn round_trip_keeps_field_groups_and_keyword_named_fields() {
         "structure S where (private a b : Nat := 0)",
         "inductive T (α : Type) {{n : Nat}} [Foo α] where | c {{m : Nat}} (x : α := 3) | d (_ : Nat)\nderiving Repr",
         "class inductive C (α : Type) : Prop where | mk [Foo α] : C α\nderiving Repr",
-        "structure S {u} (α : Type u) where\n  protected mk ::\n  [inst : Foo α]",
+        "structure S.{u} (α : Type u) where\n  protected mk ::\n  [inst : Foo α]",
         "alias ⟨_, of_iff⟩ := foo_iff",
     ] {
         assert_round_trip(src);
@@ -648,8 +676,8 @@ fn round_trip_block_declarations() {
         "structure P where x : Nat\nderiving Repr, DecidableEq",
         "structure Unit' : Type",
         "structure WithLp (p : Nat) (V : Type) where toLp (p) {V} :: ofLp : V",
-        "structure S {u} where x : Sort u",
-        "structure S.{} {x} [Foo x] where",
+        "structure S.{u} where x : Sort u",
+        "structure S {x} [Foo x] where",
         "class Foo (α : Type) extends Bar α, Baz α where op : α -> α",
         "class inductive Good : Nat -> Prop where | zero : Good 0",
         "class abbrev Both (α : Type) : Type := Foo α, Bar α",

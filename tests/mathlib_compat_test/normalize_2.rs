@@ -1081,6 +1081,11 @@ pub(super) fn parenthesize_bare_forall_binders(src: &str) -> String {
     }
     result
 }
+
+/// Strip `where` method blocks from declarations.
+/// `theorem foo : T where method := body` → `theorem foo : T := sorry`
+/// The `where` block in Lean 4 defines methods for structure/class instances,
+/// which OxiLean does not support. We strip from ` where ` to end of statement.
 pub(super) fn strip_where_block(src: &str) -> String {
     // Find ` where ` or ` where` at end of string, at depth 0
     let bytes = src.as_bytes();
@@ -1118,6 +1123,10 @@ pub(super) fn strip_where_block(src: &str) -> String {
     }
     src.to_string()
 }
+
+/// Strip universe-level annotations `.{u, v}` from qualified names.
+/// `Foo.{u}` → `Foo`, `Bar.{u, v + 1}` → `Bar`.
+/// These appear in Lean 4 type expressions that OxiLean doesn't support.
 pub(super) fn strip_universe_annotations(src: &str) -> String {
     let bytes = src.as_bytes();
     let len = bytes.len();
@@ -1335,7 +1344,7 @@ pub(super) fn parenthesize_dot_exprs(src: &str) -> String {
                 let already_in_paren = result.ends_with('(');
                 let _ = dot_pos;
                 if needs_paren && !is_kw && !already_in_paren {
-                    let mut expr = format!("({}.{})", ident, field);
+                    let mut expr = format!("{}.{}", ident, field);
                     while i < len
                         && chars[i] == '.'
                         && i + 1 < len
@@ -1349,9 +1358,9 @@ pub(super) fn parenthesize_dot_exprs(src: &str) -> String {
                             i += 1;
                         }
                         let chain_field: String = chars[chain_field_start..i].iter().collect();
-                        expr = format!("({}.{})", expr, chain_field);
+                        expr = format!("{}.{}", expr, chain_field);
                     }
-                    result.push_str(&expr);
+                    result.push_str(&format!("({})", expr));
                 } else {
                     result.push_str(&ident);
                     result.push('.');
@@ -1381,26 +1390,11 @@ pub(super) fn parenthesize_dot_exprs(src: &str) -> String {
             && chars[i + 1] == '.'
             && (chars[i + 2].is_alphabetic() || chars[i + 2] == '_')
         {
-            // Handle }.field → strip the .field (set projection)
+            // Handle }.field → (field {…}) (set projection)
             result.push(ch);
-            i += 1; // skip '}'
-            i += 1; // skip '.'
-                    // Skip the field name
-            while i < len && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '\'') {
-                i += 1;
-            }
-            // If there's a chained .field after, skip that too
-            while i < len
-                && chars[i] == '.'
-                && i + 1 < len
-                && (chars[i + 1].is_alphabetic() || chars[i + 1] == '_')
-            {
-                i += 1; // skip '.'
-                while i < len && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '\'')
-                {
-                    i += 1;
-                }
-            }
+            let (fields, next) = super::normalize_chains::read_projection_fields(&chars, i + 1);
+            super::normalize_chains::apply_projections_to_group(&mut result, '{', '}', &fields);
+            i = next;
         } else if ch == ')'
             && i + 2 < len
             && chars[i + 1] == '.'
@@ -1459,9 +1453,10 @@ pub(super) fn parenthesize_dot_exprs(src: &str) -> String {
                 }
                 result.push_str(&wrapped);
             } else {
-                // Fallback: can't find matching paren, just strip fields
-                for _f in &fields {
-                    // do nothing, effectively strip
+                // Fallback: can't find matching paren, keep the fields as they are
+                for f in &fields {
+                    result.push('.');
+                    result.push_str(f);
                 }
             }
             i = j;
@@ -1489,303 +1484,6 @@ pub(super) fn strip_explicit_at_prefix(src: &str) -> String {
             }
         }
         result.push(ch);
-    }
-    result
-}
-/// Normalize bounded quantifier notation from `ISup`/`IInf` to lambda form.
-///
-/// `ISup k < expr, body` → `ISup (fun k -> body)` (dropping the bound)
-/// `IInf k < expr, body` → `IInf (fun k -> body)` (dropping the bound)
-/// Also handles `≤` bounds: `ISup k ≤ expr, body` → `ISup (fun k -> body)`
-///
-/// The bound is dropped for parsing purposes — we just want the signature to parse.
-pub(super) fn normalize_bounded_quantifiers(src: &str) -> String {
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len() + 32);
-    let mut i = 0;
-    while i < len {
-        let is_isup = len >= i + 5
-            && chars[i..i + 5].iter().collect::<String>() == "ISup "
-            && (i == 0 || !chars[i - 1].is_alphanumeric());
-        let is_iinf = len >= i + 5
-            && chars[i..i + 5].iter().collect::<String>() == "IInf "
-            && (i == 0 || !chars[i - 1].is_alphanumeric());
-        if is_isup || is_iinf {
-            let kw = if is_isup { "ISup" } else { "IInf" };
-            let kw_len = 4;
-            i += kw_len + 1;
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            let ident_start = i;
-            while i < len && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '\'') {
-                i += 1;
-            }
-            let ident: String = chars[ident_start..i].iter().collect();
-            if ident.is_empty() {
-                result.push_str(kw);
-                result.push(' ');
-                continue;
-            }
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            let has_lt = i < len && chars[i] == '<';
-            let has_le = i < len && chars[i] == '\u{2264}';
-            let has_mem = i + 3 <= len
-                && chars[i..i + 3].iter().collect::<String>() == "Mem"
-                && (i + 3 >= len || {
-                    let next = chars[i + 3];
-                    !next.is_alphanumeric() && next != '_'
-                });
-            let has_in = !has_mem
-                && i + 3 <= len
-                && chars[i] == 'i'
-                && chars[i + 1] == 'n'
-                && chars[i + 2] == ' ';
-            let has_mem_or_in = has_mem || has_in;
-            if !has_lt && !has_le && !has_mem_or_in {
-                result.push_str(kw);
-                result.push(' ');
-                result.push_str(&ident);
-                continue;
-            }
-            if has_mem {
-                i += 3;
-            } else if has_in {
-                i += 2;
-            } else {
-                i += 1;
-            }
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            let mut depth = 0usize;
-            while i < len {
-                match chars[i] {
-                    '(' | '{' | '[' => {
-                        depth += 1;
-                        i += 1;
-                    }
-                    ')' | '}' | ']' if depth == 0 => break,
-                    ')' | '}' | ']' => {
-                        depth -= 1;
-                        i += 1;
-                    }
-                    ',' if depth == 0 => break,
-                    _ => {
-                        i += 1;
-                    }
-                }
-            }
-            if i < len && chars[i] == ',' {
-                i += 1;
-            }
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            result.push_str(kw);
-            result.push_str(" (fun ");
-            result.push_str(&ident);
-            result.push_str(" -> ");
-            let body_start = i;
-            let mut depth = 0usize;
-            let mut body_end = i;
-            let mut let_scope = LetScope::default();
-            while i < len {
-                match chars[i] {
-                    '(' | '{' | '[' => {
-                        depth += 1;
-                        i += 1;
-                        body_end = i;
-                    }
-                    ')' | '}' | ']' if depth == 0 => break,
-                    ')' | '}' | ']' => {
-                        depth -= 1;
-                        i += 1;
-                        body_end = i;
-                    }
-                    ':' if depth == 0
-                        && i + 1 < len
-                        && chars[i + 1] == '='
-                        && !let_scope.claims_assign() =>
-                    {
-                        break
-                    }
-                    _ => {
-                        if depth == 0 && let_scope.ends_at_in(&chars, i) {
-                            break;
-                        }
-                        i += 1;
-                        body_end = i;
-                    }
-                }
-            }
-            let body: String = chars[body_start..body_end].iter().collect();
-            result.push_str(body.trim_end());
-            result.push(')');
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
-    }
-    result
-}
-/// Normalize bounded forall/exists quantifiers in type positions.
-///
-/// `∀ n < m, body` → `forall (n : _), body` (dropping the bound)
-/// `∀ n ≤ m, body` → `forall (n : _), body` (dropping the bound)
-/// `∃ n < m, body` → `Exists (fun (n : _) -> body)` (dropping the bound)
-///
-/// The bound is dropped since we only want the signature shape to parse.
-/// Called AFTER unicode normalization has replaced ∀ → remains as `∀` until
-/// parenthesize_bare_forall_binders runs.
-pub(super) fn normalize_bounded_forall(src: &str) -> String {
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len() + 32);
-    let mut i = 0;
-    while i < len {
-        let prev_is_word = i > 0 && {
-            let p = chars[i - 1];
-            p.is_alphanumeric() || p == '_' || p == '\''
-        };
-        let is_forall_unicode = chars[i] == '\u{2200}' && !prev_is_word;
-        let is_exists_unicode = chars[i] == '\u{2203}' && !prev_is_word;
-        let is_forall_word = !prev_is_word
-            && i + 6 <= len
-            && chars[i..i + 6].iter().collect::<String>() == "forall"
-            && (i + 6 >= len || {
-                let next = chars[i + 6];
-                !next.is_alphanumeric() && next != '_' && next != '\''
-            });
-        let is_exists_word = !prev_is_word
-            && i + 6 <= len
-            && chars[i..i + 6].iter().collect::<String>() == "exists"
-            && (i + 6 >= len || {
-                let next = chars[i + 6];
-                !next.is_alphanumeric() && next != '_' && next != '\''
-            });
-        let is_exists_kw = is_exists_unicode || is_exists_word;
-        if is_forall_unicode || is_forall_word || is_exists_kw {
-            let kw_len = if is_forall_unicode || is_exists_unicode {
-                1
-            } else {
-                6
-            };
-            let saved_i = i;
-            i += kw_len;
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            if i < len && chars[i] != '(' && chars[i] != '{' && chars[i] != '[' {
-                let ident_start = i;
-                while i < len && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '\'')
-                {
-                    i += 1;
-                }
-                let ident: String = chars[ident_start..i].iter().collect();
-                if ident.is_empty() {
-                    i = saved_i;
-                    result.push(chars[i]);
-                    i += 1;
-                    continue;
-                }
-                let ident_end = i;
-                while i < len && chars[i] == ' ' {
-                    i += 1;
-                }
-                let has_lt = i < len && chars[i] == '<' && (i + 1 >= len || chars[i + 1] != '=');
-                let has_le = i < len && chars[i] == '\u{2264}';
-                let has_ge_unicode = i < len && chars[i] == '\u{2265}';
-                let has_ge = has_ge_unicode
-                    || (i + 2 <= len
-                        && chars[i] == '>'
-                        && chars[i + 1] == '='
-                        && (i + 2 >= len
-                            || chars[i + 2] == ' '
-                            || !chars[i + 2].is_alphanumeric()));
-                let has_gt = i < len && chars[i] == '>' && (i + 1 >= len || chars[i + 1] != '=');
-                let has_mem = i + 3 <= len
-                    && chars[i..i + 3].iter().collect::<String>() == "Mem"
-                    && (i + 3 >= len || {
-                        let next = chars[i + 3];
-                        !next.is_alphanumeric() && next != '_'
-                    });
-                let has_in = !has_mem
-                    && i + 3 <= len
-                    && chars[i] == 'i'
-                    && chars[i + 1] == 'n'
-                    && chars[i + 2] == ' ';
-                let has_ne = i + 2 <= len
-                    && chars[i] == '!'
-                    && chars[i + 1] == '='
-                    && (i + 2 >= len || chars[i + 2] == ' ' || !chars[i + 2].is_alphanumeric());
-                let has_subset = i + 7 <= len
-                    && chars[i..i + 7].iter().collect::<String>() == "Subset "
-                    && (i == 0 || !chars[i - 1].is_alphanumeric());
-                if has_lt || has_le || has_mem || has_in || has_ne || has_gt || has_ge || has_subset
-                {
-                    let bound_op_len = if has_subset {
-                        6
-                    } else if has_mem {
-                        3
-                    } else if has_in || has_ne || (has_ge && !has_ge_unicode) {
-                        2
-                    } else {
-                        1
-                    };
-                    i += bound_op_len;
-                    while i < len && chars[i] == ' ' {
-                        i += 1;
-                    }
-                    let mut depth = 0usize;
-                    while i < len {
-                        match chars[i] {
-                            '(' | '{' | '[' => {
-                                depth += 1;
-                                i += 1;
-                            }
-                            ')' | '}' | ']' if depth == 0 => break,
-                            ')' | '}' | ']' => {
-                                depth = depth.saturating_sub(1);
-                                i += 1;
-                            }
-                            ',' if depth == 0 => break,
-                            _ => {
-                                i += 1;
-                            }
-                        }
-                    }
-                    if i < len && chars[i] == ',' {
-                        i += 1;
-                    }
-                    while i < len && chars[i] == ' ' {
-                        i += 1;
-                    }
-                    let kw: String = chars[saved_i..saved_i + kw_len].iter().collect();
-                    result.push_str(&kw);
-                    result.push_str(" (");
-                    result.push_str(&ident);
-                    result.push_str(" : _), ");
-                } else {
-                    let kw: String = chars[saved_i..saved_i + kw_len].iter().collect();
-                    result.push_str(&kw);
-                    result.push(' ');
-                    result.push_str(&ident);
-                    // Keep the space before the next binder: `∃ a c, P` stays `∃ a c, P`.
-                    i = ident_end;
-                }
-            } else {
-                let kw: String = chars[saved_i..saved_i + kw_len].iter().collect();
-                result.push_str(&kw);
-                result.push(' ');
-            }
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
     }
     result
 }
@@ -2093,9 +1791,12 @@ pub(super) fn normalize_default_binder_values(src: &str) -> String {
                     .map(|(b, _)| b)
                     .unwrap_or(inner_str.len());
                 let before_assign = &inner_str[..byte_offset];
-                if before_assign.contains(':') && !before_assign.contains(":=") {
+                let with_default = (before_assign.contains(':') && !before_assign.contains(":="))
+                    .then(|| super::normalize_chains::default_value_binder(&inner_str, byte_offset))
+                    .flatten();
+                if let Some(binder) = with_default {
                     result.push('(');
-                    result.push_str(before_assign.trim_end());
+                    result.push_str(&binder);
                     result.push(')');
                 } else {
                     result.push('(');

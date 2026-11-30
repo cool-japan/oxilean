@@ -137,6 +137,10 @@ impl DeclKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ExtractedDecl {
     pub(super) kind: DeclKind,
+    /// 1-based line on which the command starts: the line of its first
+    /// attribute, modifier or prefix command (`open … in`), else of its
+    /// keyword. A doc comment in front of it is not counted.
+    pub(super) line: usize,
     /// The declaration on one line. A statement — keyword, name, binders and
     /// type — is followed by `:= sorry` when the declaration has a body.
     pub(super) text: String,
@@ -224,6 +228,9 @@ fn is_quote_char_literal(chars: &[char], i: usize) -> bool {
 /// Where a declaration keyword was found.
 struct Head {
     kind: DeclKind,
+    /// Index of the line the command starts on (attributes, modifiers and
+    /// prefix commands included).
+    start: usize,
     /// Index of the line the keyword is on.
     line: usize,
     /// Byte offset of the keyword in that line.
@@ -284,6 +291,7 @@ fn decl_head(lines: &[&str], start: usize) -> Option<Head> {
         if after.is_empty() || after.starts_with(char::is_whitespace) {
             return Some(Head {
                 kind,
+                start,
                 line,
                 offset,
                 base,
@@ -1086,6 +1094,7 @@ fn read_statement(lines: &[&str], head: &Head) -> (Option<ExtractedDecl>, usize)
     };
     let decl = ExtractedDecl {
         kind: head.kind,
+        line: head.start + 1,
         text,
     };
     (Some(decl), next)
@@ -1100,6 +1109,7 @@ fn read_block(
     let (command, next) = command_lines(lines, head.line, head.offset, head.base);
     let decl = ExtractedDecl {
         kind: head.kind,
+        line: head.start + 1,
         text: render(&command),
     };
     (Some(decl), next)
@@ -1127,6 +1137,7 @@ fn read_alias(lines: &[&str], head: &Head) -> (Option<ExtractedDecl>, usize) {
         if named {
             let decl = ExtractedDecl {
                 kind: head.kind,
+                line: head.start + 1,
                 text,
             };
             return (Some(decl), taken + 1);

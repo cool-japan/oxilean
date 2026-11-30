@@ -13,7 +13,7 @@
 //! ```
 //!
 //! A field is a bracket group — `(names binders : T := v)`, `{…}`, `[…]`,
-//! `{{…}}` — or the unbracketed `name binders : T := v` of the usual
+//! `⦃…⦄` / `{{…}}` — or the unbracketed `name binders : T := v` of the usual
 //! one-field-per-line layout (one name, as in Lean 4: `f x : T` is the
 //! field `f` with the binder `x`, `(f x : T)` the two fields `f` and `x`).
 //! An unbracketed field ends where the next item starts: an identifier
@@ -32,8 +32,9 @@
 //! header, and `deriving` only after a block when a class name follows.
 //! Everywhere else they are ordinary identifiers.
 //!
-//! An explicit binder may carry a default value, `(x : T := v)`; as in
-//! Lean 4 the binder's type is then `optParam T v` (see [`OPT_PARAM`]).
+//! Names, universe parameters (`Name.{u, v}`; a `{` after the name always
+//! opens a binder group) and binders are read by the parsers every
+//! declaration shares (`signatures`, `binders`).
 //!
 //! The parts of a declaration whose end is not marked by a token the
 //! expression parser stops at — a header sort before `extends`, a type
@@ -43,60 +44,6 @@
 
 use super::*;
 use crate::tokens::{Span, Token};
-
-/// Name of the constant that carries the default value of an explicit
-/// binder: `(x : T := v)` has type `optParam T v`, as in Lean 4.
-pub(super) const OPT_PARAM: &str = "optParam";
-
-/// Give `binder` the default value `default`: its type `T` becomes
-/// `optParam T default` (an untyped binder gets `optParam _ default`).
-fn with_default(binder: &mut Binder, default: &Located<SurfaceExpr>) {
-    let span = default.span.clone();
-    let ty = match binder.ty.take() {
-        Some(ty) => *ty,
-        None => Located::new(SurfaceExpr::Hole, span.clone()),
-    };
-    let head = Located::new(SurfaceExpr::Var(OPT_PARAM.to_string()), span.clone());
-    let applied = Located::new(SurfaceExpr::App(Box::new(head), Box::new(ty)), span.clone());
-    binder.ty = Some(Box::new(Located::new(
-        SurfaceExpr::App(Box::new(applied), Box::new(default.clone())),
-        span,
-    )));
-}
-
-/// Bracket kind of a binder or field group being parsed.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Group {
-    /// `( … )`
-    Paren,
-    /// `{ … }`
-    Brace,
-    /// `{{ … }}`
-    DoubleBrace,
-    /// `[ … ]`
-    Bracket,
-}
-
-impl Group {
-    /// Binder kind of the group.
-    fn binder_kind(self) -> BinderKind {
-        match self {
-            Group::Paren => BinderKind::Default,
-            Group::Brace => BinderKind::Implicit,
-            Group::DoubleBrace => BinderKind::StrictImplicit,
-            Group::Bracket => BinderKind::Instance,
-        }
-    }
-    /// Closing tokens of the group.
-    fn closers(self) -> &'static [TokenKind] {
-        match self {
-            Group::Paren => &[TokenKind::RParen],
-            Group::Brace => &[TokenKind::RBrace],
-            Group::DoubleBrace => &[TokenKind::RBrace, TokenKind::RBrace],
-            Group::Bracket => &[TokenKind::RBracket],
-        }
-    }
-}
 
 impl Parser {
     // ------------------------------------------------------------ tokens
@@ -116,14 +63,14 @@ impl Parser {
         }
     }
     /// Whether the token at `i` is the first token on its line.
-    fn starts_line_at(&self, i: usize) -> bool {
+    pub(super) fn starts_line_at(&self, i: usize) -> bool {
         match i.checked_sub(1).and_then(|p| self.tokens.get(p)) {
             Some(prev) => prev.span.line < self.token_at(i).span.line,
             None => true,
         }
     }
     /// Column of the first token on the line of the token at `i`.
-    fn line_indent_at(&self, i: usize) -> usize {
+    pub(super) fn line_indent_at(&self, i: usize) -> usize {
         let line = self.token_at(i).span.line;
         let mut first = i.min(self.tokens.len().saturating_sub(1));
         while first > 0
@@ -143,11 +90,11 @@ impl Parser {
     /// command (`private def …`, `universe u`, …) is not taken as a binder
     /// or as an argument. An `indent` of 0 disables the rule (inside
     /// brackets).
-    fn ends_item_at(&self, i: usize, indent: usize) -> bool {
+    pub(super) fn ends_item_at(&self, i: usize, indent: usize) -> bool {
         indent > 0 && self.starts_line_at(i) && self.token_at(i).span.column <= indent
     }
     /// Whether the token at `i` is the identifier `word`.
-    fn ident_at(&self, i: usize, word: &str) -> bool {
+    pub(super) fn ident_at(&self, i: usize, word: &str) -> bool {
         matches!(&self.token_at(i).kind, TokenKind::Ident(s) if s == word)
     }
     /// Whether a `deriving` clause starts at `i`: `deriving` followed by a
@@ -161,9 +108,15 @@ impl Parser {
         if self.token_at(i).kind == TokenKind::LAngle {
             return true;
         }
+        // The name may start with a keyword written as a word when more of
+        // it follows (`alias Prop.exists_iff := Prop.exists`), and any later
+        // component may be one.
         let mut j = i;
         loop {
-            if !matches!(self.token_at(j).kind, TokenKind::Ident(_)) {
+            let component = matches!(self.token_at(j).kind, TokenKind::Ident(_))
+                || (j > i && self.name_component_at(j))
+                || self.keyword_led_name_at(j);
+            if !component {
                 return false;
             }
             match self.token_at(j + 1).kind {
@@ -176,7 +129,7 @@ impl Parser {
     /// Whether the token at `i` ends the item being parsed whatever the
     /// item is: a declaration keyword, `end`, a contextual declaration
     /// keyword that starts its line, or a `deriving` clause.
-    fn block_item_stop_at(&self, i: usize) -> bool {
+    pub(super) fn block_item_stop_at(&self, i: usize) -> bool {
         let tok = self.token_at(i);
         if tok.kind == TokenKind::Eof || tok.kind == TokenKind::End {
             return true;
@@ -189,7 +142,7 @@ impl Parser {
     /// Index of the first token at or after the current one that is at
     /// bracket depth 0 and for which `stop` holds, or of the closer of an
     /// enclosing bracket, or of the end of input.
-    fn find_bound(&self, stop: impl Fn(&Parser, usize) -> bool) -> usize {
+    pub(super) fn find_bound(&self, stop: impl Fn(&Parser, usize) -> bool) -> usize {
         let mut depth = 0usize;
         let mut i = self.pos;
         loop {
@@ -201,10 +154,16 @@ impl Parser {
                 return i;
             }
             match kind {
-                TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket | TokenKind::LAngle => {
-                    depth += 1
-                }
-                TokenKind::RParen | TokenKind::RBrace | TokenKind::RBracket | TokenKind::RAngle => {
+                TokenKind::LParen
+                | TokenKind::LBrace
+                | TokenKind::LBracket
+                | TokenKind::LAngle
+                | TokenKind::LStrictBrace => depth += 1,
+                TokenKind::RParen
+                | TokenKind::RBrace
+                | TokenKind::RBracket
+                | TokenKind::RAngle
+                | TokenKind::RStrictBrace => {
                     if depth == 0 {
                         return i;
                     }
@@ -218,7 +177,7 @@ impl Parser {
     /// Run `f` on a sub-parser that sees exactly the tokens from the current
     /// one up to (not including) index `end`, require it to consume all of
     /// them, and continue after them.
-    fn parse_bounded<T>(
+    pub(super) fn parse_bounded<T>(
         &mut self,
         end: usize,
         f: impl FnOnce(&mut Parser) -> Result<T, ParseError>,
@@ -242,7 +201,7 @@ impl Parser {
     /// Parse an expression that ends at the first depth-0 token for which
     /// `stop` holds, at a general item stop, or at a token that starts a
     /// line at or left of column `indent` (see [`Parser::ends_item_at`]).
-    fn parse_expr_until(
+    pub(super) fn parse_expr_until(
         &mut self,
         indent: usize,
         stop: impl Fn(&Parser, usize) -> bool,
@@ -254,50 +213,6 @@ impl Parser {
 
     // ------------------------------------------------------------- names
 
-    /// Parse a declaration name, possibly dotted (`Foo.bar`); the parts are
-    /// joined with `.`. A `.{` after the name is left for the universe
-    /// parameters.
-    fn parse_decl_name(&mut self) -> Result<String, ParseError> {
-        let mut name = self.parse_ident()?;
-        while self.check(&TokenKind::Dot) && matches!(self.peek().kind, TokenKind::Ident(_)) {
-            self.advance();
-            name.push('.');
-            name.push_str(&self.parse_ident()?);
-        }
-        Ok(name)
-    }
-    /// Universe parameters of a block declaration: Lean's `Name.{u, v}`, or
-    /// OxiLean's `Name {u, v}` / `Name {u}` when the braces hold
-    /// comma-separated identifiers and nothing else.
-    fn parse_block_univ_params(&mut self) -> Result<Vec<String>, ParseError> {
-        if self.check(&TokenKind::Dot) && self.peek().kind == TokenKind::LBrace {
-            self.advance();
-            return self.parse_univ_params();
-        }
-        if self.check(&TokenKind::LBrace) && self.legacy_univ_params_follow() {
-            return self.parse_univ_params();
-        }
-        Ok(Vec::new())
-    }
-    /// Whether `{ ident (, ident)* }` starts at the current token, right
-    /// after the declaration name: the OxiLean universe list, read as the
-    /// old block parser and the `def` parser read it (`structure S {u}`
-    /// has universe `u`). A Lean 4 implicit binder in that position,
-    /// `structure S {α} ...`, is therefore a universe here too; write
-    /// `.{u}` for universes to keep both readings apart.
-    fn legacy_univ_params_follow(&self) -> bool {
-        let mut i = self.pos + 1;
-        loop {
-            if !matches!(self.token_at(i).kind, TokenKind::Ident(_)) {
-                return false;
-            }
-            match self.token_at(i + 1).kind {
-                TokenKind::Comma => i += 2,
-                TokenKind::RBrace => return true,
-                _ => return false,
-            }
-        }
-    }
     /// A `private` / `protected` modifier followed by a name.
     fn parse_modifier(&mut self) -> Option<DeclModifier> {
         let modifier = match &self.current().kind {
@@ -310,105 +225,6 @@ impl Parser {
         } else {
             None
         }
-    }
-
-    // ----------------------------------------------------------- binders
-
-    /// Binders of a block header or of a constructor: bracket groups and
-    /// bare names. `[T]` is an anonymous instance binder (named `_`),
-    /// `[x : T]` a named one. Stops before `extends` / `deriving`, before
-    /// an item stop (a declaration keyword, a contextual declaration
-    /// keyword that starts its line), before a token that starts a line at
-    /// or left of column `indent` (see [`Parser::ends_item_at`]) and
-    /// before any token that cannot start a binder.
-    fn parse_block_binders(&mut self, indent: usize) -> Result<Vec<Binder>, ParseError> {
-        let mut binders = Vec::new();
-        loop {
-            if self.ends_item_at(self.pos, indent) || self.block_item_stop_at(self.pos) {
-                break;
-            }
-            match &self.current().kind {
-                TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket => {
-                    let group = self.open_group()?;
-                    if group == Group::Bracket && !self.named_group_follows() {
-                        let ty = self.parse_expr()?;
-                        binders.push(Binder {
-                            name: "_".to_string(),
-                            ty: Some(Box::new(ty)),
-                            info: BinderKind::Instance,
-                        });
-                    } else {
-                        let first = binders.len();
-                        self.parse_binder_group(&mut binders, group.binder_kind())?;
-                        if group == Group::Paren && self.consume(TokenKind::Assign) {
-                            let default = self.parse_expr()?;
-                            for binder in &mut binders[first..] {
-                                with_default(binder, &default);
-                            }
-                        }
-                    }
-                    self.close_group(group)?;
-                }
-                TokenKind::Ident(s) if s != "extends" && s != "deriving" => {
-                    let name = self.parse_ident()?;
-                    binders.push(Binder {
-                        name,
-                        ty: None,
-                        info: BinderKind::Default,
-                    });
-                }
-                TokenKind::Underscore => {
-                    self.advance();
-                    binders.push(Binder {
-                        name: "_".to_string(),
-                        ty: None,
-                        info: BinderKind::Default,
-                    });
-                }
-                _ => break,
-            }
-        }
-        Ok(binders)
-    }
-    /// Whether the inside of a group starts with names followed by `:`
-    /// (`x y : T`), as opposed to a bare term (`C a`).
-    fn named_group_follows(&self) -> bool {
-        let mut i = self.pos;
-        while matches!(
-            self.token_at(i).kind,
-            TokenKind::Ident(_) | TokenKind::Underscore
-        ) {
-            i += 1;
-        }
-        i > self.pos && self.token_at(i).kind == TokenKind::Colon
-    }
-    /// Consume the opening token(s) of a group.
-    fn open_group(&mut self) -> Result<Group, ParseError> {
-        let group = match self.current().kind {
-            TokenKind::LParen => Group::Paren,
-            TokenKind::LBrace if self.peek().kind == TokenKind::LBrace => Group::DoubleBrace,
-            TokenKind::LBrace => Group::Brace,
-            TokenKind::LBracket => Group::Bracket,
-            _ => {
-                return Err(ParseError::unexpected(
-                    vec!["(".to_string(), "{".to_string(), "[".to_string()],
-                    self.current().kind.clone(),
-                    self.current().span.clone(),
-                ))
-            }
-        };
-        self.advance();
-        if group == Group::DoubleBrace {
-            self.advance();
-        }
-        Ok(group)
-    }
-    /// Consume the closing token(s) of a group.
-    fn close_group(&mut self, group: Group) -> Result<(), ParseError> {
-        for closer in group.closers() {
-            self.expect(closer.clone())?;
-        }
-        Ok(())
     }
 
     // --------------------------------------------------------- structure
@@ -429,7 +245,7 @@ impl Parser {
             return self.parse_class_abbrev(start, indent);
         }
         let name = self.parse_decl_name()?;
-        let univ_params = self.parse_block_univ_params()?;
+        let univ_params = self.parse_decl_univ_params()?;
         let params = self.parse_block_binders(indent)?;
         let ty = if self.consume(TokenKind::Colon) {
             Some(self.parse_expr_until(indent, |p, i| {
@@ -548,14 +364,21 @@ impl Parser {
                 TokenKind::Colon => {
                     return (self.token_at(i + 1).kind == TokenKind::Colon).then_some(i)
                 }
-                TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket => {
+                TokenKind::LParen
+                | TokenKind::LBrace
+                | TokenKind::LBracket
+                | TokenKind::LStrictBrace => {
                     let mut depth = 0usize;
                     loop {
                         match self.token_at(i).kind {
-                            TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket => {
-                                depth += 1
-                            }
-                            TokenKind::RParen | TokenKind::RBrace | TokenKind::RBracket => {
+                            TokenKind::LParen
+                            | TokenKind::LBrace
+                            | TokenKind::LBracket
+                            | TokenKind::LStrictBrace => depth += 1,
+                            TokenKind::RParen
+                            | TokenKind::RBrace
+                            | TokenKind::RBracket
+                            | TokenKind::RStrictBrace => {
                                 depth = depth.checked_sub(1)?;
                                 if depth == 0 {
                                     break;
@@ -583,7 +406,10 @@ impl Parser {
                 break;
             }
             match &self.current().kind {
-                TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket => {
+                TokenKind::LParen
+                | TokenKind::LBrace
+                | TokenKind::LBracket
+                | TokenKind::LStrictBrace => {
                     fields.push(self.parse_bracketed_field()?);
                 }
                 TokenKind::Ident(_) => fields.push(self.parse_unbracketed_field()?),
@@ -600,7 +426,7 @@ impl Parser {
         }
         Ok(names)
     }
-    /// `(names binders : T := v)`, `{…}`, `[…]` or `{{…}}`.
+    /// `(names binders : T := v)`, `{…}`, `[…]`, `⦃…⦄` or `{{…}}`.
     fn parse_bracketed_field(&mut self) -> Result<FieldDecl, ParseError> {
         let group = self.open_group()?;
         let modifier = self.parse_modifier();
@@ -727,7 +553,7 @@ impl Parser {
         indent: usize,
     ) -> Result<Located<Decl>, ParseError> {
         let name = self.parse_decl_name()?;
-        let univ_params = self.parse_block_univ_params()?;
+        let univ_params = self.parse_decl_univ_params()?;
         let params = self.parse_block_binders(indent)?;
         let ty = if self.consume(TokenKind::Colon) {
             Some(self.parse_expr_until(indent, |p, i| p.token_at(i).kind == TokenKind::Assign)?)
@@ -776,7 +602,7 @@ impl Parser {
     ) -> Result<Located<Decl>, ParseError> {
         self.expect(TokenKind::Inductive)?;
         let name = self.parse_decl_name()?;
-        let univ_params = self.parse_block_univ_params()?;
+        let univ_params = self.parse_decl_univ_params()?;
         let params = self.parse_block_binders(indent)?;
         let ty = if self.consume(TokenKind::Colon) {
             Some(self.parse_expr_until(indent, |p, i| {
@@ -914,7 +740,7 @@ impl Parser {
     }
 
     /// Span of the most recently consumed token.
-    fn prev_token_span(&self) -> Span {
+    pub(super) fn prev_token_span(&self) -> Span {
         match self.pos.checked_sub(1).and_then(|p| self.tokens.get(p)) {
             Some(prev) => prev.span.clone(),
             None => self.current().span.clone(),

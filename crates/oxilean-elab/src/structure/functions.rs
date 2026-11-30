@@ -1205,6 +1205,7 @@ mod tests {
         let decl = Decl::Axiom {
             name: "foo".to_string(),
             univ_params: Vec::new(),
+            binders: vec![],
             ty: Located::new(SurfaceExpr::Sort(SortKind::Type), mk_span()),
             attrs: Vec::new(),
         };

@@ -61,6 +61,8 @@ impl fmt::Display for TokenKind {
             TokenKind::RBracket => write!(f, "]"),
             TokenKind::LAngle => write!(f, "<"),
             TokenKind::RAngle => write!(f, ">"),
+            TokenKind::LStrictBrace => write!(f, "\u{2983}"),
+            TokenKind::RStrictBrace => write!(f, "\u{2984}"),
             TokenKind::Comma => write!(f, ","),
             TokenKind::Colon => write!(f, ":"),
             TokenKind::Semicolon => write!(f, ";"),

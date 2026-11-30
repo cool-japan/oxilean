@@ -19,6 +19,7 @@ Copyright (c) COOLJAPAN OU (Team KitaSan)
 - Lints: the workspace is clean under clippy 1.100 as well as 1.95 (`--workspace --all-features --all-targets -- -D warnings`); the fixes in `oxilean-meta`, `oxilean-std`, `oxilean-elab` and the Mathlib compatibility tests change no behaviour
 
 ### Fixed
+- npm package `@cooljapan/oxilean`: its TypeScript declarations are typed. `check` and `checkSource` return `CheckResult`, `repl` `ReplResult`, `completions` `CompletionItem[]`, `history` `string[]` and `checkIncremental` `IncrementalSummary`, all declared in the generated `oxilean_wasm.d.ts` (wasm-bindgen `typescript_custom_section` and `unchecked_return_type` in `wasm_api.rs`) where they were `any`. Fields that may be missing are typed `T | undefined`, which is what the package returns. The hand-written `crates/oxilean-wasm/oxilean.d.ts` was never in the package (the `files` list of its `package.json` left it out) and lacked `checkIncremental`, `compressShare` and `decompressShare`; it is removed, along with the workflow step that copied it
 
 ## [0.1.6] — 2026-11-27
 

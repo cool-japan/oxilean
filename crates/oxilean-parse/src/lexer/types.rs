@@ -281,6 +281,29 @@ impl Lexer {
         };
         Token::new(kind, Span::new(start, self.pos, start_line, start_col))
     }
+    /// Lex a quoted identifier `«…»`: an identifier whose text is
+    /// everything between the guillemets, as in Lean 4 (`«Type»` is the
+    /// identifier `Type`, `«a b»` the identifier `a b`). The text is never a
+    /// keyword. Without a closing `»` on the rest of the input the token is
+    /// an error.
+    fn lex_quoted_ident(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
+        self.advance();
+        let mut s = String::new();
+        while let Some(ch) = self.peek() {
+            self.advance();
+            if ch == '\u{BB}' {
+                return Token::new(
+                    TokenKind::Ident(s),
+                    Span::new(start, self.pos, start_line, start_col),
+                );
+            }
+            s.push(ch);
+        }
+        Token::new(
+            TokenKind::Error("unterminated quoted identifier \u{AB}".to_string()),
+            Span::new(start, self.pos, start_line, start_col),
+        )
+    }
     /// Lex a hex number literal: `0x1A3F`.
     fn lex_hex_number(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
         let mut num = 0u64;
@@ -680,6 +703,9 @@ impl Lexer {
         if ch.is_alphabetic() || ch == '_' {
             return self.lex_ident(start, start_line, start_col);
         }
+        if ch == '\u{AB}' {
+            return self.lex_quoted_ident(start, start_line, start_col);
+        }
         if ch.is_ascii_digit() {
             return self.lex_number(start, start_line, start_col);
         }
@@ -768,6 +794,8 @@ impl Lexer {
             '\u{03BB}' => TokenKind::Fun,
             '\u{27E8}' => TokenKind::LAngle,
             '\u{27E9}' => TokenKind::RAngle,
+            '\u{2983}' => TokenKind::LStrictBrace,
+            '\u{2984}' => TokenKind::RStrictBrace,
             _ => TokenKind::Error(format!("unexpected character: {}", ch)),
         };
         Token::new(kind, Span::new(start, self.pos, start_line, start_col))
@@ -795,6 +823,9 @@ impl Lexer {
         }
         if ch.is_alphabetic() || ch == '_' {
             return self.lex_ident(start, start_line, start_col);
+        }
+        if ch == '\u{AB}' {
+            return self.lex_quoted_ident(start, start_line, start_col);
         }
         if ch.is_ascii_digit() {
             return self.lex_number(start, start_line, start_col);
@@ -895,6 +926,8 @@ impl Lexer {
             '\u{03BB}' => TokenKind::Fun,
             '\u{27E8}' => TokenKind::LAngle,
             '\u{27E9}' => TokenKind::RAngle,
+            '\u{2983}' => TokenKind::LStrictBrace,
+            '\u{2984}' => TokenKind::RStrictBrace,
             _ => TokenKind::Error(format!("unexpected character: {}", ch)),
         };
         Token::new(kind, Span::new(start, self.pos, start_line, start_col))

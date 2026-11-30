@@ -163,6 +163,7 @@ mod tests {
         let def1 = mk_located(Decl::Definition {
             name: "even".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(mk_var("Nat_to_Bool")),
             val: mk_var("even_body"),
             where_clauses: vec![],
@@ -171,6 +172,7 @@ mod tests {
         let def2 = mk_located(Decl::Definition {
             name: "odd".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(Located::new(
                 SurfaceExpr::Var("Nat_to_Bool".to_string()),
                 span,
@@ -263,6 +265,7 @@ mod tests {
         let def = Decl::Definition {
             name: "foo".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(mk_var("Nat")),
             val: mk_var("bar_result"),
             where_clauses: vec![WhereClause {
@@ -292,6 +295,7 @@ mod tests {
         let thm = Decl::Theorem {
             name: "add_comm".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: mk_var("Prop_statement"),
             proof: mk_var("proof_term"),
             where_clauses: vec![],
@@ -307,6 +311,7 @@ mod tests {
         let ax = Decl::Axiom {
             name: "propext".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: mk_var("Prop_ext_type"),
             attrs: vec![AttributeKind::Reducible],
         };
@@ -472,6 +477,7 @@ mod tests {
         let def = Decl::Definition {
             name: "foo".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: None,
             val: mk_var("bar"),
             where_clauses: vec![],

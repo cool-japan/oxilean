@@ -118,13 +118,18 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
         }
     }
     match decl {
-        D::Axiom { ty, .. } => collect_located(ty, out),
+        D::Axiom { binders, ty, .. } => {
+            collect_binders(binders, out);
+            collect_located(ty, out);
+        }
         D::Definition {
+            binders,
             ty,
             val,
             where_clauses,
             ..
         } => {
+            collect_binders(binders, out);
             if let Some(t) = ty {
                 collect_located(t, out);
             }
@@ -137,11 +142,13 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
             }
         }
         D::Theorem {
+            binders,
             ty,
             proof,
             where_clauses,
             ..
         } => {
+            collect_binders(binders, out);
             collect_located(ty, out);
             collect_located(proof, out);
             for w in where_clauses {
@@ -217,6 +224,7 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
             out.insert(target.clone());
         }
         D::InstanceDecl {
+            binders,
             ty,
             val,
             defs,
@@ -226,6 +234,7 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
             if class_name != "_" {
                 out.insert(class_name.clone());
             }
+            collect_binders(binders, out);
             collect_located(ty, out);
             if let Some(v) = val {
                 collect_located(v, out);

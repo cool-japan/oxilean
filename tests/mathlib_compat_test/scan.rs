@@ -228,6 +228,13 @@ fn literal_end(text: &str, index: usize, c: char, previous: char) -> Option<usiz
     }
 }
 
+/// Index of the first character at or after `from` in `chars` that is not a space.
+pub(super) fn skip_spaces(chars: &[char], from: usize) -> usize {
+    (from..chars.len())
+        .find(|&j| chars[j] != ' ')
+        .unwrap_or(chars.len())
+}
+
 /// The first white-space-delimited word of `text` and what follows it,
 /// trimmed.
 pub(super) fn first_word(text: &str) -> (&str, &str) {

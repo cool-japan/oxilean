@@ -363,7 +363,9 @@ impl AstFormatter {
     #[allow(missing_docs)]
     pub fn format_expr(&self, expr: &SurfaceExpr) -> Doc {
         match expr {
-            SurfaceExpr::Var(name) => ident(name),
+            SurfaceExpr::Var(name) => ident(
+                &crate::prettyprint::types::signatures::quoted_term_name(name),
+            ),
             SurfaceExpr::Lit(lit) => self.format_literal(lit),
             SurfaceExpr::Hole => Doc::text("_"),
             SurfaceExpr::Sort(kind) => self.format_sort(kind),
@@ -620,7 +622,15 @@ impl AstFormatter {
             SortKind::SortU(u) => keyword("Sort").space(ident(u)),
         }
     }
-    /// Format a binder.
+    /// `doc` followed by the binders of a declaration signature, each as
+    /// written (an anonymous instance binder as `[C a]`).
+    fn format_signature_binders(&self, doc: Doc, binders: &[Binder]) -> Doc {
+        binders
+            .iter()
+            .fold(doc, |doc, binder| doc.space(self.format_binder(binder)))
+    }
+    /// Format a binder: an anonymous instance binder as `[C a]`, every
+    /// other one as `(x : T)`, `{x}`, … with its name quoted when needed.
     fn format_binder(&self, binder: &Binder) -> Doc {
         let (open, close) = match binder.info {
             BinderKind::Default => ("(", ")"),
@@ -628,7 +638,19 @@ impl AstFormatter {
             BinderKind::StrictImplicit => ("{{", "}}"),
             BinderKind::Instance => ("[", "]"),
         };
-        let mut doc = Doc::text(open).cat(ident(&binder.name));
+        if let (BinderKind::Instance, Some(ty)) = (&binder.info, &binder.ty) {
+            if binder.name == "_" {
+                return Doc::text(open)
+                    .cat(self.format_expr(&ty.value))
+                    .cat(Doc::text(close));
+            }
+        }
+        let name = if binder.name == "_" {
+            ident("_")
+        } else {
+            decl_name(&binder.name)
+        };
+        let mut doc = Doc::text(open).cat(name);
         if let Some(ref ty) = binder.ty {
             doc = doc.space(operator(":")).space(self.format_expr(&ty.value));
         }
@@ -755,6 +777,7 @@ impl AstFormatter {
             Decl::Definition {
                 name,
                 univ_params,
+                binders,
                 ty,
                 val,
                 attrs,
@@ -770,7 +793,7 @@ impl AstFormatter {
                         .cat(Doc::text("]"))
                         .cat(Doc::HardLine);
                 }
-                doc = doc.cat(keyword("def")).space(ident(name));
+                doc = doc.cat(keyword("def")).space(decl_name(name));
                 if !univ_params.is_empty() {
                     let up_docs: Vec<Doc> = univ_params.iter().map(|u| ident(u)).collect();
                     doc = doc
@@ -778,6 +801,7 @@ impl AstFormatter {
                         .cat(intersperse(&up_docs, Doc::text(", ")))
                         .cat(Doc::text("}"));
                 }
+                doc = self.format_signature_binders(doc, binders);
                 if let Some(ty_expr) = ty {
                     doc = doc
                         .space(operator(":"))
@@ -792,6 +816,7 @@ impl AstFormatter {
             Decl::Theorem {
                 name,
                 univ_params,
+                binders,
                 ty,
                 proof,
                 attrs,
@@ -807,7 +832,7 @@ impl AstFormatter {
                         .cat(Doc::text("]"))
                         .cat(Doc::HardLine);
                 }
-                doc = doc.cat(keyword("theorem")).space(ident(name));
+                doc = doc.cat(keyword("theorem")).space(decl_name(name));
                 if !univ_params.is_empty() {
                     let up_docs: Vec<Doc> = univ_params.iter().map(|u| ident(u)).collect();
                     doc = doc
@@ -815,6 +840,7 @@ impl AstFormatter {
                         .cat(intersperse(&up_docs, Doc::text(", ")))
                         .cat(Doc::text("}"));
                 }
+                doc = self.format_signature_binders(doc, binders);
                 doc = doc
                     .space(operator(":"))
                     .space(self.format_expr(&ty.value))
@@ -823,16 +849,33 @@ impl AstFormatter {
                     .cat(self.format_expr(&proof.value).nest(self.config.indent_size));
                 doc.group()
             }
-            Decl::Axiom { name, ty, .. } => keyword("axiom")
-                .space(ident(name))
-                .space(operator(":"))
-                .space(self.format_expr(&ty.value)),
-            // The block declarations have many parts (universes, binders of
-            // every kind, parents, constructor, modifiers, `deriving`, ...);
+            Decl::Axiom {
+                name,
+                univ_params,
+                binders,
+                ty,
+                ..
+            } => {
+                let mut doc = keyword("axiom").space(decl_name(name));
+                if !univ_params.is_empty() {
+                    let up_docs: Vec<Doc> = univ_params.iter().map(|u| ident(u)).collect();
+                    doc = doc
+                        .cat(Doc::text(".{"))
+                        .cat(intersperse(&up_docs, Doc::text(", ")))
+                        .cat(Doc::text("}"));
+                }
+                self.format_signature_binders(doc, binders)
+                    .space(operator(":"))
+                    .space(self.format_expr(&ty.value))
+            }
+            // The block declarations and instances have many parts
+            // (universes, binders of every kind, parents, constructor,
+            // modifiers, priority, `where` methods, `deriving`, ...);
             // they are written by the pretty printer, whose output the
             // parser reads back to the same AST, so formatting never drops
             // a part of them.
             Decl::Inductive { .. }
+            | Decl::InstanceDecl { .. }
             | Decl::Structure { .. }
             | Decl::ClassDecl { .. }
             | Decl::ClassAbbrev { .. }
@@ -1748,4 +1791,10 @@ fn printed_decl(decl: &Decl) -> Doc {
         doc = doc.cat(Doc::text(line));
     }
     doc
+}
+
+/// A declaration or binder name, with `«…»` around a component that would
+/// not lex back as that identifier (`theorem «a b»`).
+fn decl_name(name: &str) -> Doc {
+    ident(&crate::prettyprint::types::signatures::quoted_name(name))
 }

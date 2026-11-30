@@ -3,6 +3,8 @@
 //! Local definitions inside a statement: `let x := v; body`,
 //! `let x : T := v; body`, `have h : T := v; body`, `letI`, `haveI`.
 
+use super::scan::skip_spaces;
+
 /// Name given to a binder Lean leaves unnamed with `_` (`let _ : T := v; b`).
 const ANONYMOUS_LET: &str = "oxileanAnonymousLet";
 
@@ -226,13 +228,6 @@ fn binding_edits(chars: &[char], i: usize, kw: &str) -> Option<Vec<Edit>> {
         edits.push(Edit::replace(semi, semi + 1, " in".to_string()));
     }
     Some(edits)
-}
-
-/// Index of the first non-space char at or after `from`.
-fn skip_spaces(chars: &[char], from: usize) -> usize {
-    (from..chars.len())
-        .find(|&j| chars[j] != ' ')
-        .unwrap_or(chars.len())
 }
 
 /// Translate Lean 4 local definitions in a statement into OxiLean's term syntax:

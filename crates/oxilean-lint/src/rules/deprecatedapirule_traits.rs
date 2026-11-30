@@ -34,14 +34,25 @@ impl LintRule for DeprecatedApiRule {
     }
     fn check_decl(&self, ctx: &mut LintContext<'_>, decl: &Located<Decl>) {
         match &decl.value {
-            Decl::Definition { val, ty, .. } => {
-                if let Some(ty_expr) = ty {
-                    self.check_name_in_expr(ctx, ty_expr);
+            // The binder types of the signature are checked with the type
+            // (`full_type` folds them in).
+            Decl::Definition { val, .. } => {
+                match decl.value.full_type() {
+                    Some(ty_expr) => self.check_name_in_expr(ctx, &ty_expr),
+                    None => {
+                        for binder in decl.value.signature_binders() {
+                            if let Some(ty) = &binder.ty {
+                                self.check_name_in_expr(ctx, ty);
+                            }
+                        }
+                    }
                 }
                 self.check_name_in_expr(ctx, val);
             }
-            Decl::Theorem { ty, proof, .. } => {
-                self.check_name_in_expr(ctx, ty);
+            Decl::Theorem { proof, .. } => {
+                if let Some(ty_expr) = decl.value.full_type() {
+                    self.check_name_in_expr(ctx, &ty_expr);
+                }
                 self.check_name_in_expr(ctx, proof);
             }
             _ => {}

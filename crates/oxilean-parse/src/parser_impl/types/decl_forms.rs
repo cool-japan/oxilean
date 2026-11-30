@@ -1,11 +1,16 @@
 //! Lean 4 declaration commands beyond `theorem` / `def` / `axiom`:
 //! `abbrev`, `opaque`, `example` and the full `instance` grammar.
 //!
-//! `abbrev` and `example` (and `alias`, see `decl_blocks`) are *contextual* keywords: the lexer keeps them as
-//! identifiers, and they only start a declaration when they sit in
-//! declaration position and the following token fits the command
-//! (`abbrev <ident>`, `example :` / `example :=`). Everywhere else (binder
-//! names, declaration names, expression atoms) they stay plain identifiers.
+//! `abbrev` and `example` (and `alias`, see `decl_blocks`) are *contextual*
+//! keywords: the lexer keeps them as identifiers, and they only start a
+//! declaration when they sit in declaration position and the tokens that
+//! follow fit the command (`abbrev <ident>`; `example` followed by binders
+//! — bracket groups and bare names — up to a `:` or `:=`). Everywhere else
+//! (binder names, declaration names, expression atoms) they stay plain
+//! identifiers.
+//!
+//! The signatures themselves (names, `.{u}`, binders, types) are read by
+//! the parsers every declaration shares (see `signatures`).
 
 use super::*;
 use crate::tokens::Span;
@@ -22,12 +27,7 @@ impl Parser {
             TokenKind::Ident(s) if s == "abbrev" => {
                 matches!(self.token_at(i + 1).kind, TokenKind::Ident(_))
             }
-            TokenKind::Ident(s) if s == "example" => {
-                matches!(
-                    self.token_at(i + 1).kind,
-                    TokenKind::Colon | TokenKind::Assign
-                )
-            }
+            TokenKind::Ident(s) if s == "example" => self.signature_follows_at(i + 1),
             TokenKind::Ident(s) if s == "alias" => self.alias_follows_at(i + 1),
             _ => false,
         }
@@ -84,27 +84,25 @@ impl Parser {
         }
     }
     /// Parse the part of a definition after its keyword:
-    /// `name {u, v} [: type] := value`, shared by `def` and `abbrev`.
+    /// `name[.{u, v}] binders [: type] := value`, shared by `def` and
+    /// `abbrev`. The keyword is the token just consumed.
     pub(super) fn parse_definition_tail(
         &mut self,
         start: Span,
         attrs: Vec<AttributeKind>,
     ) -> Result<Located<Decl>, ParseError> {
-        let name = self.parse_ident()?;
-        let univ_params = self.parse_univ_params()?;
-        let ty = if self.consume(TokenKind::Colon) {
-            Some(self.parse_expr()?)
-        } else {
-            None
-        };
+        let indent = self.line_indent_at(self.pos.saturating_sub(1));
+        let name = self.parse_decl_name()?;
+        let sig = self.parse_signature_rest(indent, true, false)?;
         self.expect(TokenKind::Assign)?;
         let val = self.parse_expr()?;
         let end = val.span.clone();
         Ok(Located::new(
             Decl::Definition {
                 name,
-                univ_params,
-                ty,
+                univ_params: sig.univ_params,
+                binders: sig.binders,
+                ty: sig.ty,
                 val,
                 where_clauses: vec![],
                 attrs,
@@ -112,13 +110,14 @@ impl Parser {
             start.merge(&end),
         ))
     }
-    /// Parse `abbrev name {u} [: type] := value`: a reducible definition.
+    /// Parse `abbrev name[.{u}] binders [: type] := value`: a reducible
+    /// definition.
     fn parse_abbrev(&mut self) -> Result<Located<Decl>, ParseError> {
         let start = self.current().span.clone();
         self.advance();
         self.parse_definition_tail(start, vec![AttributeKind::Reducible])
     }
-    /// Parse `example [: type] := value`.
+    /// Parse `example binders [: type] := value`.
     ///
     /// An example has no name in the source. It becomes a `Definition`
     /// marked with `AttributeKind::Custom(EXAMPLE_ATTR)` and named
@@ -126,14 +125,11 @@ impl Parser {
     /// that several examples in one file never clash when elaborated.
     fn parse_example(&mut self) -> Result<Located<Decl>, ParseError> {
         let start = self.current().span.clone();
+        let indent = self.line_indent_at(self.pos);
         self.advance();
         self.example_count += 1;
         let name = format!("{}{}", EXAMPLE_NAME_PREFIX, self.example_count);
-        let ty = if self.consume(TokenKind::Colon) {
-            Some(self.parse_expr()?)
-        } else {
-            None
-        };
+        let sig = self.parse_signature_rest(indent, false, false)?;
         self.expect(TokenKind::Assign)?;
         let val = self.parse_expr()?;
         let end = val.span.clone();
@@ -141,7 +137,8 @@ impl Parser {
             Decl::Definition {
                 name,
                 univ_params: vec![],
-                ty,
+                binders: sig.binders,
+                ty: sig.ty,
                 val,
                 where_clauses: vec![],
                 attrs: vec![AttributeKind::Custom(EXAMPLE_ATTR.to_string())],
@@ -149,17 +146,17 @@ impl Parser {
             start.merge(&end),
         ))
     }
-    /// Parse `opaque name {u} : type [:= value]`.
+    /// Parse `opaque name[.{u}] binders : type [:= value]`.
     ///
     /// Without a value the result is an `Axiom`, with one a `Definition`;
     /// both carry `AttributeKind::Custom(OPAQUE_ATTR)`.
     pub(super) fn parse_opaque(&mut self) -> Result<Located<Decl>, ParseError> {
         let start = self.current().span.clone();
+        let indent = self.line_indent_at(self.pos);
         self.expect(TokenKind::Opaque)?;
-        let name = self.parse_ident()?;
-        let univ_params = self.parse_univ_params()?;
-        self.expect(TokenKind::Colon)?;
-        let ty = self.parse_expr()?;
+        let name = self.parse_decl_name()?;
+        let sig = self.parse_signature_rest(indent, true, true)?;
+        let ty = self.required_type(sig.ty)?;
         let attrs = vec![AttributeKind::Custom(OPAQUE_ATTR.to_string())];
         if self.consume(TokenKind::Assign) {
             let val = self.parse_expr()?;
@@ -167,7 +164,8 @@ impl Parser {
             Ok(Located::new(
                 Decl::Definition {
                     name,
-                    univ_params,
+                    univ_params: sig.univ_params,
+                    binders: sig.binders,
                     ty: Some(ty),
                     val,
                     where_clauses: vec![],
@@ -180,7 +178,8 @@ impl Parser {
             Ok(Located::new(
                 Decl::Axiom {
                     name,
-                    univ_params,
+                    univ_params: sig.univ_params,
+                    binders: sig.binders,
                     ty,
                     attrs,
                 },
@@ -189,9 +188,14 @@ impl Parser {
         }
     }
     /// Parse an instance:
-    /// `instance [(priority := p)] [name [{u, v}]] : type [:= value | where m := e ...]`.
+    /// `instance [(priority := p)] [name[.{u, v}]] binders : type [:= value | where m := e ...]`.
+    ///
+    /// An identifier right after the keyword (and the priority) is the
+    /// instance's name, as in Lean 4, when what follows it can follow a
+    /// name: `:`, a dot, a binder group or a bare binder.
     pub(super) fn parse_instance(&mut self) -> Result<Located<Decl>, ParseError> {
         let start = self.current().span.clone();
+        let indent = self.line_indent_at(self.pos);
         self.expect(TokenKind::Instance)?;
         let priority = if self.check(&TokenKind::LParen)
             && matches!(&self.peek().kind, TokenKind::Ident(s) if s == "priority")
@@ -207,20 +211,14 @@ impl Parser {
             None
         };
         let name = match &self.current().kind {
-            TokenKind::Ident(_)
-                if matches!(self.peek().kind, TokenKind::Colon | TokenKind::LBrace) =>
-            {
-                Some(self.parse_ident()?)
+            TokenKind::Ident(_) if self.after_decl_name_at(self.pos + 1) => {
+                Some(self.parse_decl_name()?)
             }
+            _ if self.keyword_led_name_at(self.pos) => Some(self.parse_decl_name()?),
             _ => None,
         };
-        let univ_params = if name.is_some() {
-            self.parse_univ_params()?
-        } else {
-            Vec::new()
-        };
-        self.expect(TokenKind::Colon)?;
-        let ty = self.parse_expr()?;
+        let sig = self.parse_signature_rest(indent, name.is_some(), true)?;
+        let ty = self.required_type(sig.ty)?;
         let class_name = instance_class_name(&ty.value);
         let mut val = None;
         let mut defs = Vec::new();
@@ -236,7 +234,8 @@ impl Parser {
         Ok(Located::new(
             Decl::InstanceDecl {
                 name,
-                univ_params,
+                univ_params: sig.univ_params,
+                binders: sig.binders,
                 priority,
                 class_name,
                 ty,

@@ -98,21 +98,6 @@ jobs:
           echo "  Gzip size: ${GZIP_KB} KB  (${GZIP_BYTES} bytes)"
           echo "(informational — no hard limit enforced for oxilean-wasm full IDE package)"
 
-      - name: Copy hand-crafted TypeScript declarations into pkg directories
-        working-directory: crates/oxilean-wasm
-        run: |
-          # The auto-generated .d.ts from wasm-bindgen uses snake_case names and
-          # may not fully reflect the js_name= overrides in all wasm-pack versions.
-          # The hand-crafted oxilean.d.ts at the crate root is the authoritative
-          # TypeScript API surface; copy it alongside the generated file so npm
-          # consumers can import the correct types.
-          for dir in pkg-bundler pkg-web pkg-node; do
-            if [ -d "$dir" ]; then
-              cp oxilean.d.ts "${dir}/oxilean.d.ts"
-              echo "Copied oxilean.d.ts into ${dir}/"
-            fi
-          done
-
       - name: Rename packages to @cooljapan/oxilean
         working-directory: crates/oxilean-wasm
         run: |

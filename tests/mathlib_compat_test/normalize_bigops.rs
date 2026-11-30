@@ -324,9 +324,9 @@ pub(super) fn split_multi_name_sigma_binders(src: &str) -> String {
 }
 
 /// Index where the body of a Lean binder notation that starts at `start` ends: the first
-/// bracket-depth-0 `:=`, unmatched closing bracket, ` where`, or comma that no nested
-/// binder notation claims. With `prec67` the body is a `term:67` (`∏ᵖ p ∣ n, f p = g`)
-/// and also ends before a depth-0 operator binding looser than `*` (`=`, `+`, `∧`, `→` …).
+/// bracket-depth-0 `:=`, unmatched closing bracket, ` where`, `then`, `else`, or comma that
+/// no nested binder notation claims. With `prec67` the body is a `term:67` (`∏ᵖ p ∣ n, f p = g`)
+/// and also ends before a depth-0 operator binding looser than 67 (`=`, `+`, `∈`, `∪`, `∧`, `→` …).
 fn lean_body_end(chars: &[char], start: usize, prec67: bool) -> usize {
     let mut depth = 0usize;
     let mut pending = 0usize;
@@ -344,7 +344,11 @@ fn lean_body_end(chars: &[char], start: usize, prec67: bool) -> usize {
             if c == ':' && chars.get(i + 1) == Some(&'=') {
                 return i;
             }
-            if c == ' ' && starts_with_at(chars, i, " where") {
+            if c == ' '
+                && [" where", " then ", " else "]
+                    .iter()
+                    .any(|kw| starts_with_at(chars, i, kw))
+            {
                 return i;
             }
             if c == ',' {
@@ -353,9 +357,31 @@ fn lean_body_end(chars: &[char], start: usize, prec67: bool) -> usize {
                 }
                 pending -= 1;
             } else if prec67
+                && pending == 0
                 && matches!(
                     c,
-                    '=' | '≠' | '<' | '>' | '≤' | '≥' | '+' | '-' | '∧' | '∨' | '↔' | '→' | '∣'
+                    '=' | '≠'
+                        | '<'
+                        | '>'
+                        | '≤'
+                        | '≥'
+                        | '+'
+                        | '-'
+                        | '∧'
+                        | '∨'
+                        | '↔'
+                        | '→'
+                        | '∣'
+                        | '∈'
+                        | '∉'
+                        | '⊆'
+                        | '⊂'
+                        | '⊇'
+                        | '⊃'
+                        | '∪'
+                        | '≡'
+                        | '≈'
+                        | '×'
                 )
             {
                 return i;
@@ -391,9 +417,16 @@ fn binders_as_fun_binders(binders: &str) -> String {
 /// `⨂ₜ[R] i, f i` → `tprod R (fun i => f i)`;
 /// `⨂ₛ[R] i, f i` → `SymmetricPower.tprod R (fun i => f i)`;
 /// `Σₗ i, α i` → `Lex (Sigma (fun i => α i))`, `Σₗ' i, α i` → `Lex (PSigma (fun i => α i))`;
-/// `∏ᵖ p ∣ n, f p` → `prodPrimeFactors (fun p => f p) (n)`.
+/// `∏ᵖ p ∣ n, f p` → `prodPrimeFactors (fun p => f p) (n)`;
+/// `∑'[L] a, f a` → `tsum (fun a => f a) (L)`, `∏'[L] a, f a` → `tprod (fun a => f a) (L)`
+/// (Mathlib's `scoped f => tsum f L`, body a `term:67`).
 pub(super) fn normalize_scoped_big_operators(src: &str) -> String {
-    if !src.contains('⨂') && !src.contains("Σₗ") && !src.contains("∏ᵖ") {
+    if !src.contains('⨂')
+        && !src.contains("Σₗ")
+        && !src.contains("∏ᵖ")
+        && !src.contains("∑'[")
+        && !src.contains("∏'[")
+    {
         return src.to_string();
     }
     let chars: Vec<char> = src.chars().collect();
@@ -424,48 +457,82 @@ fn normalize_scoped_big_operators_in(chars: &[char]) -> String {
 /// returns its application form and the index after its body.
 fn scoped_big_operator_at(chars: &[char], i: usize) -> Option<(String, usize)> {
     let len = chars.len();
-    // (head, index of the first binder char, closing wrapper)
-    let (head, binder_start, close, divides) = if starts_with_at(chars, i, "⨂ₜ[")
-        || starts_with_at(chars, i, "⨂ₛ[")
-        || starts_with_at(chars, i, "⨂[")
-    {
-        let open = if chars[i + 1] == '[' { i + 1 } else { i + 2 };
-        let mut depth = 0usize;
-        let mut k = open;
-        while k < len {
-            match chars[k] {
-                '[' => depth += 1,
-                ']' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        break;
+    // (head, index of the first binder char, closing wrapper, divisor bound, body is a
+    // `term:67`)
+    let (head, binder_start, close, divides, prec67) =
+        if let Some((name, filter, after)) = filtered_infinite_operator_at(chars, i) {
+            (
+                format!("{name} "),
+                after,
+                format!(" ({filter})"),
+                false,
+                true,
+            )
+        } else if starts_with_at(chars, i, "⨂ₜ[")
+            || starts_with_at(chars, i, "⨂ₛ[")
+            || starts_with_at(chars, i, "⨂[")
+        {
+            let open = if chars[i + 1] == '[' { i + 1 } else { i + 2 };
+            let mut depth = 0usize;
+            let mut k = open;
+            while k < len {
+                match chars[k] {
+                    '[' => depth += 1,
+                    ']' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
+                k += 1;
             }
-            k += 1;
-        }
-        if k >= len || chars.get(k + 1) == Some(&'^') {
-            return None;
-        }
-        let ring: String = chars[open + 1..k].iter().collect();
-        let name = if open == i + 1 {
-            "PiTensorProduct"
-        } else if chars[i + 1] == 'ₛ' {
-            "SymmetricPower.tprod"
+            if k >= len || chars.get(k + 1) == Some(&'^') {
+                return None;
+            }
+            let ring: String = chars[open + 1..k].iter().collect();
+            let name = if open == i + 1 {
+                "PiTensorProduct"
+            } else if chars[i + 1] == 'ₛ' {
+                "SymmetricPower.tprod"
+            } else {
+                "tprod"
+            };
+            (
+                format!("{name} ({}) ", ring.trim()),
+                k + 1,
+                String::new(),
+                false,
+                false,
+            )
+        } else if starts_with_at(chars, i, "Σₗ'") {
+            (
+                "Lex (PSigma ".to_string(),
+                i + 3,
+                ")".to_string(),
+                false,
+                false,
+            )
+        } else if starts_with_at(chars, i, "Σₗ") {
+            (
+                "Lex (Sigma ".to_string(),
+                i + 2,
+                ")".to_string(),
+                false,
+                false,
+            )
+        } else if starts_with_at(chars, i, "∏ᵖ") {
+            (
+                "prodPrimeFactors ".to_string(),
+                i + 2,
+                String::new(),
+                true,
+                true,
+            )
         } else {
-            "tprod"
+            return None;
         };
-        (format!("{name} ({}) ", ring.trim()), k + 1, "", false)
-    } else if starts_with_at(chars, i, "Σₗ'") {
-        ("Lex (PSigma ".to_string(), i + 3, ")", false)
-    } else if starts_with_at(chars, i, "Σₗ") {
-        ("Lex (Sigma ".to_string(), i + 2, ")", false)
-    } else if starts_with_at(chars, i, "∏ᵖ") {
-        ("prodPrimeFactors ".to_string(), i + 2, "", true)
-    } else {
-        return None;
-    };
     // Binders end at the first depth-0 comma (a divisor bound ends at `∣`).
     let mut depth = 0usize;
     let mut k = binder_start;
@@ -493,7 +560,7 @@ fn scoped_big_operator_at(chars: &[char], i: usize) -> Option<(String, usize)> {
     }
     let comma = k;
     let body_start = comma + 1;
-    let body_end = lean_body_end(chars, body_start, divides);
+    let body_end = lean_body_end(chars, body_start, prec67);
     let body = normalize_scoped_big_operators_in(&chars[body_start..body_end]);
     let body = body.trim();
     if divides {
@@ -517,6 +584,35 @@ fn scoped_big_operator_at(chars: &[char], i: usize) -> Option<(String, usize)> {
         binders_as_fun_binders(&binders)
     );
     Some((replacement, body_end))
+}
+
+/// `∑'[L]` / `∏'[L]` at `i`: the function (`tsum` / `tprod`), the filter `L` and the
+/// index just after `]`.
+fn filtered_infinite_operator_at(
+    chars: &[char],
+    i: usize,
+) -> Option<(&'static str, String, usize)> {
+    let name = if starts_with_at(chars, i, "∑'[") {
+        "tsum"
+    } else if starts_with_at(chars, i, "∏'[") {
+        "tprod"
+    } else {
+        return None;
+    };
+    let open = i + 2;
+    let mut depth = 0usize;
+    for (k, &c) in chars.iter().enumerate().skip(open) {
+        if is_open_bracket(c) {
+            depth += 1;
+        } else if is_close_bracket(c) {
+            depth = depth.checked_sub(1)?;
+            if depth == 0 {
+                let filter: String = chars[open + 1..k].iter().collect();
+                return Some((name, filter.trim().to_string(), k + 1));
+            }
+        }
+    }
+    None
 }
 
 /// For a big operator over a destructuring pattern, `∑ ⟨d, e⟩ ∈ s, f d e` (at this point

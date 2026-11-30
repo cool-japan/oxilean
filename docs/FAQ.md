@@ -379,22 +379,29 @@ This is sound because:
 
 ### Q: Can OxiLean run in a browser?
 
-**Yes.** OxiLean includes the oxilean-wasm crate with full WASM bindings. The following API functions are available:
+**Yes.** The oxilean-wasm crate is published on npm as
+[`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean)
+(`npm install @cooljapan/oxilean`). Its `WasmOxiLean` class provides:
 
-- `check()` -- Type check expressions and proofs
+- `check()` -- Parse each declaration and elaborate it in an empty environment (a proof is not checked against its statement)
+- `checkIncremental()` -- The same, reusing the results for unchanged declarations
 - `repl()` -- Interactive read-eval-print loop
 - `completions()` -- Code completion suggestions
-- `hover_info()` -- Type information on hover
+- `hoverInfo()` -- Hover text at a position
 - `format()` -- Code formatting
 
-```html
-<script src="oxilean.wasm"></script>
-<script>
-  const prover = new OxiLean();
-  const result = prover.check("theorem t : True := trivial");
-  console.log(result);
-</script>
+```typescript
+import { WasmOxiLean } from '@cooljapan/oxilean';
+
+const ox = new WasmOxiLean();
+const result = ox.check('theorem t : True := trivial');
+console.log(result.success, result.declarations, result.warnings);
+ox.free();
 ```
+
+The package is the wasm-pack `bundler` build (webpack, Vite and other bundlers).
+To check Lean proofs in a browser, see Kernel in a Tab in the
+[README](../README.md#kernel-in-a-tab-wasm-165-kb-gzip).
 
 ### Q: What does WASM OxiLean enable?
 
@@ -406,18 +413,8 @@ This is sound because:
 
 ### Q: What's the WASM binary size?
 
-Estimated sizes (uncompressed):
-
-- **Kernel only** -- 200-300 KB
-- **With parser** -- 400-500 KB
-- **Full (with elaborator)** -- 800 KB - 1 MB
-- **With standard library** -- 2-3 MB
-
-After gzip compression:
-
-- **Kernel** -- 50-70 KB
-- **Full** -- 150-200 KB
-- **With library** -- 500-800 KB
+- **npm package** (`oxilean-wasm`: parser and elaborator) -- about 2 MB, about 0.6 MB gzipped
+- **Kernel in a Tab** (`oxilean-verify-wasm`: kernel, export reader and checker) -- about 430 KB, about 165 KB gzipped
 
 ### Q: Can I use OxiLean via a service?
 

@@ -17,6 +17,7 @@ mod tests {
         Decl::Definition {
             name: name.to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: None,
             val: Located::new(SurfaceExpr::Hole, mk_span()),
             where_clauses: vec![],

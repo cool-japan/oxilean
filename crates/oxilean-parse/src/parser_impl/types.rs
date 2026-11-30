@@ -142,57 +142,19 @@ impl Parser {
             )),
         }
     }
-    /// Parse an axiom declaration: `axiom name {u, v} : type`
+    /// Parse an axiom declaration: `axiom name.{u, v} binders : type`
     fn parse_axiom(&mut self) -> Result<Located<Decl>, ParseError> {
-        let start = self.current().span.clone();
-        self.expect(TokenKind::Axiom)?;
-        let name = self.parse_ident()?;
-        let univ_params = self.parse_univ_params()?;
-        self.expect(TokenKind::Colon)?;
-        let ty = self.parse_expr()?;
-        let end = ty.span.clone();
-        Ok(Located::new(
-            Decl::Axiom {
-                name,
-                univ_params,
-                ty,
-                attrs: vec![],
-            },
-            start.merge(&end),
-        ))
+        self.parse_axiom_decl()
     }
-    /// Parse a definition: `def name {u} : type := value`
+    /// Parse a definition: `def name.{u} binders [: type] := value`
     fn parse_definition(&mut self) -> Result<Located<Decl>, ParseError> {
         let start = self.current().span.clone();
         self.expect(TokenKind::Definition)?;
         self.parse_definition_tail(start, vec![])
     }
-    /// Parse a theorem or lemma: `theorem name : type := proof`
+    /// Parse a theorem or lemma: `theorem name.{u} binders : type := proof`
     fn parse_theorem(&mut self) -> Result<Located<Decl>, ParseError> {
-        let start = self.current().span.clone();
-        if self.check(&TokenKind::Theorem) {
-            self.expect(TokenKind::Theorem)?;
-        } else {
-            self.expect(TokenKind::Lemma)?;
-        }
-        let name = self.parse_ident()?;
-        let univ_params = self.parse_univ_params()?;
-        self.expect(TokenKind::Colon)?;
-        let ty = self.parse_expr()?;
-        self.expect(TokenKind::Assign)?;
-        let proof = self.parse_expr()?;
-        let end = proof.span.clone();
-        Ok(Located::new(
-            Decl::Theorem {
-                name,
-                univ_params,
-                ty,
-                proof,
-                where_clauses: vec![],
-                attrs: vec![],
-            },
-            start.merge(&end),
-        ))
+        self.parse_theorem_decl()
     }
     /// Parse an import: `import Foo.Bar`
     fn parse_import(&mut self) -> Result<Located<Decl>, ParseError> {
@@ -307,6 +269,7 @@ impl Parser {
             Decl::Axiom {
                 name,
                 univ_params: vec![],
+                binders: vec![],
                 ty: Located::new(SurfaceExpr::Hole, end_span.clone()),
                 attrs: vec![],
             },
@@ -864,69 +827,11 @@ impl Parser {
     }
 }
 impl Parser {
-    /// Parse binders for lambda, forall, variable declarations.
-    ///
-    /// Supports:
-    /// - `(x : T)` -- explicit
-    /// - `{x : T}` -- implicit
-    /// - `[x : T]` -- instance
-    /// - `{{x : T}}` -- strict implicit
-    /// - `x` -- simple binder without type
-    /// - Multiple binder groups
+    /// Parse binders for lambda, forall, variable declarations: the binder
+    /// parser of the whole grammar (see the `binders` module), e.g. `(x : T)`,
+    /// `{x : T}`, `⦃x : T⦄` / `{{x : T}}`, `[C a]`, `[x : T]`, `x`, `_`.
     pub fn parse_binders(&mut self) -> Result<Vec<Binder>, ParseError> {
-        let mut binders = Vec::new();
-        loop {
-            match &self.current().kind {
-                TokenKind::LParen => {
-                    self.advance();
-                    self.parse_binder_group(&mut binders, BinderKind::Default)?;
-                    self.expect(TokenKind::RParen)?;
-                }
-                TokenKind::LBrace => {
-                    if self.peek().kind == TokenKind::LBrace {
-                        self.advance();
-                        self.advance();
-                        self.parse_binder_group(&mut binders, BinderKind::StrictImplicit)?;
-                        self.expect(TokenKind::RBrace)?;
-                        self.expect(TokenKind::RBrace)?;
-                    } else {
-                        self.advance();
-                        self.parse_binder_group(&mut binders, BinderKind::Implicit)?;
-                        self.expect(TokenKind::RBrace)?;
-                    }
-                }
-                TokenKind::LBracket => {
-                    self.advance();
-                    self.parse_binder_group(&mut binders, BinderKind::Instance)?;
-                    self.expect(TokenKind::RBracket)?;
-                }
-                TokenKind::Ident(_) | TokenKind::Underscore => {
-                    let name = if self.check(&TokenKind::Underscore) {
-                        self.advance();
-                        "_".to_string()
-                    } else {
-                        self.parse_ident()?
-                    };
-                    binders.push(Binder {
-                        name,
-                        ty: None,
-                        info: BinderKind::Default,
-                    });
-                }
-                _ => break,
-            }
-            if !matches!(
-                self.current().kind,
-                TokenKind::LParen
-                    | TokenKind::LBrace
-                    | TokenKind::LBracket
-                    | TokenKind::Ident(_)
-                    | TokenKind::Underscore
-            ) {
-                break;
-            }
-        }
-        Ok(binders)
+        self.parse_term_binders()
     }
     /// Parse a binder group inside delimiters: `x y : T` or `x : T, y : T`
     fn parse_binder_group(
@@ -1216,6 +1121,7 @@ enum Assoc {
     Right,
 }
 
+mod binders;
 #[cfg(test)]
 mod calc_tests;
 #[cfg(test)]
@@ -1226,6 +1132,9 @@ mod decl_blocks_tests;
 mod decl_forms;
 #[cfg(test)]
 mod decl_forms_tests;
+mod signatures;
+#[cfg(test)]
+mod signatures_tests;
 mod term_forms;
 #[cfg(test)]
 mod term_forms_tests;

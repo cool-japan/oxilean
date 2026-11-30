@@ -3,22 +3,6 @@
 //! Declaration head binders: untyped binders, bracket notations such as `R[X]`
 //! inside instance binders, quoted `Q(..)` types.
 
-/// Byte offset of the `]` that closes a `[` already consumed before `s`.
-///
-/// Example: for `k[G]] W` (the rest of `→ₗ[k[G]] W`) this returns 4.
-pub(super) fn matching_close_bracket(s: &str) -> Option<usize> {
-    let mut depth = 0usize;
-    for (idx, ch) in s.char_indices() {
-        match ch {
-            '[' => depth += 1,
-            ']' if depth == 0 => return Some(idx),
-            ']' => depth -= 1,
-            _ => {}
-        }
-    }
-    None
-}
-
 /// Byte offset of the `)` that closes a `(` already consumed before `s`.
 ///
 /// Example: for `List (List α)) x` (the rest of `Q(List (List α)) x`) this returns 13.
@@ -88,14 +72,21 @@ fn binder_close(open: char) -> Option<char> {
 /// Byte length of the balanced group starting at `s[0]` (an opening delimiter).
 ///
 /// Example: for `{x : F[X]} (y)` this returns 10, the length of `{x : F[X]}`.
+/// `None` when a closing bracket does not match the bracket it closes (`(x⟩`).
 fn balanced_group_len(s: &str) -> Option<usize> {
-    let mut depth = 0usize;
+    let mut expected: Vec<char> = Vec::new();
     for (idx, ch) in s.char_indices() {
         match ch {
-            '(' | '{' | '[' | '\u{2983}' | '\u{27E8}' => depth += 1,
+            '(' => expected.push(')'),
+            '{' => expected.push('}'),
+            '[' => expected.push(']'),
+            '\u{2983}' => expected.push('\u{2984}'),
+            '\u{27E8}' => expected.push('\u{27E9}'),
             ')' | '}' | ']' | '\u{2984}' | '\u{27E9}' => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
+                if expected.pop()? != ch {
+                    return None;
+                }
+                if expected.is_empty() {
                     return Some(idx + ch.len_utf8());
                 }
             }

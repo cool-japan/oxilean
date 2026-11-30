@@ -33,10 +33,11 @@ impl LintRule for RedundantAssumptionRule {
         LintCategory::Correctness
     }
     fn check_decl(&self, ctx: &mut LintContext<'_>, decl: &Located<Decl>) {
-        let proof = match &decl.value {
-            Decl::Theorem { proof, .. } => proof,
+        // The binders of the signature are part of the proof as a `fun`.
+        let proof = match (&decl.value, decl.value.full_value()) {
+            (Decl::Theorem { .. }, Some(proof)) => proof,
             _ => return,
         };
-        self.check_expr_for_redundancy(ctx, proof, &decl.span);
+        self.check_expr_for_redundancy(ctx, &proof, &decl.span);
     }
 }

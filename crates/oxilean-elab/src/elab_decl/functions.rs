@@ -11,6 +11,7 @@ use oxilean_kernel::{BinderInfo, Environment, Expr, Level, Name};
 use oxilean_parse::{AttributeKind, Binder, Decl, Located, SurfaceExpr, WhereClause};
 
 use super::decl_blocks;
+use super::signatures;
 use super::types::{
     DeclElabError, DeclElaborator, DeclFilter, DeclPipeline, DeclRepository, DeclStats,
     DeclValidator, NamespaceManager, PendingDecl, ProcessedAttrs, ValidationError,
@@ -40,11 +41,18 @@ pub fn process_attributes(attrs: &[AttributeKind]) -> ProcessedAttrs {
 ///
 /// This is the main entry point for declaration elaboration. It dispatches
 /// to specialized functions based on the declaration kind.
+///
+/// The binders of a declaration signature (`theorem t (n : Nat) : P n`) are
+/// folded into its type and value first (see `signatures`).
 pub fn elaborate_decl(env: &Environment, decl: &Decl) -> Result<PendingDecl, DeclElabError> {
+    if let Some(folded) = signatures::folded_signature(decl) {
+        return elaborate_decl(env, &folded);
+    }
     match decl {
         Decl::Definition {
             name,
             univ_params,
+            binders: _,
             ty,
             val,
             where_clauses,
@@ -71,6 +79,7 @@ pub fn elaborate_decl(env: &Environment, decl: &Decl) -> Result<PendingDecl, Dec
         Decl::Theorem {
             name,
             univ_params,
+            binders: _,
             ty,
             proof,
             where_clauses,
@@ -79,6 +88,7 @@ pub fn elaborate_decl(env: &Environment, decl: &Decl) -> Result<PendingDecl, Dec
         Decl::Axiom {
             name,
             univ_params,
+            binders: _,
             ty,
             attrs,
         } => elaborate_axiom(env, name, univ_params, ty, attrs),
@@ -868,6 +878,7 @@ mod tests {
         let decl = Decl::Definition {
             name: "mydef".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(loc(SurfaceExpr::Sort(SortKind::Type))),
             val: loc(SurfaceExpr::Sort(SortKind::Prop)),
             where_clauses: vec![],
@@ -884,6 +895,7 @@ mod tests {
         let decl = Decl::Axiom {
             name: "ax1".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: loc(SurfaceExpr::Sort(SortKind::Prop)),
             attrs: vec![],
         };
@@ -898,6 +910,7 @@ mod tests {
         let decl = Decl::Definition {
             name: "id_fn".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(loc(SurfaceExpr::Sort(SortKind::Type))),
             val: loc(SurfaceExpr::Sort(SortKind::Prop)),
             where_clauses: vec![],
@@ -913,6 +926,7 @@ mod tests {
         let decl = Decl::Definition {
             name: "val42".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: None,
             val: loc(SurfaceExpr::Lit(oxilean_parse::Literal::Nat(42))),
             where_clauses: vec![],
@@ -927,6 +941,7 @@ mod tests {
         let decl = Decl::Theorem {
             name: "my_thm".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: loc(SurfaceExpr::Sort(SortKind::Prop)),
             proof: loc(SurfaceExpr::Sort(SortKind::Prop)),
             where_clauses: vec![],
@@ -942,6 +957,7 @@ mod tests {
         let decl = Decl::Axiom {
             name: "em".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: loc(SurfaceExpr::Sort(SortKind::Prop)),
             attrs: vec![],
         };
@@ -955,6 +971,7 @@ mod tests {
         let decl = Decl::Axiom {
             name: "choice".to_string(),
             univ_params: vec!["u".to_string()],
+            binders: vec![],
             ty: loc(SurfaceExpr::Sort(SortKind::TypeU("u".to_string()))),
             attrs: vec![],
         };
@@ -1087,6 +1104,7 @@ mod tests {
                 loc(Decl::Definition {
                     name: "even".to_string(),
                     univ_params: vec![],
+                    binders: vec![],
                     ty: Some(loc(SurfaceExpr::Sort(SortKind::Type))),
                     val: loc(SurfaceExpr::Lit(oxilean_parse::Literal::Nat(0))),
                     where_clauses: vec![],
@@ -1095,6 +1113,7 @@ mod tests {
                 loc(Decl::Definition {
                     name: "odd".to_string(),
                     univ_params: vec![],
+                    binders: vec![],
                     ty: Some(loc(SurfaceExpr::Sort(SortKind::Type))),
                     val: loc(SurfaceExpr::Lit(oxilean_parse::Literal::Nat(1))),
                     where_clauses: vec![],
@@ -1118,6 +1137,7 @@ mod tests {
         let decl = Decl::Definition {
             name: "main_fn".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(loc(SurfaceExpr::Sort(SortKind::Type))),
             val: loc(SurfaceExpr::Lit(oxilean_parse::Literal::Nat(99))),
             where_clauses: vec![WhereClause {
@@ -1137,6 +1157,7 @@ mod tests {
         let decl = Decl::Theorem {
             name: "thm_with_lemma".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: loc(SurfaceExpr::Sort(SortKind::Prop)),
             proof: loc(SurfaceExpr::Sort(SortKind::Prop)),
             where_clauses: vec![WhereClause {
@@ -1210,6 +1231,7 @@ mod tests {
         let decl = Decl::Definition {
             name: "f".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: None,
             val: loc(SurfaceExpr::Hole),
             where_clauses: vec![],
@@ -1233,6 +1255,7 @@ mod tests {
         let decl = Decl::Definition {
             name: "main_fn2".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(loc(SurfaceExpr::Sort(SortKind::Type))),
             val: loc(SurfaceExpr::Lit(oxilean_parse::Literal::Nat(0))),
             where_clauses: vec![WhereClause {

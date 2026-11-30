@@ -393,8 +393,9 @@ fn in_prefix_position(chars: &[char], i: usize) -> bool {
     }
 }
 
-/// Parse the operand of a prefix `∂ ` at `i` (after the space): an atom or a
-/// nested prefix `∂ `. Returns the rendered operand and the index after it.
+/// Parse the operand of a prefix `∂ ` at `i` (after the space): a nested prefix
+/// `∂ `, or the application spine of atoms that follows (`prefix:120 "∂ "` takes an
+/// application: `∂ f x` is `∂ (f x)`). Returns the rendered operand and the index after it.
 fn boundary_operand(chars: &[char], i: usize) -> Option<(String, usize)> {
     if chars.get(i) == Some(&'∂') && chars.get(i + 1).is_some_and(|c| c.is_whitespace()) {
         let mut j = i + 1;
@@ -404,8 +405,49 @@ fn boundary_operand(chars: &[char], i: usize) -> Option<(String, usize)> {
         let (inner, end) = boundary_operand(chars, j)?;
         return Some((format!("(PartialBoundary {inner})"), end));
     }
-    let end = atom_end(chars, i)?;
-    Some((chars[i..end].iter().collect(), end))
+    let first_end = atom_end(chars, i)?;
+    let mut end = first_end;
+    loop {
+        let mut j = end;
+        while chars.get(j) == Some(&' ') {
+            j += 1;
+        }
+        if j == end || !starts_spine_argument(chars, j) {
+            break;
+        }
+        match atom_end(chars, j) {
+            Some(next) => end = next,
+            None => break,
+        }
+    }
+    let operand: String = chars[i..end].iter().collect();
+    if end > first_end {
+        Some((format!("({operand})"), end))
+    } else {
+        Some((operand, end))
+    }
+}
+
+/// True when an argument of an application spine starts at `j`: a bracket group or
+/// an identifier that is not a keyword (`then`, `else`, `with`, `in`, …).
+fn starts_spine_argument(chars: &[char], j: usize) -> bool {
+    let Some(&c) = chars.get(j) else {
+        return false;
+    };
+    if is_open(c) {
+        return true;
+    }
+    if !(c.is_alphanumeric() || c == '_') {
+        return false;
+    }
+    let word: String = chars[j..]
+        .iter()
+        .take_while(|&&k| k.is_alphanumeric() || k == '_')
+        .collect();
+    !matches!(
+        word.as_str(),
+        "then" | "else" | "with" | "in" | "at" | "do" | "from" | "fun" | "by" | "if" | "where"
+    )
 }
 
 /// `∂P/∂Q` (Radon–Nikodym derivative, Mathlib/Probability/Notation.lean) at `i`:
@@ -423,7 +465,8 @@ fn rn_deriv_at(chars: &[char], i: usize) -> Option<(String, usize)> {
 
 /// Prefix uses of `∂`: `∂P/∂Q` → `(rnDeriv P Q)`; the boundary / shadow prefix
 /// `∂ a` → `(PartialBoundary a)` (Order/Heyting/Boundary.lean, SetFamily/Shadow.lean);
-/// the shadow iterate `∂^[k] 𝒜` → `PartialBoundary^[k] 𝒜`.
+/// the shadow iterate `∂^[k] 𝒜` → `PartialBoundary^[k] 𝒜`; the upper shadow
+/// `∂⁺ 𝒜` (`notation:max "∂⁺ " => Finset.upShadow`) → `UpShadow 𝒜`.
 ///
 /// A `∂` after a term (`f x ∂μ`, `‖f x‖ ∂μ`) is a measure suffix and is left alone.
 fn normalize_prefix_partial(src: &str) -> String {
@@ -439,6 +482,11 @@ fn normalize_prefix_partial(src: &str) -> String {
         if let Some((text, end)) = rn_deriv_at(&chars, i) {
             out.push_str(&text);
             i = end;
+            continue;
+        }
+        if chars.get(i + 1) == Some(&'\u{207A}') {
+            out.push_str("UpShadow");
+            i += 2;
             continue;
         }
         if starts_with_at(&chars, i + 1, "^[") {

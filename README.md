@@ -12,7 +12,7 @@
 
 OxiLean is an independent, zero-C++ Lean 4 proof checker and verification stack engineered in **Pure Rust**. Designed for high-concurrency **AI reasoning pipelines**, **autonomous coding agents**, and **in-browser WebAssembly verification**, OxiLean replaces heavy legacy runtimes with a zero-dependency, fuel-bounded Trusted Computing Base (TCB).
 
-[WASM Demo (Kernel in a Tab)](#kernel-in-a-tab-wasm-165-kb-gzip) · [Read the Manifesto](MANIFEST.md) · [Verification Benchmarks](#oxilean-verify--independent-lean-4-proof-checker) · [Sponsor on GitHub](https://github.com/sponsors/cool-japan)
+[WASM Demo (Kernel in a Tab)](#kernel-in-a-tab-wasm-165-kb-gzip) · [npm: @cooljapan/oxilean](https://www.npmjs.com/package/@cooljapan/oxilean) · [Read the Manifesto](MANIFEST.md) · [Verification Benchmarks](#oxilean-verify--independent-lean-4-proof-checker) · [Sponsor on GitHub](https://github.com/sponsors/cool-japan)
 
 ---
 
@@ -56,7 +56,7 @@ OxiLean is also a **memory-safe, high-performance Interactive Theorem Prover (IT
 - **Zero-dependency kernel** -- Trusted Computing Base with zero external crate dependencies
 - **1.36M+ lines of Rust** across 6,185 source files and 17 crates
 - **33,955 tests passing** -- comprehensive test suite with zero warnings (779 ignored)
-- **WASM support** -- Runs in the browser with no server required
+- **WASM support** -- Runs in the browser with no server required; on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean) ([usage](#wasm--npm))
 - **Tactic framework** -- intro, apply, simp, ring, omega, and more. The decision procedures (omega, linarith, polyrith) rebuild a proof term from their certificate and have the kernel check it; a goal they cannot certify falls back to `sorry`
 - **Interactive REPL** -- Theorem proving from the command line
 - **oxilean-verify** -- Independent Lean 4 proof checker over lean4export files ("Kernel in a Tab"); it has re-checked the Lean proof of the Riemann Hypothesis ([report](riemann_verified.en.md))
@@ -284,6 +284,11 @@ python3 -m http.server 8000
 No CDN, no framework, no server round-trips. The browser demo and the native
 binary run the same `verify_stream` code.
 
+To use OxiLean from JavaScript or TypeScript without building anything,
+install [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean)
+from npm. That package is the parser and elaborator (`oxilean-wasm`; see
+[WASM / npm](#wasm--npm)), not this checker, which is built from source as above.
+
 ### Differential testing vs lean4lean
 
 `verify/differential/` runs oxilean-verify and
@@ -491,7 +496,10 @@ cargo test --test mathlib_theorems_test
 
 ### WASM / npm
 
-Published as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean) on npm.
+Published on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean)
+(the `oxilean-wasm` crate): the OxiLean parser and elaborator for JavaScript and
+TypeScript, with no server. It is not the
+[Kernel in a Tab](#kernel-in-a-tab-wasm-165-kb-gzip) checker, which is built from source.
 
 ```bash
 npm install @cooljapan/oxilean
@@ -502,14 +510,24 @@ import { WasmOxiLean, checkSource, getVersion } from '@cooljapan/oxilean';
 
 const ox = new WasmOxiLean();
 const result = ox.check('theorem foo : True := trivial');
-console.log(result.success); // true
-console.log(result.declarations); // [{ name: "decl_0", kind: "theorem", ty: "Prop" }]
+console.log(result.success);      // true
+console.log(result.declarations); // [{ name: "foo", kind: "theorem", ty: "True" }]
 ox.free();
 ```
 
-Full API: `check`, `repl`, `completions`, `hoverInfo`, `format`, `sessionId`, `history`, `clearHistory`, `version`
+`check` parses each declaration and elaborates it in an empty environment. A parse
+error makes `success` false; what does not elaborate is reported in `warnings` (here
+`NameNotFound("True")`, since the environment has no `True`). It does not check a
+proof against its statement: proofs are checked by
+[oxilean-verify](#oxilean-verify--independent-lean-4-proof-checker).
 
-Supports bundler (webpack/vite), web (browser), and Node.js targets. See [oxilean-wasm README](crates/oxilean-wasm/README.md) for details.
+Full API: `check`, `checkIncremental`, `repl`, `completions`, `hoverInfo`, `format`,
+`sessionId`, `history`, `clearHistory`, `version`, and the functions `checkSource`,
+`getVersion`, `compressShare` and `decompressShare`.
+
+The npm package is the wasm-pack `bundler` build (webpack, Vite and other bundlers).
+`crates/oxilean-wasm/build-wasm.sh` also builds the `web` (no bundler) and `nodejs`
+targets from source. See [oxilean-wasm README](crates/oxilean-wasm/README.md) for details.
 
 ## What's New in v0.1.6
 
@@ -741,6 +759,9 @@ cargo run --bin oxilean -- check examples/hello.oxilean
 # Run tests
 cargo test --workspace
 ```
+
+From JavaScript or TypeScript, without a Rust toolchain: `npm install @cooljapan/oxilean`
+([npm](https://www.npmjs.com/package/@cooljapan/oxilean); usage under [WASM / npm](#wasm--npm)).
 
 ## Development
 

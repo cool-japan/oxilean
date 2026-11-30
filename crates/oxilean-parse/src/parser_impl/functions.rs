@@ -760,7 +760,7 @@ mod tests {
     }
     #[test]
     fn test_parse_univ_params() {
-        let decl = parse_decl_from_str("axiom A {u, v} : Prop").expect("parse_decl should succeed");
+        let decl = parse_decl_from_str("axiom A.{u, v} : Prop").expect("parse_decl should succeed");
         match &decl.value {
             Decl::Axiom { univ_params, .. } => {
                 assert_eq!(univ_params, &["u", "v"]);
@@ -1347,7 +1347,7 @@ mod tests {
     #[test]
     fn test_parse_def_with_univ_params() {
         let decl =
-            parse_decl_from_str("def id {u} : Type := Type").expect("parse_decl should succeed");
+            parse_decl_from_str("def id.{u} : Type := Type").expect("parse_decl should succeed");
         match &decl.value {
             Decl::Definition {
                 name, univ_params, ..

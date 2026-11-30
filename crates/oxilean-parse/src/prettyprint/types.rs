@@ -318,40 +318,18 @@ impl PrettyPrinter {
             _ => self.print_expr(expr),
         }
     }
-    /// Print a single binder.
+    /// Print a single binder (an implicit one only with `show_implicit`).
     pub(super) fn print_binder(&mut self, binder: &Binder) -> fmt::Result {
-        let (open, close) = match binder.info {
-            BinderKind::Default => ("(", ")"),
-            BinderKind::Implicit => {
-                if !self.config.show_implicit {
-                    return Ok(());
-                }
-                ("{", "}")
-            }
-            BinderKind::Instance => ("[", "]"),
-            BinderKind::StrictImplicit => ("{{", "}}"),
-        };
-        write!(self.buffer, " {}{}", open, binder.name)?;
-        if let Some(ty) = &binder.ty {
-            write!(self.buffer, " : ")?;
-            self.print_expr(&ty.value)?;
+        if binder.info == BinderKind::Implicit && !self.config.show_implicit {
+            return Ok(());
         }
-        write!(self.buffer, "{}", close)
+        self.print_block_binder(binder)
     }
-    /// Print a binder always, regardless of implicit settings.
+    /// Print a binder always, regardless of implicit settings: the binder
+    /// printer of declaration heads, so an anonymous instance binder comes
+    /// out as `[C a]` and a default as `(x : T := v)`.
     fn print_binder_always(&mut self, binder: &Binder) -> fmt::Result {
-        let (open, close) = match binder.info {
-            BinderKind::Default => ("(", ")"),
-            BinderKind::Implicit => ("{", "}"),
-            BinderKind::Instance => ("[", "]"),
-            BinderKind::StrictImplicit => ("{{", "}}"),
-        };
-        write!(self.buffer, " {}{}", open, binder.name)?;
-        if let Some(ty) = &binder.ty {
-            write!(self.buffer, " : ")?;
-            self.print_expr(&ty.value)?;
-        }
-        write!(self.buffer, "{}", close)
+        self.print_block_binder(binder)
     }
     /// Get the precedence of an expression.
     #[allow(dead_code)]
@@ -368,7 +346,7 @@ impl PrettyPrinter {
             SurfaceExpr::App(_, _) => prec::APP,
             SurfaceExpr::Ann(_, _) => prec::ATOM,
             SurfaceExpr::Pi(binders, _) => {
-                if binders.len() == 1 && binders[0].name == "_" {
+                if is_arrow_binders(binders) {
                     prec::ARROW
                 } else {
                     prec::LAMBDA
@@ -576,7 +554,7 @@ impl PrettyPrinter {
                     write!(self.buffer, "{}", sort)
                 }
             }
-            SurfaceExpr::Var(name) => write!(self.buffer, "{}", name),
+            SurfaceExpr::Var(name) => write!(self.buffer, "{}", signatures::quoted_term_name(name)),
             SurfaceExpr::App(fun, arg) => {
                 if let Some(result) = self.print_symbolic_binop(&fun.value, &arg.value) {
                     return result;
@@ -595,7 +573,7 @@ impl PrettyPrinter {
                 self.print_expr(&body.value)
             }
             SurfaceExpr::Pi(binders, body) => {
-                if binders.len() == 1 && binders[0].name == "_" {
+                if is_arrow_binders(binders) {
                     if let Some(ty) = &binders[0].ty {
                         self.print_atom(&ty.value)?;
                     }
@@ -635,7 +613,7 @@ impl PrettyPrinter {
             SurfaceExpr::Hole => write!(self.buffer, "_"),
             SurfaceExpr::Proj(expr, field) => {
                 self.print_atom(&expr.value)?;
-                write!(self.buffer, ".{}", field)
+                write!(self.buffer, ".{}", signatures::quoted_term_name(field))
             }
             SurfaceExpr::If(c, t, e) => {
                 write!(self.buffer, "if ")?;
@@ -765,61 +743,58 @@ impl PrettyPrinter {
             Decl::Axiom {
                 name,
                 univ_params,
+                binders,
                 ty,
                 ..
-            } => {
-                let keyword = if decl.is_opaque() { "opaque" } else { "axiom" };
-                write!(self.buffer, "{} {}", keyword, name)?;
-                if !univ_params.is_empty() {
-                    write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
-                }
-                write!(self.buffer, " : ")?;
-                self.print_expr(&ty.value)
-            }
+            } => self.print_signature(signatures::SignatureParts {
+                keyword: if decl.is_opaque() { "opaque" } else { "axiom" },
+                name: Some(name),
+                univ_params,
+                binders,
+                ty: Some(ty),
+            }),
             Decl::Definition {
                 name,
                 univ_params,
+                binders,
                 ty,
                 val,
                 ..
             } => {
-                if decl.is_example() {
-                    write!(self.buffer, "example")?;
+                let (keyword, name) = if decl.is_example() {
+                    ("example", None)
+                } else if decl.is_abbrev() {
+                    ("abbrev", Some(name.as_str()))
+                } else if decl.is_opaque() {
+                    ("opaque", Some(name.as_str()))
                 } else {
-                    let keyword = if decl.is_abbrev() {
-                        "abbrev"
-                    } else if decl.is_opaque() {
-                        "opaque"
-                    } else {
-                        "definition"
-                    };
-                    write!(self.buffer, "{} {}", keyword, name)?;
-                }
-                if !univ_params.is_empty() {
-                    write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
-                }
-                if let Some(ty) = ty {
-                    write!(self.buffer, " : ")?;
-                    self.print_expr(&ty.value)?;
-                }
-                write!(self.buffer, " := ")?;
-                self.print_expr(&val.value)
+                    ("definition", Some(name.as_str()))
+                };
+                self.print_signature(signatures::SignatureParts {
+                    keyword,
+                    name,
+                    univ_params,
+                    binders,
+                    ty: ty.as_ref(),
+                })?;
+                self.print_value(val)
             }
             Decl::Theorem {
                 name,
                 univ_params,
+                binders,
                 ty,
                 proof,
                 ..
             } => {
-                write!(self.buffer, "theorem {}", name)?;
-                if !univ_params.is_empty() {
-                    write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
-                }
-                write!(self.buffer, " : ")?;
-                self.print_expr(&ty.value)?;
-                write!(self.buffer, " := ")?;
-                self.print_expr(&proof.value)
+                self.print_signature(signatures::SignatureParts {
+                    keyword: "theorem",
+                    name: Some(name),
+                    univ_params,
+                    binders,
+                    ty: Some(ty),
+                })?;
+                self.print_value(proof)
             }
             Decl::Inductive {
                 name,
@@ -886,6 +861,7 @@ impl PrettyPrinter {
             Decl::InstanceDecl {
                 name,
                 univ_params,
+                binders,
                 priority,
                 ty,
                 val,
@@ -894,6 +870,7 @@ impl PrettyPrinter {
             } => self.print_instance(
                 name.as_deref(),
                 univ_params,
+                binders,
                 priority.as_deref(),
                 ty,
                 val.as_ref(),
@@ -903,7 +880,7 @@ impl PrettyPrinter {
             Decl::Variable { binders } => {
                 write!(self.buffer, "variable")?;
                 for b in binders {
-                    self.print_binder_always(b)?;
+                    self.print_block_binder(b)?;
                 }
                 Ok(())
             }
@@ -960,31 +937,32 @@ impl PrettyPrinter {
         }
     }
     /// Pretty print an instance declaration:
-    /// `instance (priority := p) name {u} : type := value` or the `where`
-    /// form with one method per line.
+    /// `instance (priority := p) name.{u} binders : type := value` or the
+    /// `where` form with one method per line.
+    #[allow(clippy::too_many_arguments)]
     fn print_instance(
         &mut self,
         name: Option<&str>,
         univ_params: &[String],
+        binders: &[Binder],
         priority: Option<&Located<SurfaceExpr>>,
         ty: &Located<SurfaceExpr>,
         val: Option<&Located<SurfaceExpr>>,
         defs: &[(String, Located<SurfaceExpr>)],
     ) -> fmt::Result {
-        write!(self.buffer, "instance")?;
+        let mut keyword = String::from("instance");
         if let Some(prio) = priority {
-            write!(self.buffer, " (priority := ")?;
-            self.print_expr(&prio.value)?;
-            write!(self.buffer, ")")?;
+            let mut sub = PrettyPrinter::with_config(self.config.clone());
+            sub.print_expr(&prio.value)?;
+            keyword.push_str(&format!(" (priority := {})", sub.buffer));
         }
-        if let Some(n) = name {
-            write!(self.buffer, " {}", n)?;
-            if !univ_params.is_empty() {
-                write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
-            }
-        }
-        write!(self.buffer, " : ")?;
-        self.print_expr(&ty.value)?;
+        self.print_signature(signatures::SignatureParts {
+            keyword: &keyword,
+            name,
+            univ_params,
+            binders,
+            ty: Some(ty),
+        })?;
         if let Some(v) = val {
             write!(self.buffer, " := ")?;
             self.print_expr(&v.value)?;
@@ -1337,4 +1315,12 @@ impl DocNode {
 }
 
 mod decl_blocks;
+pub(crate) mod signatures;
 mod term_forms;
+
+/// Whether a Pi over `binders` is printed as an arrow `A -> B`: one
+/// explicit binder named `_`. Any other kind (`∀ [Monoid α], P`,
+/// `∀ {_ : A}, P`) keeps its brackets, so that it reads back as written.
+fn is_arrow_binders(binders: &[Binder]) -> bool {
+    matches!(binders, [binder] if binder.name == "_" && binder.info == BinderKind::Default)
+}

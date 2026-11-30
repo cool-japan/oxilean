@@ -109,7 +109,21 @@ impl CommandParser {
         }
         parts.join(" ")
     }
-    /// Parse binders: `(x : T)`, `{x : T}`, `[x : T]`, or bare `x`.
+    /// Whether the `[` at the current position opens a named group
+    /// (`[inst : C a]`, names followed by `:`) rather than an anonymous
+    /// instance binder (`[C a]`).
+    fn named_bracket_group_follows(&self) -> bool {
+        let mut i = self.pos + 1;
+        while matches!(
+            self.tokens.get(i).map(|t| &t.kind),
+            Some(TokenKind::Ident(_) | TokenKind::Underscore)
+        ) {
+            i += 1;
+        }
+        i > self.pos + 1 && matches!(self.tokens.get(i).map(|t| &t.kind), Some(TokenKind::Colon))
+    }
+    /// Parse binders: `(x : T)`, `{x : T}`, `{{x : T}}`, `⦃x : T⦄`,
+    /// `[x : T]`, an anonymous instance binder `[C a]`, or bare `x`.
     pub(super) fn parse_binders(&mut self) -> Result<Vec<Binder>, ParseError> {
         let mut binders = Vec::new();
         loop {
@@ -164,6 +178,34 @@ impl CommandParser {
                         });
                     }
                 }
+            } else if self.check(&TokenKind::LStrictBrace) {
+                // `⦃x y : T⦄`: strict implicit, as `{{x y : T}}`.
+                self.advance();
+                let names = self.parse_binder_names()?;
+                let ty = if self.consume(&TokenKind::Colon) {
+                    Some(self.collect_type_expr()?)
+                } else {
+                    None
+                };
+                self.expect(&TokenKind::RStrictBrace)?;
+                for name in names {
+                    binders.push(Binder {
+                        name,
+                        ty: ty.clone(),
+                        info: BinderKind::StrictImplicit,
+                    });
+                }
+            } else if self.check(&TokenKind::LBracket) && !self.named_bracket_group_follows() {
+                // `[C a]`: an anonymous instance binder (named `_`), whose
+                // whole content is the class.
+                self.advance();
+                let ty = self.collect_type_expr()?;
+                self.expect(&TokenKind::RBracket)?;
+                binders.push(Binder {
+                    name: "_".to_string(),
+                    ty: Some(ty),
+                    info: BinderKind::Instance,
+                });
             } else if self.check(&TokenKind::LBracket) {
                 self.advance();
                 let names = self.parse_binder_names()?;
@@ -245,16 +287,29 @@ impl CommandParser {
         let mut depth = 0i32;
         while let Some(token) = self.current() {
             match &token.kind {
-                TokenKind::RParen | TokenKind::RBrace | TokenKind::RBracket if depth <= 0 => break,
+                TokenKind::RParen
+                | TokenKind::RBrace
+                | TokenKind::RBracket
+                | TokenKind::RStrictBrace
+                    if depth <= 0 =>
+                {
+                    break
+                }
                 TokenKind::Comma if depth <= 0 => break,
                 TokenKind::Assign if depth <= 0 => break,
                 TokenKind::Eof => break,
-                TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket => {
+                TokenKind::LParen
+                | TokenKind::LBrace
+                | TokenKind::LBracket
+                | TokenKind::LStrictBrace => {
                     depth += 1;
                     parts.push(format!("{}", token.kind));
                     self.advance();
                 }
-                TokenKind::RParen | TokenKind::RBrace | TokenKind::RBracket => {
+                TokenKind::RParen
+                | TokenKind::RBrace
+                | TokenKind::RBracket
+                | TokenKind::RStrictBrace => {
                     depth -= 1;
                     parts.push(format!("{}", token.kind));
                     self.advance();

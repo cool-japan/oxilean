@@ -118,3 +118,26 @@ fn class_inductive_and_class_abbrev_are_delegated_to_the_declaration_parser() {
         Command::Class { .. }
     ));
 }
+
+#[test]
+fn variable_reads_anonymous_instance_and_strict_binders() {
+    use crate::ast_impl::BinderKind;
+    match command("variable {\u{3b1} : Type} [Monoid \u{3b1}] [inst : Group \u{3b1}] \u{2983}x : \u{3b1}\u{2984}") {
+        Command::Variable { binders, .. } => {
+            let shape: Vec<(String, BinderKind, bool)> = binders
+                .iter()
+                .map(|b| (b.name.clone(), b.info.clone(), b.ty.is_some()))
+                .collect();
+            assert_eq!(
+                shape,
+                [
+                    ("\u{3b1}".to_string(), BinderKind::Implicit, true),
+                    ("_".to_string(), BinderKind::Instance, true),
+                    ("inst".to_string(), BinderKind::Instance, true),
+                    ("x".to_string(), BinderKind::StrictImplicit, true),
+                ]
+            );
+        }
+        other => panic!("expected Variable, got {other:?}"),
+    }
+}

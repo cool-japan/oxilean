@@ -185,8 +185,8 @@ fn kind_lines(reports: &[FileReport]) -> Vec<String> {
 ///   its normalized text to `<file>`.
 /// - `MATHLIB_COMPAT_LOST=<file>`: write every parsed declaration that lost an
 ///   identifier of its statement (see [`super::survival`]) to `<file>`,
-///   tab-separated: `file`, the lost identifiers (`~` marks one that occurs
-///   fewer times), `decl`, `normalized`.
+///   tab-separated: `file`, the lost identifiers (the gone ones, then the
+///   ones that occur fewer times, each marked `~`), `decl`, `normalized`.
 #[test]
 #[ignore]
 fn test_overall_compat_summary() {

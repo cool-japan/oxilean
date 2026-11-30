@@ -949,6 +949,7 @@ impl DeclDelaborator {
         mk_located_decl(oxilean_parse::Decl::Definition {
             name: format!("{}", name),
             univ_params: up,
+            binders: vec![],
             ty: Some(delab_ty),
             val: delab_val,
             where_clauses: Vec::new(),
@@ -975,6 +976,7 @@ impl DeclDelaborator {
         mk_located_decl(oxilean_parse::Decl::Theorem {
             name: format!("{}", name),
             univ_params: up,
+            binders: vec![],
             ty: delab_ty,
             proof: delab_proof,
             where_clauses: Vec::new(),
@@ -994,6 +996,7 @@ impl DeclDelaborator {
         mk_located_decl(oxilean_parse::Decl::Axiom {
             name: format!("{}", name),
             univ_params: up,
+            binders: vec![],
             ty: delab_ty,
             attrs: Vec::new(),
         })

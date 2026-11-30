@@ -303,24 +303,6 @@ pub(super) fn normalize_show_by_term(src: &str) -> String {
     out
 }
 
-/// Index of the `]` matching the `[` at `open_idx` (nested `[`/`]` counted).
-pub(super) fn matching_bracket(chars: &[char], open_idx: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    for (k, &c) in chars.iter().enumerate().skip(open_idx) {
-        match c {
-            '[' => depth += 1,
-            ']' => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
-                    return Some(k);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 /// Fresh lambda binder that replaces a destructured tuple argument.
 const TUPLE_ARG: &str = "tuple_arg";
 
@@ -494,7 +476,8 @@ pub(super) fn ite_operand(part: &str) -> String {
     let chars: Vec<char> = part.chars().collect();
     let single_group =
         matches!(chars.first(), Some('(' | '[' | '{')) && group_end(&chars, 0) == Some(chars.len());
-    if single_group || !part.contains(char::is_whitespace) {
+    let prefix_operator = part.starts_with(['-', '!']);
+    if single_group || (!part.contains(char::is_whitespace) && !prefix_operator) {
         part.to_string()
     } else {
         format!("({part})")

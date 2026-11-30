@@ -1,18 +1,27 @@
 //! Normalization of every declaration kind.
 //!
-//! [`normalize_lean4_to_oxilean`] was written for the statements of
-//! `theorem`, `lemma`, `def` and `axiom`. The other kinds are made of the
-//! same parts — a name, binders, a type — so each part is normalized as the
-//! corresponding part of a `def` and the declaration is put together again
-//! with its own keyword:
+//! The parser reads Lean 4 declaration heads natively — names with dots,
+//! `_root_` and `«…»`, universe parameters `.{u, v}`, every binder form
+//! (`(x : A)`, `(x : A := v)`, `{x}`, `⦃x : A⦄`, `[C a]`, `[inst : C a]`,
+//! bare names) — so the head of each declaration is kept as written and
+//! only the terms in it go through the statement normalizer
+//! ([`normalize_lean4_to_oxilean`], via [`type_expr`]), one by one:
 //!
-//! - `abbrev`, `opaque`, `example`, `instance`: one statement;
+//! - `theorem`, `lemma`, `def`, `abbrev`, `axiom`, `opaque`, `example`,
+//!   `instance`: the binders, the type and `:= sorry`;
 //! - `structure`, `class`: the header, each parent and each field;
 //! - `inductive`: the header and each constructor;
 //! - `alias`: the names.
 //!
+//! Names (each component of a dotted name, each binder name) are normalized
+//! like the names of a `def` ([`identifier`]), so a renamed identifier
+//! (`𝕜`) is renamed the same way in the head and in the terms.
+//!
 //! The input is the one-line form written by the extractor
 //! ([`super::extract`], [`super::extract_blocks`]).
+
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 use super::normalize::normalize_lean4_to_oxilean;
 use super::normalize_2::find_top_level_assign;
@@ -24,11 +33,59 @@ use super::scan::{
 /// Name given to a declaration that has none while it is normalized.
 const ANONYMOUS: &str = "oxileanAnonymousDecl";
 
-/// Type given to a declaration that has none while it is normalized.
-const NO_TYPE: &str = "OxileanNoType";
-
 /// What the extractor and the normalizer put in place of a body.
 const BODY: &str = ":= sorry";
+
+/// Keywords of the parser written as words: a component of a dotted name
+/// may be one of them (`Monic.def`, `Prop.forall`) and is kept as written,
+/// as the parser reads it there.
+const WORD_KEYWORDS: [&str; 45] = [
+    "axiom",
+    "def",
+    "definition",
+    "theorem",
+    "lemma",
+    "opaque",
+    "inductive",
+    "structure",
+    "class",
+    "instance",
+    "namespace",
+    "section",
+    "variable",
+    "variables",
+    "parameter",
+    "parameters",
+    "constant",
+    "constants",
+    "end",
+    "import",
+    "export",
+    "open",
+    "attribute",
+    "return",
+    "Type",
+    "Prop",
+    "Sort",
+    "fun",
+    "forall",
+    "let",
+    "in",
+    "if",
+    "then",
+    "else",
+    "match",
+    "with",
+    "do",
+    "have",
+    "suffices",
+    "show",
+    "where",
+    "from",
+    "by",
+    "exists",
+    "example",
+];
 
 /// Normalize one extracted declaration of any kind.
 ///
@@ -42,30 +99,78 @@ pub(super) fn normalize_statement(src: &str) -> String {
 /// The normalized declaration, or `None` when its parts cannot be told
 /// apart — a header without a name, a field outside a bracket group, and
 /// so on.
+///
+/// Every kind keeps its head as written — keyword, name (dots, `_root_`,
+/// `«…»`, `.{u, v}`), each binder group with its bracket, names and default,
+/// the instance priority and name — and only the terms in it (each binder
+/// type, each default, the result type) go through the statement
+/// normalizer, one by one.
 pub(super) fn taken_apart(text: &str) -> Option<String> {
     let (keyword, rest) = first_word(text);
-    let normalized = match keyword {
-        "abbrev" => abbrev(rest),
-        "opaque" => statement(rest).map(|s| format!("{keyword} {s}")),
-        "example" => example(rest),
+    match keyword {
+        "theorem" | "lemma" | "def" | "abbrev" | "axiom" | "opaque" => {
+            let (name, signature) = leading_name(rest);
+            let name = declaration_name(name)?;
+            signature_declaration(&format!("{keyword} {name}"), keyword, signature)
+        }
+        "example" => signature_declaration("example", keyword, rest),
         "instance" => instance(rest),
         "alias" => alias(rest),
         "structure" => structure("structure", rest),
         "class" => class(rest),
         "inductive" => inductive("inductive", rest),
-        _ => Some(normalize_lean4_to_oxilean(text)),
-    }?;
-    // Only an `axiom` and an `opaque` constant may come without a body. The
-    // statement normalizer always writes one, so it is taken off again.
-    let without_value = matches!(keyword, "axiom" | "opaque")
-        && !text.ends_with(BODY)
-        && top_level_assign(text).is_none();
-    if without_value {
-        if let Some(without) = normalized.trim_end().strip_suffix(BODY) {
-            return Some(without.trim_end().to_string());
-        }
+        _ => None,
     }
-    Some(normalized)
+}
+
+/// `head binders [: type] [:= value]`, where `head` is the keyword with the
+/// name (already normalized) and `signature` the text after the name.
+///
+/// The value is written as `sorry` (the extractor already put `sorry` in
+/// place of every body). Only an `axiom` and an `opaque` constant may come
+/// without one; an `axiom` never has one. The body the extractor wrote ends
+/// the text; a `:=` inside a tactic block of the type (`⟨x, by obtain ⟨z⟩
+/// := h; …⟩`) is not the body's.
+fn signature_declaration(head: &str, keyword: &str, signature: &str) -> Option<String> {
+    let (signature, value) = match without_body(signature) {
+        Some(signature) => (signature.trim(), Some("sorry")),
+        None => match find_top_level_assign(signature) {
+            Some(assign) => (
+                signature[..assign].trim(),
+                Some(signature[assign + 2..].trim()),
+            ),
+            None => (signature.trim(), None),
+        },
+    };
+    let value_required = !matches!(keyword, "axiom" | "opaque");
+    match (value.is_some(), keyword) {
+        (true, "axiom") => return None,
+        (false, _) if value_required => return None,
+        _ => {}
+    }
+    let (binders, ty) = match top_level_colon(signature) {
+        Some(colon) => (&signature[..colon], Some(signature[colon + 1..].trim())),
+        None => (signature, None),
+    };
+    let type_required = !matches!(keyword, "def" | "abbrev" | "example");
+    if type_required && ty.is_none() {
+        return None;
+    }
+    let mut out = head.to_string();
+    let binders = binder_list(binders)?;
+    if !binders.is_empty() {
+        out.push(' ');
+        out.push_str(&binders);
+    }
+    if let Some(ty) = ty {
+        out.push_str(" : ");
+        out.push_str(&type_expr(ty)?);
+    }
+    if value.is_some() {
+        out.push(' ');
+        out.push_str(BODY);
+    }
+    Some(out)
 }
 
 /// Normalize `signature` — a name, binders, a type, and `:= sorry` when
@@ -83,75 +188,80 @@ fn without_body(text: &str) -> Option<&str> {
     text.trim_end().strip_suffix(BODY).map(str::trim_end)
 }
 
-/// The identifier `name` as the normalizer writes a declaration name.
+thread_local! {
+    /// [`identifier`] of each name seen by this scanner thread.
+    static IDENTIFIERS: RefCell<HashMap<String, Option<String>>> = RefCell::new(HashMap::new());
+    /// [`type_expr`] of each term seen by this scanner thread.
+    static TYPES: RefCell<HashMap<String, Option<String>>> = RefCell::new(HashMap::new());
+}
+
+/// `compute(key)`, remembered in `cache`: the same binder types (`[Monoid
+/// α]`, `(n : ℕ)`) come back in thousands of declarations.
+fn memoized(
+    cache: &'static std::thread::LocalKey<RefCell<HashMap<String, Option<String>>>>,
+    key: &str,
+    compute: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
+    if let Some(hit) = cache.with(|c| c.borrow().get(key).cloned()) {
+        return hit;
+    }
+    let value = compute(key);
+    cache.with(|c| c.borrow_mut().insert(key.to_string(), value.clone()));
+    value
+}
+
+/// The identifier `name` as the normalizer writes a declaration name (one
+/// component of a dotted name, a binder name, a universe name).
 fn identifier(name: &str) -> Option<String> {
     let name = name.trim();
     if name == "_" {
         return Some(name.to_string());
     }
-    let normalized = statement(&format!("{name} {BODY}"))?;
-    let name = without_body(&normalized)?.trim();
-    (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| name.to_string())
+    memoized(&IDENTIFIERS, name, |name| {
+        let normalized = statement(&format!("{name} {BODY}"))?;
+        let name = without_body(&normalized)?.trim();
+        (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| name.to_string())
+    })
 }
 
-/// The type `ty` as the normalizer writes the type of a `def`.
+/// The term `ty` — a type, or a default value — as the normalizer writes
+/// the type of a `def`.
 fn type_expr(ty: &str) -> Option<String> {
-    let normalized = statement(&format!("{ANONYMOUS} : {ty} {BODY}"))?;
-    let rest = normalized.strip_prefix(ANONYMOUS)?.trim_start();
-    let ty = without_body(rest.strip_prefix(':')?)?.trim();
-    (!ty.is_empty()).then(|| ty.to_string())
+    memoized(&TYPES, ty.trim(), |ty| {
+        let normalized = statement(&format!("{ANONYMOUS} : {ty} {BODY}"))?;
+        let rest = normalized.strip_prefix(ANONYMOUS)?.trim_start();
+        let ty = without_body(rest.strip_prefix(':')?)?.trim();
+        (!ty.is_empty()).then(|| ty.to_string())
+    })
 }
 
-/// The name at the start of `text` and what follows it. The name ends at
-/// white space, at a bracket or at `:`.
+/// The name at the start of `text` and what follows it: identifier
+/// characters, dots and `«…»` components, with `.{u, v}` after them.
 fn leading_name(text: &str) -> (&str, &str) {
     let text = text.trim_start();
-    let end = text
-        .find(|c: char| c.is_whitespace() || "([{\u{2983}:".contains(c))
-        .unwrap_or(text.len());
-    // `Foo.{u}` carries its universe parameters with the name.
-    let end = if text[end..].starts_with('{') && text[..end].ends_with('.') {
-        text[end..]
-            .find('}')
-            .map_or(text.len(), |close| end + close + 1)
-    } else {
-        end
-    };
-    (&text[..end], text[end..].trim_start())
-}
-
-/// `abbrev name binders [: type] := sorry`, normalized like a `def`.
-///
-/// A head with binders but no type keeps its binders as a `fun` around the
-/// value (`abbrev Writer ω := sorry` is `abbrev Writer := fun ω -> sorry`),
-/// which is what the head means. A head with an instance binder or a
-/// binder with a default value is left to the statement normalizer as
-/// before: a `fun` takes neither (the parser's `fun` binders have no
-/// anonymous instance form, and Lean's `fun` has no default values).
-fn abbrev(rest: &str) -> Option<String> {
-    let assign = top_level_assign(rest)?;
-    let head = rest[..assign].trim();
-    let (name, binders) = leading_name(head);
-    let untyped_head = top_level_colon(head).is_none() && !binders.is_empty();
-    if untyped_head && !binders.contains('[') && !binders.contains(":=") {
-        let value = rest[assign + 2..].trim();
-        if value != "sorry" {
-            return None;
+    let mut end = 0;
+    while let Some(c) = text[end..].chars().next() {
+        if c == '\u{AB}' {
+            match text[end..].find('\u{BB}') {
+                Some(close) => end += close + '\u{BB}'.len_utf8(),
+                None => {
+                    end = text.len();
+                    break;
+                }
+            }
+        } else if c == '.' && text[end + 1..].starts_with('{') {
+            // `Foo.{u}` carries its universe parameters with the name.
+            end = text[end..]
+                .find('}')
+                .map_or(text.len(), |close| end + close + 1);
+            break;
+        } else if is_ident_char(c) || c == '.' {
+            end += c.len_utf8();
+        } else {
+            break;
         }
-        return Some(format!(
-            "abbrev {} := fun {} -> sorry",
-            declaration_name(name)?,
-            binder_list(binders)?
-        ));
     }
-    statement(rest).map(|s| format!("abbrev {s}"))
-}
-
-/// `example binders : type := sorry`.
-fn example(rest: &str) -> Option<String> {
-    let normalized = statement(&format!("{ANONYMOUS} {rest}"))?;
-    let rest = normalized.strip_prefix(ANONYMOUS)?;
-    Some(format!("example{rest}"))
+    (&text[..end], text[end..].trim_start())
 }
 
 /// `instance (priority := p)? name? binders : type := sorry`.
@@ -166,32 +276,35 @@ fn instance(rest: &str) -> Option<String> {
         head.push_str(&format!(" (priority := {})", value.trim()));
         rest = rest[groups_end..].trim_start();
     }
-    let named = !rest.starts_with(['(', '{', '[', '\u{2983}', ':']);
+    let named = rest.starts_with(|c: char| c.is_alphabetic() || c == '_' || c == '\u{AB}');
     if named {
-        let normalized = statement(rest)?;
-        Some(format!("{head} {normalized}"))
-    } else {
-        let normalized = statement(&format!("{ANONYMOUS} {rest}"))?;
-        let rest = normalized.strip_prefix(ANONYMOUS)?;
-        Some(format!("{head}{rest}"))
+        let (name, signature) = leading_name(rest);
+        head.push(' ');
+        head.push_str(&declaration_name(name)?);
+        rest = signature;
     }
+    signature_declaration(&head, "instance", rest)
 }
 
-/// `alias new := old` and `alias ⟨forward, backward⟩ := old`.
+/// `alias new := old` and `alias ⟨forward, backward⟩ := old`; the names are
+/// kept with their dots (see [`declaration_name`]).
 fn alias(rest: &str) -> Option<String> {
     let assign = top_level_assign(rest)?;
     let (new, old) = (rest[..assign].trim(), rest[assign + 2..].trim());
-    let old = identifier(old)?;
+    let old = declaration_name(old)?;
     match new.strip_prefix('\u{27E8}') {
         Some(inner) => {
             let inner = inner.strip_suffix('\u{27E9}')?;
-            let names: Option<Vec<String>> = inner.split(',').map(identifier).collect();
+            let names: Option<Vec<String>> = inner
+                .split(',')
+                .map(|name| declaration_name(name.trim()))
+                .collect();
             Some(format!(
                 "alias \u{27E8}{}\u{27E9} := {old}",
                 names?.join(", ")
             ))
         }
-        None => Some(format!("alias {} := {old}", identifier(new)?)),
+        None => Some(format!("alias {} := {old}", declaration_name(new)?)),
     }
 }
 
@@ -205,14 +318,6 @@ fn header(text: &str) -> Option<String> {
     };
     let mut out = declaration_name(name)?;
     let binders = binder_list(binders)?;
-    // The parser reads `{u}` / `{u, v}` right after a block name as
-    // OxiLean's universe list. A Lean 4 implicit binder in that place
-    // (`structure IsIdeal {P} …`) is spelled with an empty universe list
-    // in front, `IsIdeal.{} {P}`, as the parser's own printer writes it, so
-    // that it stays a binder.
-    if !name.contains(".{") && first_group_reads_as_universes(&binders) {
-        out.push_str(".{}");
-    }
     if !binders.is_empty() {
         out.push(' ');
         out.push_str(&binders);
@@ -224,50 +329,89 @@ fn header(text: &str) -> Option<String> {
     Some(out)
 }
 
-/// Whether the first binder group of `binders` is `{x}` — one name in
-/// braces, no type — which right after a block name would be read as a
-/// universe list.
-fn first_group_reads_as_universes(binders: &str) -> bool {
-    let Some(first) = split_top_level(binders.trim(), ' ')
-        .into_iter()
-        .find(|p| !p.is_empty())
-    else {
-        return false;
-    };
-    match first
-        .strip_prefix('{')
-        .and_then(|rest| rest.strip_suffix('}'))
-    {
-        Some(inner) => {
-            !inner.is_empty()
-                && !inner.starts_with('{')
-                && inner.chars().all(|c| is_ident_char(c) || c == '.')
-        }
-        None => false,
-    }
-}
-
-/// A declaration name with its universe parameters: `Foo.{u, v}` keeps
-/// them in Lean's form, each part normalized like a name.
+/// A declaration name as written: its dots, a leading `_root_`, its
+/// `«…»` components, and its universe parameters `.{u, v}`. Each other
+/// component (and each universe) is normalized like a name on its own; a
+/// keyword written as a word is kept in a dotted name, as the parser reads
+/// it there.
 fn declaration_name(name: &str) -> Option<String> {
-    match name.split_once(".{") {
-        Some((base, universes)) => {
-            let universes = universes.strip_suffix('}')?;
-            let universes: Option<Vec<String>> =
-                universes.split(',').map(|u| identifier(u.trim())).collect();
-            Some(format!(
-                "{}.{{{}}}",
-                identifier(base)?,
-                universes?.join(", ")
-            ))
-        }
-        None => identifier(name),
+    let name = name.trim();
+    let (base, universes) = match name.strip_suffix('}').and_then(|n| n.rsplit_once(".{")) {
+        Some((base, universes)) => (base, Some(universes)),
+        None => (name, None),
+    };
+    // White space only inside a `«…»` component.
+    let unquoted = name_components(base)
+        .into_iter()
+        .filter(|part| !part.starts_with('\u{AB}'))
+        .any(|part| part.contains(char::is_whitespace));
+    if base.is_empty() || unquoted {
+        return None;
     }
+    let components = name_components(base);
+    let dotted = components.len() > 1;
+    let components: Option<Vec<String>> = components
+        .into_iter()
+        .map(|part| {
+            if part == "_root_"
+                || part.starts_with('\u{AB}')
+                || (dotted && WORD_KEYWORDS.contains(&part))
+            {
+                Some(part.to_string())
+            } else if part.is_empty() {
+                None
+            } else if plain_identifier(part) && (dotted || !WORD_KEYWORDS.contains(&part)) {
+                // Read by the lexer as it is; the statement normalizer would
+                // take a name like `Iff` for the proposition `Iff _`.
+                Some(part.to_string())
+            } else {
+                identifier(part)
+            }
+        })
+        .collect();
+    let mut out = components?.join(".");
+    if let Some(universes) = universes {
+        let universes: Option<Vec<String>> =
+            universes.split(',').map(|u| identifier(u.trim())).collect();
+        out.push_str(&format!(".{{{}}}", universes?.join(", ")));
+    }
+    Some(out)
 }
 
-/// A list of binders — bracket groups and bare names — each normalized on
-/// its own and kept with its bracket: `(a b : A)`, `{a : A}`, `[C a]`,
-/// `[inst : C a]`, `⦃a : A⦄` (written `{{a : A}}`), `{i j}`, `x`.
+/// Whether `part` is an ASCII identifier (`[A-Za-z_][A-Za-z0-9_']*`), which
+/// the lexer reads as it is.
+fn plain_identifier(part: &str) -> bool {
+    let mut chars = part.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '\'')
+}
+
+/// The components of a dotted name: split at the dots outside `«…»`.
+fn name_components(name: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut quoted = false;
+    let mut start = 0;
+    for (i, c) in name.char_indices() {
+        match c {
+            '\u{AB}' => quoted = true,
+            '\u{BB}' => quoted = false,
+            '.' if !quoted => {
+                parts.push(&name[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&name[start..]);
+    parts
+}
+
+/// A list of binders — bracket groups and bare names — each kept with its
+/// bracket, names and default, its terms normalized one by one: `(a b : A)`,
+/// `(n : A := v)`, `{a : A}`, `{i j}`, `⦃a : A⦄`, `{{a : A}}`, `[C a]`,
+/// `[inst : C a]`, `x`, `_`.
 fn binder_list(text: &str) -> Option<String> {
     let mut out = Vec::new();
     for piece in split_top_level(text.trim(), ' ') {
@@ -278,51 +422,97 @@ fn binder_list(text: &str) -> Option<String> {
             out.push(identifier(piece)?);
             continue;
         }
-        let groups = bracket_groups(piece)?;
-        let [(open, inner, close)] = groups.as_slice() else {
-            return None;
-        };
-        let (open, close) = match (open, close) {
-            ('(', ')') => ("(", ")"),
-            ('{', '}') => ("{", "}"),
-            ('[', ']') => ("[", "]"),
-            ('\u{2983}', '\u{2984}') => ("{{", "}}"),
-            _ => return None,
-        };
-        // `names : type`, with a default value in an explicit binder
-        // (`(h : P := by simp)`); a default is a value, so it is `sorry`
-        // like every other default value (see the module documentation).
-        let named = top_level_colon(inner).filter(|&colon| is_name_list(&inner[..colon]));
-        let inside = match named {
-            Some(colon) => {
-                let names = names(&inner[..colon])?;
-                let rest = &inner[colon + 1..];
-                match find_top_level_assign(rest) {
-                    Some(assign) if open == "(" => {
-                        format!("{names} : {} := sorry", type_expr(rest[..assign].trim())?)
-                    }
-                    Some(_) => return None,
-                    None => format!("{names} : {}", type_expr(rest.trim())?),
-                }
-            }
-            // `[C a]`: an anonymous instance binder.
-            None if open == "[" => type_expr(inner)?,
-            // `{i j}`: names without a type.
-            None if is_name_list(inner) => names(inner)?,
-            None => return None,
-        };
-        out.push(format!("{open}{inside}{close}"));
+        for (open, inner, close) in bracket_groups(piece)? {
+            out.push(binder_group(open, inner, close)?);
+        }
     }
     Some(out.join(" "))
 }
 
-/// Whether `text` is one or more white-space separated names.
+/// One bracketed binder group.
+fn binder_group(open: char, inner: &str, close: char) -> Option<String> {
+    let (open, close, inner) = match (open, close) {
+        // `{{a : A}}`: the strict-implicit group in its other spelling.
+        ('{', '}') if inner.starts_with('{') && inner.ends_with('}') => {
+            let groups = bracket_groups(inner)?;
+            let [('{', inside, '}')] = groups.as_slice() else {
+                return None;
+            };
+            ("{{", "}}", *inside)
+        }
+        ('(', ')') => ("(", ")", inner),
+        ('{', '}') => ("{", "}", inner),
+        ('[', ']') => ("[", "]", inner),
+        ('\u{2983}', '\u{2984}') => ("\u{2983}", "\u{2984}", inner),
+        _ => return None,
+    };
+    // An instance group names at most one binder (`[inst : C a]`); a
+    // colon after anything else belongs to the class term
+    // (`[DecidablePred fun x : β ↦ p x]`).
+    let named = top_level_colon(inner).filter(|&colon| {
+        let names = &inner[..colon];
+        is_name_list(names) && (open != "[" || names.split_whitespace().count() == 1)
+    });
+    let inside = match named {
+        // `names : type`, with a default value in an explicit group.
+        Some(colon) => {
+            let names = names(&inner[..colon])?;
+            let rest = &inner[colon + 1..];
+            match find_top_level_assign(rest) {
+                Some(assign) if open == "(" => format!(
+                    "{names} : {} := {}",
+                    type_expr(rest[..assign].trim())?,
+                    default_value(rest[assign + 2..].trim())?
+                ),
+                Some(_) => return None,
+                None => format!("{names} : {}", type_expr(rest.trim())?),
+            }
+        }
+        // `[C a]`: an anonymous instance binder.
+        None if open == "[" => type_expr(inner)?,
+        // `{i j}`, `(x)`: names without a type.
+        None if is_name_list(inner) => names(inner)?,
+        // `(h := v)`, `(a b := v)`: names with a default and no type.
+        None if open == "(" => {
+            let assign = find_top_level_assign(inner)?;
+            let names_text = &inner[..assign];
+            if !is_name_list(names_text) {
+                return None;
+            }
+            format!(
+                "{} := {}",
+                names(names_text)?,
+                default_value(inner[assign + 2..].trim())?
+            )
+        }
+        None => return None,
+    };
+    Some(format!("{open}{inside}{close}"))
+}
+
+/// A default value: a tactic block (`by omega`) is `sorry`, like every
+/// other proof the extractor replaces; a term is kept and normalized.
+fn default_value(value: &str) -> Option<String> {
+    if value.is_empty() {
+        None
+    } else if starts_with_word(value, "by") {
+        Some("sorry".to_string())
+    } else {
+        type_expr(value)
+    }
+}
+
+/// Whether `text` is one or more white-space separated names. A keyword
+/// written as a word (`fun`, `by`, `let`, …) is not a name, as the parser
+/// takes only identifiers and `_` there: `DecidablePred fun x` before a
+/// colon is the start of a term, not three binder names.
 fn is_name_list(text: &str) -> bool {
     let mut words = text.split_whitespace().peekable();
     words.peek().is_some()
         && words.all(|w| {
-            w.chars()
-                .all(|c| is_ident_char(c) || c == '.' || c == '\u{AB}' || c == '\u{BB}')
+            !WORD_KEYWORDS.contains(&w)
+                && w.chars()
+                    .all(|c| is_ident_char(c) || c == '.' || c == '\u{AB}' || c == '\u{BB}')
         })
 }
 
@@ -457,12 +647,6 @@ fn structure(keyword: &str, rest: &str) -> Option<String> {
             }
         }
         for (open, inner, close) in bracket_groups(fields)? {
-            // A strict-implicit field `⦃f : T⦄` is written `{{f : T}}`, as
-            // a strict-implicit binder is (see `binder_list`).
-            let (open, close) = match (open, close) {
-                ('\u{2983}', '\u{2984}') => ("{{".to_string(), "}}".to_string()),
-                _ => (open.to_string(), close.to_string()),
-            };
             out.push_str(&format!(" {open}{}{close}", field(inner)?));
         }
     }
@@ -548,36 +732,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn statement_keywords_are_unchanged() {
-        let src = "theorem foo (n : ℕ) : n = n := sorry";
-        assert_eq!(normalize_statement(src), normalize_lean4_to_oxilean(src));
+    fn statement_head_is_kept_and_its_terms_normalized() {
+        assert_eq!(
+            normalize_statement("theorem foo (n : ℕ) : n = n := sorry"),
+            "theorem foo (n : Nat) : n = n := sorry"
+        );
+        assert_eq!(
+            normalize_statement(
+                "theorem semiconj [Add G] [Add H] [AddConstMapClass F G H a b] (f : F) : Semiconj f (· + a) (· + b) := sorry"
+            ),
+            "theorem semiconj [Add G] [Add H] [AddConstMapClass F G H a b] (f : F) : Semiconj f (fun x -> x + a) (fun x -> x + b) := sorry"
+        );
+        assert_eq!(
+            normalize_statement("lemma foo.{u} {α : Type u} ⦃x : α⦄ {n} m : x = x := sorry"),
+            "lemma foo.{u} {α : Type u} ⦃x : α⦄ {n} m : x = x := sorry"
+        );
     }
 
     #[test]
-    fn implicit_binder_right_after_a_block_name_stays_a_binder() {
-        // `{P}` after the name would be OxiLean's universe list; the empty
-        // `.{}` keeps it an implicit binder, nothing is dropped.
+    fn names_keep_their_dots_root_quotes_and_keywords() {
         assert_eq!(
-            normalize_statement(
-                "structure IsIdeal {P} [LE P] (I : Set P) : Prop where (Nonempty : I.Nonempty)"
-            ),
-            "structure IsIdeal.{} {P} [LE P] (I : Set P) : Prop where (Nonempty : (I.Nonempty))"
+            normalize_statement("theorem _root_.Foo.bar.baz : True := sorry"),
+            "theorem _root_.Foo.bar.baz : True := sorry"
         );
         assert_eq!(
-            normalize_statement(
-                "inductive FS {M} [AddSemigroup M] : M → Prop | head (m : M) : FS m"
-            ),
-            "inductive FS.{} {M} [AddSemigroup M] : M  ->  Prop | head (m : M) : FS m"
-        );
-        // Universes written by the source, a typed implicit binder and a
-        // group of several names are left as they are.
-        assert_eq!(
-            normalize_statement("structure P.{u} {α : Type u} where (x : α)"),
-            "structure P.{u} {α : Type u} where (x : α)"
+            normalize_statement("theorem Monic.def (p : ℕ) : True := sorry"),
+            "theorem Monic.def (p : Nat) : True := sorry"
         );
         assert_eq!(
-            normalize_statement("structure P {α β} where (x : α)"),
-            "structure P {α β} where (x : α)"
+            normalize_statement("theorem Foo.«exists» : True := sorry"),
+            "theorem Foo.«exists» : True := sorry"
+        );
+    }
+
+    #[test]
+    fn binder_default_term_is_kept() {
+        assert_eq!(
+            normalize_statement("def f (n : ℕ := 5) (h : 0 < n := by omega) : ℕ := sorry"),
+            "def f (n : Nat := 5) (h : 0 < n := sorry) : Nat := sorry"
         );
     }
 
@@ -585,7 +777,7 @@ mod tests {
     fn abbrev_is_normalized_like_def() {
         assert_eq!(
             normalize_statement("abbrev Foo (n : ℕ) : Type := sorry"),
-            "abbrev Foo : forall (n : Nat), Type := sorry"
+            "abbrev Foo (n : Nat) : Type := sorry"
         );
         assert_eq!(
             normalize_statement("abbrev N := sorry"),
@@ -594,16 +786,18 @@ mod tests {
     }
 
     #[test]
-    fn abbrev_with_untyped_head_becomes_a_lambda() {
-        // The binders of a head without a type are the parameters of the
-        // value; they are kept as `fun` binders, not dropped.
+    fn head_without_type_keeps_its_binders() {
         assert_eq!(
             normalize_statement("abbrev Writer ω := sorry"),
-            "abbrev Writer := fun ω -> sorry"
+            "abbrev Writer ω := sorry"
         );
         assert_eq!(
             normalize_statement("abbrev Hom.hom {A B : AlgCat.{v} R} (f : Hom A B) := sorry"),
-            "abbrev Hom_hom := fun {A B : AlgCat R} (f : Hom A B) -> sorry"
+            "abbrev Hom.hom {A B : AlgCat R} (f : Hom A B) := sorry"
+        );
+        assert_eq!(
+            normalize_statement("def GradedMonoid [Monoid ι] (A : ι → Type*) := sorry"),
+            "def GradedMonoid [Monoid ι] (A : ι  ->  Type) := sorry"
         );
     }
 
@@ -637,7 +831,7 @@ mod tests {
     fn example_has_no_name() {
         assert_eq!(
             normalize_statement("example (n : ℕ) : n = n := sorry"),
-            "example : forall (n : Nat), n = n := sorry"
+            "example (n : Nat) : n = n := sorry"
         );
         assert_eq!(
             normalize_statement("example : True := sorry"),
@@ -653,7 +847,7 @@ mod tests {
         );
         assert_eq!(
             normalize_statement("instance instFoo (n : ℕ) : Foo n := sorry"),
-            "instance instFoo : forall (n : Nat), Foo n := sorry"
+            "instance instFoo (n : Nat) : Foo n := sorry"
         );
         assert_eq!(
             normalize_statement("instance (priority := 100) foo : Bar a := sorry"),
@@ -661,7 +855,11 @@ mod tests {
         );
         assert_eq!(
             normalize_statement("instance (priority := low) (n : ℕ) : Bar n := sorry"),
-            "instance (priority := low) : forall (n : Nat), Bar n := sorry"
+            "instance (priority := low) (n : Nat) : Bar n := sorry"
+        );
+        assert_eq!(
+            normalize_statement("instance Foo.instBar.{u} [Monoid α] : Bar α := sorry"),
+            "instance Foo.instBar.{u} [Monoid α] : Bar α := sorry"
         );
     }
 
@@ -670,11 +868,11 @@ mod tests {
         assert_eq!(normalize_statement("alias foo := bar"), "alias foo := bar");
         assert_eq!(
             normalize_statement("alias ⟨_, Foo.of_bar⟩ := foo_iff_bar"),
-            "alias ⟨_, Foo_of_bar⟩ := foo_iff_bar"
+            "alias ⟨_, Foo.of_bar⟩ := foo_iff_bar"
         );
         assert_eq!(
             normalize_statement("alias _root_.LT.lt.eq_bot := eq_bot_of_lt"),
-            "alias LT_lt_eq_bot := eq_bot_of_lt"
+            "alias _root_.LT.lt.eq_bot := eq_bot_of_lt"
         );
     }
 
@@ -698,7 +896,7 @@ mod tests {
             normalize_statement(
                 "structure S where private mk :: (protected f : ℕ) {g : ℕ} [inst : Foo] ⦃h : ℕ⦄"
             ),
-            "structure S where private mk :: (protected f : Nat) {g : Nat} [inst : Foo] {{h : Nat}}"
+            "structure S where private mk :: (protected f : Nat) {g : Nat} [inst : Foo] ⦃h : Nat⦄"
         );
         assert_eq!(
             normalize_statement("structure Foo.{u, v} (α : Type u) where (x : α)"),

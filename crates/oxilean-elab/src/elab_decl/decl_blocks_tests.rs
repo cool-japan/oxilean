@@ -49,12 +49,12 @@ fn legacy_structure_elaborates_as_before() {
 }
 
 #[test]
-fn legacy_universe_list_after_the_name_elaborates_as_before() {
-    // `{u}` right after the name is a universe list, as before, so the
-    // stubs do not see a parameter.
-    let pending = elab("structure S {u} where x : Sort u").expect("structure");
+fn universe_list_after_the_name_elaborates_as_before() {
+    // `.{u}` right after the name is a universe list, so the stubs do not
+    // see a parameter.
+    let pending = elab("structure S.{u} where x : Sort u").expect("structure");
     assert!(pending.is_axiom());
-    assert!(elab("inductive T {u} : Sort u")
+    assert!(elab("inductive T.{u} : Sort u")
         .expect("inductive")
         .is_inductive());
 }

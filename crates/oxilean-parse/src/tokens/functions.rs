@@ -125,6 +125,8 @@ pub fn is_delimiter(kind: &TokenKind) -> bool {
             | TokenKind::RBracket
             | TokenKind::LAngle
             | TokenKind::RAngle
+            | TokenKind::LStrictBrace
+            | TokenKind::RStrictBrace
     )
 }
 /// Get the closing delimiter for an opening delimiter.
@@ -134,6 +136,7 @@ pub fn matching_delimiter(open: &TokenKind) -> Option<TokenKind> {
         TokenKind::LBrace => Some(TokenKind::RBrace),
         TokenKind::LBracket => Some(TokenKind::RBracket),
         TokenKind::LAngle => Some(TokenKind::RAngle),
+        TokenKind::LStrictBrace => Some(TokenKind::RStrictBrace),
         _ => None,
     }
 }
@@ -481,6 +484,8 @@ pub fn is_grouping(kind: &TokenKind) -> bool {
             | TokenKind::RBracket
             | TokenKind::LAngle
             | TokenKind::RAngle
+            | TokenKind::LStrictBrace
+            | TokenKind::RStrictBrace
     )
 }
 /// Returns `true` if the token is a relational comparison operator (extended).

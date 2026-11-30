@@ -12,6 +12,8 @@
 //! 4. prefix restriction notations `Proj| U`,
 //! 5. a spaced infix operator `a | b`.
 //!
+//! Floor and ceiling brackets `⌊a⌋₊`, `⌈a⌉` are rewritten first.
+//!
 //! [`brace_literal_shape`] classifies the contents of `{ … }` with full bracket
 //! depth for the set-literal and singleton passes.
 
@@ -79,14 +81,160 @@ fn first_depth0_bar(chars: &[char]) -> Option<usize> {
 ///
 /// Example: `{x | r < |x|}` → `{x | r < (AbsVal x)}`, `μ[|s]` → `(cond μ (s))`.
 pub(super) fn normalize_bar_notations(src: &str) -> String {
+    let src = normalize_floor_ceil(src);
     if !src.contains('|') {
-        return src.to_string();
+        return src;
     }
-    let s = convert_abs_pairs(src);
+    let s = convert_abs_pairs(&src);
     let s = rewrite_set_builders(&s);
     let s = rewrite_bracket_bars(&s);
     let s = rewrite_restriction_bars(&s);
     rewrite_infix_bars(&s)
+}
+
+/// Floor and ceiling brackets of Mathlib (`Order/Floor/Defs.lean`, `ENat` floor):
+/// `⌊a⌋` → `(IntFloor a)`, `⌊a⌋₊` → `(NatFloor a)`, `⌊a⌋ₑ` → `(ENatFloor a)` and the
+/// same for `⌈a⌉` with `IntCeil`, `NatCeil`, `ENatCeil`; nested brackets are rewritten too.
+fn normalize_floor_ceil(src: &str) -> String {
+    if !src.contains(['⌊', '⌈']) {
+        return src.to_string();
+    }
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = String::with_capacity(src.len() + 16);
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let (close, base) = match c {
+            '⌊' => ('⌋', "Floor"),
+            '⌈' => ('⌉', "Ceil"),
+            _ => {
+                out.push(c);
+                i += 1;
+                continue;
+            }
+        };
+        let mut depth = 0usize;
+        let mut end = None;
+        for (k, &d) in chars.iter().enumerate().skip(i) {
+            if d == c {
+                depth += 1;
+            } else if d == close {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(k);
+                    break;
+                }
+            }
+        }
+        // `a ⌊/⌋ b` / `a ⌈/⌉ b` (floor and ceiling division) are infix operators.
+        let Some(end) = end.filter(|&e| chars[i + 1..e].iter().collect::<String>().trim() != "/")
+        else {
+            out.push(c);
+            i += 1;
+            continue;
+        };
+        let inner: String = chars[i + 1..end].iter().collect();
+        if inner.trim().is_empty() {
+            // `⌊⌋`: malformed, left for the parser to reject.
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        let (prefix, after) = match chars.get(end + 1) {
+            Some('₊') => ("Nat", end + 2),
+            Some('ₑ') => ("ENat", end + 2),
+            _ => ("Int", end + 1),
+        };
+        out.push_str(&format!(
+            "({prefix}{base} {})",
+            normalize_floor_ceil(inner.trim())
+        ));
+        i = after;
+    }
+    out
+}
+
+/// The words that norm, absolute-value, floor and ceiling brackets become (`‖x‖` → `(Norm x)`,
+/// `‖x‖₊` → `(NNNorm x)`, `|x|` → `(AbsVal x)`, `⌈x⌉` → `(IntCeil x)`, …).
+const BRACKET_WORDS: [&str; 10] = [
+    "Norm",
+    "NNNorm",
+    "ENorm",
+    "AbsVal",
+    "IntFloor",
+    "NatFloor",
+    "ENatFloor",
+    "IntCeil",
+    "NatCeil",
+    "ENatCeil",
+];
+
+/// Group the contents of every bracket word of [`BRACKET_WORDS`] that is more than one term, so
+/// that the word applies to the whole contents: `(IntCeil n * x)` → `(IntCeil (n * x))`,
+/// `(NNNorm a / b)` → `(NNNorm (a / b))`, `(Norm f x)` → `(Norm (f x))`. Runs after the last of
+/// these words is written.
+pub(super) fn group_bracket_word_contents(src: &str) -> String {
+    if !BRACKET_WORDS
+        .iter()
+        .any(|word| src.contains(&format!("({word} ")))
+    {
+        return src.to_string();
+    }
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = String::with_capacity(src.len() + 16);
+    let mut i = 0;
+    while i < chars.len() {
+        let word = (chars[i] == '(')
+            .then(|| {
+                BRACKET_WORDS.iter().find(|word| {
+                    let n = word.chars().count();
+                    chars
+                        .get(i + 1..i + 1 + n)
+                        .is_some_and(|w| w.iter().copied().eq(word.chars()))
+                        && chars.get(i + 1 + n) == Some(&' ')
+                })
+            })
+            .flatten();
+        let close = word.and_then(|_| matching_close(&chars, i));
+        if let (Some(word), Some(close)) = (word, close) {
+            let start = i + 2 + word.chars().count();
+            let inner: String = chars[start.min(close)..close].iter().collect();
+            let inner = group_bracket_word_contents(&inner);
+            out.push('(');
+            out.push_str(word);
+            out.push(' ');
+            if is_single_term(inner.trim()) || inner.trim().is_empty() {
+                out.push_str(&inner);
+            } else {
+                out.push('(');
+                out.push_str(inner.trim());
+                out.push(')');
+            }
+            out.push(')');
+            i = close + 1;
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Whether `text` is one term: names, numbers and bracket groups glued together, with no white
+/// space or operator outside the brackets: `f`, `x.1`, `(f x)` are one term, `f x`, `n * x` and
+/// `-x` are not.
+fn is_single_term(text: &str) -> bool {
+    let mut depth = 0usize;
+    for c in text.chars() {
+        if is_open_bracket(c) {
+            depth += 1;
+        } else if is_close_bracket(c) {
+            depth = depth.saturating_sub(1);
+        } else if depth == 0 && !(is_name_char(c) || c == '.') {
+            return false;
+        }
+    }
+    !text.is_empty()
 }
 
 /// Lean 4 / Mathlib absolute value `|a|` (no space after the opening and before
@@ -354,7 +502,8 @@ fn rewrite_builder_contents(inner: &str) -> String {
 /// `μ[|s]` → `(cond μ (s))`, `μ[f | m]` → `(condBar μ (f) (m))` (Mathlib's
 /// `cond μ s f` and `condExp m μ f` share this syntax), `e(p|R)` → `(e (p) (R))`.
 ///
-/// `J(a | b)` is left to `normalize_jacobi_symbol`.
+/// `J(a | b)` is left to `normalize_jacobi_symbol` and the quotations `Q(…)` / `q(…)`
+/// to `normalize_metaprogramming`. Every bracket group is processed once.
 fn rewrite_bracket_bars(src: &str) -> String {
     let chars: Vec<char> = src.chars().collect();
     let mut out = String::with_capacity(src.len() + 16);
@@ -367,9 +516,13 @@ fn rewrite_bracket_bars(src: &str) -> String {
                 let inner = rewrite_bracket_bars(&inner);
                 if let Some(replacement) = bracket_bar_replacement(&mut out, c, &inner) {
                     out.push_str(&replacement);
-                    i = close + 1;
-                    continue;
+                } else {
+                    out.push(c);
+                    out.push_str(&inner);
+                    out.push(chars[close]);
                 }
+                i = close + 1;
+                continue;
             }
         }
         out.push(c);
@@ -429,8 +582,24 @@ fn desugar_condition(cond: &str) -> String {
     cond.to_string()
 }
 
+/// Heads whose `(` opens a notation with its own `|`: the Jacobi symbol `J(a | b)` and
+/// the quotations `Q(…)` / `q(…)` of Qq.
+fn is_bar_notation_head(head: &str) -> bool {
+    matches!(head, "J" | "Q" | "q")
+}
+
+/// True when the bracket at `open` directly follows the standalone Jacobi head `J`
+/// (`J(`, not `fJ(` or `x.J(`). The contents of a quotation `Q(…)` are a term, where a
+/// spaced `|` is the infix operator as anywhere else.
+fn follows_jacobi_head(chars: &[char], open: usize) -> bool {
+    if open == 0 || chars[open - 1] != 'J' {
+        return false;
+    }
+    open < 2 || !(is_name_char(chars[open - 2]) || chars[open - 2] == '.')
+}
+
 /// Remove and return the term directly before a bracket: an identifier, or (when
-/// `allow_group`) a parenthesized group. `J` (Jacobi symbol) is never taken.
+/// `allow_group`) a parenthesized group. A head of [`is_bar_notation_head`] is never taken.
 fn take_head_term(out: &mut String, allow_group: bool) -> Option<String> {
     let chars: Vec<char> = out.chars().collect();
     let last = *chars.last()?;
@@ -461,7 +630,7 @@ fn take_head_term(out: &mut String, allow_group: bool) -> Option<String> {
         return None;
     };
     let head: String = chars[start..].iter().collect();
-    if head == "J" {
+    if is_bar_notation_head(&head) {
         return None;
     }
     let keep: String = chars[..start].iter().collect();
@@ -559,7 +728,8 @@ fn group_has_alternatives(chars: &[char], start: usize, end: usize) -> bool {
 /// `a | (b | bᶜ)` → `a Stroke (b Stroke bᶜ)`.
 ///
 /// Only bars inside parentheses or at the top level of the statement are
-/// considered, and never in a group with match / `fun` alternatives.
+/// considered, never in a group with match / `fun` alternatives, and never
+/// directly inside the Jacobi symbol `J(a | b)`.
 fn rewrite_infix_bars(src: &str) -> String {
     let chars: Vec<char> = src.chars().collect();
     let stmt_end = statement_end(&chars);
@@ -569,7 +739,9 @@ fn rewrite_infix_bars(src: &str) -> String {
         if i < stmt_end && is_infix_bar(&chars, i) {
             let group = match openers[i] {
                 None => Some((0, stmt_end)),
-                Some(('(', open)) => matching_close(&chars, open).map(|close| (open + 1, close)),
+                Some(('(', open)) if !follows_jacobi_head(&chars, open) => {
+                    matching_close(&chars, open).map(|close| (open + 1, close))
+                }
                 Some(_) => None,
             };
             if group.is_some_and(|(start, end)| !group_has_alternatives(&chars, start, end)) {
@@ -610,7 +782,7 @@ pub(super) enum BraceShape {
 
 /// Binder-notation heads (after the symbol passes) whose own `,` separates the
 /// binders from the body, e.g. ` BigProd i Mem s, x i`.
-const BINDER_HEAD_WORDS: [&str; 18] = [
+const BINDER_HEAD_WORDS: [&str; 17] = [
     "BigProd",
     "BigSum",
     "BigUnion",
@@ -626,7 +798,6 @@ const BINDER_HEAD_WORDS: [&str; 18] = [
     "CurveIntegral",
     "ContourIntegral",
     "BigDirectSum",
-    "BigTensorProd",
     "forall",
     "exists",
 ];

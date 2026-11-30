@@ -4,8 +4,9 @@
 //! The output is the syntax the parser reads (see
 //! `parser_impl::types::decl_blocks`): universe parameters as `Name.{u}`,
 //! one field or constructor per line, explicit one-name fields without
-//! brackets and the other fields in their brackets, an anonymous instance binder as
-//! `[C a]`, and the `deriving` clause on a line of its own.
+//! brackets and the other fields in their brackets, binders as written (an
+//! anonymous instance binder as `[C a]`, a default as `(x : T := v)`; see
+//! `signatures`), and the `deriving` clause on a line of its own.
 
 use super::*;
 
@@ -40,37 +41,13 @@ impl PrettyPrinter {
         univ_params: &[String],
         params: &[Binder],
     ) -> fmt::Result {
-        write!(self.buffer, " {}", name)?;
-        // An untyped implicit first parameter `{x}` right after the name
-        // would read back as a universe list, so an empty `.{}` goes first.
-        let first_reads_as_universes = matches!(
-            params.first(),
-            Some(Binder {
-                info: BinderKind::Implicit,
-                ty: None,
-                ..
-            })
-        );
-        if !univ_params.is_empty() || first_reads_as_universes {
-            write!(self.buffer, ".{{{}}}", univ_params.join(", "))?;
-        }
+        write!(self.buffer, " ")?;
+        self.print_decl_name(name)?;
+        self.print_univ_params(univ_params)?;
         for param in params {
             self.print_block_binder(param)?;
         }
         Ok(())
-    }
-    /// Print one binder of a block header, a field or a constructor:
-    /// like [`PrettyPrinter::print_binder_always`], except that an anonymous
-    /// instance binder prints as `[C a]`.
-    fn print_block_binder(&mut self, binder: &Binder) -> fmt::Result {
-        match (&binder.info, &binder.ty) {
-            (BinderKind::Instance, Some(ty)) if binder.name == "_" => {
-                write!(self.buffer, " [")?;
-                self.print_expr(&ty.value)?;
-                write!(self.buffer, "]")
-            }
-            _ => self.print_binder_always(binder),
-        }
     }
     /// Print ` : ty` when there is a type.
     fn print_opt_type(&mut self, ty: Option<&Located<SurfaceExpr>>) -> fmt::Result {
@@ -217,13 +194,23 @@ impl PrettyPrinter {
     }
     /// Print `alias new := old` or `alias ⟨mp, mpr⟩ := old`.
     pub(super) fn print_alias(&mut self, names: &AliasNames, target: &str) -> fmt::Result {
+        let target = super::signatures::quoted_name(target);
+        let direction = |name: &Option<String>| {
+            name.as_deref()
+                .map_or_else(|| "_".to_string(), super::signatures::quoted_name)
+        };
         match names {
-            AliasNames::Single(name) => write!(self.buffer, "alias {} := {}", name, target),
+            AliasNames::Single(name) => write!(
+                self.buffer,
+                "alias {} := {}",
+                super::signatures::quoted_name(name),
+                target
+            ),
             AliasNames::Iff { mp, mpr } => write!(
                 self.buffer,
                 "alias \u{27E8}{}, {}\u{27E9} := {}",
-                mp.as_deref().unwrap_or("_"),
-                mpr.as_deref().unwrap_or("_"),
+                direction(mp),
+                direction(mpr),
                 target
             ),
         }

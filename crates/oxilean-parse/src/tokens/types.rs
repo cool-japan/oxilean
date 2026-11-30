@@ -626,6 +626,10 @@ pub enum TokenKind {
     LAngle,
     /// Right angle bracket (for anonymous ctor)
     RAngle,
+    /// Left strict-implicit brace `⦃`
+    LStrictBrace,
+    /// Right strict-implicit brace `⦄`
+    RStrictBrace,
     /// Comma ,
     Comma,
     /// Colon :
@@ -752,6 +756,7 @@ impl TokenPairMatcher {
             TokenKind::LBrace => Some(TokenKind::RBrace),
             TokenKind::LBracket => Some(TokenKind::RBracket),
             TokenKind::LAngle => Some(TokenKind::RAngle),
+            TokenKind::LStrictBrace => Some(TokenKind::RStrictBrace),
             _ => None,
         }
     }
@@ -762,6 +767,7 @@ impl TokenPairMatcher {
             TokenKind::RBrace => Some(TokenKind::LBrace),
             TokenKind::RBracket => Some(TokenKind::LBracket),
             TokenKind::RAngle => Some(TokenKind::LAngle),
+            TokenKind::RStrictBrace => Some(TokenKind::LStrictBrace),
             _ => None,
         }
     }

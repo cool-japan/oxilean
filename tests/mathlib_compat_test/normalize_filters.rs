@@ -230,7 +230,7 @@ fn starts_binder_keyword(s: &str, i: usize, prev: Option<char>) -> bool {
 /// (`∑` → `BigSum`, `⋃` → `BigUnion`, `⨆` → `ISup` …). Like `∀`, each one claims its
 /// own comma, so a leading big operator in a measure position extends past it:
 /// `∀ᵐ x ∂∑ i ∈ s, μ i, p x` has the measure `∑ i ∈ s, μ i`.
-const BIG_OPERATOR_WORDS: [&str; 10] = [
+const BIG_OPERATOR_WORDS: [&str; 9] = [
     "BigSum",
     "BigProd",
     "Tsum",
@@ -240,7 +240,6 @@ const BIG_OPERATOR_WORDS: [&str; 10] = [
     "ISup",
     "IInf",
     "BigDirectSum",
-    "BigTensorProd",
 ];
 
 /// The filter operand of `Filter.Eventually`: `in l` → `(l)`, `∂μ` → `(ae μ)`,

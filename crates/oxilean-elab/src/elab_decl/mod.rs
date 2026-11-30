@@ -4,6 +4,7 @@ mod decl_blocks;
 pub mod declelaberror_traits;
 pub mod declpipeline_traits;
 pub mod functions;
+mod signatures;
 pub mod types;
 pub mod validationerror_traits;
 pub mod validationwarning_traits;
@@ -20,3 +21,5 @@ pub use validationwarning_traits::*;
 mod decl_blocks_tests;
 #[cfg(test)]
 mod decl_forms_tests;
+#[cfg(test)]
+mod signatures_tests;

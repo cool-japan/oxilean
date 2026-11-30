@@ -2,7 +2,7 @@
 //!
 //! Declarations that keep their body: `structure`, `class` (with
 //! `class inductive` and `class abbrev`), `inductive` and `alias`, plus the
-//! `abbrev` heads without a type whose binders become `fun` binders.
+//! `abbrev` heads without a type, which keep their binders.
 //!
 //! Each test holds real Mathlib4 declarations and checks that the
 //! normalized text parses to the end of the input.
@@ -136,7 +136,7 @@ fn inductive_constructors_named_by_keywords() {
 }
 
 #[test]
-fn abbrev_untyped_head_binders_become_lambda_binders() {
+fn abbrev_untyped_head_binders_are_kept() {
     assert_parses("abbrev Writer ω := sorry");
     assert_parses("abbrev FunLike F α β := sorry");
     assert_parses("abbrev TreeM α := sorry");

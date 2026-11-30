@@ -130,7 +130,7 @@ fn abbrev_without_type() {
 
 #[test]
 fn abbrev_with_universe_params() {
-    match parse_full("abbrev Foo {u} : Sort u := sorry") {
+    match parse_full("abbrev Foo.{u} : Sort u := sorry") {
         Decl::Definition {
             name,
             univ_params,
@@ -188,7 +188,7 @@ fn opaque_with_value_is_a_definition() {
 
 #[test]
 fn opaque_with_universe_params() {
-    match parse_full("opaque f {u} : Sort u") {
+    match parse_full("opaque f.{u} : Sort u") {
         Decl::Axiom { univ_params, .. } => assert_eq!(univ_params, vec!["u".to_string()]),
         other => panic!("expected Axiom, got {other:?}"),
     }
@@ -255,6 +255,7 @@ fn example_without_assign_is_rejected() {
 struct Inst {
     name: Option<String>,
     univ_params: Vec<String>,
+    binders: Vec<Binder>,
     priority: Option<SurfaceExpr>,
     class_name: String,
     ty: SurfaceExpr,
@@ -267,6 +268,7 @@ fn instance(src: &str) -> Inst {
         Decl::InstanceDecl {
             name,
             univ_params,
+            binders,
             priority,
             class_name,
             ty,
@@ -275,6 +277,7 @@ fn instance(src: &str) -> Inst {
         } => Inst {
             name,
             univ_params,
+            binders,
             priority: priority.map(|p| p.value),
             class_name,
             ty: ty.value,
@@ -368,7 +371,7 @@ fn instance_with_symbolic_priority() {
 
 #[test]
 fn instance_with_universe_params() {
-    let i = instance("instance foo {u, v} : Bar (Sort u) (Sort v) := sorry");
+    let i = instance("instance foo.{u, v} : Bar (Sort u) (Sort v) := sorry");
     assert_eq!(i.name.as_deref(), Some("foo"));
     assert_eq!(i.univ_params, vec!["u".to_string(), "v".to_string()]);
     assert_eq!(i.class_name, "Bar");
@@ -522,9 +525,21 @@ fn stray_token_after_a_complete_declaration_is_left_unconsumed() {
 #[test]
 fn contextual_keywords_need_the_right_follower() {
     // Not a declaration start: `abbrev` must be followed by a name,
-    // `example` by `:` or `:=`.
+    // `example` by binders up to a `:` or `:=`.
     assert_rejected("abbrev := Nat");
-    assert_rejected("example foo := 1");
+    assert_rejected("example foo");
+    assert_rejected("example = 1");
+    assert_rejected("example (x) = 1");
+    // `example foo := 1` is an example with the bare binder `foo`, as in
+    // Lean 4.
+    match parse_full("example foo := 1") {
+        Decl::Definition { binders, .. } => {
+            assert_eq!(binders.len(), 1);
+            assert_eq!(binders[0].name, "foo");
+            assert!(binders[0].ty.is_none());
+        }
+        other => panic!("expected Definition, got {other:?}"),
+    }
 }
 
 // ------------------------------------------------------------ round trip
@@ -534,7 +549,7 @@ fn round_trip_abbrev_opaque_example() {
     for src in [
         "abbrev Foo : forall (n : Nat), Type := sorry",
         "abbrev N := Nat",
-        "abbrev Foo {u} : Sort u := sorry",
+        "abbrev Foo.{u} : Sort u := sorry",
         "opaque f : Nat -> Nat",
         "opaque f : Nat -> Nat := sorry",
         "example : forall (n : Nat), n = n := sorry",
@@ -554,7 +569,7 @@ fn round_trip_instances() {
         "instance : Module R (Prod M N) := sorry",
         "instance (priority := 100) foo : Bar a := sorry",
         "instance (priority := low) : Bar a := sorry",
-        "instance foo {u, v} : Bar (Sort u) (Sort v) := sorry",
+        "instance foo.{u, v} : Bar (Sort u) (Sort v) := sorry",
         // Bodies avoid `fun`: the expression printer writes `fun x => e`,
         // which the parser (expecting `fun x -> e`) does not read back.
         "instance : Add Nat where add := Nat.add",
@@ -672,7 +687,7 @@ fn incomplete_forms_are_rejected_without_panicking() {
         "abbrev N",
         "example :",
         "instance : C :=",
-        "instance foo {u",
+        "instance foo.{u",
     ] {
         let tokens = Lexer::new(src).tokenize();
         let mut parser = Parser::new(tokens);
