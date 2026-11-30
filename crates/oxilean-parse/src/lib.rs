@@ -336,9 +336,9 @@ pub use ast::SurfaceExpr as OldSurfaceExpr;
 pub use ast_impl::{
     AliasNames, AstNotationKind, AttributeKind, Binder, BinderKind, CalcStep as AstCalcStep,
     Constructor, Decl, DeclModifier, DoAction, FieldDecl, Literal, LocalKeyword, Located, MatchAlt,
-    MatchArm, MatchScrutinee, MultiMatch, Pattern, PatternLet, SortKind, StructCtor, StructParent,
-    SurfaceExpr, TacticRef, WhereClause, ANON_CTOR_PATTERN_CTOR, EXAMPLE_ATTR, EXAMPLE_NAME_PREFIX,
-    OPAQUE_ATTR, TUPLE_PATTERN_CTOR,
+    MatchArm, MatchScrutinee, MultiMatch, OpenExtra, Pattern, PatternLet, SortKind, StructCtor,
+    StructParent, SurfaceExpr, TacticRef, WhereClause, ANON_CTOR_PATTERN_CTOR, EXAMPLE_ATTR,
+    EXAMPLE_NAME_PREFIX, OPAQUE_ATTR, TUPLE_PATTERN_CTOR,
 };
 pub use command::{Command, CommandParser, NotationKind, OpenItem};
 pub use diagnostic::{Diagnostic, DiagnosticCollector, DiagnosticLabel, Severity};
@@ -351,10 +351,10 @@ pub use macro_parser::{
 };
 pub use module::{Module, ModuleRegistry};
 pub use notation_system::{
-    Fixity, NotationEntry, NotationKind as NotationSystemKind, NotationPart, NotationTable,
-    OperatorEntry,
+    Atom as NotationAtom, NotationDef, NotationError, NotationItem,
+    NotationKind as NotationSystemKind, NotationScope, ReadCommand, SyntaxEnv,
 };
-pub use parser_impl::Parser;
+pub use parser_impl::{Ambiguity, Parser};
 pub use pattern::{MatchClause, PatternCompiler};
 pub use prettyprint::{print_decl, print_expr, ParensMode, PrettyConfig, PrettyPrinter};
 pub use repl_parser::{is_complete, ReplCommand, ReplParser};
@@ -373,5 +373,4 @@ pub use core_types::*;
 pub mod error_recovery;
 pub mod hygienic_macro;
 pub mod module_system;
-pub mod notation_elaboration;
 pub mod source_map;

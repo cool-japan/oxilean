@@ -176,6 +176,11 @@ pub trait AstVisitor {
             SurfaceExpr::Return(e) => {
                 self.visit_expr(e);
             }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    self.visit_expr(a);
+                }
+            }
             other if other.is_block_term() => {
                 for c in other.children() {
                     self.visit_expr(c);
@@ -256,6 +261,18 @@ fn collect_var_refs_inner(expr: &SurfaceExpr, refs: &mut HashSet<String>) {
                 collect_var_refs_inner(&elem.value, refs);
             }
         }
+        SurfaceExpr::Notation(n) => match n.expand() {
+            // The names a notation uses are those of its expansion: the
+            // arguments substituted into the right-hand side, whose own
+            // binders are hygienic (`x✝`). Without a usable expansion, the
+            // arguments (an elaboration of the node reports the error).
+            Ok(e) => collect_var_refs_inner(&e.value, refs),
+            Err(_) => {
+                for a in &n.args {
+                    collect_var_refs_inner(&a.value, refs);
+                }
+            }
+        },
         other if other.is_block_term() => {
             for c in other.children() {
                 collect_var_refs_inner(&c.value, refs);
@@ -679,3 +696,40 @@ mod pass_dep_tests {
 
 #[cfg(test)]
 mod case_tests;
+
+#[cfg(test)]
+mod notation_expansion_tests {
+    use super::*;
+    /// The value of `def t := {term}` after the notation command `cmd`
+    /// (a `Notation` node).
+    fn notation_value(cmd: &str, term: &str) -> oxilean_parse::Located<oxilean_parse::SurfaceExpr> {
+        let src = format!("{cmd}\ndef t := {term}\n");
+        let mut parser = oxilean_parse::Parser::from_source(&src);
+        let mut value = None;
+        while !parser.is_eof() {
+            match parser.parse_decl() {
+                Ok(d) => {
+                    if let oxilean_parse::Decl::Definition { val, .. } = d.value {
+                        value = Some(val);
+                    }
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
+        let Some(value) = value else {
+            panic!("no definition in {src}");
+        };
+        assert!(matches!(
+            value.value,
+            oxilean_parse::SurfaceExpr::Notation(_)
+        ));
+        value
+    }
+    #[test]
+    fn var_refs_of_a_notation_are_those_of_its_expansion() {
+        // `konst` is used by the expansion of `K y` only.
+        let val = notation_value("notation \"K\" a => konst a a", "K y");
+        let refs = collect_var_refs(&val.value);
+        assert!(refs.contains("konst") && refs.contains("y"), "{refs:?}");
+    }
+}

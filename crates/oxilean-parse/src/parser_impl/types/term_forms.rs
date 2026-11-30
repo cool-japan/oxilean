@@ -138,7 +138,7 @@ impl Parser {
     /// Read a name whose first component is the current identifier,
     /// together with the `.component`s that touch it (`Foo.bar.baz`; the
     /// lexer splits such names at the dots).
-    fn parse_dotted_name(&mut self) -> Result<String, ParseError> {
+    pub(super) fn parse_dotted_name(&mut self) -> Result<String, ParseError> {
         let mut name = self.parse_ident()?;
         while self.at_dot_name() && self.last_span().end == self.current().span.start {
             self.advance();
@@ -147,11 +147,39 @@ impl Parser {
         }
         Ok(name)
     }
-    /// Whether the current tokens are `::` (two touching colons).
+    /// The number of tokens that spell `::` at token index `i`: 1 for the
+    /// token `::` (a token while the core notation `List.cons` is active), 2
+    /// for two touching colons, 0 otherwise.
+    pub(super) fn cons_width_at(&self, i: usize) -> usize {
+        let tok = self.token_at(i);
+        match &tok.kind {
+            TokenKind::Symbol(s) if s == "::" => 1,
+            TokenKind::Colon
+                if self.token_at(i + 1).kind == TokenKind::Colon
+                    && tok.span.end == self.token_at(i + 1).span.start =>
+            {
+                2
+            }
+            _ => 0,
+        }
+    }
+    /// Whether the current tokens spell `::`.
     fn at_cons(&self) -> bool {
-        self.check(&TokenKind::Colon)
-            && self.peek().kind == TokenKind::Colon
-            && self.current().span.end == self.peek().span.start
+        self.cons_width_at(self.pos) > 0
+    }
+    /// Consume the `::` at the current position.
+    pub(super) fn expect_cons(&mut self) -> Result<(), ParseError> {
+        match self.cons_width_at(self.pos) {
+            0 => Err(ParseError::unexpected(
+                vec!["::".to_string()],
+                self.current().kind.clone(),
+                self.current().span.clone(),
+            )),
+            width => {
+                self.pos += width;
+                Ok(())
+            }
+        }
     }
 
     // ------------------------------------------------------------ lambda
@@ -339,8 +367,7 @@ impl Parser {
     }
     /// Whether the token after the current one starts `::`.
     fn peek_is_cons(&self) -> bool {
-        self.token_ahead(2).kind == TokenKind::Colon
-            && self.peek().span.end == self.token_ahead(2).span.start
+        self.cons_width_at(self.pos + 1) > 0
     }
     /// Parse alternatives `| row (| row)* [if guard] -> rhs` until no `|`
     /// follows a right-hand side. The first `|` is optional.
@@ -354,7 +381,10 @@ impl Parser {
             }
             let guard = if guards && self.check(&TokenKind::If) {
                 self.advance();
-                Some(self.parse_expr_prec(2)?)
+                let saved = std::mem::replace(&mut self.no_arrow, true);
+                let guard = self.parse_expr();
+                self.no_arrow = saved;
+                Some(guard?)
             } else {
                 None
             };
@@ -427,8 +457,7 @@ impl Parser {
     pub(super) fn parse_pattern(&mut self) -> Result<Located<Pattern>, ParseError> {
         let head = self.parse_app_pattern()?;
         if self.at_cons() {
-            self.advance();
-            self.advance();
+            self.expect_cons()?;
             let tail = self.parse_pattern()?;
             let span = head.span.merge(&tail.span);
             return Ok(Located::new(

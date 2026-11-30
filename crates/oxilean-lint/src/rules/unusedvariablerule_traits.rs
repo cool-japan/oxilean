@@ -124,6 +124,7 @@ fn fully_visible(expr: &SurfaceExpr) -> bool {
         SurfaceExpr::ListLit(elems)
         | SurfaceExpr::Tuple(elems)
         | SurfaceExpr::AnonymousCtor(elems) => elems.iter().all(|e| fully_visible(&e.value)),
+        SurfaceExpr::Notation(n) => n.args.iter().all(|e| fully_visible(&e.value)),
         _ => false,
     }
 }

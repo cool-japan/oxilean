@@ -107,19 +107,6 @@ impl PrettyConfig {
         self
     }
 }
-/// A registered notation for notation-aware printing.
-#[derive(Clone, Debug)]
-#[allow(dead_code)]
-struct NotationEntry {
-    /// The function name this notation applies to (e.g. "HAdd.hAdd").
-    func_name: String,
-    /// The operator symbol to display (e.g. "+").
-    symbol: String,
-    /// Precedence of this operator.
-    precedence: u32,
-    /// Whether this is a binary infix operator.
-    is_infix: bool,
-}
 /// Pretty printer for surface expressions.
 pub struct PrettyPrinter {
     /// Indentation level
@@ -128,9 +115,6 @@ pub struct PrettyPrinter {
     buffer: String,
     /// Configuration
     pub(super) config: PrettyConfig,
-    /// Registered notations for notation-aware printing
-    #[allow(dead_code)]
-    notations: Vec<NotationEntry>,
 }
 impl PrettyPrinter {
     /// Create a new pretty printer with default configuration.
@@ -139,7 +123,6 @@ impl PrettyPrinter {
             indent: 0,
             buffer: String::new(),
             config: PrettyConfig::default(),
-            notations: Vec::new(),
         }
     }
     /// Create a pretty printer with the given configuration.
@@ -149,7 +132,6 @@ impl PrettyPrinter {
             indent: 0,
             buffer: String::new(),
             config,
-            notations: Vec::new(),
         }
     }
     /// Get the output buffer.
@@ -168,22 +150,6 @@ impl PrettyPrinter {
             Some(idx) => self.buffer.len() - idx - 1,
             None => self.buffer.len(),
         }
-    }
-    /// Register a notation for notation-aware printing.
-    #[allow(dead_code)]
-    pub fn register_notation(
-        &mut self,
-        func_name: &str,
-        symbol: &str,
-        precedence: u32,
-        is_infix: bool,
-    ) {
-        self.notations.push(NotationEntry {
-            func_name: func_name.to_string(),
-            symbol: symbol.to_string(),
-            precedence,
-            is_infix,
-        });
     }
     /// Return the arrow symbol based on configuration.
     fn arrow(&self) -> &str {
@@ -248,7 +214,6 @@ impl PrettyPrinter {
     #[allow(dead_code)]
     pub fn try_single_line(&mut self, expr: &SurfaceExpr) -> Option<String> {
         let mut sub = PrettyPrinter::with_config(self.config.clone());
-        sub.notations = self.notations.clone();
         if sub.print_expr(expr).is_err() {
             return None;
         }
@@ -335,6 +300,7 @@ impl PrettyPrinter {
     #[allow(dead_code)]
     fn expr_prec(&self, expr: &SurfaceExpr) -> u32 {
         match expr {
+            SurfaceExpr::Sort(SortKind::TypeU(_) | SortKind::SortU(_)) => prec::APP,
             SurfaceExpr::Sort(_)
             | SurfaceExpr::Var(_)
             | SurfaceExpr::Lit(_)
@@ -371,6 +337,7 @@ impl PrettyPrinter {
             | SurfaceExpr::LamAlts(_)
             | SurfaceExpr::LetPattern(_) => prec::LET,
             SurfaceExpr::NestedAction(_) => prec::ATOM,
+            SurfaceExpr::Notation(_) => prec::LET,
         }
     }
     /// Print an expression with precedence-aware parenthesization.
@@ -611,6 +578,7 @@ impl PrettyPrinter {
                 write!(self.buffer, ")")
             }
             SurfaceExpr::Hole => write!(self.buffer, "_"),
+            SurfaceExpr::Notation(n) => self.print_notation(n),
             SurfaceExpr::Proj(expr, field) => {
                 self.print_atom(&expr.value)?;
                 write!(self.buffer, ".{}", signatures::quoted_term_name(field))
@@ -726,7 +694,10 @@ impl PrettyPrinter {
     /// Print an atomic expression (parenthesize if needed).
     fn print_atom(&mut self, expr: &SurfaceExpr) -> fmt::Result {
         match expr {
-            SurfaceExpr::Sort(_)
+            // `Type u` / `Sort u` take their level only where an application
+            // could stand (Lean: at precedence `lead` or lower), so as an
+            // argument they need brackets.
+            SurfaceExpr::Sort(SortKind::Type | SortKind::Prop)
             | SurfaceExpr::Var(_)
             | SurfaceExpr::Lit(_)
             | SurfaceExpr::Hole => self.print_expr(expr),
@@ -884,10 +855,28 @@ impl PrettyPrinter {
                 }
                 Ok(())
             }
-            Decl::Open { path, names } => {
-                write!(self.buffer, "open {}", path.join("."))?;
+            Decl::Open { path, names, extra } => {
+                write!(self.buffer, "open ")?;
+                if extra.scoped {
+                    write!(self.buffer, "scoped ")?;
+                }
+                write!(self.buffer, "{}", path.join("."))?;
+                for more in &extra.more {
+                    write!(self.buffer, " {}", more.join("."))?;
+                }
                 if !names.is_empty() {
-                    write!(self.buffer, " ({})", names.join(", "))?;
+                    write!(self.buffer, " ({})", names.join(" "))?;
+                }
+                if !extra.hiding.is_empty() {
+                    write!(self.buffer, " hiding {}", extra.hiding.join(" "))?;
+                }
+                if !extra.renaming.is_empty() {
+                    let pairs: Vec<String> = extra
+                        .renaming
+                        .iter()
+                        .map(|(from, to)| format!("{from} \u{2192} {to}"))
+                        .collect();
+                    write!(self.buffer, " renaming {}", pairs.join(", "))?;
                 }
                 Ok(())
             }

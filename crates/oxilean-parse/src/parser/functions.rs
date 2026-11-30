@@ -567,24 +567,6 @@ mod extended_parser_tests {
         assert_eq!(reg.unresolved(), 1);
     }
     #[test]
-    fn test_fixity() {
-        let f = Fixity::InfixLeft(65);
-        assert_eq!(f.precedence(), 65);
-        assert!(f.is_infix());
-        assert!(!f.is_right_assoc());
-        let rf = Fixity::InfixRight(75);
-        assert!(rf.is_right_assoc());
-    }
-    #[test]
-    fn test_fixity_registry() {
-        let reg = FixityRegistry::new();
-        let plus = reg.lookup("+").expect("lookup should succeed");
-        assert_eq!(plus.precedence(), 65);
-        assert!(plus.is_infix());
-        let star = reg.lookup("*").expect("lookup should succeed");
-        assert!(star.precedence() > plus.precedence());
-    }
-    #[test]
     fn test_lookahead_result() {
         let r = LookaheadResult::Matches(3);
         assert_ne!(r, LookaheadResult::NoMatch);

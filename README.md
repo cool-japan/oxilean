@@ -470,11 +470,14 @@ cargo formal check
 
 ### Mathlib4 Compatibility
 
-OxiLean includes a **syntax compatibility test suite** that parses real Lean 4 / Mathlib4 declarations after applying automated normalization. This measures how much of Mathlib4's surface syntax OxiLean can handle.
+OxiLean includes a **syntax compatibility test suite** that parses real Lean 4 / Mathlib4 declarations after applying automated normalization. This measures how much of Mathlib4's surface syntax OxiLean can handle. It reads the statement of each declaration; the proof or value is replaced by `sorry`.
 
-- **7,759 Mathlib4 source files** parsed across 280+ categories
-- **181,890 declarations** tested -- **99.7% parse compatibility** (181,326 parsed OK)
-- The 99.7% is a **parse** number (surface syntax accepted by the parser), **not** a verification number -- kernel-verification results live in the [oxilean-verify section](#oxilean-verify--independent-lean-4-proof-checker) above and are measured on lean4export corpora, not Mathlib source
+Measured with OxiLean 0.1.7 on Mathlib4 commit `a855d08be9` (2026-11-29):
+
+- **8,861 Mathlib4 source files** parsed across 280+ categories
+- **272,981 declarations** tested -- **99.4% parse compatibility** (271,400 parsed OK after normalization); for 261,964 of them (96.0% of all declarations) every identifier of the original statement is still present in the normalized text
+- The 99.4% is a **parse** number (surface syntax accepted by the parser), **not** a verification number -- kernel-verification results live in the [oxilean-verify section](#oxilean-verify--independent-lean-4-proof-checker) above and are measured on lean4export corpora, not Mathlib source
+- The parser reads tokens by Lean's rules and takes operator precedences from Lean's own core notation table. Notation that Mathlib declares itself is not read from the Mathlib sources yet; the normalizer stands in for it
 - Categories span all 28+ top-level Mathlib directories: Algebra, Analysis, CategoryTheory, Combinatorics, Data, FieldTheory, Geometry, GroupTheory, LinearAlgebra, Logic, MeasureTheory, NumberTheory, Order, Probability, RingTheory, SetTheory, Topology, and more
 
 **Track 1** (parser compat): Reads `.lean` files from a local Mathlib4 checkout, normalizes syntax (`=>` to `->`, Unicode shorthand, head binders to `forall`, 280+ Unicode operators, etc.), and parses with OxiLean. The normalization pipeline handles quantifier binders, set-builder notation, subscript indexing, proof replacement, and more.

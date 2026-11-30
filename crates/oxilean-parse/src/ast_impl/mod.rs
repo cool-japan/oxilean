@@ -9,6 +9,7 @@ pub mod identitytransformext_traits;
 pub mod literal_traits;
 pub mod located_traits;
 pub mod nodecache_traits;
+pub mod notation;
 pub mod renametransformext_traits;
 pub mod signatures;
 pub mod sortkind_traits;
@@ -22,6 +23,7 @@ pub mod whereclause_traits;
 // Re-export all types
 pub use decl_blocks::*;
 pub use functions::*;
+pub use notation::*;
 pub use signatures::*;
 pub use term_forms::*;
 pub use types::*;

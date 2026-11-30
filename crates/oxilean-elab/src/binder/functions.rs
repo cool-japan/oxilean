@@ -453,6 +453,18 @@ fn collect_unbound_surface_helper(
                 collect_unbound_surface_helper(ctx, &step.proof.value, unbound);
             }
         }
+        SurfaceExpr::Notation(n) => match n.expand() {
+            // The names a notation uses are those of its expansion: the
+            // arguments substituted into the right-hand side, whose own
+            // binders are hygienic (`x✝`). Without a usable expansion, the
+            // arguments (an elaboration of the node reports the error).
+            Ok(e) => collect_unbound_surface_helper(ctx, &e.value, unbound),
+            Err(_) => {
+                for a in &n.args {
+                    collect_unbound_surface_helper(ctx, &a.value, unbound);
+                }
+            }
+        },
         other if other.is_block_term() => {
             for c in other.children() {
                 collect_unbound_surface_helper(ctx, &c.value, unbound);

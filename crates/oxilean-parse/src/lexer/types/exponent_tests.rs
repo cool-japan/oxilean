@@ -41,8 +41,9 @@ fn sign_is_consumed_only_right_after_the_exponent_marker() {
     assert!(ks.contains(&TokenKind::Nat(3)));
 }
 
+/// Lean: "missing exponent digits in scientific literal".
 #[test]
-fn exponent_marker_without_digits_keeps_the_existing_fallback() {
-    assert_eq!(float_of("1e+"), 0.0);
-    assert_eq!(float_of("1e"), 0.0);
+fn exponent_marker_without_digits_is_an_error() {
+    assert!(matches!(kinds("1e+").first(), Some(TokenKind::Error(_))));
+    assert!(matches!(kinds("1e").first(), Some(TokenKind::Error(_))));
 }

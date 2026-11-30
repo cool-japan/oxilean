@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use oxilean_parse::{Lexer, Parser, TokenKind};
 
+use super::assisted_env::assisted_env;
 use super::extract::{extract_decls, DeclKind};
 use super::normalize_heads::taken_apart;
 use super::survival::SurvivalReport;
@@ -53,9 +54,11 @@ pub(super) enum ParseOutcome {
     },
 }
 
-/// Lex and parse `src` as one declaration.
+/// Lex and parse `src` as one declaration, in the assisted environment
+/// (core plus the Mathlib notations the normalizer's output relies on).
 pub(super) fn parse_outcome(src: &str) -> ParseOutcome {
-    let tokens = Lexer::new(src).tokenize();
+    let env = assisted_env();
+    let tokens = Lexer::with_env(src, env).tokenize();
     for token in &tokens {
         if let TokenKind::Error(e) = &token.kind {
             return ParseOutcome::Error {
@@ -64,7 +67,7 @@ pub(super) fn parse_outcome(src: &str) -> ParseOutcome {
             };
         }
     }
-    let mut parser = Parser::new(tokens);
+    let mut parser = Parser::with_env(tokens, env);
     match parser.parse_decl() {
         Ok(_) if parser.is_eof() => ParseOutcome::Ok,
         Ok(_) => {
@@ -256,6 +259,47 @@ pub(super) fn assert_parses(decl: &str) {
             "{message}\n  lean: {decl}\n  near: {}",
             near(&normalized, pos)
         ),
+    }
+}
+
+/// Assert that the normalized text of `decl` is rejected by the lexer at the
+/// character `ch`: a known assisted-mode regression of W6 (the normalizer
+/// leaves `ch`, the rest of a Mathlib atom, where the lexer before W6 read
+/// it as an identifier; Lean's identifier rule does not).
+pub(super) fn assert_lex_error_at(decl: &str, ch: char) {
+    let (normalized, outcome) = check_decl(decl);
+    match outcome {
+        ParseOutcome::Error { pos, message } if message.starts_with("lex error") => {
+            assert_eq!(
+                normalized.chars().nth(pos),
+                Some(ch),
+                "{message}\n  near: {}",
+                near(&normalized, pos)
+            );
+        }
+        other => panic!("expected a lex error at `{ch}`, got {other:?}\n  lean: {decl}"),
+    }
+}
+
+/// [`assert_lex_error_at`] for a declaration whose normalizer rewrite has a
+/// regression test of its own: the normalized text is rejected by the lexer
+/// at `ch` (debris the normalizer leaves, which Lean's tokenizer rejects as
+/// well), and it still holds every string of `kept` and none of `absent`, so
+/// that the rewrite under test stays checked.
+pub(super) fn assert_lex_error_normalizes(decl: &str, ch: char, kept: &[&str], absent: &[&str]) {
+    assert_lex_error_at(decl, ch);
+    let (normalized, _) = check_decl(decl);
+    for part in kept {
+        assert!(
+            normalized.contains(part),
+            "`{part}` is missing\n  lean: {decl}\n  norm: {normalized}"
+        );
+    }
+    for part in absent {
+        assert!(
+            !normalized.contains(part),
+            "`{part}` must not occur\n  lean: {decl}\n  norm: {normalized}"
+        );
     }
 }
 

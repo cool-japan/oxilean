@@ -4,7 +4,6 @@ pub mod ambiguityregistry_traits;
 pub mod annotationkind_traits;
 pub mod checkpointstack_traits;
 pub mod expectedset_traits;
-pub mod fixityregistry_traits;
 pub mod functions;
 pub mod packrattable_traits;
 pub mod parseannotation_traits;

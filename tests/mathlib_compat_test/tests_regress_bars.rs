@@ -140,9 +140,12 @@ fn set_literal_with_big_operator() {
 /// A singleton whose element contains commas inside brackets.
 #[test]
 fn singleton_with_bracketed_commas() {
+    // W6: `separate_glued_arguments` puts a space before an application argument glued to
+    // the term before it (`C(s, K_field)` → `C (s, K_field)`); Lean's application needs whitespace before each argument.
+    // Same reading as before (the head applied to the tuple), every operand kept.
     assert_normalizes(
         r#"lemma adjoin_id_eq_span_one_union (s : Set 𝕜) : ((StarAlgebra.adjoin 𝕜 {(restrict s (.id 𝕜) : C(s, 𝕜))}) : Set C(s, 𝕜)) = span 𝕜 ({(1 : C(s, 𝕜))} ∪ (adjoin 𝕜 {(restrict s (.id 𝕜) : C(s, 𝕜))})) := by"#,
-        &["(StarAlgebra.adjoin K_field (singleton (restrict s (fun x_ -> x_id K_field) : C(s, K_field))))"],
+        &["(StarAlgebra.adjoin K_field (singleton (restrict s (fun x_ -> x_id K_field) : C (s, K_field))))"],
         &["𝕜"],
     );
     assert_normalizes(
@@ -307,9 +310,12 @@ fn floor_and_ceil_brackets() {
         &["f x - (IntFloor x)  SMul  b"],
         &["⌊", "⌋", "floor_left"],
     );
+    // W6: `separate_glued_arguments` puts a space before an application argument glued to
+    // the term before it (`ofNat(n)` → `ofNat (n)`); Lean's application needs whitespace before each argument.
+    // Same reading as before (the head applied to the parenthesized literal), every operand kept.
     assert_normalizes(
         "lemma floor_add_ofNat (r : ℝ≥0∞) (n : ℕ) [n.AtLeastTwo] : ⌊r + ofNat(n)⌋ₑ = ⌊r⌋ₑ + ofNat(n) := sorry",
-        &["(ENatFloor (r + ofNat(n))) = (ENatFloor r) + ofNat(n)"],
+        &["(ENatFloor (r + ofNat (n))) = (ENatFloor r) + ofNat (n)"],
         &["⌊", "ₑ"],
     );
     assert_normalizes(

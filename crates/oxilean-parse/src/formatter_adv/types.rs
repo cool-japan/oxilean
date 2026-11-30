@@ -590,6 +590,23 @@ impl AstFormatter {
             SurfaceExpr::NestedAction(action) => {
                 parens(operator("<-").space(self.format_expr(&action.value)))
             }
+            SurfaceExpr::Notation(n) => {
+                let mut docs = Vec::new();
+                let mut args = n.args.iter();
+                for item in &n.def.items {
+                    match item {
+                        crate::notation_system::NotationItem::Atom(atom) => {
+                            docs.push(operator(atom.text()))
+                        }
+                        crate::notation_system::NotationItem::Term { .. } => {
+                            if let Some(arg) = args.next() {
+                                docs.push(parens(self.format_expr(&arg.value)));
+                            }
+                        }
+                    }
+                }
+                hsep(&docs).group()
+            }
             SurfaceExpr::StringInterp(_parts) => Doc::text("s!\"...\""),
             SurfaceExpr::Range(start, end) => {
                 let mut doc = Doc::Nil;
@@ -895,11 +912,34 @@ impl AstFormatter {
                     .space(ident(name));
                 doc
             }
-            Decl::Open { path, names } => {
-                let mut doc = keyword("open").space(Doc::text(path.join(".")));
+            Decl::Open { path, names, extra } => {
+                let mut doc = keyword("open");
+                if extra.scoped {
+                    doc = doc.space(keyword("scoped"));
+                }
+                doc = doc.space(Doc::text(path.join(".")));
+                for more in &extra.more {
+                    doc = doc.space(Doc::text(more.join(".")));
+                }
                 if !names.is_empty() {
                     let name_docs: Vec<Doc> = names.iter().map(|n| ident(n)).collect();
-                    doc = doc.space(parens(intersperse(&name_docs, Doc::text(", "))));
+                    doc = doc.space(parens(intersperse(&name_docs, Doc::text(" "))));
+                }
+                if !extra.hiding.is_empty() {
+                    let name_docs: Vec<Doc> = extra.hiding.iter().map(|n| ident(n)).collect();
+                    doc = doc
+                        .space(keyword("hiding"))
+                        .space(intersperse(&name_docs, Doc::text(" ")));
+                }
+                if !extra.renaming.is_empty() {
+                    let pairs: Vec<Doc> = extra
+                        .renaming
+                        .iter()
+                        .map(|(from, to)| Doc::text(format!("{from} \u{2192} {to}")))
+                        .collect();
+                    doc = doc
+                        .space(keyword("renaming"))
+                        .space(intersperse(&pairs, Doc::text(", ")));
                 }
                 doc
             }

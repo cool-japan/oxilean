@@ -4,6 +4,7 @@
 
 use crate::ast_impl::*;
 use crate::error_impl::ParseError;
+use crate::notation_system::SyntaxEnv;
 use crate::tokens::{StringPart, Token, TokenKind};
 
 /// Parser state.
@@ -19,16 +20,80 @@ pub struct Parser {
     /// at `name :=`, or at an identifier that starts a line at or left of
     /// this column (the next method, possibly written with binders)
     instance_method_col: Option<usize>,
+    /// The syntax environment whose notation tables drive the term parser
+    env: SyntaxEnv,
+    /// The full ties between candidates (Lean would build a choice node;
+    /// the parser keeps the first candidate)
+    ambiguities: Vec<Ambiguity>,
+    /// Whether the arrow `→` is disabled at this nesting level (in a match
+    /// guard, where `→` ends the guard)
+    no_arrow: bool,
+    /// The precedence the current builtin leading form is parsed at (decides
+    /// whether `Type` / `Sort` take a level)
+    leading_prec: u32,
+    /// Terms already parsed at a (position, precedence, context): Lean's
+    /// parser cache. Longest match runs every candidate from the same place,
+    /// so without it a chain of operators with several candidates each is
+    /// parsed an exponential number of times.
+    memo: std::collections::HashMap<pratt::MemoKey, pratt::MemoEntry>,
+    /// The source text, when the parser was made from it: a notation command
+    /// is cut from it, and the rest of the file is lexed again after a
+    /// change of the environment (see [`Parser::from_source`]).
+    source: Option<std::sync::Arc<str>>,
+    /// The open scopes of the file (`namespace` / `section` components),
+    /// innermost last.
+    frames: Vec<scopes::Frame>,
+    /// The id of the last frame opened.
+    frame_serial: u64,
 }
 impl Parser {
-    /// Create a new parser from tokens.
+    /// Create a new parser from tokens, with the core syntax environment.
     pub fn new(tokens: Vec<Token>) -> Self {
+        Self::with_env(tokens, &SyntaxEnv::core())
+    }
+    /// Create a parser whose term syntax comes from `env`.
+    pub fn with_env(tokens: Vec<Token>, env: &SyntaxEnv) -> Self {
+        let tokens = if tokens.is_empty() {
+            vec![Token::new(
+                TokenKind::Eof,
+                crate::tokens::Span::new(0, 0, 1, 1),
+            )]
+        } else {
+            tokens
+        };
         Self {
             tokens,
             pos: 0,
             example_count: 0,
             instance_method_col: None,
+            env: env.clone(),
+            ambiguities: Vec::new(),
+            no_arrow: false,
+            leading_prec: 0,
+            memo: std::collections::HashMap::new(),
+            source: None,
+            frames: Vec::new(),
+            frame_serial: 0,
         }
+    }
+    /// A parser over `tokens` that inherits this parser's environment.
+    pub(super) fn sub_parser(&self, tokens: Vec<Token>) -> Parser {
+        Parser::with_env(tokens, &self.env)
+    }
+    /// The syntax environment.
+    pub fn env(&self) -> &SyntaxEnv {
+        &self.env
+    }
+    /// The number of full ties between candidates so far (Lean's choice
+    /// nodes).
+    pub fn ambiguity_count(&self) -> usize {
+        self.ambiguities.len()
+    }
+    /// The full ties between candidates in the parse that was kept, in the
+    /// order they were resolved: where Lean would build a `choice` node,
+    /// which candidate the parser kept and which ones tied with it.
+    pub fn ambiguities(&self) -> &[Ambiguity] {
+        &self.ambiguities
     }
     /// Get the current token.
     fn current(&self) -> &Token {
@@ -108,6 +173,75 @@ impl Parser {
 impl Parser {
     /// Parse a top-level declaration.
     pub fn parse_decl(&mut self) -> Result<Located<Decl>, ParseError> {
+        // The term cache is keyed by token position: nothing before this
+        // declaration is looked up again.
+        self.memo.clear();
+        let start = self.pos;
+        let result = if self.check(&TokenKind::End) {
+            self.parse_orphan_end()
+        } else {
+            self.parse_decl_here()
+        };
+        match result {
+            Ok(decl) => {
+                self.note_declared_namespaces(&decl.value);
+                Ok(decl)
+            }
+            Err(e) => {
+                self.recover_after_error(start);
+                Err(e)
+            }
+        }
+    }
+    /// After a declaration that started at token `start` failed: stand on
+    /// the last token before the next command (Lean's `consumeCommandError`
+    /// skips to the next command token), so that a driver that skips the
+    /// token of an error goes on with that command — in particular an `end`
+    /// that closes the scopes of the failed block.
+    fn recover_after_error(&mut self, start: usize) {
+        let boundary = |p: &Parser, i: usize| {
+            p.is_decl_start_at(i)
+                || matches!(
+                    p.token_at(i).kind,
+                    TokenKind::End | TokenKind::Eof | TokenKind::DocComment(_)
+                )
+        };
+        if boundary(self, self.pos + 1) {
+            return;
+        }
+        if self.pos > start && boundary(self, self.pos) {
+            self.pos -= 1;
+            return;
+        }
+        if self.pos == start {
+            self.pos += 1;
+        }
+        while !boundary(self, self.pos) {
+            self.pos += 1;
+        }
+        self.pos = self.pos.saturating_sub(1).max(start);
+    }
+    /// The declaration or command at the current token.
+    fn parse_decl_here(&mut self) -> Result<Located<Decl>, ParseError> {
+        // A doc comment before a declaration or a notation command is part of
+        // it in Lean (`declModifiers`, `docComment?` of `notation`); the AST
+        // has no place for it, so it is read and dropped. Before a scope
+        // command (`namespace`, `section`, `open`, …) it stays an error, as
+        // in Lean.
+        while matches!(self.current().kind, TokenKind::DocComment(_))
+            && self.is_decl_start_at(self.pos + 1)
+            && !matches!(
+                self.token_at(self.pos + 1).kind,
+                TokenKind::Namespace
+                    | TokenKind::Section
+                    | TokenKind::Open
+                    | TokenKind::Import
+                    | TokenKind::Export
+                    | TokenKind::End
+            )
+        {
+            self.advance();
+        }
         let start = self.current().span.clone();
         if self.check(&TokenKind::At) && self.peek().kind == TokenKind::LBracket {
             return self.parse_attribute_decl();
@@ -125,15 +259,15 @@ impl Parser {
             TokenKind::Theorem | TokenKind::Lemma => self.parse_theorem(),
             TokenKind::Inductive => self.parse_inductive(),
             TokenKind::Import => self.parse_import(),
-            TokenKind::Namespace => self.parse_namespace(),
+            TokenKind::Namespace => self.parse_namespace_block(),
             TokenKind::Structure | TokenKind::Class => self.parse_structure_or_class(),
             TokenKind::Instance => self.parse_instance(),
-            TokenKind::Section => self.parse_section(),
+            TokenKind::Section => self.parse_section_block(),
             TokenKind::Variable
             | TokenKind::Variables
             | TokenKind::Parameter
             | TokenKind::Parameters => self.parse_variable(),
-            TokenKind::Open => self.parse_open(),
+            TokenKind::Open => self.parse_open_command(),
             TokenKind::Hash => self.parse_hash_cmd(),
             _ => Err(ParseError::unexpected(
                 vec!["declaration".to_string()],
@@ -167,44 +301,6 @@ impl Parser {
         let end = self.current().span.clone();
         Ok(Located::new(Decl::Import { path }, start.merge(&end)))
     }
-    /// Parse a namespace: `namespace Name ... end Name`
-    fn parse_namespace(&mut self) -> Result<Located<Decl>, ParseError> {
-        let start = self.current().span.clone();
-        self.expect(TokenKind::Namespace)?;
-        let name = self.parse_ident()?;
-        let mut decls = Vec::new();
-        while !self.check(&TokenKind::End) && !self.is_eof() {
-            decls.push(self.parse_decl()?);
-        }
-        self.expect(TokenKind::End)?;
-        if !self.is_eof() && self.check_ident(&name) {
-            self.advance();
-        }
-        let end = self.current().span.clone();
-        Ok(Located::new(
-            Decl::Namespace { name, decls },
-            start.merge(&end),
-        ))
-    }
-    /// Parse a section: `section Name ... end Name`
-    fn parse_section(&mut self) -> Result<Located<Decl>, ParseError> {
-        let start = self.current().span.clone();
-        self.expect(TokenKind::Section)?;
-        let name = self.parse_ident()?;
-        let mut decls = Vec::new();
-        while !self.check(&TokenKind::End) && !self.is_eof() {
-            decls.push(self.parse_decl()?);
-        }
-        self.expect(TokenKind::End)?;
-        if !self.is_eof() && self.check_ident(&name) {
-            self.advance();
-        }
-        let end = self.current().span.clone();
-        Ok(Located::new(
-            Decl::SectionDecl { name, decls },
-            start.merge(&end),
-        ))
-    }
     /// Parse variable/parameter declarations: `variable (x : T)`
     fn parse_variable(&mut self) -> Result<Located<Decl>, ParseError> {
         let start = self.current().span.clone();
@@ -212,24 +308,6 @@ impl Parser {
         let binders = self.parse_binders()?;
         let end = self.current().span.clone();
         Ok(Located::new(Decl::Variable { binders }, start.merge(&end)))
-    }
-    /// Parse open: `open Name [in expr]` or `open Name (name1 name2)`
-    fn parse_open(&mut self) -> Result<Located<Decl>, ParseError> {
-        let start = self.current().span.clone();
-        self.expect(TokenKind::Open)?;
-        let mut path = vec![self.parse_ident()?];
-        while self.consume(TokenKind::Dot) {
-            path.push(self.parse_ident()?);
-        }
-        let mut names = Vec::new();
-        if self.consume(TokenKind::LParen) {
-            while !self.check(&TokenKind::RParen) && !self.is_eof() {
-                names.push(self.parse_ident()?);
-            }
-            self.expect(TokenKind::RParen)?;
-        }
-        let end = self.current().span.clone();
-        Ok(Located::new(Decl::Open { path, names }, start.merge(&end)))
     }
     /// Parse attribute prefix: `@[simp, ext] theorem ...`
     fn parse_attribute_decl(&mut self) -> Result<Located<Decl>, ParseError> {
@@ -350,140 +428,6 @@ impl Parser {
     pub fn parse_expr(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
         self.parse_expr_prec(0)
     }
-    /// Parse expression with precedence climbing.
-    ///
-    /// Precedence table (low to high):
-    ///   1  : Arrow (right-assoc)
-    ///   5  : Iff
-    ///   8  : OrOr / Or
-    ///  12  : AndAnd / And
-    ///  20  : Eq Ne Lt Le Gt Ge (comparison, non-assoc)
-    ///  30  : Plus Minus (left-assoc)
-    ///  40  : Star Slash Percent (left-assoc)
-    ///  50  : Caret (right-assoc, exponentiation)
-    /// 100  : Application (juxtaposition)
-    fn parse_expr_prec(&mut self, min_prec: u32) -> Result<Located<SurfaceExpr>, ParseError> {
-        let start = self.current().span.clone();
-        let mut expr = self.parse_prefix()?;
-        loop {
-            if self.check(&TokenKind::Dot) {
-                if let TokenKind::Ident(_) = &self.peek().kind {
-                    self.advance();
-                    let field = self.parse_ident()?;
-                    let span = start.merge(&self.current().span);
-                    expr = Located::new(SurfaceExpr::Proj(Box::new(expr), field), span);
-                    continue;
-                }
-            }
-            break;
-        }
-        while !self.is_eof() && !self.is_stop_token() {
-            let (prec, assoc) = self.get_infix_prec_assoc();
-            if prec < min_prec {
-                break;
-            }
-            if self.check(&TokenKind::Arrow) {
-                self.advance();
-                let next_prec = if assoc == Assoc::Right {
-                    prec
-                } else {
-                    prec + 1
-                };
-                let rhs = self.parse_expr_prec(next_prec)?;
-                let span = start.merge(&rhs.span);
-                let binder = Binder {
-                    name: "_".to_string(),
-                    ty: Some(Box::new(expr)),
-                    info: BinderKind::Default,
-                };
-                expr = Located::new(SurfaceExpr::Pi(vec![binder], Box::new(rhs)), span);
-            } else if let Some(op_name) = self.get_binop_name() {
-                let op_tok = self.advance();
-                let op_span = op_tok.span.clone();
-                let next_prec = if assoc == Assoc::Right {
-                    prec
-                } else {
-                    prec + 1
-                };
-                let rhs = self.parse_expr_prec(next_prec)?;
-                let span = start.merge(&rhs.span);
-                let op_var = Located::new(SurfaceExpr::Var(op_name), op_span);
-                let app1 = Located::new(
-                    SurfaceExpr::App(Box::new(op_var), Box::new(expr)),
-                    span.clone(),
-                );
-                expr = Located::new(SurfaceExpr::App(Box::new(app1), Box::new(rhs)), span);
-            } else if prec == 100 {
-                if self.can_start_expr()
-                    && !self.at_contextual_decl_line_start()
-                    && !self.at_instance_method_start()
-                {
-                    let arg = self.parse_app_arg()?;
-                    let span = start.merge(&arg.span);
-                    expr = Located::new(SurfaceExpr::App(Box::new(expr), Box::new(arg)), span);
-                } else {
-                    break;
-                }
-            } else {
-                break;
-            }
-        }
-        Ok(expr)
-    }
-    /// Parse an application argument.
-    /// Handles named arguments: `(x := e)` as well as normal primaries.
-    fn parse_app_arg(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
-        if self.check(&TokenKind::LParen) {
-            if let TokenKind::Ident(_) = &self.peek().kind {
-                if self.peek2().kind == TokenKind::Assign {
-                    return self.parse_named_arg();
-                }
-            }
-        }
-        self.parse_primary()
-    }
-    /// Parse a named argument: `(x := expr)`
-    fn parse_named_arg(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
-        let start = self.current().span.clone();
-        self.expect(TokenKind::LParen)?;
-        let name = self.parse_ident()?;
-        self.expect(TokenKind::Assign)?;
-        let val = self.parse_expr()?;
-        self.expect(TokenKind::RParen)?;
-        let end = self.current().span.clone();
-        Ok(Located::new(
-            SurfaceExpr::NamedArg(
-                Box::new(Located::new(SurfaceExpr::Hole, start.clone())),
-                name,
-                Box::new(val),
-            ),
-            start.merge(&end),
-        ))
-    }
-    /// Return the binary operator name for the current token, if it is a binop.
-    fn get_binop_name(&self) -> Option<String> {
-        match &self.current().kind {
-            TokenKind::Plus => Some("+".to_string()),
-            TokenKind::Minus => Some("-".to_string()),
-            TokenKind::Star => Some("*".to_string()),
-            TokenKind::Slash => Some("/".to_string()),
-            TokenKind::Percent => Some("%".to_string()),
-            TokenKind::Caret => Some("^".to_string()),
-            TokenKind::AndAnd => Some("&&".to_string()),
-            TokenKind::OrOr => Some("||".to_string()),
-            TokenKind::And => Some("And".to_string()),
-            TokenKind::Or => Some("Or".to_string()),
-            TokenKind::Iff => Some("Iff".to_string()),
-            TokenKind::Eq => Some("Eq".to_string()),
-            TokenKind::Ne => Some("Ne".to_string()),
-            TokenKind::BangEq => Some("Ne".to_string()),
-            TokenKind::Lt => Some("Lt".to_string()),
-            TokenKind::Le => Some("Le".to_string()),
-            TokenKind::Gt => Some("Gt".to_string()),
-            TokenKind::Ge => Some("Ge".to_string()),
-            _ => None,
-        }
-    }
     /// Check if current token is a stop token (ends expression parsing).
     fn is_stop_token(&self) -> bool {
         matches!(
@@ -506,84 +450,8 @@ impl Parser {
                 | TokenKind::Assign
         )
     }
-    /// Check if current token can start an expression.
-    fn can_start_expr(&self) -> bool {
-        matches!(
-            self.current().kind,
-            TokenKind::Ident(_)
-                | TokenKind::Nat(_)
-                | TokenKind::String(_)
-                | TokenKind::Type
-                | TokenKind::Prop
-                | TokenKind::Sort
-                | TokenKind::Fun
-                | TokenKind::Forall
-                | TokenKind::Exists
-                | TokenKind::Let
-                | TokenKind::If
-                | TokenKind::Match
-                | TokenKind::Do
-                | TokenKind::Have
-                | TokenKind::Suffices
-                | TokenKind::Show
-                | TokenKind::Underscore
-                | TokenKind::LParen
-                | TokenKind::LBracket
-                | TokenKind::LAngle
-                | TokenKind::Not
-                | TokenKind::Bang
-                | TokenKind::Question
-        )
-    }
-    /// Get infix operator precedence and associativity.
-    fn get_infix_prec_assoc(&self) -> (u32, Assoc) {
-        match &self.current().kind {
-            TokenKind::Arrow => (1, Assoc::Right),
-            TokenKind::Iff => (5, Assoc::Left),
-            TokenKind::OrOr | TokenKind::Or => (8, Assoc::Left),
-            TokenKind::AndAnd | TokenKind::And => (12, Assoc::Left),
-            TokenKind::Eq
-            | TokenKind::Ne
-            | TokenKind::BangEq
-            | TokenKind::Lt
-            | TokenKind::Le
-            | TokenKind::Gt
-            | TokenKind::Ge => (20, Assoc::Left),
-            TokenKind::Plus | TokenKind::Minus => (30, Assoc::Left),
-            TokenKind::Star | TokenKind::Slash | TokenKind::Percent => (40, Assoc::Left),
-            TokenKind::Caret => (50, Assoc::Right),
-            _ => (100, Assoc::Left),
-        }
-    }
 }
 impl Parser {
-    /// Parse a prefix expression (unary operators or primary).
-    fn parse_prefix(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
-        let start = self.current().span.clone();
-        match &self.current().kind {
-            TokenKind::Not | TokenKind::Bang => {
-                self.advance();
-                let operand = self.parse_prefix()?;
-                let span = start.merge(&operand.span);
-                let not_var = Located::new(SurfaceExpr::Var("Not".to_string()), start);
-                Ok(Located::new(
-                    SurfaceExpr::App(Box::new(not_var), Box::new(operand)),
-                    span,
-                ))
-            }
-            TokenKind::Minus => {
-                self.advance();
-                let operand = self.parse_prefix()?;
-                let span = start.merge(&operand.span);
-                let neg_var = Located::new(SurfaceExpr::Var("Neg".to_string()), start);
-                Ok(Located::new(
-                    SurfaceExpr::App(Box::new(neg_var), Box::new(operand)),
-                    span,
-                ))
-            }
-            _ => self.parse_primary(),
-        }
-    }
     /// Parse primary expression (atoms and compound forms).
     fn parse_primary(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
         let start = self.current().span.clone();
@@ -608,9 +476,21 @@ impl Parser {
                 self.advance();
                 Ok(Located::new(SurfaceExpr::Lit(Literal::String(s)), start))
             }
+            // Lean's `scientific` (`1.5`, `1e10`, `2.`) and `char` literals.
+            TokenKind::Float(x) => {
+                let x = *x;
+                self.advance();
+                Ok(Located::new(SurfaceExpr::Lit(Literal::Float(x)), start))
+            }
+            TokenKind::Char(c) => {
+                let c = *c;
+                self.advance();
+                Ok(Located::new(SurfaceExpr::Lit(Literal::Char(c)), start))
+            }
             TokenKind::Type => {
                 self.advance();
-                let level_follows = !self.at_contextual_decl_line_start();
+                let level_follows = self.leading_prec <= crate::notation_system::prec::LEAD
+                    && !self.at_contextual_decl_line_start();
                 if let (TokenKind::Ident(u), true) = (&self.current().kind, level_follows) {
                     let u = u.clone();
                     let end = self.current().span.clone();
@@ -619,7 +499,7 @@ impl Parser {
                         SurfaceExpr::Sort(SortKind::TypeU(u)),
                         start.merge(&end),
                     ))
-                } else if let TokenKind::Nat(n) = &self.current().kind {
+                } else if let (TokenKind::Nat(n), true) = (&self.current().kind, level_follows) {
                     if *n > 0 {
                         let u = format!("{}", n);
                         let end = self.current().span.clone();
@@ -641,7 +521,8 @@ impl Parser {
             }
             TokenKind::Sort => {
                 self.advance();
-                let level_follows = !self.at_contextual_decl_line_start();
+                let level_follows = self.leading_prec <= crate::notation_system::prec::LEAD
+                    && !self.at_contextual_decl_line_start();
                 if let (TokenKind::Ident(u), true) = (&self.current().kind, level_follows) {
                     let u = u.clone();
                     let end = self.current().span.clone();
@@ -764,6 +645,12 @@ impl Parser {
         if self.peek().kind == TokenKind::LeftArrow {
             return self.parse_nested_action();
         }
+        let saved_no_arrow = std::mem::replace(&mut self.no_arrow, false);
+        let result = self.parse_paren_or_tuple_inner();
+        self.no_arrow = saved_no_arrow;
+        result
+    }
+    fn parse_paren_or_tuple_inner(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
         let start = self.current().span.clone();
         self.expect(TokenKind::LParen)?;
         if self.consume(TokenKind::RParen) {
@@ -845,7 +732,7 @@ impl Parser {
                 self.advance();
                 "_".to_string()
             } else if let TokenKind::Ident(_) = &self.current().kind {
-                self.parse_ident()?
+                self.parse_binder_ident()?
             } else {
                 break;
             };
@@ -881,7 +768,7 @@ impl Parser {
                 self.advance();
                 "_".to_string()
             } else {
-                self.parse_ident()?
+                self.parse_binder_ident()?
             };
             let more_ty = if self.consume(TokenKind::Colon) {
                 Some(Box::new(self.parse_expr()?))
@@ -949,10 +836,12 @@ impl Parser {
             }
         }
         let end = self.current().span.clone();
-        Ok(Located::new(
-            SurfaceExpr::ByTactic(tactics),
-            start.merge(&end),
-        ))
+        let block = Located::new(SurfaceExpr::ByTactic(tactics), start.merge(&end));
+        // Lean's `by` block extends as far as the tactic sequence goes; until
+        // tactic blocks are kept raw, the rest of the block is read as terms
+        // following the tactic names (application and operators), as the
+        // parser always did.
+        self.parse_trailing(block, crate::notation_system::prec::MAX, 0)
     }
     /// Parse return expression (for do notation): `return e`
     #[allow(dead_code)]
@@ -1112,15 +1001,6 @@ impl Parser {
         }
     }
 }
-/// Associativity of an operator.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Assoc {
-    /// Left-associative
-    Left,
-    /// Right-associative
-    Right,
-}
-
 mod binders;
 #[cfg(test)]
 mod calc_tests;
@@ -1132,6 +1012,14 @@ mod decl_blocks_tests;
 mod decl_forms;
 #[cfg(test)]
 mod decl_forms_tests;
+mod notation_cmd;
+#[cfg(test)]
+mod notation_cmd_tests;
+mod pratt;
+#[cfg(test)]
+mod review_fix_tests;
+pub use pratt::Ambiguity;
+mod scopes;
 mod signatures;
 #[cfg(test)]
 mod signatures_tests;

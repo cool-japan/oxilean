@@ -51,7 +51,7 @@ A: OxiLean v0.1.7 has all core features complete:
 - Metaprogramming support (oxilean-meta)
 - CLI (oxilean-cli)
 
-OxiLean is suitable for educational and research use. Mathlib4 syntax compatibility stands at 99.7% (181,326 of 181,890 declarations parsed OK across 7,759 Mathlib4 source files; this is a **parse** number, not a verification number), with 320 hand-adapted Mathlib4 theorems verified through parse + elaboration + tactic execution.
+OxiLean is suitable for educational and research use. Mathlib4 syntax compatibility stands at 99.4% (271,400 of 272,981 declarations parsed OK after normalization across 8,861 Mathlib4 source files, Mathlib4 commit `a855d08be9`; this is a **parse** number, not a verification number), with 320 hand-adapted Mathlib4 theorems verified through parse + elaboration + tactic execution.
 
 ### Q: Can I use OxiLean for real proofs?
 
@@ -59,7 +59,7 @@ A: Yes, for educational and research purposes. OxiLean supports:
 
 - **Educational proofs** -- Learning formal verification
 - **Research** -- Experimenting with ITP design
-- **Theorem proving** -- 320 hand-adapted Mathlib4 theorems verified through parse + elaboration + tactic execution; 99.7% of 181,890 Mathlib4 declarations parse (parse, not verification)
+- **Theorem proving** -- 320 hand-adapted Mathlib4 theorems verified through parse + elaboration + tactic execution; 99.4% of 272,981 Mathlib4 declarations parse after normalization (parse, not verification)
 - **Formalization projects** -- Standard library with 443K SLOC
 
 ### Q: What's the difference between OxiLean and Lean 4?
@@ -74,7 +74,7 @@ OxiLean is NOT a Lean fork. Key differences:
 | Target platforms | WASM, Native | Native |
 | Tactic system | 20+ tactics | Complex |
 | Standard library | 443K SLOC | 10,000+ items |
-| Mathlib4 compat | 99.7% parse (181,890 decls) | Native |
+| Mathlib4 compat | 99.4% parse (272,981 decls) | Native |
 
 OxiLean's design is inspired by Lean 4, but diverges significantly for portability.
 
@@ -131,7 +131,7 @@ A: OxiLean achieves high compatibility with Lean 4:
 - Type classes -- complete
 - Module system -- complete
 - Elaboration system -- complete
-- Mathlib4 declarations -- 99.7% parse compatibility (181,326/181,890; parse, not verification)
+- Mathlib4 declarations -- 99.4% parse compatibility (271,400/272,981 after normalization; parse, not verification)
 - Curated theorem proofs -- 320 hand-adapted Mathlib4 theorems (parse + elaboration + tactic execution)
 
 ### Q: Can I use OxiLean libraries in Lean 4?
@@ -524,7 +524,7 @@ OxiLean is licensed under **Apache 2.0**.
 1. **Sound kernel** -- CiC implementation with 128K SLOC
 2. **Tactic framework** -- 20+ tactics for proof construction
 3. **Standard library** -- 443K SLOC of formalized mathematics
-4. **Mathlib4 compatibility** -- 99.7% parse compatibility (181,326/181,890 declarations; a parse number, not verification)
+4. **Mathlib4 compatibility** -- 99.4% parse compatibility (271,400/272,981 declarations after normalization; a parse number, not verification)
 
 For industrial-grade formal verification, Lean 4 or Coq remain more established choices.
 

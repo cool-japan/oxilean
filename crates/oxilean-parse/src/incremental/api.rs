@@ -228,6 +228,7 @@ mod tests {
             TokenKind::Float(_) => "Float".into(),
             TokenKind::String(_) => "String".into(),
             TokenKind::Char(_) => "Char".into(),
+            TokenKind::NameLit(_) => "NameLit".into(),
             TokenKind::DocComment(_) => "DocComment".into(),
             TokenKind::InterpolatedString(_) => "InterpolatedString".into(),
             TokenKind::Error(_) => "Error".into(),

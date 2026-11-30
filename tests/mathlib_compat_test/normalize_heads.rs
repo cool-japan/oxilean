@@ -106,6 +106,83 @@ pub(super) fn normalize_statement(src: &str) -> String {
 /// type, each default, the result type) go through the statement
 /// normalizer, one by one.
 pub(super) fn taken_apart(text: &str) -> Option<String> {
+    taken_apart_glued(text).map(|t| separate_glued_arguments(&t))
+}
+
+/// Whether `c` can end an identifier (or a name with a suffix the
+/// normalizer appends, such as `_plus`).
+fn ends_name(c: char) -> bool {
+    c.is_alphanumeric()
+        || matches!(c, '_' | '\'' | '!' | '?')
+        || ('\u{2080}'..='\u{209c}').contains(&c)
+}
+
+/// Put a space where the normalized text glues an application argument to
+/// the term before it: `)x`, `](`, `}x`, `f(x)`, `A[M]`, `2_nth`, `1s`.
+/// Lean's application needs
+/// whitespace before each argument (`checkWsBefore`), and so does the parser
+/// now; the normalizer's own rewrites (`‖x‖₊` → `(Norm x)_plus`, `.1` →
+/// `_fst`, a notation's `C(` left as is) produced such glued text, which the
+/// parser used to read as an application. The space keeps exactly that
+/// reading. String literals are left alone.
+fn separate_glued_arguments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut prev: Option<char> = None;
+    // the number being read (digits after a character that is not part of a
+    // name), so that `2_nth` is told apart from `x2_nth`
+    let mut number = String::new();
+    let mut in_string = false;
+    let mut escaped = false;
+    for c in text.chars() {
+        if in_string {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            prev = Some(c);
+            continue;
+        }
+        if let Some(p) = prev {
+            let closes = matches!(p, ')' | ']' | '}');
+            let glued = (closes && (c == '(' || c == '[' || c.is_alphanumeric() || c == '_'))
+                || (ends_name(p) && (c == '(' || c == '['))
+                || (!number.is_empty() && glued_to_number(&number, c));
+            if glued {
+                out.push(' ');
+            }
+            if c.is_ascii_digit() && (!number.is_empty() || !ends_name(p)) {
+                number.push(c);
+            } else {
+                number.clear();
+            }
+        } else if c.is_ascii_digit() {
+            number.push(c);
+        }
+        if c == '"' {
+            in_string = true;
+        }
+        out.push(c);
+        prev = Some(c);
+    }
+    out
+}
+
+/// Whether `c` right after the number literal `number` starts a name glued
+/// to it (`2_nth`, `0_bang`, `1s`), and not a part of the literal itself
+/// (`0x1F`, `0b10`, `1e5`).
+fn glued_to_number(number: &str, c: char) -> bool {
+    if !(c.is_alphabetic() || c == '_') {
+        return false;
+    }
+    let radix_prefix = number == "0" && matches!(c, 'x' | 'X' | 'b' | 'B' | 'o' | 'O');
+    !radix_prefix && !matches!(c, 'e' | 'E')
+}
+
+fn taken_apart_glued(text: &str) -> Option<String> {
     let (keyword, rest) = first_word(text);
     match keyword {
         "theorem" | "lemma" | "def" | "abbrev" | "axiom" | "opaque" => {

@@ -226,12 +226,10 @@ fn parenthesize_nested_binder_types_in(chars: &[char]) -> String {
 
 /// True when `chars[i..]` starts with `pat`.
 fn starts_with_at(chars: &[char], i: usize, pat: &str) -> bool {
-    let mut k = i;
-    for p in pat.chars() {
+    for (k, p) in (i..).zip(pat.chars()) {
         if chars.get(k) != Some(&p) {
             return false;
         }
-        k += 1;
     }
     true
 }

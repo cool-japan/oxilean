@@ -32,6 +32,14 @@ fn show_by_inside_statement() {
     assert_parses("theorem lift_apply_mk' (f : c.Quotient →* P) : (c.lift (f.comp c.mk') fun x y h => show f ↑x = f ↑y by rw [c.eq.2 h]) = f := by");
 }
 
+/// `f "x" <| ∀ x, p`: the normalizer drops the `<|`, and a `∀` right after a
+/// string literal is then a bare argument, which Lean (and the parser) do not
+/// accept at `lead` precedence; it is put in parentheses.
+#[test]
+fn forall_after_string_argument() {
+    assert_parses("instance Injective.testable (f : α → β) [I : Testable (NamedBinder \"x\" <| ∀ x : α, NamedBinder \"y\" <| ∀ y : α, NamedBinder \"H\" <| f x = f y → x = y)] : Testable (Injective f) := sorry");
+}
+
 #[test]
 fn boolean_equality_operator() {
     assert_parses("theorem not_beq_of_ne {α : Type*} [BEq α] [LawfulBEq α] {a b : α} (ne : a ≠ b) : ¬(a == b) := fun h => ne (eq_of_beq h)");

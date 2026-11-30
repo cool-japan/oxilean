@@ -52,7 +52,23 @@ pub fn elaborate_expr(
         | SurfaceExpr::LamAlts(_)
         | SurfaceExpr::LetPattern(_)
         | SurfaceExpr::NestedAction(_) => super::term_forms::elaborate_block_term(ctx, expr),
+        SurfaceExpr::Notation(app) => elaborate_notation(ctx, app),
     }
+}
+/// Elaborate a notation application: its expansion with the arguments
+/// substituted. A notation whose expansion is not a usable term is an
+/// explicit error, never a hole.
+fn elaborate_notation(
+    ctx: &mut ElabContext,
+    app: &oxilean_parse::ast_impl::NotationApp,
+) -> Result<Expr, ElabError> {
+    let expanded = app.expand().map_err(|e| {
+        ElabError::Other(format!(
+            "notation `{}` cannot be elaborated: {e}",
+            app.def.name
+        ))
+    })?;
+    elaborate_expr(ctx, &expanded)
 }
 /// Elaborate an expression with an expected type.
 ///

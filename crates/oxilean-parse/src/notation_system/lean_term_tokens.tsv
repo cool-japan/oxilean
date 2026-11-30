@@ -1,0 +1,261 @@
+# The term-level part of the token table of Lean v4.37.0-rc1 (`import Lean`), compared with
+# OxiLean's core token table. Columns: token, where Lean declares it (`builtin` = a builtin term or
+# level parser; `File:line` = a command of core_notations.lean), status (`same`, `missing: reason`,
+# `extra: reason` for an OxiLean token Lean does not have). Pinned by notation_system::tests.
+!	Init/GetElem.lean:122 Init/Notation.lean:414	same
+!=	Init/Core.lean:773	same
+#	Init/Data/BitVec/Basic.lean:177	same
+#[	Init/Data/Array/Basic.lean:29	missing: declared only by core `syntax` commands the reader does not read yet
+#v[	Init/Data/Vector/Basic.lean:51	missing: declared only by core `syntax` commands the reader does not read yet
+$	Init/Notation.lean:564 builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+%	Init/Notation.lean:288	same
+%[	Init/Data/List/Notation.lean:45	missing: declared only by core `syntax` commands the reader does not read yet
+&&	Init/Notation.lean:412	same
+&&&	Init/Notation.lean:283	same
+(	builtin	same
+)	builtin	same
+*	Init/Notation.lean:286	same
+*...	Init/Data/Range/Polymorphic/PRange.lean:170	missing: declared only by core `syntax` commands the reader does not read yet
+*...*	Init/Data/Range/Polymorphic/PRange.lean:154	missing: declared only by core `syntax` commands the reader does not read yet
+*...<	Init/Data/Range/Polymorphic/PRange.lean:168	missing: declared only by core `syntax` commands the reader does not read yet
+*...=	Init/Data/Range/Polymorphic/PRange.lean:187	missing: declared only by core `syntax` commands the reader does not read yet
+*>	Init/Notation.lean:434	missing: declared only by core `syntax` commands the reader does not read yet
++	Init/Notation.lean:284 builtin	same
+++	Init/Notation.lean:292	same
+,	builtin	same
+-	Init/Notation.lean:285 Init/Notation.lean:293 builtin	same
+->	builtin	same
+.	builtin	same
+.(	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+..	builtin	same
+...	Init/Data/Range/Polymorphic/PRange.lean:166	missing: declared only by core `syntax` commands the reader does not read yet
+...*	Init/Data/Range/Polymorphic/PRange.lean:152	missing: declared only by core `syntax` commands the reader does not read yet
+...<	Init/Data/Range/Polymorphic/PRange.lean:161	missing: declared only by core `syntax` commands the reader does not read yet
+...=	Init/Data/Range/Polymorphic/PRange.lean:185	missing: declared only by core `syntax` commands the reader does not read yet
+.{	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+/	Init/Notation.lean:287	same
+/--	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+//	Init/Notation.lean:583	missing: declared only by core `syntax` commands the reader does not read yet
+/\	Init/Notation.lean:404	same
+:	Init/Data/Array/Subarray.lean:404 builtin	same
+::	Init/Notation.lean:427	same
+:=	builtin	same
+;	builtin	same
+<	Init/BinderPredicates.lean:59 Init/Notation.lean:376	same
+<$>	Init/Notation.lean:428	same
+<&&>	Init/Control/Basic.lean:177	same
+<&>	Init/Control/Basic.lean:72	same
+<*	Init/Notation.lean:433	missing: declared only by core `syntax` commands the reader does not read yet
+<*>	Init/Notation.lean:432	missing: declared only by core `syntax` commands the reader does not read yet
+<+:	Init/Data/List/Basic.lean:1268	same
+<->	Init/Core.lean:194	same
+<...	Init/Data/Range/Polymorphic/PRange.lean:180	missing: declared only by core `syntax` commands the reader does not read yet
+<...*	Init/Data/Range/Polymorphic/PRange.lean:156	missing: declared only by core `syntax` commands the reader does not read yet
+<...<	Init/Data/Range/Polymorphic/PRange.lean:175	missing: declared only by core `syntax` commands the reader does not read yet
+<...=	Init/Data/Range/Polymorphic/PRange.lean:192	missing: declared only by core `syntax` commands the reader does not read yet
+<:+	Init/Data/List/Basic.lean:1360	same
+<:+:	Init/Data/List/Basic.lean:1376	same
+<<<	Init/Notation.lean:289	same
+<=	Init/Notation.lean:371 Init/Notation.lean:375	same
+<=<	Init/Control/Basic.lean:436	same
+<|	Init/Notation.lean:528 builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+<|>	Init/Notation.lean:430	missing: declared only by core `syntax` commands the reader does not read yet
+<||>	Init/Control/Basic.lean:160	same
+=	Init/Notation.lean:379	same
+=<<	Init/Control/Basic.lean:437	same
+==	Init/Notation.lean:380	same
+=>	builtin	same
+>	Init/BinderPredicates.lean:55 Init/Notation.lean:378	same
+>=	Init/Notation.lean:370 Init/Notation.lean:377	same
+>=>	Init/Control/Basic.lean:435	same
+>>	Init/Notation.lean:431	missing: declared only by core `syntax` commands the reader does not read yet
+>>=	Init/Notation.lean:429	same
+>>>	Init/Notation.lean:290	same
+?	Init/GetElem.lean:116 builtin	same
+@	builtin	same
+@&	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+@[	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+Macro.trace[	Init/MacroTrace.lean:20	missing: declared only by core `macro` commands the reader does not read yet
+Prop	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+Sort	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+StateRefT	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+Type	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+[	Init/Data/Array/Subarray.lean:404 builtin	same
+\	Init/Core.lean:558	same
+\/	Init/Notation.lean:405	same
+]	Init/Data/Array/Basic.lean:29 builtin	same
+]'	Init/GetElem.lean:84	missing: declared only by core `syntax` commands the reader does not read yet
+^	Init/Notation.lean:291	same
+^^	Init/Data/Bool.lean:30	same
+^^^	Init/Notation.lean:282	same
+_	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+`	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+`(	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+`(tactic|	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+assert!	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+bif	Init/Notation.lean:515	missing: declared only by core `syntax` commands the reader does not read yet
+binop%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+binop_lazy%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+binrel%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+binrel_no_prop%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+by	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+by?	Init/Tactics.lean:1897	missing: declared only by core `macro` commands the reader does not read yet
+by_elab	Init/Notation.lean:606	missing: declared only by core `syntax` commands the reader does not read yet
+calc	Init/NotationExtra.lean:139	missing: declared only by core `syntax` commands the reader does not read yet
+clear%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+coinductive_fixpoint	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+contract_eposts%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+dbg_trace	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+debug_assert!	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+decl_name%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+decreasing_by	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+default_or_ofNonempty%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+else	Init/Notation.lean:470 Init/Notation.lean:485 Init/Notation.lean:507 Init/Notation.lean:515	missing: declared only by core `syntax` commands the reader does not read yet
+ensure_expected_type%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+ensure_type_of%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+eval_prec	Init/Meta.lean:22	missing: declared only by core `macro` commands the reader does not read yet
+eval_prio	Init/Meta.lean:30	missing: declared only by core `macro` commands the reader does not read yet
+exact?%	Init/Tactics.lean:2802	missing: declared only by core `syntax` commands the reader does not read yet
+exists	Init/NotationExtra.lean:90	missing: declared only by core `macro` commands the reader does not read yet
+f!	Init/Data/Format/Macro.lean:16	missing: declared only by core `syntax` commands the reader does not read yet
+finally	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+for_in%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+for_in'%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+forall	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+from	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+fun	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+generalizing	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+have	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+haveI	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+idbg	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+if	Init/Notation.lean:470 Init/Notation.lean:485 Init/Notation.lean:507	missing: declared only by core `syntax` commands the reader does not read yet
+include_str	Init/Notation.lean:748	missing: declared only by core `syntax` commands the reader does not read yet
+inductive_fixpoint	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+inferInstanceAs	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+json%	Lean/Data/Json/Elab.lean:58	missing: declared only by core `syntax` commands the reader does not read yet
+leading_parser	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+leftact%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+let	Init/Notation.lean:507 builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+letI	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+let_delayed	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+let_expr	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+let_fun	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+let_mvar%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+let_tmp	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+let_λ	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+local	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+logNamedError	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+logNamedErrorAt	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+logNamedWarning	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+logNamedWarningAt	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+m!	Lean/Message.lean:856	missing: declared only by core `syntax` commands the reader does not read yet
+match	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+match_expr	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+matches	Init/NotationExtra.lean:320	missing: declared only by core `macro` commands the reader does not read yet
+max_prec	Init/Notation.lean:132	missing: declared only by core `macro` commands the reader does not read yet
+mod_cast	Init/Notation.lean:621	missing: declared only by core `syntax` commands the reader does not read yet
+nat_lit	Init/Notation.lean:270	missing: declared only by core `syntax` commands the reader does not read yet
+no_error_if_unused%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+no_implicit_lambda%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+no_index	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+nofun	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+nomatch	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+panic!	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+partial_fixpoint	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+println!	Init/System/IO.lean:1971	missing: declared only by core `syntax` commands the reader does not read yet
+private	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+private_decl%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+register_parser_alias	Lean/Parser/Extra.lean:329	missing: declared only by core `syntax` commands the reader does not read yet
+rightact%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+s!	Init/Data/ToString/Macro.lean:14	missing: declared only by core `syntax` commands the reader does not read yet
+satisfies_binder_pred%	Init/BinderPredicates.lean:27	missing: declared only by core `syntax` commands the reader does not read yet
+scoped	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+show	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+show_term	Init/Tactics.lean:1890	missing: declared only by core `macro` commands the reader does not read yet
+show_term_elab	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+sorry	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+struct_inst_default%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+suffices	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+termination_by	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+termination_by?	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+then	Init/Notation.lean:470 Init/Notation.lean:485 Init/Notation.lean:507 Init/Notation.lean:515	missing: declared only by core `syntax` commands the reader does not read yet
+throwError	Lean/Exception.lean:264	missing: declared only by core `syntax` commands the reader does not read yet
+throwErrorAt	Lean/Exception.lean:272	missing: declared only by core `syntax` commands the reader does not read yet
+throwNamedError	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+throwNamedErrorAt	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+trailing_parser	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+type_of%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+unop%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+unreachable!	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+unsafe	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+value_of%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+wait_for_expected_type%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+wait_if_contains_mvar%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+wait_if_type_contains_mvar%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+wait_if_type_mvar%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+where	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+with	builtin	missing: keyword with a fixed TokenKind in the lexer; identifier-shaped tokens are not table entries (D2)
+with_annotate_term	Init/Notation.lean:618	missing: declared only by core `syntax` commands the reader does not read yet
+with_decl_name%	builtin	missing: identifier-shaped token of a builtin form OxiLean does not have yet (stage 2, D8); read as an identifier today
+without_expected_type	Init/Notation.lean:596	missing: declared only by core `macro` commands the reader does not read yet
+{	Init/Core.lean:578 Init/Notation.lean:583 Init/NotationExtra.lean:335 builtin	same
+|	Init/NotationExtra.lean:320 builtin	same
+|>	Init/Notation.lean:552	missing: declared only by core `syntax` commands the reader does not read yet
+|>.	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+||	Init/Notation.lean:413	same
+|||	Init/Notation.lean:281	same
+}	Init/Core.lean:578 builtin	same
+~	Init/Data/Array/Perm.lean:36 Init/Data/List/Basic.lean:2002 Init/Data/Vector/Perm.lean:35	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+~~~	Init/Notation.lean:294	same
+¬	Init/Notation.lean:406	same
+·	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+×	Init/Notation.lean:273 Init/NotationExtra.lean:93	same
+×'	Init/Notation.lean:274 Init/NotationExtra.lean:94	same
+Σ	Init/NotationExtra.lean:91	missing: declared only by core `macro` commands the reader does not read yet
+Σ'	Init/NotationExtra.lean:92	missing: declared only by core `macro` commands the reader does not read yet
+λ	builtin	same
+•	Init/Notation.lean:296	same
+‹	Init/Tactics.lean:2737	missing: declared only by core `syntax` commands the reader does not read yet
+›	Init/Tactics.lean:2737	missing: declared only by core `syntax` commands the reader does not read yet
+⁻¹	Init/Notation.lean:295	same
+↑	Init/Coe.lean:296	missing: declared only by core `syntax` commands the reader does not read yet
+→	builtin	same
+→ₑ	Std/Do/PostCond.lean:262	same
+↔	Init/Core.lean:195	same
+↥	Init/Coe.lean:302	missing: declared only by core `syntax` commands the reader does not read yet
+↦	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+⇑	Init/Coe.lean:299	missing: declared only by core `syntax` commands the reader does not read yet
+∀	Init/BinderPredicates.lean:40 builtin	same
+∃	Init/BinderPredicates.lean:35 Init/NotationExtra.lean:89	same
+∅	Init/Core.lean:579	same
+∈	Init/BinderPredicates.lean:67 Init/Notation.lean:420	same
+∉	Init/BinderPredicates.lean:71 Init/Notation.lean:422	same
+∎	Init/Try.lean:90	missing: declared only by core `macro` commands the reader does not read yet
+∘	Init/Notation.lean:272	same
+∣	Init/Notation.lean:280	same
+∧	Init/Notation.lean:404	same
+∨	Init/Notation.lean:405	same
+∩	Init/Core.lean:552	same
+∪	Init/Core.lean:549	same
+≈	Init/Core.lean:494	same
+≍	Init/Notation.lean:381	same
+≠	Init/BinderPredicates.lean:63 Init/Core.lean:870	same
+≤	Init/BinderPredicates.lean:61 Init/Notation.lean:375	same
+≥	Init/BinderPredicates.lean:57 Init/Notation.lean:377	same
+⊂	Init/BinderPredicates.lean:79 Init/Core.lean:540	same
+⊃	Init/BinderPredicates.lean:87 Init/Core.lean:546	same
+⊆	Init/BinderPredicates.lean:75 Init/Core.lean:537	same
+⊇	Init/BinderPredicates.lean:83 Init/Core.lean:543	same
+⊕	Init/Core.lean:216	same
+⊕'	Init/Core.lean:232	same
+⋯	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+▸	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+⟨	builtin	same
+⟩	builtin	same
+⦃	builtin	same
+⦄	builtin	same
+<-	oxilean	extra: OxiLean builtin token (do-notation `<-`, fixed TokenKind LeftArrow); Lean declares it in Do.lean, outside the term-level part
+←	oxilean	extra: OxiLean builtin token (do-notation `←`, fixed TokenKind LeftArrow); Lean declares it in Do.lean, outside the term-level part
+⇒	oxilean	extra: OxiLean spelling of `=>` (fixed TokenKind FatArrow); not a Lean token
+⩽	oxilean	extra: OxiLean spelling of `≤` (fixed TokenKind Le); not a Lean token
+⩾	oxilean	extra: OxiLean spelling of `≥` (fixed TokenKind Ge); not a Lean token

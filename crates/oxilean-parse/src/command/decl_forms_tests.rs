@@ -141,3 +141,56 @@ fn variable_reads_anonymous_instance_and_strict_binders() {
         other => panic!("expected Variable, got {other:?}"),
     }
 }
+
+/// D10: a Lean-form notation command read by the command parser registers
+/// its notation, and a later declaration is parsed with it.
+#[test]
+fn lean_notation_command_registers_in_the_environment() {
+    use crate::Lexer;
+    let mut parser = CommandParser::new();
+    let tokens = Lexer::new("infixl:65 \" +++ \" => f").tokenize();
+    match parser.parse_command(&tokens) {
+        Ok(Command::Notation {
+            kind,
+            name,
+            prec,
+            body,
+            ..
+        }) => {
+            assert_eq!(kind, NotationKind::Infix);
+            assert_eq!(name, "+++");
+            assert_eq!(prec, Some(65));
+            assert_eq!(body, "f");
+        }
+        other => panic!("expected a notation command, got {other:?}"),
+    }
+    let tokens = Lexer::with_env("def x := a +++ b", parser.env()).tokenize();
+    match parser.parse_command(&tokens) {
+        Ok(Command::Decl(crate::Decl::Definition { val, .. })) => {
+            assert!(format!("{:?}", val.value).contains("Apply(\"f\")"));
+        }
+        other => panic!("expected a definition, got {other:?}"),
+    }
+}
+
+/// D10: the older OxiLean form with a symbol is registered as the Lean
+/// command it stands for.
+#[test]
+fn legacy_symbol_notation_registers_in_the_environment() {
+    use crate::Lexer;
+    let mut parser = CommandParser::new();
+    let tokens = Lexer::new("infixl 65 \"⊕⊕\" := g").tokenize();
+    assert!(matches!(
+        parser.parse_command(&tokens),
+        Ok(Command::Notation { .. })
+    ));
+    assert!(parser.env().is_token("⊕⊕"));
+}
+
+/// D10: a command the reader rejects is an error, not a silent success.
+#[test]
+fn rejected_lean_notation_command_is_an_error() {
+    let mut parser = CommandParser::new();
+    let tokens = crate::Lexer::new("scoped infixl:65 \" +++ \" => f").tokenize();
+    assert!(parser.parse_command(&tokens).is_err());
+}

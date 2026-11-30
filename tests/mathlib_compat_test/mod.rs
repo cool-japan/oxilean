@@ -1,3 +1,4 @@
+mod assisted_env;
 mod corpus;
 mod extract;
 mod extract_blocks;

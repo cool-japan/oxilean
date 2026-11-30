@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use oxilean_elab::{elaborate_decl as elab_pending, DeclElabError, PendingDecl};
 use oxilean_kernel::{check_declaration, Declaration, Environment, KernelError, ReducibilityHint};
-use oxilean_parse::{Lexer, Parser};
+use oxilean_parse::Parser;
 use oxilean_std::register_omega_helper;
 
 use crate::manifest::OxilakeManifest;
@@ -183,13 +183,17 @@ pub fn check_file_source(
         return Ok(());
     }
 
-    let mut lexer = Lexer::new(source);
-    let tokens = lexer.tokenize();
-    let mut parser = Parser::new(tokens);
+    // From the source: a notation command applies to the rest of the file.
+    let mut parser = Parser::from_source(source);
 
     loop {
         match parser.parse_decl() {
             Ok(located_decl) => {
+                // A notation command has no kernel declaration: the parser
+                // has applied it to the rest of the file.
+                if matches!(located_decl.value, oxilean_parse::Decl::NotationDecl { .. }) {
+                    continue;
+                }
                 let decl_name = format!("{:?}", located_decl.value);
 
                 // Elaboration: surface Decl → PendingDecl

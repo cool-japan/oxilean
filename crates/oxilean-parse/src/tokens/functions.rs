@@ -469,6 +469,7 @@ pub fn is_literal(kind: &TokenKind) -> bool {
             | TokenKind::String(_)
             | TokenKind::InterpolatedString(_)
             | TokenKind::Char(_)
+            | TokenKind::NameLit(_)
     )
 }
 /// Returns `true` if the token is a punctuation character used for grouping.
@@ -635,6 +636,7 @@ pub fn token_kind_name(kind: &TokenKind) -> &'static str {
         TokenKind::String(_) => "string-literal",
         TokenKind::InterpolatedString(_) => "interpolated-string",
         TokenKind::Char(_) => "char-literal",
+        TokenKind::NameLit(_) => "name-literal",
         TokenKind::DocComment(_) => "doc-comment",
         TokenKind::Eof => "EOF",
         TokenKind::Error(_) => "error",
@@ -1212,6 +1214,7 @@ pub fn classify_role(kind: &TokenKind) -> TokenRole {
         | TokenKind::Float(_)
         | TokenKind::String(_)
         | TokenKind::Char(_)
+        | TokenKind::NameLit(_)
         | TokenKind::InterpolatedString(_) => TokenRole::Literal,
         TokenKind::Eof => TokenRole::Eof,
         TokenKind::Error(_) => TokenRole::Error,

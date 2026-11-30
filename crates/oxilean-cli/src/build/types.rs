@@ -149,7 +149,8 @@ impl BuildExecutor {
         if tokens.is_empty() {
             diagnostics.push("warning: source file produced no tokens".to_string());
         }
-        let mut parser = oxilean_parse::Parser::new(tokens);
+        // From the source: a notation command applies to the rest of the file.
+        let mut parser = oxilean_parse::Parser::from_source(&source);
         let mut decls = Vec::new();
         while !parser.is_eof() {
             match parser.parse_decl() {
@@ -170,6 +171,11 @@ impl BuildExecutor {
         }
         let mut env = oxilean_kernel::Environment::new();
         for surface_decl in &decls {
+            // A notation command has no kernel declaration: the parser has
+            // applied it to the rest of the file.
+            if matches!(surface_decl.value, oxilean_parse::Decl::NotationDecl { .. }) {
+                continue;
+            }
             match oxilean_elab::elaborate_decl(&env, &surface_decl.value) {
                 Ok(pending) => {
                     use oxilean_elab::PendingDecl;

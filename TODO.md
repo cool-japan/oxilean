@@ -321,7 +321,7 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 - [x] Code generation (Rust / WASM / LLVM / JS / C backends)
 - [x] Parallel proof checking
 - [x] OxiZ integration for SMT-backed tactics
-- [x] Mathlib4 compatibility: 99.7% parse rate (181,326/181,890 declarations)
+- [x] Mathlib4 compatibility: 99.4% parse rate after normalization (271,400/272,981 declarations, Mathlib4 `a855d08be9`)
 
 ---
 
@@ -358,7 +358,7 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 - 17 crates, 6,185 files, 1,369,900 lines implemented
 - 33,955 tests passing (workspace; 779 ignored)
 - 0 warnings
-- Mathlib4 compatibility: 99.7% parse rate (181,326/181,890 declarations)
+- Mathlib4 compatibility: 99.4% parse rate after normalization (271,400/272,981 declarations, Mathlib4 `a855d08be9`)
 - 320 curated theorem proofs: 100% pass rate
 - oxilean-verify: independent Lean 4 proof checker, three-bucket verdicts (verified/unsupported/rejected)
 - oxilean-verify-wasm: 165 KB gzip (168,785 B, 427,914 B raw at 0.1.4), 0 external deps, 0 unsafe, 41 exports (0.1.3: 144 KB gzip, 147,132 B, 39 exports)

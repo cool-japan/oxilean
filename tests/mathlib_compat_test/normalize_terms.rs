@@ -238,6 +238,8 @@ pub(super) fn strip_term_open_in(src: &str) -> String {
 /// `show T by tac` → `show T from (by tac)`; OxiLean's `show` needs `from`,
 /// and the parenthesized tactic proof is then handled like any inline `(by …)`.
 pub(super) fn normalize_show_by_term(src: &str) -> String {
+    let parenthesized = parenthesize_leading_argument(src);
+    let src = parenthesized.as_str();
     if !src.contains("show ") || !src.contains(" by ") {
         return src.to_string();
     }
@@ -301,6 +303,119 @@ pub(super) fn normalize_show_by_term(src: &str) -> String {
         i = e;
     }
     out
+}
+
+/// The leading forms (at Lean's `lead` precedence) that the normalizer's
+/// rewrites leave in argument position.
+const LEADING_WORDS: [&str; 3] = ["show", "forall", "\u{2200}"];
+
+/// `f x show T from e` → `f x (show T from e)`, `B AlgHom ∀ i, A i` →
+/// `B AlgHom (∀ i, A i)`: a `show` or `∀` written right after a term
+/// (where the normalizer dropped the `<|` before it, or turned an infix
+/// operator into a name) is an argument. Lean's leading forms at `lead`
+/// precedence are not application arguments without parentheses, and
+/// neither are they for the parser. The term runs to the end of its
+/// enclosing group.
+fn parenthesize_leading_argument(src: &str) -> String {
+    if !LEADING_WORDS.iter().any(|w| src.contains(w)) {
+        return src.to_string();
+    }
+    let chars: Vec<char> = src.chars().collect();
+    let len = chars.len();
+    let mut out = String::with_capacity(src.len() + 8);
+    let mut i = 0;
+    while i < len {
+        let word = LEADING_WORDS.iter().find(|w| word_at(&chars, i, w));
+        let Some(word) = word.filter(|_| after_a_term(&chars, i)) else {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        };
+        let mut depth = 0usize;
+        let mut e = i + word.chars().count();
+        // a top-level comma after `∀ x` (or a nested `∀ y`, `∃ y`)
+        // separates its binders from its body
+        let mut binder_commas = usize::from(*word != "show");
+        while e < len {
+            match chars[e] {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' if depth == 0 => break,
+                ')' | ']' | '}' => depth -= 1,
+                ',' if depth == 0 && binder_commas > 0 => binder_commas -= 1,
+                ',' if depth == 0 => break,
+                _ if depth == 0
+                    && ["forall", "\u{2200}", "exists", "\u{2203}"]
+                        .iter()
+                        .any(|w| word_at(&chars, e, w)) =>
+                {
+                    binder_commas += 1;
+                }
+                ':' if depth == 0 && chars.get(e + 1) == Some(&'=') => break,
+                _ => {}
+            }
+            e += 1;
+        }
+        let term: String = chars[i..e].iter().collect();
+        // `( show`, not `(show`: `normalize_show_sorry_in_parens` replaces a
+        // whole `(show … sorry)` group by `sorry`, which would drop the
+        // operands of the stated type
+        out.push_str(if *word == "show" { "( " } else { "(" });
+        // a nested one (`f "x" ∀ x, g "y" ∀ y, p`) is an argument as well
+        out.push_str(&parenthesize_leading_argument(term.trim_end()));
+        out.push(')');
+        if term.ends_with(' ') {
+            out.push(' ');
+        }
+        i = e;
+    }
+    out
+}
+
+/// Whether the text before char index `i` ends with a term (an identifier
+/// that is not a keyword, or a closing bracket), skipping spaces.
+fn after_a_term(chars: &[char], i: usize) -> bool {
+    let mut k = i;
+    while k > 0 && chars[k - 1] == ' ' {
+        k -= 1;
+    }
+    if k == 0 {
+        return false;
+    }
+    let last = chars[k - 1];
+    if matches!(last, ')' | ']' | '}') {
+        return true;
+    }
+    if last == '"' {
+        // a string literal ends here when an odd number of unescaped
+        // quotes comes before this one (`NamedBinder "x" ∀ x, …`)
+        return closes_string(&chars[..k - 1]);
+    }
+    if !is_ident_char(last) {
+        return false;
+    }
+    let mut start = k;
+    while start > 0 && (is_ident_char(chars[start - 1]) || chars[start - 1] == '.') {
+        start -= 1;
+    }
+    let word: String = chars[start..k].iter().collect();
+    !is_lexer_keyword(&word) && !matches!(word.as_str(), "by" | "from" | "then" | "else" | "do")
+}
+
+/// Whether a `"` written right after `before` closes a string literal: an
+/// odd number of unescaped quotes precedes it.
+fn closes_string(before: &[char]) -> bool {
+    let mut open = false;
+    let mut escaped = false;
+    for &c in before {
+        if escaped {
+            escaped = false;
+        } else if open && c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            open = !open;
+        }
+    }
+    open
 }
 
 /// Fresh lambda binder that replaces a destructured tuple argument.

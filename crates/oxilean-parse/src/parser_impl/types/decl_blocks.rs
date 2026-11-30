@@ -186,7 +186,7 @@ impl Parser {
         let mut tokens: Vec<Token> = self.tokens[self.pos..end].to_vec();
         let end_span = self.token_at(end).span.clone();
         tokens.push(Token::new(TokenKind::Eof, end_span));
-        let mut sub = Parser::new(tokens);
+        let mut sub = self.sub_parser(tokens);
         let value = f(&mut sub)?;
         if !sub.is_eof() {
             return Err(ParseError::unexpected(
@@ -348,8 +348,7 @@ impl Parser {
         } else {
             Vec::new()
         };
-        self.expect(TokenKind::Colon)?;
-        self.expect(TokenKind::Colon)?;
+        self.expect_cons()?;
         Ok(Some(StructCtor {
             name,
             modifier,
@@ -361,8 +360,8 @@ impl Parser {
     fn ctor_colons_after(&self, mut i: usize) -> Option<usize> {
         loop {
             match self.token_at(i).kind {
-                TokenKind::Colon => {
-                    return (self.token_at(i + 1).kind == TokenKind::Colon).then_some(i)
+                TokenKind::Colon | TokenKind::Symbol(_) => {
+                    return (self.cons_width_at(i) > 0).then_some(i)
                 }
                 TokenKind::LParen
                 | TokenKind::LBrace

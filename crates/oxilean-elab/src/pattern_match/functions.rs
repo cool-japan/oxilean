@@ -607,6 +607,14 @@ pub fn surface_to_placeholder(surf: &SurfaceExpr) -> Expr {
             Node::new(surface_to_placeholder(&base.value)),
         ),
         SurfaceExpr::Hole => Expr::Sort(Level::succ(Level::zero())),
+        // a notation converts as its expansion; one without a usable
+        // expansion falls back to the placeholder like the other complex forms
+        // (this conversion is a placeholder by contract; the elaborator
+        // proper, `elaborate_notation`, reports the expansion error)
+        SurfaceExpr::Notation(n) => match n.expand() {
+            Ok(e) => surface_to_placeholder(&e.value),
+            Err(_) => Expr::Sort(Level::succ(Level::zero())),
+        },
         _ => Expr::Sort(Level::succ(Level::zero())),
     }
 }
@@ -750,6 +758,32 @@ mod tests {
     }
     fn mk_lit_pat(n: u64) -> Located<Pattern> {
         Located::new(Pattern::Lit(oxilean_parse::Literal::Nat(n)), mk_span())
+    }
+    /// A notation node converts as its expansion (`a ∈ s` is
+    /// `Membership.mem s a`), not as the placeholder.
+    #[test]
+    fn surface_to_placeholder_expands_notation() {
+        let tokens = oxilean_parse::Lexer::new("a \u{2208} s").tokenize();
+        let parsed = match oxilean_parse::Parser::new(tokens).parse_expr() {
+            Ok(e) => e,
+            Err(e) => panic!("parse failed: {e}"),
+        };
+        assert!(matches!(parsed.value, SurfaceExpr::Notation(_)));
+        // the dotted head is a projection chain, as the lexer reads
+        // `Membership.mem` today
+        let head = Expr::Proj(
+            Name::str("mem"),
+            0,
+            Node::new(Expr::Const(Name::str("Membership"), Vec::new())),
+        );
+        let expected = Expr::App(
+            Node::new(Expr::App(
+                Node::new(head),
+                Node::new(Expr::Const(Name::str("s"), Vec::new())),
+            )),
+            Node::new(Expr::Const(Name::str("a"), Vec::new())),
+        );
+        assert_eq!(surface_to_placeholder(&parsed.value), expected);
     }
     fn mk_or_pat(a: Located<Pattern>, b: Located<Pattern>) -> Located<Pattern> {
         Located::new(Pattern::Or(Box::new(a), Box::new(b)), mk_span())

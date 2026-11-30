@@ -161,6 +161,28 @@ mod tests {
         assert!(table.get("Not").is_some());
     }
     #[test]
+    fn test_notation_tables_come_from_the_core_syntax_environment() {
+        // The symbols and precedences are those of Lean's own commands in
+        // the parser's core table (`infixr:35 " ∧ " => And`,
+        // `notation:max "¬" p:40 => Not p`), not a second list.
+        let table = NotationTable::standard();
+        let and = table.get("And").expect("And has a notation");
+        assert_eq!(and.symbol, "\u{2227}");
+        assert_eq!(and.precedence, 35);
+        let add = table.get("HAdd.hAdd").expect("HAdd.hAdd has a notation");
+        assert_eq!(
+            (add.symbol.as_str(), add.precedence, add.left_assoc),
+            ("+", 65, true)
+        );
+        let not = table.get("Not").expect("Not has a notation");
+        assert!(not.is_prefix);
+        assert_eq!(not.symbol, "\u{ac}");
+        let reg = NotationRegistry::with_standard_notations();
+        let add = reg.lookup("HAdd.hAdd").expect("HAdd.hAdd is registered");
+        assert_eq!(add.template, "{0} + {1}");
+        assert_eq!(add.arity, 2);
+    }
+    #[test]
     fn test_abbreviation_nat() {
         let zero = Expr::Lit(oxilean_kernel::Literal::nat(0));
         assert_eq!(AbbreviationDetector::try_nat_literal(&zero), Some(0));
@@ -705,6 +727,18 @@ fn collect_fvars_surface_impl(expr: &SurfaceExpr, acc: &mut HashSet<String>) {
             collect_fvars_surface_impl(&val.value, acc);
             collect_fvars_surface_impl(&body.value, acc);
         }
+        SurfaceExpr::Notation(n) => match n.expand() {
+            // The names a notation uses are those of its expansion: the
+            // arguments substituted into the right-hand side, whose own
+            // binders are hygienic (`x✝`). Without a usable expansion, the
+            // arguments (an elaboration of the node reports the error).
+            Ok(e) => collect_fvars_surface_impl(&e.value, acc),
+            Err(_) => {
+                for a in &n.args {
+                    collect_fvars_surface_impl(&a.value, acc);
+                }
+            }
+        },
         _ => {}
     }
 }
@@ -749,6 +783,13 @@ pub fn surface_expr_size(expr: &SurfaceExpr) -> usize {
             1 + items
                 .iter()
                 .map(|i| surface_expr_size(&i.value))
+                .sum::<usize>()
+        }
+        SurfaceExpr::Notation(n) => {
+            1 + n
+                .args
+                .iter()
+                .map(|a| surface_expr_size(&a.value))
                 .sum::<usize>()
         }
         _ => 1,
@@ -1260,5 +1301,44 @@ mod delab_extended_tests {
     fn test_surface_prec_var() {
         let v = SurfaceExpr::Var("x".to_owned());
         assert_eq!(surface_prec(&v), Prec::Atom);
+    }
+}
+
+#[cfg(test)]
+mod notation_expansion_tests {
+    use super::*;
+    /// The value of `def t := {term}` after the notation command `cmd`
+    /// (a `Notation` node).
+    fn notation_value(cmd: &str, term: &str) -> oxilean_parse::Located<oxilean_parse::SurfaceExpr> {
+        let src = format!("{cmd}\ndef t := {term}\n");
+        let mut parser = oxilean_parse::Parser::from_source(&src);
+        let mut value = None;
+        while !parser.is_eof() {
+            match parser.parse_decl() {
+                Ok(d) => {
+                    if let oxilean_parse::Decl::Definition { val, .. } = d.value {
+                        value = Some(val);
+                    }
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
+        let Some(value) = value else {
+            panic!("no definition in {src}");
+        };
+        assert!(matches!(
+            value.value,
+            oxilean_parse::SurfaceExpr::Notation(_)
+        ));
+        value
+    }
+    /// `N z, z` expands to `fun z => z`: `z` is bound by the expansion.
+    const BINDER_NOTATION: &str = "notation \"N\" x \",\" b => fun x => b";
+    #[test]
+    fn free_vars_of_a_notation_are_those_of_its_expansion() {
+        let val = notation_value(BINDER_NOTATION, "N z, z");
+        assert!(!collect_free_vars_surface(&val.value).contains("z"));
+        let val = notation_value(BINDER_NOTATION, "N z, w");
+        assert!(collect_free_vars_surface(&val.value).contains("w"));
     }
 }

@@ -276,8 +276,8 @@ impl Default for OxiLean {
 /// Parse source with per-declaration error recovery.
 /// Collects successfully parsed declarations; appends error messages for failures.
 fn parse_source_recovering(source: &str, errors: &mut Vec<String>) -> Vec<Located<Decl>> {
-    let tokens = Lexer::new(source).tokenize();
-    let mut parser = Parser::new(tokens);
+    // From the source: a notation command applies to the rest of the file.
+    let mut parser = Parser::from_source(source);
     let mut decls = Vec::new();
 
     while !parser.is_eof() {

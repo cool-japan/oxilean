@@ -441,12 +441,22 @@ impl ReplFormatter {
 pub struct ReplParser {
     /// Input line
     input: String,
+    /// The syntax environment the input is lexed and parsed in
+    env: crate::notation_system::SyntaxEnv,
 }
 impl ReplParser {
     /// Create a new REPL parser.
     #[allow(missing_docs)]
     pub fn new(input: String) -> Self {
-        Self { input }
+        Self::with_env(input, &crate::notation_system::SyntaxEnv::core())
+    }
+    /// Create a REPL parser that lexes and parses `input` in `env` (the
+    /// notations the session has declared so far).
+    pub fn with_env(input: String, env: &crate::notation_system::SyntaxEnv) -> Self {
+        Self {
+            input,
+            env: env.clone(),
+        }
     }
     /// Parse a REPL command.
     #[allow(missing_docs)]
@@ -523,16 +533,14 @@ impl ReplParser {
     }
     /// Parse an expression from a string.
     fn parse_expr_from_str(&self, s: &str) -> Result<Located<SurfaceExpr>, ParseError> {
-        let mut lexer = Lexer::new(s);
+        let mut lexer = Lexer::with_env(s, &self.env);
         let tokens = lexer.tokenize();
-        let mut parser = Parser::new(tokens);
+        let mut parser = Parser::with_env(tokens, &self.env);
         parser.parse_expr()
     }
     /// Parse a declaration from a string.
     fn parse_decl_from_str(&self, s: &str) -> Result<Located<Decl>, ParseError> {
-        let mut lexer = Lexer::new(s);
-        let tokens = lexer.tokenize();
-        let mut parser = Parser::new(tokens);
+        let mut parser = Parser::from_source_with_env(s, &self.env);
         parser.parse_decl()
     }
 }

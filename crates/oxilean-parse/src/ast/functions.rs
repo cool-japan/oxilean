@@ -120,11 +120,6 @@ mod tests {
         assert_eq!(format!("{}", Visibility::Private), "private");
     }
     #[test]
-    fn test_fixity_display() {
-        assert_eq!(format!("{}", Fixity::InfixLeft), "infixl");
-        assert_eq!(format!("{}", Fixity::Prefix), "prefix");
-    }
-    #[test]
     fn test_prec_ordering() {
         assert!(Prec::MUL > Prec::ADD);
         assert!(Prec::APP > Prec::MUL);
@@ -133,16 +128,6 @@ mod tests {
     fn test_prec_tighter() {
         let p = Prec::ADD;
         assert_eq!(p.tighter().value(), p.value() + 1);
-    }
-    #[test]
-    fn test_notation_entry_is_infix() {
-        let e = NotationEntry::new("+", "HAdd.hAdd", Fixity::InfixLeft, Prec::ADD);
-        assert!(e.is_infix());
-    }
-    #[test]
-    fn test_notation_entry_deprecated() {
-        let e = NotationEntry::new("+", "HAdd.hAdd", Fixity::InfixLeft, Prec::ADD).deprecated();
-        assert!(e.deprecated);
     }
     #[test]
     fn test_import_decl_dotted_path() {
@@ -259,47 +244,11 @@ mod extra_tests {
         assert_eq!(format!("{}", AstNodeKind::DefDecl), "def");
     }
     #[test]
-    fn test_operator_table_register_and_lookup() {
-        let mut table = OperatorTable::new();
-        let e = NotationEntry::new("+", "HAdd.hAdd", Fixity::InfixLeft, Prec::ADD);
-        table.register(e);
-        let results = table.lookup("+");
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].symbol, "+");
-    }
-    #[test]
-    fn test_operator_table_empty_lookup() {
-        let table = OperatorTable::new();
-        assert!(table.lookup("*").is_empty());
-    }
-    #[test]
-    fn test_operator_table_len() {
-        let mut table = OperatorTable::new();
-        table.register(NotationEntry::new("+", "Add", Fixity::InfixLeft, Prec::ADD));
-        table.register(NotationEntry::new("*", "Mul", Fixity::InfixLeft, Prec::MUL));
-        assert_eq!(table.len(), 2);
-    }
-    #[test]
-    fn test_operator_table_infix_entries() {
-        let mut table = OperatorTable::new();
-        table.register(NotationEntry::new("+", "Add", Fixity::InfixLeft, Prec::ADD));
-        table.register(NotationEntry::new("-", "Neg", Fixity::Prefix, Prec::ADD));
-        let infixes = table.infix_entries();
-        assert_eq!(infixes.len(), 1);
-    }
-    #[test]
     fn test_scope_decl_open_display() {
         let s = ScopeDecl::Open(vec!["Nat".to_string(), "List".to_string()]);
         let txt = format!("{}", s);
         assert!(txt.contains("open"));
         assert!(txt.contains("Nat"));
-    }
-    #[test]
-    fn test_notation_entry_display() {
-        let e = NotationEntry::new("^", "HPow.hPow", Fixity::InfixRight, Prec::new(75));
-        let s = format!("{}", e);
-        assert!(s.contains("^"));
-        assert!(s.contains("HPow.hPow"));
     }
     #[test]
     fn test_attr_arg_list() {

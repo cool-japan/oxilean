@@ -123,6 +123,22 @@ impl Parser {
             TokenKind::LParen | TokenKind::LBrace | TokenKind::LStrictBrace | TokenKind::LBracket
         )
     }
+    /// A binder name: an identifier that is not a token of the environment.
+    /// Lean's `binderIdent` is `ident <|> hole`, and an identifier-shaped
+    /// token (`π` after `notation "π" => …`) is no identifier: `def t (π :
+    /// Nat)` is an error there.
+    pub(super) fn parse_binder_ident(&mut self) -> Result<String, ParseError> {
+        if let TokenKind::Ident(name) = &self.current().kind {
+            if self.env.is_token(name) {
+                return Err(ParseError::unexpected(
+                    vec!["identifier".to_string()],
+                    self.current().kind.clone(),
+                    self.current().span.clone(),
+                ));
+            }
+        }
+        self.parse_ident()
+    }
     /// The binders of a term or of `variable`: see [`BinderStops::TERM`].
     pub(super) fn parse_term_binders(&mut self) -> Result<Vec<Binder>, ParseError> {
         self.parse_binder_list(BinderStops::TERM)
@@ -150,8 +166,12 @@ impl Parser {
                 | TokenKind::LBrace
                 | TokenKind::LStrictBrace
                 | TokenKind::LBracket => self.parse_binder_bracket_group(&mut binders)?,
+                // An identifier-shaped token of the environment is no binder
+                // name: it ends the binders, as Lean's `binderIdent` fails
+                // on it.
                 TokenKind::Ident(s)
-                    if !(stops.in_declaration && (s == "extends" || s == "deriving")) =>
+                    if !(stops.in_declaration && (s == "extends" || s == "deriving"))
+                        && !self.env.is_token(s) =>
                 {
                     let name = self.parse_ident()?;
                     binders.push(Binder {

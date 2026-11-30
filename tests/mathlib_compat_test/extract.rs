@@ -382,12 +382,8 @@ pub(super) fn mark_line_break(text: &mut String, line_break: Option<LineBreak>) 
             }
             text.push(';');
         }
-        Some(LineBreak::NextTactic) => {
-            if !text.trim_end().ends_with(';') {
-                text.push(';');
-            }
-        }
-        None => {}
+        Some(LineBreak::NextTactic) if !text.trim_end().ends_with(';') => text.push(';'),
+        Some(LineBreak::NextTactic) | None => {}
     }
 }
 
@@ -483,12 +479,13 @@ impl StatementScanner {
                 // A tactic block is not part of the statement: its `:=`,
                 // `;` and `|` are its own. It ends with the bracket around
                 // it or at a line break, see `line_break`.
-                _ if self.in_tactic_block() => {
-                    if is_word_start(c) {
-                        i = word_end(chars, i);
-                        continue;
-                    }
+                _ if self.in_tactic_block() && is_word_start(c) => {
+                    i = word_end(chars, i);
+                    continue;
                 }
+                // Any other character of a tactic block is passed over: the
+                // arms below read the statement, not the block.
+                _ if self.in_tactic_block() => {}
                 ':' if chars.get(i + 1) == Some(&'=') => {
                     let depth = self.depth;
                     if let Some(at) = self.pending.iter().rposition(|b| b.depth == depth) {
@@ -516,11 +513,10 @@ impl StatementScanner {
                         return Some(i);
                     }
                 }
-                ';' => {
-                    if self.open.last().is_some_and(|b| b.depth == self.depth) {
-                        self.open.pop();
-                    }
+                ';' if self.open.last().is_some_and(|b| b.depth == self.depth) => {
+                    self.open.pop();
                 }
+                ';' => {}
                 _ if is_word_start(c) => {
                     let end = word_end(chars, i);
                     let word: String = chars[i..end].iter().collect();
@@ -1192,7 +1188,7 @@ pub(super) fn extract_decls(content: &str) -> Vec<ExtractedDecl> {
             if first_word(trimmed).0 == "end" {
                 mutual = None;
             }
-        } else if !mutual.is_some_and(|column| column.is_none_or(|c| c == indent)) {
+        } else if mutual.is_none_or(|column| column.is_some_and(|c| c != indent)) {
             index += 1;
             continue;
         }

@@ -6,7 +6,7 @@
 //! the statement is irrelevant) and checks that the normalized text parses
 //! to the end of the input and keeps the operands of the rewritten notation.
 
-use super::corpus::assert_normalizes;
+use super::corpus::{assert_lex_error_normalizes, assert_normalizes};
 
 #[test]
 fn carrier_lift_prefix() {
@@ -76,9 +76,12 @@ fn kleene_star_postfix_after_closing_bracket() {
         &["a_Star_Star = a_Star"],
         &["∗"],
     );
+    // W6: `separate_glued_arguments` puts a space before an application argument glued to
+    // the term before it (`(singleton b)_Star` → `(singleton b) _Star`); Lean's application needs whitespace before each argument.
+    // Same reading as before (the head applied to the postfix word `_Star`, which binds tighter than `*` as before), every operand kept.
     assert_normalizes(
         "theorem pumping_lemma [Fintype σ] {x : List α} (hx : x ∈ M.accepts) : ∃ a b c, x = a ++ b ++ c ∧ b ≠ [] ∧ {a} * {b}∗ * {c} ≤ M.accepts := by",
-        &["(singleton a) * (singleton b)_Star * (singleton c)"],
+        &["(singleton a) * (singleton b) _Star * (singleton c)"],
         &[],
     );
 }
@@ -163,8 +166,13 @@ fn torsor_vadd_and_vsub() {
         &["dist x y = (Norm (x  VSub  y))"],
         &["ᵥ"],
     );
-    assert_normalizes(
+    // W6: the normalizer turns the `↑` of Mathlib's `↑ₐ` (`algebraMap`) into `coe` and leaves
+    // `ₐ` after a space. The lexer before W6 read `ₐ` as an identifier; Lean's tokenizer: `ₐ` is a subscript letter (`isSubScriptAlnum`), it may continue an identifier
+    // (`isIdRest`) but not start one (`isIdFirst`), and no token starts with it.
+    // The `+ᵥ` rewrite under test is still checked on the normalized text.
+    assert_lex_error_normalizes(
         "theorem vadd_eq (a : A) (r : R) : r +ᵥ σ a = σ (↑ₐ r + a) := sorry",
+        'ₐ',
         &["r  VAdd  σ a = σ ("],
         &["+ᵥ"],
     );

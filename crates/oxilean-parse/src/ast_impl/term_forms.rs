@@ -221,6 +221,7 @@ impl SurfaceExpr {
                 .collect(),
             SurfaceExpr::LamAlts(alts) => alts.iter().map(|a| &a.rhs).collect(),
             SurfaceExpr::LetPattern(b) => b.ty.iter().chain([&b.val, &b.body]).collect(),
+            SurfaceExpr::Notation(n) => n.args.iter().collect(),
         }
     }
     /// The direct subexpressions, mutably, in the order of
@@ -290,6 +291,7 @@ impl SurfaceExpr {
                 let PatternLet { ty, val, body, .. } = &mut **b;
                 ty.iter_mut().chain([val, body]).collect()
             }
+            SurfaceExpr::Notation(n) => n.args.iter_mut().collect(),
         }
     }
     /// Whether this is one of the block terms of this module (`MultiMatch`,

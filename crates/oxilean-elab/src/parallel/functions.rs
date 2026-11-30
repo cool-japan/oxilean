@@ -99,6 +99,18 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
                 }
             }
             SurfaceExpr::StringInterp(_parts) => {}
+            SurfaceExpr::Notation(n) => match n.expand() {
+                // The names a notation uses are those of its expansion: the
+                // arguments substituted into the right-hand side, whose own
+                // binders are hygienic (`x✝`). Without a usable expansion, the
+                // arguments (an elaboration of the node reports the error).
+                Ok(e) => collect_expr(&e.value, out),
+                Err(_) => {
+                    for a in &n.args {
+                        collect_expr(&a.value, out);
+                    }
+                }
+            },
             other if other.is_block_term() => {
                 for c in other.children() {
                     collect_expr(&c.value, out);
@@ -892,5 +904,55 @@ mod parallel_batch_tests {
             task_id: TaskId::new(42),
         };
         assert_eq!(o.task_id(), TaskId::new(42));
+    }
+}
+
+#[cfg(test)]
+mod notation_expansion_tests {
+    use super::*;
+    /// The value of `def t := {term}` after the notation command `cmd`
+    /// (a `Notation` node).
+    fn notation_value(cmd: &str, term: &str) -> oxilean_parse::Located<oxilean_parse::SurfaceExpr> {
+        let src = format!("{cmd}\ndef t := {term}\n");
+        let mut parser = oxilean_parse::Parser::from_source(&src);
+        let mut value = None;
+        while !parser.is_eof() {
+            match parser.parse_decl() {
+                Ok(d) => {
+                    if let oxilean_parse::Decl::Definition { val, .. } = d.value {
+                        value = Some(val);
+                    }
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
+        let Some(value) = value else {
+            panic!("no definition in {src}");
+        };
+        assert!(matches!(
+            value.value,
+            oxilean_parse::SurfaceExpr::Notation(_)
+        ));
+        value
+    }
+    #[test]
+    fn decl_refs_include_the_names_of_the_expansion() {
+        // `K` stands for `konst a a`: the reference to `konst` is in the
+        // expansion only.
+        assert!(matches!(
+            notation_value("notation \"K\" a => konst a a", "K y").value,
+            oxilean_parse::SurfaceExpr::Notation(_)
+        ));
+        let mut parser =
+            oxilean_parse::Parser::from_source("notation \"K\" a => konst a a\ndef t := K y\n");
+        let mut refs = HashSet::new();
+        while !parser.is_eof() {
+            match parser.parse_decl() {
+                Ok(d) => collect_decl_refs(&d.value, &mut refs),
+                Err(e) => panic!("{e}"),
+            }
+        }
+        assert!(refs.contains("konst"), "{refs:?}");
+        assert!(refs.contains("y"), "{refs:?}");
     }
 }

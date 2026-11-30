@@ -105,10 +105,10 @@ pub fn analyze_document_incremental(
 /// input.  Non-EOF errors cause the current declaration to be skipped
 /// after advancing one token to prevent an infinite loop.
 pub fn parse_decls_from_source(source: &str) -> Vec<oxilean_parse::Located<oxilean_parse::Decl>> {
-    use oxilean_parse::{Lexer, Parser};
+    use oxilean_parse::Parser;
 
-    let tokens = Lexer::new(source).tokenize();
-    let mut parser = Parser::new(tokens);
+    // From the source: a notation command applies to the rest of the file.
+    let mut parser = Parser::from_source(source);
     let mut decls = Vec::new();
 
     loop {
@@ -362,9 +362,8 @@ pub fn elaborate_document(
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let mut env = Environment::new();
 
-    let mut lexer = Lexer::new(content);
-    let tokens = lexer.tokenize();
-    let mut parser = Parser::new(tokens);
+    // From the source: a notation command applies to the rest of the file.
+    let mut parser = Parser::from_source(content);
 
     loop {
         if parser.is_eof() {
@@ -389,6 +388,11 @@ pub fn elaborate_document(
         };
 
         let inner_decl = &surface_decl.value;
+        // A notation command has no kernel declaration: the parser has
+        // applied it to the rest of the file.
+        if matches!(inner_decl, oxilean_parse::Decl::NotationDecl { .. }) {
+            continue;
+        }
 
         // Elaborate: surface syntax → PendingDecl
         let pending = match elab_decl_impl(&env, inner_decl) {

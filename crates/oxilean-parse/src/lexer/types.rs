@@ -2,6 +2,14 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use std::collections::VecDeque;
+
+use super::read::{
+    is_id_first, is_id_rest, read_field_idx, read_raw_ident, read_token, skip_whitespace, Lexeme,
+    LexemeKind,
+};
+use crate::notation_system::SyntaxEnv;
+use crate::tokens::keys::kind_of_lexeme;
 use crate::tokens::{Span, StringPart, Token, TokenKind};
 
 /// A lexer mode stack.
@@ -44,17 +52,17 @@ impl LexerModeStack {
         self.stack.len()
     }
 }
-/// Lexer for tokenizing OxiLean source code.
+/// Lexer for tokenizing OxiLean source code with Lean 4's tokenizer rules
+/// (D2): see [`super::read`] for the rules and the functions that read one
+/// token at an offset. The lexer is a loop over [`read_token`] plus the one
+/// piece of context Lean's parser supplies after a `.` that is a token of its
+/// own: a field index (`h.1`) or a raw identifier (`(e).end`, `.inl`).
 ///
-/// Supports:
-/// - Keywords and identifiers (including Unicode letters: Greek, math symbols)
-/// - Number literals: decimal, hex (`0x`), binary (`0b`), octal (`0o`)
-/// - Float literals: `3.14`, `1.0e10`, `1.5e-3`
-/// - String literals with enhanced escape sequences (`\u{1234}`, `\x41`, `\0`)
-/// - Char literals: `'a'`, `'\n'`, `'\x41'`
-/// - Interpolated strings: `s!"hello {name}"`
-/// - Doc comments: `/-- ... -/` (block) and `--- ...` (line)
-/// - Operators: `>=`, `..`, `=>`, `<-`, `->`, etc.
+/// A dotted identifier (one identifier for Lean) is emitted as
+/// `Ident` `.` `Ident` …, with touching spans; the parts after the first
+/// are never keywords. On top of Lean's tokens the lexer reads OxiLean's doc
+/// comments (`/-- … -/`, `--- …`) and interpolated strings (`s!"…{e}…"`).
+/// Spans are character offsets.
 pub struct Lexer {
     /// Input source code
     input: Vec<char>,
@@ -64,16 +72,54 @@ pub struct Lexer {
     line: usize,
     /// Current column (1-indexed)
     column: usize,
+    /// The syntax environment whose token table decides the symbolic tokens
+    env: SyntaxEnv,
+    /// Tokens already read but not yet returned (the rest of a dotted
+    /// identifier).
+    pending: VecDeque<Token>,
+    /// After a `.` token: whether whitespace came before that dot (rule 9).
+    after_dot: Option<bool>,
 }
 impl Lexer {
-    /// Create a new lexer from source code.
+    /// Create a new lexer from source code, with the core syntax environment.
     pub fn new(input: &str) -> Self {
+        Self::with_env(input, &SyntaxEnv::core())
+    }
+    /// Create a lexer whose symbolic tokens come from `env`'s token table.
+    pub fn with_env(input: &str, env: &SyntaxEnv) -> Self {
         Self {
             input: input.chars().collect(),
             pos: 0,
             line: 1,
             column: 1,
+            env: env.clone(),
+            pending: VecDeque::new(),
+            after_dot: None,
         }
+    }
+    /// Create a lexer that starts at character offset `offset` of `input`,
+    /// at the given line and column (to re-lex the rest of a file after its
+    /// token table changed).
+    pub fn with_env_at(
+        input: &str,
+        env: &SyntaxEnv,
+        offset: usize,
+        line: usize,
+        column: usize,
+    ) -> Self {
+        let mut lexer = Self::with_env(input, env);
+        lexer.pos = offset.min(lexer.input.len());
+        lexer.line = line;
+        lexer.column = column;
+        lexer
+    }
+    /// The current character offset.
+    pub fn offset(&self) -> usize {
+        self.pos
+    }
+    /// The environment whose token table the lexer uses.
+    pub fn env(&self) -> &SyntaxEnv {
+        &self.env
     }
     /// Get the current character without consuming it.
     fn peek(&self) -> Option<char> {
@@ -95,73 +141,36 @@ impl Lexer {
         }
         Some(ch)
     }
-    /// Skip whitespace and comments (but not doc comments).
-    fn skip_whitespace(&mut self) {
-        while let Some(ch) = self.peek() {
-            if ch.is_whitespace() {
-                self.advance();
-            } else if ch == '-' && self.peek_ahead(1) == Some('-') {
-                if self.peek_ahead(2) == Some('-') {
-                    break;
-                }
-                self.advance();
-                self.advance();
-                while let Some(ch) = self.peek() {
-                    if ch == '\n' {
-                        break;
-                    }
-                    self.advance();
-                }
-            } else if ch == '/' && self.peek_ahead(1) == Some('-') {
-                if self.peek_ahead(2) == Some('-') {
-                    break;
-                }
-                self.advance();
-                self.advance();
-                let mut depth = 1;
-                while depth > 0 {
-                    match self.peek() {
-                        Some('/') if self.peek_ahead(1) == Some('-') => {
-                            self.advance();
-                            self.advance();
-                            depth += 1;
-                        }
-                        Some('-') if self.peek_ahead(1) == Some('/') => {
-                            self.advance();
-                            self.advance();
-                            depth -= 1;
-                        }
-                        Some(_) => {
-                            self.advance();
-                        }
-                        None => break,
-                    }
-                }
-            } else {
-                break;
-            }
-        }
+    /// Advance to the character offset `end`.
+    fn advance_to(&mut self, end: usize) {
+        while self.pos < end && self.advance().is_some() {}
     }
-    /// Lex a line doc comment: `--- ...` (everything until newline).
-    fn lex_line_doc_comment(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        self.advance();
-        self.advance();
-        self.advance();
-        if self.peek() == Some(' ') {
-            self.advance();
-        }
-        let mut s = String::new();
-        while let Some(ch) = self.peek() {
-            if ch == '\n' {
-                break;
+    /// The line and column of the character offset `at` (not before the
+    /// current position).
+    fn line_col_at(&self, at: usize) -> (usize, usize) {
+        let (mut line, mut col) = (self.line, self.column);
+        for c in &self.input[self.pos..at.min(self.input.len())] {
+            if *c == '\n' {
+                line += 1;
+                col = 1;
+            } else {
+                col += 1;
             }
-            s.push(ch);
-            self.advance();
         }
-        Token::new(
-            TokenKind::DocComment(s),
-            Span::new(start, self.pos, start_line, start_col),
-        )
+        (line, col)
+    }
+    /// A token for the characters `start..end`, at the current position
+    /// (which must be `start`); the lexer moves past it.
+    fn emit(&mut self, kind: TokenKind, end: usize) -> Token {
+        let (start, line, col) = (self.pos, self.line, self.column);
+        self.advance_to(end);
+        Token::new(kind, Span::new(start, self.pos, line, col))
+    }
+    /// A token for `start..end` further ahead (a later part of a dotted
+    /// identifier), without moving.
+    fn token_at(&self, kind: TokenKind, start: usize, end: usize) -> Token {
+        let (line, col) = self.line_col_at(start);
+        Token::new(kind, Span::new(start, end, line, col))
     }
     /// Lex a block doc comment: `/-- ... -/`.
     fn lex_block_doc_comment(
@@ -209,419 +218,17 @@ impl Lexer {
             Span::new(start, self.pos, start_line, start_col),
         )
     }
-    /// Lex an identifier or keyword.
-    /// Identifiers can contain Unicode letters (Greek, mathematical symbols, etc.),
-    /// digits, underscores, and primes.
-    fn lex_ident(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        let mut s = String::new();
-        if self.peek() == Some('_')
-            && !self
-                .peek_ahead(1)
-                .is_some_and(|c| c.is_alphanumeric() || c == '_')
-        {
-            self.advance();
-            return Token::new(
-                TokenKind::Underscore,
-                Span::new(start, self.pos, start_line, start_col),
-            );
-        }
-        while let Some(ch) = self.peek() {
-            if ch.is_alphanumeric() || ch == '_' || ch == '\'' {
-                s.push(ch);
-                self.advance();
-            } else {
-                break;
-            }
-        }
-        let kind = match s.as_str() {
-            "axiom" => TokenKind::Axiom,
-            "definition" | "def" => TokenKind::Definition,
-            "theorem" => TokenKind::Theorem,
-            "lemma" => TokenKind::Lemma,
-            "opaque" => TokenKind::Opaque,
-            "inductive" => TokenKind::Inductive,
-            "structure" => TokenKind::Structure,
-            "class" => TokenKind::Class,
-            "instance" => TokenKind::Instance,
-            "namespace" => TokenKind::Namespace,
-            "section" => TokenKind::Section,
-            "variable" => TokenKind::Variable,
-            "variables" => TokenKind::Variables,
-            "parameter" => TokenKind::Parameter,
-            "parameters" => TokenKind::Parameters,
-            "constant" => TokenKind::Constant,
-            "constants" => TokenKind::Constants,
-            "end" => TokenKind::End,
-            "import" => TokenKind::Import,
-            "export" => TokenKind::Export,
-            "open" => TokenKind::Open,
-            "attribute" => TokenKind::Attribute,
-            "return" => TokenKind::Return,
-            "Type" => TokenKind::Type,
-            "Prop" => TokenKind::Prop,
-            "Sort" => TokenKind::Sort,
-            "fun" => TokenKind::Fun,
-            "forall" => TokenKind::Forall,
-            "let" => TokenKind::Let,
-            "in" => TokenKind::In,
-            "if" => TokenKind::If,
-            "then" => TokenKind::Then,
-            "else" => TokenKind::Else,
-            "match" => TokenKind::Match,
-            "with" => TokenKind::With,
-            "do" => TokenKind::Do,
-            "have" => TokenKind::Have,
-            "suffices" => TokenKind::Suffices,
-            "show" => TokenKind::Show,
-            "where" => TokenKind::Where,
-            "from" => TokenKind::From,
-            "by" => TokenKind::By,
-            "exists" => TokenKind::Exists,
-            _ => TokenKind::Ident(s),
-        };
-        Token::new(kind, Span::new(start, self.pos, start_line, start_col))
-    }
-    /// Lex a quoted identifier `«…»`: an identifier whose text is
-    /// everything between the guillemets, as in Lean 4 (`«Type»` is the
-    /// identifier `Type`, `«a b»` the identifier `a b`). The text is never a
-    /// keyword. Without a closing `»` on the rest of the input the token is
-    /// an error.
-    fn lex_quoted_ident(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        self.advance();
-        let mut s = String::new();
-        while let Some(ch) = self.peek() {
-            self.advance();
-            if ch == '\u{BB}' {
-                return Token::new(
-                    TokenKind::Ident(s),
-                    Span::new(start, self.pos, start_line, start_col),
-                );
-            }
-            s.push(ch);
-        }
-        Token::new(
-            TokenKind::Error("unterminated quoted identifier \u{AB}".to_string()),
-            Span::new(start, self.pos, start_line, start_col),
-        )
-    }
-    /// Lex a hex number literal: `0x1A3F`.
-    fn lex_hex_number(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        let mut num = 0u64;
-        let mut has_digits = false;
-        while let Some(ch) = self.peek() {
-            if let Some(d) = ch.to_digit(16) {
-                num = num.wrapping_mul(16).wrapping_add(d as u64);
-                has_digits = true;
-                self.advance();
-            } else if ch == '_' {
-                self.advance();
-            } else {
-                break;
-            }
-        }
-        if !has_digits {
-            return Token::new(
-                TokenKind::Error("expected hex digits after 0x".to_string()),
-                Span::new(start, self.pos, start_line, start_col),
-            );
-        }
-        Token::new(
-            TokenKind::Nat(num),
-            Span::new(start, self.pos, start_line, start_col),
-        )
-    }
-    /// Lex a binary number literal: `0b1010`.
-    fn lex_bin_number(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        let mut num = 0u64;
-        let mut has_digits = false;
-        while let Some(ch) = self.peek() {
-            match ch {
-                '0' => {
-                    num = num.wrapping_mul(2);
-                    has_digits = true;
-                    self.advance();
-                }
-                '1' => {
-                    num = num.wrapping_mul(2).wrapping_add(1);
-                    has_digits = true;
-                    self.advance();
-                }
-                '_' => {
-                    self.advance();
-                }
-                _ => break,
-            }
-        }
-        if !has_digits {
-            return Token::new(
-                TokenKind::Error("expected binary digits after 0b".to_string()),
-                Span::new(start, self.pos, start_line, start_col),
-            );
-        }
-        Token::new(
-            TokenKind::Nat(num),
-            Span::new(start, self.pos, start_line, start_col),
-        )
-    }
-    /// Lex an octal number literal: `0o17`.
-    fn lex_oct_number(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        let mut num = 0u64;
-        let mut has_digits = false;
-        while let Some(ch) = self.peek() {
-            if let Some(d) = ch.to_digit(8) {
-                num = num.wrapping_mul(8).wrapping_add(d as u64);
-                has_digits = true;
-                self.advance();
-            } else if ch == '_' {
-                self.advance();
-            } else {
-                break;
-            }
-        }
-        if !has_digits {
-            return Token::new(
-                TokenKind::Error("expected octal digits after 0o".to_string()),
-                Span::new(start, self.pos, start_line, start_col),
-            );
-        }
-        Token::new(
-            TokenKind::Nat(num),
-            Span::new(start, self.pos, start_line, start_col),
-        )
-    }
-    /// Lex a number (decimal integer or float, or hex/bin/oct).
-    fn lex_number(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        if self.peek() == Some('0') {
-            match self.peek_ahead(1) {
-                Some('x') | Some('X') => {
-                    self.advance();
-                    self.advance();
-                    return self.lex_hex_number(start, start_line, start_col);
-                }
-                Some('b') | Some('B') => {
-                    self.advance();
-                    self.advance();
-                    return self.lex_bin_number(start, start_line, start_col);
-                }
-                Some('o') | Some('O') => {
-                    self.advance();
-                    self.advance();
-                    return self.lex_oct_number(start, start_line, start_col);
-                }
-                _ => {}
-            }
-        }
-        let mut int_str = String::new();
-        while let Some(ch) = self.peek() {
-            if ch.is_ascii_digit() {
-                int_str.push(ch);
-                self.advance();
-            } else if ch == '_' && self.peek_ahead(1).is_some_and(|c| c.is_ascii_digit()) {
-                self.advance();
-            } else {
-                break;
-            }
-        }
-        let is_float =
-            self.peek() == Some('.') && self.peek_ahead(1).is_some_and(|c| c.is_ascii_digit());
-        if is_float {
-            self.advance();
-            let mut frac_str = String::new();
-            frac_str.push_str(&int_str);
-            frac_str.push('.');
-            while let Some(ch) = self.peek() {
-                if ch.is_ascii_digit() {
-                    frac_str.push(ch);
-                    self.advance();
-                } else {
-                    break;
-                }
-            }
-            if self.peek() == Some('e') || self.peek() == Some('E') {
-                frac_str.push('e');
-                self.advance();
-                if let Some(sign @ ('+' | '-')) = self.peek() {
-                    self.advance();
-                    frac_str.push(sign);
-                }
-                while let Some(ch) = self.peek() {
-                    if ch.is_ascii_digit() {
-                        frac_str.push(ch);
-                        self.advance();
-                    } else {
-                        break;
-                    }
-                }
-            }
-            let val: f64 = frac_str.parse().unwrap_or(0.0);
-            return Token::new(
-                TokenKind::Float(val),
-                Span::new(start, self.pos, start_line, start_col),
-            );
-        }
-        if self.peek() == Some('e') || self.peek() == Some('E') {
-            let mut exp_str = String::new();
-            exp_str.push_str(&int_str);
-            exp_str.push('e');
-            self.advance();
-            if let Some(sign @ ('+' | '-')) = self.peek() {
-                self.advance();
-                exp_str.push(sign);
-            }
-            while let Some(ch) = self.peek() {
-                if ch.is_ascii_digit() {
-                    exp_str.push(ch);
-                    self.advance();
-                } else {
-                    break;
-                }
-            }
-            let val: f64 = exp_str.parse().unwrap_or(0.0);
-            return Token::new(
-                TokenKind::Float(val),
-                Span::new(start, self.pos, start_line, start_col),
-            );
-        }
-        let num: u64 = int_str.parse().unwrap_or(0);
-        Token::new(
-            TokenKind::Nat(num),
-            Span::new(start, self.pos, start_line, start_col),
-        )
-    }
     /// Parse an escape sequence inside a string or char literal.
     /// Returns the resolved character or None on error.
     fn parse_escape_char(&mut self) -> Option<char> {
-        match self.peek() {
-            Some('n') => {
-                self.advance();
-                Some('\n')
-            }
-            Some('t') => {
-                self.advance();
-                Some('\t')
-            }
-            Some('r') => {
-                self.advance();
-                Some('\r')
-            }
-            Some('\\') => {
-                self.advance();
-                Some('\\')
-            }
-            Some('"') => {
-                self.advance();
-                Some('"')
-            }
-            Some('\'') => {
-                self.advance();
-                Some('\'')
-            }
-            Some('0') => {
-                self.advance();
-                Some('\0')
-            }
-            Some('x') => {
-                self.advance();
-                let hi = self.advance().and_then(|c| c.to_digit(16))?;
-                let lo = self.advance().and_then(|c| c.to_digit(16))?;
-                let val = (hi * 16 + lo) as u8;
-                Some(val as char)
-            }
-            Some('u') => {
-                self.advance();
-                if self.peek() != Some('{') {
-                    return None;
-                }
-                self.advance();
-                let mut code = 0u32;
-                let mut has_digit = false;
-                while let Some(ch) = self.peek() {
-                    if ch == '}' {
-                        self.advance();
-                        break;
-                    }
-                    let d = ch.to_digit(16)?;
-                    code = code * 16 + d;
-                    has_digit = true;
-                    self.advance();
-                }
-                if !has_digit {
-                    return None;
-                }
-                char::from_u32(code)
-            }
-            Some(ch) => {
-                self.advance();
-                Some(ch)
-            }
-            None => None,
-        }
-    }
-    /// Lex a string literal (with enhanced escape sequences).
-    fn lex_string(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        self.advance();
-        let mut s = String::new();
-        while let Some(ch) = self.peek() {
-            if ch == '"' {
-                self.advance();
-                return Token::new(
-                    TokenKind::String(s),
-                    Span::new(start, self.pos, start_line, start_col),
-                );
-            } else if ch == '\\' {
-                self.advance();
-                if let Some(escaped) = self.parse_escape_char() {
-                    s.push(escaped);
-                } else {
-                    s.push('?');
-                }
-            } else {
-                s.push(ch);
-                self.advance();
-            }
-        }
-        Token::new(
-            TokenKind::Error("unterminated string".to_string()),
-            Span::new(start, self.pos, start_line, start_col),
-        )
-    }
-    /// Lex a char literal: `'a'`, `'\n'`, `'\x41'`, `'\u{03B1}'`.
-    fn lex_char(&mut self, start: usize, start_line: usize, start_col: usize) -> Token {
-        self.advance();
-        let ch = if self.peek() == Some('\\') {
+        let mut chars = self.input[self.pos..].iter().copied().peekable();
+        let before = self.input.len() - self.pos;
+        let c = decode_escape(&mut chars);
+        let consumed = before - chars.count();
+        for _ in 0..consumed {
             self.advance();
-            match self.parse_escape_char() {
-                Some(c) => c,
-                None => {
-                    return Token::new(
-                        TokenKind::Error("invalid escape in char literal".to_string()),
-                        Span::new(start, self.pos, start_line, start_col),
-                    );
-                }
-            }
-        } else {
-            match self.advance() {
-                Some(c) => c,
-                None => {
-                    return Token::new(
-                        TokenKind::Error("unterminated char literal".to_string()),
-                        Span::new(start, self.pos, start_line, start_col),
-                    );
-                }
-            }
-        };
-        if self.peek() == Some('\'') {
-            self.advance();
-            Token::new(
-                TokenKind::Char(ch),
-                Span::new(start, self.pos, start_line, start_col),
-            )
-        } else {
-            Token::new(
-                TokenKind::Error("unterminated char literal".to_string()),
-                Span::new(start, self.pos, start_line, start_col),
-            )
         }
+        c
     }
     /// Lex an interpolated string: `s!"hello {name}"`.
     /// Assumes `s` and `!` have NOT been consumed yet; we are at 's'.
@@ -655,7 +262,7 @@ impl Lexer {
                 let mut interp_tokens = Vec::new();
                 let mut depth = 1;
                 loop {
-                    let tok = self.next_token_raw();
+                    let tok = self.next_token();
                     match &tok.kind {
                         TokenKind::LBrace => depth += 1,
                         TokenKind::RBrace => {
@@ -687,122 +294,117 @@ impl Lexer {
             Span::new(start, self.pos, start_line, start_col),
         )
     }
-    /// Lex a single token without skipping whitespace first.
-    /// Used internally for interpolated string sub-lexing.
-    fn next_token_raw(&mut self) -> Token {
-        self.skip_whitespace();
-        let start = self.pos;
-        let start_line = self.line;
-        let start_col = self.column;
-        let Some(ch) = self.peek() else {
-            return Token::new(
-                TokenKind::Eof,
-                Span::new(start, start, start_line, start_col),
-            );
+    /// The token kind of an identifier-shaped text: a keyword of OxiLean's
+    /// grammar, `_`, or an identifier.
+    fn word_kind(text: &str) -> TokenKind {
+        keyword_kind(text).unwrap_or_else(|| TokenKind::Ident(text.to_string()))
+    }
+    /// Turn a lexeme into tokens: the first is returned, the rest (the later
+    /// parts of a dotted identifier) are queued. `raw`: the identifier was
+    /// read after a `.` and its parts are never keywords.
+    fn emit_lexeme(&mut self, lexeme: Lexeme, raw: bool) -> Token {
+        let text = lexeme.text(&self.input);
+        let kind = match &lexeme.kind {
+            LexemeKind::Ident => return self.emit_ident(&lexeme, raw),
+            LexemeKind::Token => {
+                let ident_shaped = text.chars().next().is_some_and(is_id_first)
+                    && text.chars().skip(1).all(is_id_rest);
+                if ident_shaped {
+                    Self::word_kind(&text)
+                } else {
+                    kind_of_lexeme(&text)
+                }
+            }
+            LexemeKind::Nat | LexemeKind::FieldIdx => match nat_value(&text) {
+                Some(n) => TokenKind::Nat(n),
+                // Lean's literals are unbounded; OxiLean's are 64-bit. A
+                // larger one is an error rather than a wrong value.
+                None => TokenKind::Error(format!(
+                    "natural number literal `{text}` is beyond the 64-bit range OxiLean supports"
+                )),
+            },
+            LexemeKind::Scientific => {
+                let digits: String = text.chars().filter(|c| *c != '_').collect();
+                TokenKind::Float(digits.parse().unwrap_or(0.0))
+            }
+            LexemeKind::Str => TokenKind::String(string_value(&text)),
+            LexemeKind::Char => {
+                let inner: Vec<char> = text.chars().collect();
+                let body = &inner[1..inner.len().saturating_sub(1)];
+                let mut chars = body.iter().copied().peekable();
+                match chars.next() {
+                    Some('\\') => match decode_escape(&mut chars) {
+                        Some(c) => TokenKind::Char(c),
+                        None => TokenKind::Error("invalid escape in char literal".to_string()),
+                    },
+                    Some(c) => TokenKind::Char(c),
+                    None => TokenKind::Error("empty char literal".to_string()),
+                }
+            }
+            LexemeKind::NameLit => {
+                let names: Vec<String> = lexeme.parts.iter().map(|p| p.name(&self.input)).collect();
+                TokenKind::NameLit(names.join("."))
+            }
+            LexemeKind::Error(msg) => {
+                let msg = if msg == "token expected" {
+                    match self.peek() {
+                        Some(ch) => format!("unexpected character: {ch}"),
+                        None => msg.clone(),
+                    }
+                } else {
+                    msg.clone()
+                };
+                TokenKind::Error(msg)
+            }
         };
-        if ch.is_alphabetic() || ch == '_' {
-            return self.lex_ident(start, start_line, start_col);
+        self.emit(kind, lexeme.end)
+    }
+    /// The tokens of a (dotted) identifier: the first part, then `.` and
+    /// each later part, with touching spans.
+    fn emit_ident(&mut self, lexeme: &Lexeme, raw: bool) -> Token {
+        let single = lexeme.parts.len() == 1;
+        let mut queued = Vec::new();
+        for (i, part) in lexeme.parts.iter().enumerate().skip(1) {
+            let dot_start = lexeme.parts[i - 1].end;
+            queued.push(self.token_at(TokenKind::Dot, dot_start, dot_start + 1));
+            queued.push(self.token_at(
+                TokenKind::Ident(part.name(&self.input)),
+                part.start,
+                part.end,
+            ));
         }
-        if ch == '\u{AB}' {
-            return self.lex_quoted_ident(start, start_line, start_col);
-        }
-        if ch.is_ascii_digit() {
-            return self.lex_number(start, start_line, start_col);
-        }
-        if ch == '"' {
-            return self.lex_string(start, start_line, start_col);
-        }
-        self.advance();
-        let kind = match ch {
-            '(' => TokenKind::LParen,
-            ')' => TokenKind::RParen,
-            '{' => TokenKind::LBrace,
-            '}' => TokenKind::RBrace,
-            '[' => TokenKind::LBracket,
-            ']' => TokenKind::RBracket,
-            ',' => TokenKind::Comma,
-            ';' => TokenKind::Semicolon,
-            '.' if self.peek() == Some('.') => {
-                self.advance();
-                TokenKind::DotDot
-            }
-            '.' => TokenKind::Dot,
-            '|' if self.peek() == Some('|') => {
-                self.advance();
-                TokenKind::OrOr
-            }
-            '|' => TokenKind::Bar,
-            '@' => TokenKind::At,
-            '#' => TokenKind::Hash,
-            '+' => TokenKind::Plus,
-            '-' if self.peek() == Some('>') => {
-                self.advance();
-                TokenKind::Arrow
-            }
-            '-' => TokenKind::Minus,
-            '>' if self.peek() == Some('=') => {
-                self.advance();
-                TokenKind::Ge
-            }
-            '>' => TokenKind::Gt,
-            '*' => TokenKind::Star,
-            '/' => TokenKind::Slash,
-            '%' => TokenKind::Percent,
-            '^' => TokenKind::Caret,
-            '_' => TokenKind::Underscore,
-            '?' => TokenKind::Question,
-            '!' if self.peek() == Some('=') => {
-                self.advance();
-                TokenKind::BangEq
-            }
-            '!' => TokenKind::Bang,
-            '&' if self.peek() == Some('&') => {
-                self.advance();
-                TokenKind::AndAnd
-            }
-            ':' if self.peek() == Some('=') => {
-                self.advance();
-                TokenKind::Assign
-            }
-            ':' => TokenKind::Colon,
-            '=' if self.peek() == Some('>') => {
-                self.advance();
-                TokenKind::FatArrow
-            }
-            '=' => TokenKind::Eq,
-            '<' if self.peek() == Some('-') => {
-                self.advance();
-                TokenKind::LeftArrow
-            }
-            '<' if self.peek() == Some('=') => {
-                self.advance();
-                TokenKind::Le
-            }
-            '<' => TokenKind::Lt,
-            '\u{2190}' => TokenKind::LeftArrow,
-            '\u{2264}' | '\u{2A7D}' => TokenKind::Le,
-            '\u{2265}' | '\u{2A7E}' => TokenKind::Ge,
-            '\u{2260}' => TokenKind::Ne,
-            '\u{2192}' => TokenKind::Arrow,
-            '\u{21D2}' => TokenKind::FatArrow,
-            '\u{2227}' => TokenKind::And,
-            '\u{2228}' => TokenKind::Or,
-            '\u{00AC}' => TokenKind::Not,
-            '\u{2194}' => TokenKind::Iff,
-            '\u{2200}' => TokenKind::Forall,
-            '\u{2203}' => TokenKind::Exists,
-            '\u{03BB}' => TokenKind::Fun,
-            '\u{27E8}' => TokenKind::LAngle,
-            '\u{27E9}' => TokenKind::RAngle,
-            '\u{2983}' => TokenKind::LStrictBrace,
-            '\u{2984}' => TokenKind::RStrictBrace,
-            _ => TokenKind::Error(format!("unexpected character: {}", ch)),
+        let first = lexeme.parts.first().copied();
+        let kind = match first {
+            Some(part) if part.escaped => TokenKind::Ident(part.name(&self.input)),
+            Some(part) if single && !raw => Self::word_kind(&part.name(&self.input)),
+            Some(part) => TokenKind::Ident(part.name(&self.input)),
+            None => TokenKind::Error("identifier expected".to_string()),
         };
-        Token::new(kind, Span::new(start, self.pos, start_line, start_col))
+        let end = first.map_or(lexeme.end, |p| p.end);
+        let token = self.emit(kind, end);
+        self.advance_to(lexeme.end);
+        self.pending.extend(queued);
+        token
     }
     /// Get the next token.
     pub fn next_token(&mut self) -> Token {
-        self.skip_whitespace();
+        if let Some(tok) = self.pending.pop_front() {
+            return tok;
+        }
+        let ws_start = self.pos;
+        match skip_whitespace(&self.input, self.pos) {
+            Ok(p) => self.advance_to(p),
+            Err(e) => {
+                self.after_dot = None;
+                let kind = match e.kind {
+                    LexemeKind::Error(msg) => TokenKind::Error(msg),
+                    _ => TokenKind::Error("unterminated comment".to_string()),
+                };
+                return self.emit(kind, e.end);
+            }
+        }
+        let had_ws = self.pos > ws_start || self.pos == 0;
+        let dot = self.after_dot.take();
         let start = self.pos;
         let start_line = self.line;
         let start_col = self.column;
@@ -815,122 +417,36 @@ impl Lexer {
         if ch == '/' && self.peek_ahead(1) == Some('-') && self.peek_ahead(2) == Some('-') {
             return self.lex_block_doc_comment(start, start_line, start_col);
         }
-        if ch == '-' && self.peek_ahead(1) == Some('-') && self.peek_ahead(2) == Some('-') {
-            return self.lex_line_doc_comment(start, start_line, start_col);
-        }
         if ch == 's' && self.peek_ahead(1) == Some('!') && self.peek_ahead(2) == Some('"') {
             return self.lex_interpolated_string(start, start_line, start_col);
         }
-        if ch.is_alphabetic() || ch == '_' {
-            return self.lex_ident(start, start_line, start_col);
-        }
-        if ch == '\u{AB}' {
-            return self.lex_quoted_ident(start, start_line, start_col);
-        }
-        if ch.is_ascii_digit() {
-            return self.lex_number(start, start_line, start_col);
-        }
-        if ch == '"' {
-            return self.lex_string(start, start_line, start_col);
-        }
-        if ch == '\'' {
-            let is_char_lit = if self.peek_ahead(1) == Some('\\') {
-                true
-            } else {
-                self.peek_ahead(2) == Some('\'')
-            };
-            if is_char_lit {
-                return self.lex_char(start, start_line, start_col);
+        // Rule 9: right after a `.` token, a field index (only when the dot
+        // touches the term before it) or a raw identifier.
+        if let (Some(dot_ws_before), false) = (dot, had_ws) {
+            if !dot_ws_before {
+                if let Some(l) = read_field_idx(&self.input, self.pos) {
+                    return self.emit_lexeme(l, true);
+                }
+            }
+            if let Some(l) = read_raw_ident(&self.input, self.pos) {
+                return self.emit_lexeme(l, true);
             }
         }
-        self.advance();
-        let kind = match ch {
-            '(' => TokenKind::LParen,
-            ')' => TokenKind::RParen,
-            '{' => TokenKind::LBrace,
-            '}' => TokenKind::RBrace,
-            '[' => TokenKind::LBracket,
-            ']' => TokenKind::RBracket,
-            ',' => TokenKind::Comma,
-            ';' => TokenKind::Semicolon,
-            '.' if self.peek() == Some('.') => {
-                self.advance();
-                TokenKind::DotDot
+        match read_token(&self.input, self.pos, &self.env) {
+            Some(l) => {
+                let is_dot =
+                    matches!(l.kind, LexemeKind::Token) && l.end == l.start + 1 && ch == '.';
+                let tok = self.emit_lexeme(l, false);
+                if is_dot {
+                    self.after_dot = Some(had_ws);
+                }
+                tok
             }
-            '.' => TokenKind::Dot,
-            '|' if self.peek() == Some('|') => {
-                self.advance();
-                TokenKind::OrOr
-            }
-            '|' => TokenKind::Bar,
-            '@' => TokenKind::At,
-            '#' => TokenKind::Hash,
-            '+' => TokenKind::Plus,
-            '-' if self.peek() == Some('>') => {
-                self.advance();
-                TokenKind::Arrow
-            }
-            '-' => TokenKind::Minus,
-            '>' if self.peek() == Some('=') => {
-                self.advance();
-                TokenKind::Ge
-            }
-            '>' => TokenKind::Gt,
-            '*' => TokenKind::Star,
-            '/' => TokenKind::Slash,
-            '%' => TokenKind::Percent,
-            '^' => TokenKind::Caret,
-            '_' => TokenKind::Underscore,
-            '?' => TokenKind::Question,
-            '\'' => TokenKind::Error("unexpected tick '".to_string()),
-            '!' if self.peek() == Some('=') => {
-                self.advance();
-                TokenKind::BangEq
-            }
-            '!' => TokenKind::Bang,
-            '&' if self.peek() == Some('&') => {
-                self.advance();
-                TokenKind::AndAnd
-            }
-            ':' if self.peek() == Some('=') => {
-                self.advance();
-                TokenKind::Assign
-            }
-            ':' => TokenKind::Colon,
-            '=' if self.peek() == Some('>') => {
-                self.advance();
-                TokenKind::FatArrow
-            }
-            '=' => TokenKind::Eq,
-            '<' if self.peek() == Some('-') => {
-                self.advance();
-                TokenKind::LeftArrow
-            }
-            '<' if self.peek() == Some('=') => {
-                self.advance();
-                TokenKind::Le
-            }
-            '<' => TokenKind::Lt,
-            '\u{2190}' => TokenKind::LeftArrow,
-            '\u{2264}' | '\u{2A7D}' => TokenKind::Le,
-            '\u{2265}' | '\u{2A7E}' => TokenKind::Ge,
-            '\u{2260}' => TokenKind::Ne,
-            '\u{2192}' => TokenKind::Arrow,
-            '\u{21D2}' => TokenKind::FatArrow,
-            '\u{2227}' => TokenKind::And,
-            '\u{2228}' => TokenKind::Or,
-            '\u{00AC}' => TokenKind::Not,
-            '\u{2194}' => TokenKind::Iff,
-            '\u{2200}' => TokenKind::Forall,
-            '\u{2203}' => TokenKind::Exists,
-            '\u{03BB}' => TokenKind::Fun,
-            '\u{27E8}' => TokenKind::LAngle,
-            '\u{27E9}' => TokenKind::RAngle,
-            '\u{2983}' => TokenKind::LStrictBrace,
-            '\u{2984}' => TokenKind::RStrictBrace,
-            _ => TokenKind::Error(format!("unexpected character: {}", ch)),
-        };
-        Token::new(kind, Span::new(start, self.pos, start_line, start_col))
+            None => Token::new(
+                TokenKind::Eof,
+                Span::new(start, start, start_line, start_col),
+            ),
+        }
     }
     /// Tokenize the entire input.
     pub fn tokenize(&mut self) -> Vec<Token> {
@@ -945,6 +461,146 @@ impl Lexer {
         }
         tokens
     }
+}
+/// The keyword kinds of OxiLean's grammar (and `_`), by text.
+pub fn keyword_kind(text: &str) -> Option<TokenKind> {
+    Some(match text {
+        "axiom" => TokenKind::Axiom,
+        "definition" | "def" => TokenKind::Definition,
+        "theorem" => TokenKind::Theorem,
+        "lemma" => TokenKind::Lemma,
+        "opaque" => TokenKind::Opaque,
+        "inductive" => TokenKind::Inductive,
+        "structure" => TokenKind::Structure,
+        "class" => TokenKind::Class,
+        "instance" => TokenKind::Instance,
+        "namespace" => TokenKind::Namespace,
+        "section" => TokenKind::Section,
+        "variable" => TokenKind::Variable,
+        "variables" => TokenKind::Variables,
+        "parameter" => TokenKind::Parameter,
+        "parameters" => TokenKind::Parameters,
+        "constant" => TokenKind::Constant,
+        "constants" => TokenKind::Constants,
+        "end" => TokenKind::End,
+        "import" => TokenKind::Import,
+        "export" => TokenKind::Export,
+        "open" => TokenKind::Open,
+        "attribute" => TokenKind::Attribute,
+        "return" => TokenKind::Return,
+        "Type" => TokenKind::Type,
+        "Prop" => TokenKind::Prop,
+        "Sort" => TokenKind::Sort,
+        "fun" => TokenKind::Fun,
+        "forall" => TokenKind::Forall,
+        "let" => TokenKind::Let,
+        "in" => TokenKind::In,
+        "if" => TokenKind::If,
+        "then" => TokenKind::Then,
+        "else" => TokenKind::Else,
+        "match" => TokenKind::Match,
+        "with" => TokenKind::With,
+        "do" => TokenKind::Do,
+        "have" => TokenKind::Have,
+        "suffices" => TokenKind::Suffices,
+        "show" => TokenKind::Show,
+        "where" => TokenKind::Where,
+        "from" => TokenKind::From,
+        "by" => TokenKind::By,
+        "exists" => TokenKind::Exists,
+        "_" => TokenKind::Underscore,
+        _ => return None,
+    })
+}
+/// Decode one escape after a backslash (the backslash already consumed):
+/// `\n \t \r \\ \" \' \0`, `\xHH`, `\uHHHH`, `\u{H…}`. `None` for an
+/// invalid escape.
+fn decode_escape(chars: &mut std::iter::Peekable<impl Iterator<Item = char>>) -> Option<char> {
+    match chars.next()? {
+        'n' => Some('\n'),
+        't' => Some('\t'),
+        'r' => Some('\r'),
+        '0' => Some('\0'),
+        'x' => {
+            let hi = chars.next()?.to_digit(16)?;
+            let lo = chars.next()?.to_digit(16)?;
+            char::from_u32(hi * 16 + lo)
+        }
+        'u' => {
+            let mut code = 0u32;
+            if chars.peek() == Some(&'{') {
+                chars.next();
+                let mut digits = 0;
+                loop {
+                    let c = chars.next()?;
+                    if c == '}' {
+                        break;
+                    }
+                    code = code.checked_mul(16)?.checked_add(c.to_digit(16)?)?;
+                    digits += 1;
+                }
+                if digits == 0 {
+                    return None;
+                }
+            } else {
+                for _ in 0..4 {
+                    code = code * 16 + chars.next()?.to_digit(16)?;
+                }
+            }
+            char::from_u32(code)
+        }
+        other => Some(other),
+    }
+}
+/// The value of a natural number literal's text (`_` separators, `0b` /
+/// `0o` / `0x` prefixes); `None` beyond `u64`.
+fn nat_value(text: &str) -> Option<u64> {
+    let digits: String = text.chars().filter(|c| *c != '_').collect();
+    let lower = digits.to_ascii_lowercase();
+    let (radix, body) = if let Some(rest) = lower.strip_prefix("0x") {
+        (16, rest)
+    } else if let Some(rest) = lower.strip_prefix("0b") {
+        (2, rest)
+    } else if let Some(rest) = lower.strip_prefix("0o") {
+        (8, rest)
+    } else {
+        (10, lower.as_str())
+    };
+    u64::from_str_radix(body, radix).ok()
+}
+/// The value of a string literal's text (plain with escapes and gaps, or
+/// raw).
+fn string_value(text: &str) -> String {
+    if let Some(rest) = text.strip_prefix('r') {
+        let hashes = rest.chars().take_while(|c| *c == '#').count();
+        let inner = &rest[hashes..];
+        let inner = inner.strip_prefix('"').unwrap_or(inner);
+        let inner = &inner[..inner.len().saturating_sub(1 + hashes)];
+        return inner.to_string();
+    }
+    let body = text.strip_prefix('"').unwrap_or(text);
+    let body = body.strip_suffix('"').unwrap_or(body);
+    let mut out = String::new();
+    let mut chars = body.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        if chars.peek() == Some(&'\n') {
+            // A string gap: the newline and the indentation after it.
+            chars.next();
+            while chars
+                .peek()
+                .is_some_and(|c| *c == ' ' || *c == '\t' || *c == '\r')
+            {
+                chars.next();
+            }
+            continue;
+        }
+        out.push(decode_escape(&mut chars).unwrap_or('?'));
+    }
+    out
 }
 /// A simple string scanner with position tracking.
 #[allow(dead_code)]

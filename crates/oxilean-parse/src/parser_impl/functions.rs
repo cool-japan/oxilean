@@ -565,7 +565,7 @@ mod tests {
     fn test_parse_open_decl() {
         let decl = parse_decl_from_str("open Foo.Bar").expect("parse_decl should succeed");
         match &decl.value {
-            Decl::Open { path, names } => {
+            Decl::Open { path, names, .. } => {
                 assert_eq!(path, &["Foo", "Bar"]);
                 assert!(names.is_empty());
             }
@@ -576,7 +576,7 @@ mod tests {
     fn test_parse_open_with_names() {
         let decl = parse_decl_from_str("open Foo (bar baz)").expect("parse_decl should succeed");
         match &decl.value {
-            Decl::Open { path, names } => {
+            Decl::Open { path, names, .. } => {
                 assert_eq!(path, &["Foo"]);
                 assert_eq!(names, &["bar", "baz"]);
             }

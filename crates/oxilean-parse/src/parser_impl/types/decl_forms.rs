@@ -29,6 +29,7 @@ impl Parser {
             }
             TokenKind::Ident(s) if s == "example" => self.signature_follows_at(i + 1),
             TokenKind::Ident(s) if s == "alias" => self.alias_follows_at(i + 1),
+            TokenKind::Ident(_) => self.notation_command_at(i),
             _ => false,
         }
     }
@@ -75,7 +76,9 @@ impl Parser {
     /// Parse a contextual declaration (`abbrev`, `example` or `alias`); the
     /// caller has checked [`Parser::at_contextual_decl_start`].
     pub(super) fn parse_contextual_decl(&mut self) -> Result<Located<Decl>, ParseError> {
-        if self.check_ident("abbrev") {
+        if self.notation_command_at(self.pos) {
+            self.parse_notation_command()
+        } else if self.check_ident("abbrev") {
             self.parse_abbrev()
         } else if self.check_ident("alias") {
             self.parse_alias()

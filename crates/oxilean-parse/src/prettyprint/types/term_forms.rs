@@ -7,6 +7,7 @@
 //! the separators or alternatives after it is put in parentheses.
 
 use super::*;
+use crate::notation_system::NotationItem;
 
 /// Relation symbols that a calc step prints between its sides (the parser
 /// reads each of them as a binary operator).
@@ -78,6 +79,18 @@ impl PrettyPrinter {
     /// operator `op`; returns `None` when the application is not such a
     /// binary operator application. Both sides are printed as atoms, so the
     /// grouping survives re-parsing whatever the operator precedences are.
+    /// Print a notation from its items: atoms in their main spelling,
+    /// arguments as atoms (parenthesized unless atomic), single spaces
+    /// between all pieces so that no two symbols fuse into another token.
+    pub(super) fn print_notation(&mut self, n: &NotationApp) -> fmt::Result {
+        let config = self.config.clone();
+        let text = n.try_render(|arg| {
+            let mut sub = PrettyPrinter::with_config(config.clone());
+            sub.print_atom(&arg.value)?;
+            Ok::<String, fmt::Error>(sub.buffer)
+        })?;
+        write!(self.buffer, "{text}")
+    }
     pub(super) fn print_symbolic_binop(
         &mut self,
         fun_part: &SurfaceExpr,

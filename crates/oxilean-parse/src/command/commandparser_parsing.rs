@@ -16,10 +16,20 @@ use super::commandparser_type::CommandParser;
 impl CommandParser {
     /// Create a new command parser.
     pub fn new() -> Self {
+        Self::with_env(&crate::notation_system::SyntaxEnv::core())
+    }
+    /// Create a command parser whose declarations are parsed in `env`; the
+    /// notation commands it reads are registered there.
+    pub fn with_env(env: &crate::notation_system::SyntaxEnv) -> Self {
         Self {
             pos: 0,
             tokens: Vec::new(),
+            env: env.clone(),
         }
+    }
+    /// The syntax environment, with the notations read so far.
+    pub fn env(&self) -> &crate::notation_system::SyntaxEnv {
+        &self.env
     }
     /// Expect a specific token kind; error if not matched.
     pub(super) fn expect(&mut self, kind: &TokenKind) -> Result<Span, ParseError> {
@@ -362,7 +372,7 @@ impl CommandParser {
             | TokenKind::Constant
             | TokenKind::Constants => {
                 let remaining: Vec<Token> = self.tokens[self.pos..].to_vec();
-                let mut decl_parser = DeclParser::new(remaining);
+                let mut decl_parser = DeclParser::with_env(remaining, &self.env);
                 let located_decl: Located<Decl> = decl_parser.parse_decl()?;
                 Ok(Command::Decl(located_decl.value))
             }
@@ -376,6 +386,8 @@ impl CommandParser {
                     "prefix" => self.parse_notation(NotationKind::Prefix),
                     "infix" | "infixl" | "infixr" => self.parse_notation(NotationKind::Infix),
                     "postfix" => self.parse_notation(NotationKind::Postfix),
+                    // `scoped` / `local` notation commands (Lean's form).
+                    "scoped" | "local" => self.parse_lean_notation(),
                     "derive" | "deriving" => self.parse_derive(),
                     "syntax" => self.parse_syntax(),
                     // Contextual declaration keywords: handed to the
@@ -385,7 +397,7 @@ impl CommandParser {
                     // it was an unknown command before.
                     "abbrev" | "example" | "alias" => {
                         let remaining: Vec<Token> = self.tokens[self.pos..].to_vec();
-                        let mut decl_parser = DeclParser::new(remaining);
+                        let mut decl_parser = DeclParser::with_env(remaining, &self.env);
                         let located_decl: Located<Decl> = decl_parser.parse_decl()?;
                         Ok(Command::Decl(located_decl.value))
                     }
@@ -582,7 +594,24 @@ impl CommandParser {
         Ok(Command::Universe { names, span })
     }
     /// Parse `notation <prec>? <name> := <body>` or prefix/infix/postfix variant.
+    ///
+    /// A command in Lean's form (`infixl:65 " +++ " => f`, recognised by its
+    /// `=>`) goes through the command reader, and its notation is registered
+    /// in the parser's environment. OxiLean's older form `infix 65 "+" :=
+    /// HAdd.hAdd` with a symbol is registered as the Lean command it stands
+    /// for.
     pub(super) fn parse_notation(&mut self, kind: NotationKind) -> Result<Command, ParseError> {
+        let has_fat_arrow = self.tokens[self.pos..]
+            .iter()
+            .take_while(|t| t.kind != TokenKind::Eof)
+            .any(|t| t.kind == TokenKind::FatArrow);
+        if has_fat_arrow {
+            return self.parse_lean_notation();
+        }
+        let word = match self.current().map(|t| &t.kind) {
+            Some(TokenKind::Ident(w)) => w.clone(),
+            _ => kind.to_string(),
+        };
         let start_span = self.current_span();
         self.advance();
         let prec = if let Some(token) = self.current() {
@@ -621,9 +650,20 @@ impl CommandParser {
                 self.eof_span(),
             ));
         };
+        let symbol = matches!(
+            self.tokens.get(self.pos.saturating_sub(1)).map(|t| &t.kind),
+            Some(TokenKind::String(_))
+        );
         let _ = self.consume(&TokenKind::Assign);
         let body = self.collect_rest_as_string();
         let span = start_span.merge(&self.current_span());
+        if symbol && kind != NotationKind::Notation {
+            let prec_text = prec.map(|p| format!(":{p}")).unwrap_or_default();
+            let text = format!("{word}{prec_text} {} => {body}", lean_string(&name));
+            self.env
+                .add_command(&text)
+                .map_err(|e| ParseError::new(ParseErrorKind::Other(e.to_string()), span.clone()))?;
+        }
         Ok(Command::Notation {
             kind,
             name,
@@ -770,7 +810,7 @@ impl CommandParser {
                 && matches!(after, Some(TokenKind::Ident(_))));
         if other_grammar {
             let remaining: Vec<Token> = self.tokens.get(self.pos..).unwrap_or_default().to_vec();
-            let mut decl_parser = DeclParser::new(remaining);
+            let mut decl_parser = DeclParser::with_env(remaining, &self.env);
             let located_decl: Located<Decl> = decl_parser.parse_decl()?;
             return Ok(Command::Decl(located_decl.value));
         }
@@ -924,4 +964,88 @@ impl CommandParser {
             span,
         })
     }
+}
+
+impl CommandParser {
+    /// A notation command in Lean's form: the command text (spelled from the
+    /// tokens up to the end of the input) goes to the command reader, and the
+    /// notation is registered in the environment.
+    fn parse_lean_notation(&mut self) -> Result<Command, ParseError> {
+        let start_span = self.current_span();
+        let mut text = String::new();
+        let mut body = String::new();
+        let mut in_body = false;
+        let mut glue_next = false;
+        while let Some(token) = self.current() {
+            if token.kind == TokenKind::Eof {
+                break;
+            }
+            let piece = match &token.kind {
+                TokenKind::String(s) => lean_string(s),
+                other => other.to_string(),
+            };
+            let glue = glue_next || token.kind == TokenKind::Colon || text.is_empty();
+            if !glue {
+                text.push(' ');
+            }
+            text.push_str(&piece);
+            // `:` sticks to the precedence after it (`infixl:65`).
+            glue_next = token.kind == TokenKind::Colon;
+            if in_body {
+                if !body.is_empty() {
+                    body.push(' ');
+                }
+                body.push_str(&piece);
+            }
+            if token.kind == TokenKind::FatArrow {
+                in_body = true;
+            }
+            self.advance();
+        }
+        let span = start_span.merge(&self.current_span());
+        let def = self
+            .env
+            .add_command(&text)
+            .map_err(|e| ParseError::new(ParseErrorKind::Other(e.to_string()), span.clone()))?;
+        let kind = match def.kind {
+            crate::notation_system::NotationKind::Prefix => NotationKind::Prefix,
+            crate::notation_system::NotationKind::Postfix => NotationKind::Postfix,
+            crate::notation_system::NotationKind::Notation => NotationKind::Notation,
+            crate::notation_system::NotationKind::Infixl
+            | crate::notation_system::NotationKind::Infix
+            | crate::notation_system::NotationKind::Infixr => NotationKind::Infix,
+        };
+        let name = def
+            .items
+            .iter()
+            .find_map(|item| match item {
+                crate::notation_system::NotationItem::Atom(a) => {
+                    Some(a.spelling.trim().to_string())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| def.name.clone());
+        Ok(Command::Notation {
+            kind,
+            name,
+            prec: Some(def.prec),
+            body,
+            span,
+        })
+    }
+}
+
+/// `s` as a Lean string literal.
+fn lean_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
 }

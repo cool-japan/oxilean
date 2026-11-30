@@ -261,10 +261,10 @@ fn extract_deps_from_body(body: &str, known_names: &HashSet<String>) -> Vec<Stri
 /// returned rather than propagating the error, which mirrors the tolerance
 /// required for an incremental editor checker.
 fn parse_source_decls(source: &str) -> Vec<Located<Decl>> {
-    use oxilean_parse::{Lexer, Parser};
+    use oxilean_parse::Parser;
 
-    let tokens = Lexer::new(source).tokenize();
-    let mut parser = Parser::new(tokens);
+    // From the source: a notation command applies to the rest of the file.
+    let mut parser = Parser::from_source(source);
     let mut decls = Vec::new();
     loop {
         if parser.is_eof() {

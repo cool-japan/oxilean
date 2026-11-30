@@ -221,6 +221,10 @@ pub enum SurfaceExpr {
     LetPattern(Box<PatternLet>),
     /// Nested action of a `do` block: `(← e)`
     NestedAction(Box<Located<SurfaceExpr>>),
+    /// An application of a notation of the syntax environment (`a ∈ s`,
+    /// `f ∘ g`, `x⁻¹`, …). OxiLean's own operators keep their older shape
+    /// (`App(App(Var("+"), a), b)`, see `notation_system::LEGACY_HEADS`).
+    Notation(Box<super::notation::NotationApp>),
 }
 impl SurfaceExpr {
     /// Create a variable expression.
@@ -337,6 +341,20 @@ pub enum Pattern {
     AnonCtor(Vec<Located<Pattern>>),
     /// Pattern with a type ascription: (p : T)
     Typed(Box<Located<Pattern>>, Box<Located<SurfaceExpr>>),
+}
+/// The parts of an `open` command beyond its first namespace and its
+/// `(names)` (Lean's `openDecl`: `open A B`, `open scoped A B`,
+/// `open A hiding x y`, `open A renaming x → y`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OpenExtra {
+    /// `open scoped …`: only the scoped notations are activated
+    pub scoped: bool,
+    /// The namespaces after the first one (`open A B C`: `B`, `C`)
+    pub more: Vec<Vec<String>>,
+    /// `open A hiding x y`: the names left out
+    pub hiding: Vec<String>,
+    /// `open A renaming x → y`: (from, to) pairs
+    pub renaming: Vec<(String, String)>,
 }
 /// Top-level declaration.
 #[derive(Clone, Debug, PartialEq)]
@@ -497,10 +515,13 @@ pub enum Decl {
     },
     /// Open declaration
     Open {
-        /// Module path
+        /// Module path (the first namespace named)
         path: Vec<String>,
         /// Specific names to open (empty = open all)
         names: Vec<String>,
+        /// The other forms of Lean's `open`: further namespaces, `scoped`,
+        /// `hiding`, `renaming`
+        extra: OpenExtra,
     },
     /// Attribute declaration
     Attribute {
@@ -649,6 +670,8 @@ pub enum AstNotationKind {
     Prefix,
     /// Postfix operator (e.g., `x!`)
     Postfix,
+    /// Non-associative infix operator (`infix`)
+    Infix,
     /// Left-associative infix operator
     Infixl,
     /// Right-associative infix operator

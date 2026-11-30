@@ -35,11 +35,12 @@ impl fmt::Display for TokenKind {
             TokenKind::From => write!(f, "from"),
             TokenKind::By => write!(f, "by"),
             TokenKind::Return => write!(f, "return"),
-            TokenKind::Ident(s) => write!(f, "{}", s),
+            TokenKind::Ident(s) | TokenKind::Symbol(s) => write!(f, "{}", s),
             TokenKind::Nat(n) => write!(f, "{}", n),
             TokenKind::Float(v) => write!(f, "{}", v),
             TokenKind::String(s) => write!(f, "\"{}\"", s),
             TokenKind::Char(c) => write!(f, "'{}'", c),
+            TokenKind::NameLit(s) => write!(f, "`{}", s),
             TokenKind::DocComment(s) => write!(f, "/-- {} -/", s),
             TokenKind::InterpolatedString(parts) => {
                 write!(f, "s!\"")?;

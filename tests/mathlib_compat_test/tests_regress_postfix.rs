@@ -6,7 +6,7 @@
 //! the statement is irrelevant) and checks that the normalized text parses
 //! to the end of the input and keeps the operands of the rewritten notation.
 
-use super::corpus::assert_normalizes;
+use super::corpus::{assert_lex_error_normalizes, assert_normalizes};
 
 #[test]
 fn semilinear_partial_map_arrow() {
@@ -233,9 +233,15 @@ fn postfix_after_lie_bracket() {
 /// `ModelTheory/DirectLimit.lean`. The text is left as it is (no `OrderDual`, no `Units`).
 #[test]
 fn postfix_marks_inside_longer_tokens() {
-    assert_normalizes(
+    // W6: the normalizer folds `ᵐᵒ` of the Mathlib token `C⋆ᵐᵒᵈ(` to `mo` and leaves `moᵈ`. The
+    // lexer before W6 glued `ᵈ` into the identifier; Lean's tokenizer does not: a superscript
+    // or modifier letter is no identifier character (`isIdFirst` / `isIdRest`), and no token of
+    // the environment starts with it. `separate_glued_arguments` also puts a space before the
+    // `(` that follows. What this test is about (no `OrderDual`) is still checked.
+    assert_lex_error_normalizes(
         "def toCLM : CStarMatrix m n A →ₗ[ℂ] C⋆ᵐᵒᵈ(A, m → A) →L[ℂ] C⋆ᵐᵒᵈ(A, n → A) := sorry",
-        &["C Star moᵈ(A, m  ->  A)", "C Star moᵈ(A, n  ->  A)"],
+        'ᵈ',
+        &["C Star moᵈ (A, m  ->  A)", "C Star moᵈ (A, n  ->  A)"],
         &["OrderDual"],
     );
     assert_normalizes(

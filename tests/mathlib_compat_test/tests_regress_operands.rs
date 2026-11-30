@@ -367,9 +367,12 @@ fn superscript_zero_of_other_notations_is_no_non_zero_divisors() {
         &["def carrier : Ideal ((SuperscriptZeroSub A) f) := sorry"],
         &["nonZeroDivisors"],
     );
+    // W6: `separate_glued_arguments` puts a space before an application argument glued to
+    // the term before it (`ℓ0(α, K_field)` → `ℓ0 (α, K_field)`); Lean's application needs whitespace before each argument.
+    // Same reading as before (the head applied to the tuple), every operand kept.
     assert_normalizes(
         "def zeroBasis : Module.Basis α 𝕜 ℓ⁰(α, 𝕜) := sorry",
-        &["α K_field ℓ0(α, K_field) := sorry"],
+        &["α K_field ℓ0 (α, K_field) := sorry"],
         &["nonZeroDivisors"],
     );
 }

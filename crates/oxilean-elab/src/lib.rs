@@ -188,7 +188,7 @@
 //! | Module | Purpose |
 //! |--------|---------|
 //! | `error_msg` | Error message formatting |
-//! | `notation` | Notation expansion |
+//! | `oxilean_parse::notation_system` | Notation expansion (`NotationApp::expand`; the one notation model) |
 //! | `macro_expand` | Macro expansion |
 //! | `attribute` | Attribute processing (e.g., `@[simp]`) |
 //! | `derive` | Deriving instances (e.g., `Eq`, `Show`) |
@@ -409,7 +409,6 @@ pub mod macro_expand;
 pub mod metaprog;
 pub mod metavar;
 pub mod mutual;
-pub mod notation;
 pub mod parallel;
 pub mod pattern_match;
 /// Pre-definition analysis: well-foundedness, structural recursion, termination.
@@ -456,7 +455,6 @@ pub use mutual::{
     CallGraph, MutualBlock, MutualChecker, MutualElabError, StructuralRecursion, TerminationKind,
     WellFoundedRecursion,
 };
-pub use notation::{expand_do_notation, expand_list_literal, Notation, NotationRegistry};
 pub use pattern_match::{
     check_exhaustive, check_redundant, elaborate_match, ElabPattern, ExhaustivenessResult,
     MatchEquation, PatternCompiler,

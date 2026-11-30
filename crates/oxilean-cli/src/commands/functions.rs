@@ -28,9 +28,8 @@ pub fn check_source(source: &str) -> CommandResult<()> {
     if trimmed.is_empty() {
         return Ok(());
     }
-    let mut lexer = Lexer::new(source);
-    let tokens = lexer.tokenize();
-    let mut parser = Parser::new(tokens);
+    // From the source: a notation command applies to the rest of the file.
+    let mut parser = Parser::from_source(source);
     let mut env = Environment::new();
     // Register omega helper lemmas so nlinarith Farkas proof reconstruction
     // can produce real kernel-verified proof terms (Int.lt_irrefl', Int.lt_trans, etc.).
@@ -45,6 +44,11 @@ pub fn check_source(source: &str) -> CommandResult<()> {
     while !parser.is_eof() {
         match parser.parse_decl() {
             Ok(surface_decl) => {
+                // A notation command has no kernel declaration: the parser
+                // has applied it to the rest of the file.
+                if matches!(surface_decl.value, oxilean_parse::Decl::NotationDecl { .. }) {
+                    continue;
+                }
                 let mut ctx = ElabContext::new(&env);
                 match elaborate_decl(&mut ctx, &surface_decl.value) {
                     Ok(kernel_decl) => match check_declaration(&mut env, kernel_decl) {
@@ -535,6 +539,18 @@ mod tests {
             "def a : Type := Prop\nexample : Type := Prop\nexample : Type := a\nexample := Prop";
         if let Err(e) = check_source(src) {
             panic!("a file with several examples must check, got {}", e.message);
+        }
+    }
+    /// D10: notation commands of the file apply to the rest of it, and a
+    /// file may have several of them.
+    #[test]
+    fn test_check_source_applies_notation_commands() {
+        let src = "notation \"𝟚\" => Prop\nnotation \"𝟛\" => Type\ndef a : 𝟛 := 𝟚";
+        if let Err(e) = check_source(src) {
+            panic!(
+                "a file with notation commands must check, got {}",
+                e.message
+            );
         }
     }
     #[test]

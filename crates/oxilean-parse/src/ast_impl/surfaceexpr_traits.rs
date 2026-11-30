@@ -78,6 +78,7 @@ impl fmt::Display for SurfaceExpr {
                 write!(f, ")")
             }
             SurfaceExpr::Return(expr) => write!(f, "(return {})", expr.value),
+            SurfaceExpr::Notation(n) => write!(f, "({})", n.render(|a| a.value.to_string())),
             SurfaceExpr::StringInterp(_parts) => write!(f, "s!\"...\""),
             SurfaceExpr::Range(lo, hi) => {
                 if let Some(lo) = lo {

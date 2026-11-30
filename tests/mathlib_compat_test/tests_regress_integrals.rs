@@ -6,7 +6,7 @@
 //! the statement is irrelevant) and checks that the normalized text parses
 //! to the end of the input and keeps the operands of the rewritten notation.
 
-use super::corpus::assert_normalizes;
+use super::corpus::{assert_lex_error_normalizes, assert_normalizes};
 
 #[test]
 fn vector_measure_integral_bracket_pairing() {
@@ -81,14 +81,22 @@ fn set_integral_nested_in_set_integral_body() {
 
 #[test]
 fn torus_integral_over_torus() {
+    // W6: `separate_glued_arguments` puts a space before an application argument glued to
+    // the term before it (`T(c, R)` → `T (c, R)`); Lean's application needs whitespace before
+    // each argument. Same reading as before (the head applied to the tuple), every operand kept.
     assert_normalizes(
         "theorem torusIntegral_neg (f : ℂⁿ → E) (c : ℂⁿ) (R : ℝⁿ) : (∯ x in T(c, R), -f x) = -∯ x in T(c, R), f x := by simp [torusIntegral, integral_neg]",
-        &["( SurfaceIntegral T(c, R) (fun x -> -f x))"],
+        &["( SurfaceIntegral T (c, R) (fun x -> -f x))"],
         &["ⁿ"],
     );
-    assert_normalizes(
+    // W6: the normalizer rewrites `ℂⁿ⁺¹` to `Complex_n_succ¹` and leaves the superscript `¹`. The
+    // lexer before W6 glued `¹` into the identifier; Lean's tokenizer does not: a superscript
+    // digit is no identifier character (`isIdRest` takes subscripts only), and no token of the
+    // environment starts with it. The torus and contour rewrites under test are still checked.
+    assert_lex_error_normalizes(
         "theorem torusIntegral_succ {f : ℂⁿ⁺¹ → E} {c : ℂⁿ⁺¹} {R : ℝⁿ⁺¹} (hf : TorusIntegrable f c R) : (∯ x in T(c, R), f x) = ∮ x in C(c 0, R 0), ∯ y in T(c ∘ Fin.succ, R ∘ Fin.succ), f (Fin.cons x y) := by",
-        &["( SurfaceIntegral T(c, R) (fun x -> f x))", "ContourIntegral C (c 0, R 0)", "SurfaceIntegral T(c  Compose  (Fin.succ), R  Compose  (Fin.succ)) (fun y -> f (Fin.cons x y)"],
+        '¹',
+        &["( SurfaceIntegral T (c, R) (fun x -> f x))", "ContourIntegral C (c 0, R 0)", "SurfaceIntegral T (c  Compose  (Fin.succ), R  Compose  (Fin.succ)) (fun y -> f (Fin.cons x y)"],
         &["ⁿ", "⁺"],
     );
 }
@@ -162,8 +170,16 @@ fn radon_nikodym_derivative_quotient() {
         &["P condExp X mΩ", "(rnDeriv ((trim (P.withDensity X)) hm) (P.trim hm))"],
         &["∂", "⁻["],
     );
-    assert_normalizes(
+    // W6: the normalizer folds the `ₛ` of the Mathlib atom `=ₐₛ` to `s` and leaves `=ₐs`. The
+    // lexer before W6 read `ₐs` as an identifier. `ₐ` is a subscript letter (`isSubScriptAlnum`):
+    // it may continue an identifier (`isIdRest`) but not start one (`isIdFirst`). Real Lean reads
+    // `=ₐ` here as one token (`Init/Guard.lean`, the `guard_expr` specifier `equalA`) and its term
+    // parser then rejects it; the core environment leaves command and tactic tokens out (D5), so
+    // the lexer stops at `ₐ`. Either way the text is rejected.
+    // The `∂μ/∂ν` rewrite under test is still checked on the normalized text.
+    assert_lex_error_normalizes(
         "lemma rnDeriv_gaussianReal (μ : ℝ) (v : ℝ≥0) : ∂(gaussianReal μ v)/∂volume =ₐₛ gaussianPDF μ v := by",
+        'ₐ',
         &["(rnDeriv (gaussianReal μ v) volume)"],
         &["∂"],
     );

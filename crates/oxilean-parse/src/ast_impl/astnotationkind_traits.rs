@@ -16,6 +16,7 @@ impl fmt::Display for AstNotationKind {
         match self {
             AstNotationKind::Prefix => write!(f, "prefix"),
             AstNotationKind::Postfix => write!(f, "postfix"),
+            AstNotationKind::Infix => write!(f, "infix"),
             AstNotationKind::Infixl => write!(f, "infixl"),
             AstNotationKind::Infixr => write!(f, "infixr"),
             AstNotationKind::Notation => write!(f, "notation"),

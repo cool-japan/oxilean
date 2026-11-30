@@ -3279,13 +3279,6 @@ fn build_set_expr(elements: &[String]) -> String {
         }
     }
 }
-/// Normalize Lean 4 metaprogramming syntax that OxiLean can't parse.
-///
-/// - Double backticks: `` ``name `` → `name`
-/// - Single backtick: `` `name `` → `name`
-/// - `Q(T)` quoting macro → `(QExpr (T))`
-/// - `$ident` interpolation → `ident`
-
 /// Strip equation-compiler-style match branches from declarations.
 ///
 /// Lean 4 allows defining functions via pattern matching without `:=`:
@@ -3391,6 +3384,12 @@ fn strip_line_comments(src: &str) -> String {
     result
 }
 
+/// Normalize Lean 4 metaprogramming syntax that OxiLean can't parse.
+///
+/// - Double backticks: `` ``name `` → `name`
+/// - Single backtick: `` `name `` → `name`
+/// - `Q(T)` quoting macro → `(QExpr (T))`
+/// - `$ident` interpolation → `ident`
 fn normalize_metaprogramming(src: &str) -> String {
     // Strip double backticks first (``name → name)
     let s = src.replace("``", "");
