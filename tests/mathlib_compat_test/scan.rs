@@ -171,24 +171,12 @@ pub(super) fn bracket_groups(text: &str) -> Option<Vec<Group<'_>>> {
 fn find_closer(text: &str) -> Option<usize> {
     let mut depth = 0usize;
     let mut skip_to = 0usize;
+    let mut previous = ' ';
     for (index, c) in text.char_indices() {
         if index < skip_to {
             continue;
         }
-        if c == '"' {
-            // Skip the string literal.
-            let mut escaped = false;
-            let mut end = text.len();
-            for (offset, d) in text[index + 1..].char_indices() {
-                if escaped {
-                    escaped = false;
-                } else if d == '\\' {
-                    escaped = true;
-                } else if d == '"' {
-                    end = index + 1 + offset + 1;
-                    break;
-                }
-            }
+        if let Some(end) = literal_end(text, index, c, previous) {
             skip_to = end;
         } else if is_opener(c) {
             depth += 1;
@@ -198,8 +186,46 @@ fn find_closer(text: &str) -> Option<usize> {
             }
             depth -= 1;
         }
+        previous = c;
     }
     None
+}
+
+/// Byte index after the string literal, the `«…»` name or the character
+/// literal that starts with `c` at `index`, if one starts there. `previous`
+/// is the character before it: after an identifier character a quote is a
+/// prime that belongs to the identifier.
+fn literal_end(text: &str, index: usize, c: char, previous: char) -> Option<usize> {
+    let start = index + c.len_utf8();
+    let rest = &text[start..];
+    match c {
+        '"' => {
+            let mut escaped = false;
+            for (offset, d) in rest.char_indices() {
+                if escaped {
+                    escaped = false;
+                } else if d == '\\' {
+                    escaped = true;
+                } else if d == '"' {
+                    return Some(start + offset + 1);
+                }
+            }
+            Some(text.len())
+        }
+        '\u{AB}' => Some(
+            rest.find('\u{BB}')
+                .map_or(text.len(), |at| start + at + '\u{BB}'.len_utf8()),
+        ),
+        '\'' if !is_ident_char(previous) => {
+            let mut body = rest.chars();
+            match (body.next(), body.next(), body.next()) {
+                (Some('\\'), Some(escaped), Some('\'')) => Some(start + 1 + escaped.len_utf8() + 1),
+                (Some(a), Some('\''), _) if a != '\'' => Some(start + a.len_utf8() + 1),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// The first white-space-delimited word of `text` and what follows it,
@@ -215,6 +241,23 @@ pub(super) fn first_word(text: &str) -> (&str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bracket_groups_skip_literals_and_quoted_names() {
+        assert_eq!(
+            bracket_groups("(c : Char := ')') (s : String := \")\") («a)b» : Nat)"),
+            Some(vec![
+                ('(', "c : Char := ')'", ')'),
+                ('(', "s : String := \")\"", ')'),
+                ('(', "«a)b» : Nat", ')'),
+            ])
+        );
+        // A prime is part of the identifier, not the start of a literal.
+        assert_eq!(
+            bracket_groups("(h' : a' = b') (x : T)"),
+            Some(vec![('(', "h' : a' = b'", ')'), ('(', "x : T", ')')])
+        );
+    }
 
     #[test]
     fn colon_inside_brackets_is_not_top_level() {

@@ -153,6 +153,11 @@ pub trait AstVisitor {
             SurfaceExpr::Return(e) => {
                 self.visit_expr(e);
             }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.visit_expr(c);
+                }
+            }
             _ => {}
         }
     }
@@ -226,6 +231,11 @@ fn collect_var_refs_inner(expr: &SurfaceExpr, refs: &mut HashSet<String>) {
         | SurfaceExpr::AnonymousCtor(elems) => {
             for elem in elems {
                 collect_var_refs_inner(&elem.value, refs);
+            }
+        }
+        other if other.is_block_term() => {
+            for c in other.children() {
+                collect_var_refs_inner(&c.value, refs);
             }
         }
         _ => {}

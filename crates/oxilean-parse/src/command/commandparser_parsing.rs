@@ -325,7 +325,10 @@ impl CommandParser {
                     "syntax" => self.parse_syntax(),
                     // Contextual declaration keywords: handed to the
                     // declaration parser like `def` / `theorem` above.
-                    "abbrev" | "example" => {
+                    // `alias` is not in `is_command_keyword`, so a binder
+                    // named `alias` still parses; at the start of a command
+                    // it was an unknown command before.
+                    "abbrev" | "example" | "alias" => {
                         let remaining: Vec<Token> = self.tokens[self.pos..].to_vec();
                         let mut decl_parser = DeclParser::new(remaining);
                         let located_decl: Located<Decl> = decl_parser.parse_decl()?;
@@ -699,7 +702,23 @@ impl CommandParser {
         Ok(fields)
     }
     /// Parse `class <name> [(<params>)] [extends <base>] where [methods]`.
+    ///
+    /// `class inductive …` and `class abbrev …` have the grammar of other
+    /// declarations, so they are handed to the declaration parser (as
+    /// `def` / `inductive` are) instead of being read as a class named
+    /// `inductive` / `abbrev`.
     pub(super) fn parse_class(&mut self) -> Result<Command, ParseError> {
+        let next = self.tokens.get(self.pos + 1).map(|t| &t.kind);
+        let after = self.tokens.get(self.pos + 2).map(|t| &t.kind);
+        let other_grammar = matches!(next, Some(TokenKind::Inductive))
+            || (matches!(next, Some(TokenKind::Ident(s)) if s == "abbrev")
+                && matches!(after, Some(TokenKind::Ident(_))));
+        if other_grammar {
+            let remaining: Vec<Token> = self.tokens.get(self.pos..).unwrap_or_default().to_vec();
+            let mut decl_parser = DeclParser::new(remaining);
+            let located_decl: Located<Decl> = decl_parser.parse_decl()?;
+            return Ok(Command::Decl(located_decl.value));
+        }
         let start_span = self.current_span();
         self.advance();
         let name = self.parse_ident()?;

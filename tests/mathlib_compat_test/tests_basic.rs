@@ -1,5 +1,6 @@
 //! Basic normalization and parsing tests (non-ignore).
 
+use super::corpus::assert_normalizes;
 use super::extract::extract_statements;
 use super::normalize::normalize_lean4_to_oxilean;
 use super::normalize_2::normalize_bounded_quantifiers;
@@ -375,14 +376,11 @@ fn test_by_let_in_type_stripped() {
 /// Test that `let _ := v; body` in type position is translated, not dropped.
 #[test]
 fn test_let_in_type_translated() {
-    let input = "theorem smul_toAlgebra (r : R) (s : S) : let _ := RingHom.toAlgebra i; r • s = i r * s := sorry";
-    let normalized = normalize_lean4_to_oxilean(input);
-    eprintln!("NORM: {normalized}");
-    let result = try_parse_decl_err(&normalized);
-    assert!(
-        result.is_ok(),
-        "Should parse: {normalized}\nErr: {}",
-        result.err().unwrap_or_default()
+    // The value and the body of the `let` both survive.
+    assert_normalizes(
+        "theorem smul_toAlgebra (r : R) (s : S) : let _ := RingHom.toAlgebra i; r • s = i r * s := sorry",
+        &["(RingHom.toAlgebra) i in ", "i r * s"],
+        &["True", ":= _"],
     );
 }
 

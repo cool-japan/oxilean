@@ -1,7 +1,7 @@
 //! Lean 4 declaration commands beyond `theorem` / `def` / `axiom`:
 //! `abbrev`, `opaque`, `example` and the full `instance` grammar.
 //!
-//! `abbrev` and `example` are *contextual* keywords: the lexer keeps them as
+//! `abbrev` and `example` (and `alias`, see `decl_blocks`) are *contextual* keywords: the lexer keeps them as
 //! identifiers, and they only start a declaration when they sit in
 //! declaration position and the following token fits the command
 //! (`abbrev <ident>`, `example :` / `example :=`). Everywhere else (binder
@@ -11,16 +11,24 @@ use super::*;
 use crate::tokens::Span;
 
 impl Parser {
-    /// Check whether the current token is `abbrev` or `example` used as a
-    /// declaration keyword (judged by the token that follows it).
+    /// Check whether the current token is `abbrev`, `example` or `alias`
+    /// used as a declaration keyword (judged by the tokens that follow it).
     pub(super) fn at_contextual_decl_start(&self) -> bool {
-        match &self.current().kind {
+        self.contextual_decl_start_at(self.pos)
+    }
+    /// Like [`Parser::at_contextual_decl_start`], for the token at index `i`.
+    pub(super) fn contextual_decl_start_at(&self, i: usize) -> bool {
+        match &self.token_at(i).kind {
             TokenKind::Ident(s) if s == "abbrev" => {
-                matches!(self.peek().kind, TokenKind::Ident(_))
+                matches!(self.token_at(i + 1).kind, TokenKind::Ident(_))
             }
             TokenKind::Ident(s) if s == "example" => {
-                matches!(self.peek().kind, TokenKind::Colon | TokenKind::Assign)
+                matches!(
+                    self.token_at(i + 1).kind,
+                    TokenKind::Colon | TokenKind::Assign
+                )
             }
+            TokenKind::Ident(s) if s == "alias" => self.alias_follows_at(i + 1),
             _ => false,
         }
     }
@@ -64,11 +72,13 @@ impl Parser {
             None => self.current().span.clone(),
         }
     }
-    /// Parse a contextual declaration (`abbrev` or `example`); the caller has
-    /// checked [`Parser::at_contextual_decl_start`].
+    /// Parse a contextual declaration (`abbrev`, `example` or `alias`); the
+    /// caller has checked [`Parser::at_contextual_decl_start`].
     pub(super) fn parse_contextual_decl(&mut self) -> Result<Located<Decl>, ParseError> {
         if self.check_ident("abbrev") {
             self.parse_abbrev()
+        } else if self.check_ident("alias") {
+            self.parse_alias()
         } else {
             self.parse_example()
         }

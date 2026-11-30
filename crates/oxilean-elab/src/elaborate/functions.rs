@@ -47,6 +47,11 @@ pub fn elaborate_expr(
         SurfaceExpr::Range(lo, hi) => elaborate_range(ctx, lo.as_deref(), hi.as_deref()),
         SurfaceExpr::ByTactic(tactics) => elaborate_by_tactic(ctx, tactics),
         SurfaceExpr::Calc(steps) => elaborate_calc(ctx, steps),
+        SurfaceExpr::CalcFrom(_, _)
+        | SurfaceExpr::MultiMatch(_)
+        | SurfaceExpr::LamAlts(_)
+        | SurfaceExpr::LetPattern(_)
+        | SurfaceExpr::NestedAction(_) => super::term_forms::elaborate_block_term(ctx, expr),
     }
 }
 /// Elaborate an expression with an expected type.
@@ -633,7 +638,8 @@ fn elaborate_do(
     if actions.is_empty() {
         return Err(ElabError::Other("empty do block".to_string()));
     }
-    elaborate_do_actions(ctx, actions, 0)
+    let actions = super::term_forms::desugar_do_items(actions)?;
+    elaborate_do_actions(ctx, &actions, 0)
 }
 fn elaborate_do_actions(
     ctx: &mut ElabContext,
@@ -684,15 +690,19 @@ fn elaborate_do_actions(
                 ))
             }
         }
-        oxilean_parse::DoAction::Bind(name, monadic_expr) => {
+        oxilean_parse::DoAction::Bind(name, monadic_expr)
+        | oxilean_parse::DoAction::BindTyped(name, _, monadic_expr) => {
             let m_expr = elaborate_expr(ctx, monadic_expr)?;
             if is_last {
                 Ok(m_expr)
             } else {
                 let bind_const = Expr::Const(Name::str("Bind.bind"), vec![]);
-                let ty_meta = {
-                    let (_id, meta) = ctx.fresh_meta(Expr::Sort(Level::succ(Level::zero())));
-                    meta
+                let ty_meta = match &actions[idx] {
+                    oxilean_parse::DoAction::BindTyped(_, ty, _) => elaborate_expr(ctx, ty)?,
+                    _ => {
+                        let (_id, meta) = ctx.fresh_meta(Expr::Sort(Level::succ(Level::zero())));
+                        meta
+                    }
                 };
                 let _fvar = ctx.push_local(Name::str(name), ty_meta.clone(), None);
                 let rest = elaborate_do_actions(ctx, actions, idx + 1)?;
@@ -734,6 +744,9 @@ fn elaborate_do_actions(
             let pure_const = Expr::Const(Name::str("Pure.pure"), vec![]);
             Ok(Expr::App(Node::new(pure_const), Node::new(e)))
         }
+        oxilean_parse::DoAction::BindPattern(..) | oxilean_parse::DoAction::LetPattern(..) => Err(
+            ElabError::Other("destructuring do item was not desugared".to_string()),
+        ),
     }
 }
 /// Elaborate `return e` (outside of do notation).
@@ -1056,7 +1069,7 @@ fn elaborate_by_tactic(
 ///
 /// Each calc step `a rel b := proof` is chained with transitivity.
 /// The overall result is a chain of transitivity proofs.
-fn elaborate_calc(
+pub(super) fn elaborate_calc(
     ctx: &mut ElabContext,
     steps: &[oxilean_parse::AstCalcStep],
 ) -> Result<Expr, ElabError> {
@@ -1073,6 +1086,7 @@ fn elaborate_calc(
             "<=" | "≤" => "le_trans",
             ">" => "gt_trans",
             ">=" | "≥" => "ge_trans",
+            "↔" => "Iff.trans",
             _ => "Trans.trans",
         };
         let trans_const = Expr::Const(Name::str(trans_name), vec![]);

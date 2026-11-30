@@ -66,6 +66,8 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = s.replace("_root_.", "");
     // Strip line comments (-- ...) early, before any other normalization
     let s = strip_line_comments(&s);
+    // Block terms (`match`, `fun |`, `do`, `calc`) reach the parser intact
+    let s = super::normalize_matches::protect_block_terms(&s);
     let s = annotate_untyped_head_binders(&s);
     let s = parenthesize_nested_binder_types(&s);
     let s = split_multi_name_sigma_binders(&s);
@@ -611,10 +613,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     // Normalize `by <tactic>` inside parentheses that wasn't caught by normalize_inline_by.
     // E.g., `l'(Nat.mod_lt _ by grind)` → `l'(sorry)`
     let s = normalize_remaining_by_in_parens(&s);
-    // Normalize `(do ...)` blocks → `sorry`
-    let s = normalize_do_blocks(&s);
-    // Normalize `match expr` at end of declaration body → `:= sorry`
-    let s = normalize_trailing_match(&s);
     // Strip `!` postfix from identifiers (Lean 4 syntax like `l1!`, `l2!`)
     let s = normalize_exclamation_postfix(&s);
     // Strip `bif ... then ... else ...` → `sorry` (Boolean if)
@@ -678,8 +676,6 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     // (e.g., `fun _ -> body fun _ -> body` in higher-order functions).
     // Normalize `if ... then ... else ...` in types to `(ite cond t e)`
     let s = normalize_if_then_else_in_type(&s);
-    // Strip `match ... with` expressions in type position — replace with `_`
-    let s = normalize_match_in_type(&s);
     // Strip orphaned `]` brackets (artifacts from subscript/arrow notation stripping)
     let s = strip_orphan_close_brackets(&s);
     // Strip orphaned `)` parens (artifacts from various normalizations)
@@ -693,6 +689,7 @@ pub(super) fn normalize_lean4_to_oxilean(src: &str) -> String {
     let s = fix_truncated_decl(&s);
     // Fix: sorry placed inside parentheses — truncate after `:= sorry`
     let s = fix_sorry_inside_parens(&s);
+    let s = super::normalize_matches::restore_block_terms(&s);
     // Final: strip remaining `by ` after `:= sorry` (leaked proof tactics)
     let s = if let Some(pos) = s.find(":= sorry") {
         let after = &s[pos + 8..];
@@ -1416,66 +1413,6 @@ fn count_paren_depth(s: &str) -> i32 {
     depth
 }
 
-/// Normalize `(do ...)` blocks to `sorry`.
-fn normalize_do_blocks(src: &str) -> String {
-    if !src.contains("(do ") {
-        return src.to_string();
-    }
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < len {
-        if i + 4 <= len
-            && chars[i] == '('
-            && chars[i + 1] == 'd'
-            && chars[i + 2] == 'o'
-            && chars[i + 3] == ' '
-        {
-            let mut j = i + 1;
-            let mut depth = 1usize;
-            while j < len && depth > 0 {
-                match chars[j] {
-                    '(' => depth += 1,
-                    ')' => depth -= 1,
-                    _ => {}
-                }
-                j += 1;
-            }
-            result.push_str("sorry");
-            i = j;
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
-    }
-    result
-}
-
-/// Normalize trailing `match expr` at end of type body.
-///
-/// `= match (Fin.ofNat) 4 n ` → `:= sorry` (no `with` clause means incomplete)
-fn normalize_trailing_match(src: &str) -> String {
-    // Check if the string ends with `match <stuff>` without `with`
-    if !src.contains(" match ") {
-        return src.to_string();
-    }
-    let trimmed = src.trim_end();
-    // Find the last `match ` in the string
-    if let Some(pos) = trimmed.rfind(" match ") {
-        let after_match = &trimmed[pos + 7..];
-        // If there's no `with` after this match, it's incomplete
-        if !after_match.contains(" with ") && !after_match.contains(" with\n") {
-            // Check if this match is after `:=`
-            let before = &trimmed[..pos];
-            if before.contains(":=") {
-                return format!("{} := sorry", before.split(":=").next().unwrap().trim_end());
-            }
-        }
-    }
-    src.to_string()
-}
-
 /// Strip `!` postfix from identifiers.
 ///
 /// Lean 4 uses `l!` for notation (like array element access with panic).
@@ -1830,56 +1767,6 @@ fn normalize_destructuring_binders_v2(src: &str) -> String {
         }
     }
     result
-}
-
-/// Strip `match ... with` in type position — replace the match expression with `_`.
-/// Also handles `match EXPR := sorry` where the `with` clause was already stripped.
-fn normalize_match_in_type(src: &str) -> String {
-    if !src.contains("match ") {
-        return src.to_string();
-    }
-    // Only strip match that appears BEFORE `:=`
-    let assign_pos = src.find(":=").unwrap_or(src.len());
-    let before_assign = &src[..assign_pos];
-    if !before_assign.contains("match ") {
-        return src.to_string();
-    }
-    // Find `match ` as a keyword (not part of another identifier)
-    let match_pos = find_match_keyword(before_assign);
-    if let Some(match_pos) = match_pos {
-        // Try to find ` with` after the match
-        if let Some(with_rel) = find_keyword_depth0(&before_assign[match_pos..], " with") {
-            let before_match = &src[..match_pos];
-            let after_with = &src[match_pos + with_rel + 5..];
-            return format!("{before_match}_ {after_with}");
-        }
-        // No `with` found — match in type without its with-clause (stripped by earlier passes).
-        // Replace `match EXPR` with `_` (everything from `match` to `:=` or end-of-type).
-        let before_match = &src[..match_pos];
-        let after_assign = &src[assign_pos..];
-        return format!("{}_ {}", before_match.trim_end(), after_assign);
-    }
-    src.to_string()
-}
-
-/// Find `match ` as a standalone keyword (not part of a longer identifier).
-/// Returns the byte position of `match ` if found at a word boundary.
-fn find_match_keyword(src: &str) -> Option<usize> {
-    let bytes = src.as_bytes();
-    let len = bytes.len();
-    let pattern = b"match ";
-    let plen = pattern.len();
-    let mut i = 0;
-    while i + plen <= len {
-        if &bytes[i..i + plen] == pattern {
-            // Check that the character before `match` is not alphanumeric or `_`
-            if i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_') {
-                return Some(i);
-            }
-        }
-        i += 1;
-    }
-    None
 }
 
 /// Normalize `show ... by ...` patterns in proof bodies.

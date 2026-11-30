@@ -334,9 +334,11 @@ pub mod wasm_source_map;
 
 pub use ast::SurfaceExpr as OldSurfaceExpr;
 pub use ast_impl::{
-    AstNotationKind, AttributeKind, Binder, BinderKind, CalcStep as AstCalcStep, Constructor, Decl,
-    DoAction, FieldDecl, Literal, Located, MatchArm, Pattern, SortKind, SurfaceExpr, TacticRef,
-    WhereClause, EXAMPLE_ATTR, EXAMPLE_NAME_PREFIX, OPAQUE_ATTR,
+    AliasNames, AstNotationKind, AttributeKind, Binder, BinderKind, CalcStep as AstCalcStep,
+    Constructor, Decl, DeclModifier, DoAction, FieldDecl, Literal, LocalKeyword, Located, MatchAlt,
+    MatchArm, MatchScrutinee, MultiMatch, Pattern, PatternLet, SortKind, StructCtor, StructParent,
+    SurfaceExpr, TacticRef, WhereClause, ANON_CTOR_PATTERN_CTOR, EXAMPLE_ATTR, EXAMPLE_NAME_PREFIX,
+    OPAQUE_ATTR, TUPLE_PATTERN_CTOR,
 };
 pub use command::{Command, CommandParser, NotationKind, OpenItem};
 pub use diagnostic::{Diagnostic, DiagnosticCollector, DiagnosticLabel, Severity};

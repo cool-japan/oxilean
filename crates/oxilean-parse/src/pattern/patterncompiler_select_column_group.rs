@@ -24,7 +24,12 @@ impl PatternCompiler {
             for row in rows {
                 if col < row.patterns.len() {
                     match &row.patterns[col] {
-                        Pattern::Ctor(_, _) | Pattern::Lit(_) | Pattern::Or(_, _) => {
+                        Pattern::Ctor(_, _)
+                        | Pattern::Lit(_)
+                        | Pattern::Or(_, _)
+                        | Pattern::Tuple(_)
+                        | Pattern::AnonCtor(_)
+                        | Pattern::Typed(_, _) => {
                             score += 1;
                         }
                         Pattern::Wild | Pattern::Var(_) => {}

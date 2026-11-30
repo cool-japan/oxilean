@@ -17,10 +17,12 @@
 //! the end of a field does not depend on indentation. Default values and
 //! other terms after `:=` become `sorry`, as the bodies of definitions do.
 
-use super::extract::{ends_with_complete_term, StatementScanner};
+use super::extract::{
+    ends_with_complete_term, indent_of, mark_line_break, StatementScanner, TermTail,
+};
 use super::scan::{
-    bracket_groups, find_top_level, has_top_level, is_closer, is_opener, split_top_level,
-    starts_with_word, top_level_colon, top_level_word,
+    bracket_groups, find_top_level, has_top_level, is_closer, is_ident_char, is_opener,
+    split_top_level, starts_with_word, top_level_colon, top_level_word,
 };
 
 /// Modifiers a field or a constructor may carry.
@@ -35,17 +37,56 @@ pub(super) struct Line<'a> {
     pub(super) text: &'a str,
 }
 
-/// Whether a line at column 0 continues the command above it.
-fn continues_at_column_zero(line: &str) -> bool {
-    line.starts_with('|') || starts_with_word(line, "where") || starts_with_word(line, "deriving")
+/// Whether a line that is not indented beyond the command can only continue
+/// the command above it: a constructor, binders, the sort, `where`, the
+/// name of the constructor of a structure (`mk ::`) or a `deriving` clause.
+/// `deriving instance C for T` is a command of its own.
+fn continues_the_command(trimmed: &str) -> bool {
+    let deriving_clause = trimmed.strip_prefix("deriving").is_some_and(|rest| {
+        rest.starts_with(char::is_whitespace) && first_word_of(rest) != "instance"
+    });
+    trimmed.starts_with(['|', '(', '[', '{', '\u{2983}', ':'])
+        || starts_with_word(trimmed, "where")
+        || deriving_clause
+        || names_the_constructor(trimmed)
+}
+
+/// The first word of `text`.
+fn first_word_of(text: &str) -> &str {
+    text.split_whitespace().next().unwrap_or("")
+}
+
+/// Whether the line names the constructor of a structure: `mk ::`,
+/// `private mk ::`, or `toLp (p) ::`, where the constructor takes the
+/// parameter `p` explicitly.
+fn names_the_constructor(trimmed: &str) -> bool {
+    let (_, text) = split_field_modifiers(trimmed);
+    text.trim_end()
+        .strip_suffix("::")
+        .is_some_and(is_constructor_head)
+}
+
+/// Whether `head` is what stands in front of the `::` of a structure's
+/// constructor: its name, then the parameters whose binder kind the
+/// constructor changes, each in brackets.
+fn is_constructor_head(head: &str) -> bool {
+    let head = head.trim();
+    let binders_at = head.find(is_opener).unwrap_or(head.len());
+    let name = head[..binders_at].trim_end();
+    !name.is_empty()
+        && name.chars().all(|c| is_ident_char(c) || c == '.')
+        && bracket_groups(&head[binders_at..]).is_some()
 }
 
 /// The non-blank lines of the command whose keyword is at byte `offset` of
-/// line `start`, and the index of the first line after the command.
+/// line `start`, and the index of the first line after the command. The
+/// command starts at column `base`: it ends before the next line that is not
+/// indented beyond that column, unless the line can only continue it.
 pub(super) fn command_lines<'a>(
     lines: &[&'a str],
     start: usize,
     offset: usize,
+    base: usize,
 ) -> (Vec<Line<'a>>, usize) {
     let mut command = Vec::new();
     let mut index = start;
@@ -53,9 +94,9 @@ pub(super) fn command_lines<'a>(
         let line = lines[index];
         let first = index == start;
         if !first
-            && !line.is_empty()
-            && !line.starts_with(char::is_whitespace)
-            && !continues_at_column_zero(line)
+            && !line.trim().is_empty()
+            && indent_of(line) <= base
+            && !continues_the_command(line.trim_start())
         {
             break;
         }
@@ -83,15 +124,18 @@ pub(super) fn joined(lines: &[Line<'_>]) -> String {
         .join(" ")
 }
 
-/// `text` without the attributes and modifiers in front of a field or a
-/// constructor.
-fn strip_field_modifiers(text: &str) -> &str {
+/// The visibility modifier in front of a field or a constructor, if it has
+/// one, and `text` without that modifier and without its attributes.
+/// Attributes are outside the metric, as they are for a declaration; the
+/// modifier is part of what is declared and is kept.
+fn split_field_modifiers(text: &str) -> (Option<&'static str>, &str) {
     let mut text = text.trim_start();
+    let mut visibility = None;
     loop {
         if text.starts_with("@[") {
             match bracket_end(&text[1..]) {
                 Some(end) => text = text[1 + end..].trim_start(),
-                None => return text,
+                None => return (visibility, text),
             }
             continue;
         }
@@ -100,10 +144,18 @@ fn strip_field_modifiers(text: &str) -> &str {
                 .is_some_and(|r| r.starts_with(char::is_whitespace))
         });
         match modifier {
-            Some(m) => text = text[m.len()..].trim_start(),
-            None => return text,
+            Some(m) => {
+                visibility = Some(*m);
+                text = text[m.len()..].trim_start();
+            }
+            None => return (visibility, text),
         }
     }
+}
+
+/// `modifier` and a space, or nothing.
+fn modifier_prefix(modifier: Option<&str>) -> String {
+    modifier.map(|m| format!("{m} ")).unwrap_or_default()
 }
 
 /// Byte index after the bracket that closes the `[` at the start of `text`.
@@ -152,25 +204,32 @@ fn body_as_sorry(signature: &str) -> String {
 }
 
 /// One item of a structure body in the one-line form: the constructor name
-/// (`mk ::`) or the field(s) in brackets.
+/// (`mk ::`, `private mk ::`, `toLp (p) ::`) or the field(s) in brackets. A
+/// visibility modifier is written inside the bracket of the field it
+/// belongs to: `(protected f : T)`.
 fn field_item(item: &str) -> String {
-    let text = strip_field_modifiers(item).trim();
-    if let Some(name) = text.strip_suffix("::") {
-        let name = name.trim();
-        if !name.is_empty() && !name.contains(|c: char| c.is_whitespace() || "([{".contains(c)) {
-            return format!("{name} ::");
+    let (modifier, text) = split_field_modifiers(item);
+    let text = text.trim();
+    let modifier = modifier_prefix(modifier);
+    if let Some(head) = text.strip_suffix("::") {
+        if is_constructor_head(head) {
+            return format!("{modifier}{} ::", head.trim());
         }
     }
     if text.starts_with(['(', '{', '[', '\u{2983}']) {
         if let Some(groups) = bracket_groups(text) {
             return groups
                 .iter()
-                .map(|(open, inner, close)| format!("{open}{}{close}", body_as_sorry(inner)))
+                .enumerate()
+                .map(|(n, (open, inner, close))| {
+                    let modifier = if n == 0 { modifier.as_str() } else { "" };
+                    format!("{open}{modifier}{}{close}", body_as_sorry(inner))
+                })
                 .collect::<Vec<_>>()
                 .join(" ");
         }
     }
-    format!("({})", body_as_sorry(text))
+    format!("({modifier}{})", body_as_sorry(text))
 }
 
 /// Whether `text` can be the first line of a field: it starts with a name,
@@ -190,9 +249,11 @@ pub(super) fn structure_text(command: &[Line<'_>]) -> String {
     let mut body: &[Line<'_>] = &[];
     let mut has_where = false;
     let mut deriving = None;
-    // The field being read, and whether its own `:=` was found.
+    // The field being read, whether its own `:=` was found, and the default
+    // value after it.
     let mut field = StatementScanner::default();
     let mut has_value = false;
+    let mut value = TermTail::default();
     for (n, line) in command.iter().enumerate() {
         if n > 0 && scanner.depth() == 0 && starts_with_word(line.text, "deriving") {
             deriving = Some(joined(&command[n..]));
@@ -210,7 +271,10 @@ pub(super) fn structure_text(command: &[Line<'_>]) -> String {
                 if !rest.trim().is_empty() {
                     let rest = rest.trim();
                     let rest_chars: Vec<char> = rest.chars().collect();
-                    has_value = field.feed(line.indent + end + 5, &rest_chars).is_some();
+                    if let Some(at) = field.feed_at(0, line.indent + end + 5, &rest_chars) {
+                        has_value = true;
+                        value.feed(&rest_chars[at..]);
+                    }
                     items.push(rest.to_string());
                 }
                 body = &command[n + 1..];
@@ -222,38 +286,59 @@ pub(super) fn structure_text(command: &[Line<'_>]) -> String {
         }
     }
     // A field starts on a line that is not indented more than the first one,
-    // unless the field above it is not complete: its text stops at an
-    // operator or a comma, or a `let` in its type still waits for its body.
-    let base = body.first().map(|line| line.indent);
+    // unless the field above it is not complete: a bracket is open, its text
+    // stops at an operator or a comma, or a `let` in its type still waits
+    // for its body. After a tactic block such a line always starts a field,
+    // whatever the last tactic looks like: the block cannot hold it.
+    // The line that names the constructor, `mk ::`, may stand elsewhere.
+    let base = body
+        .iter()
+        .find(|line| !names_the_constructor(line.text))
+        .map(|line| line.indent);
     for (n, line) in body.iter().enumerate() {
         let at_base = base.is_some_and(|b| line.indent <= b);
         if at_base && starts_with_word(line.text, "deriving") {
             deriving = Some(joined(&body[n..]));
             break;
         }
+        let in_bracket = if has_value {
+            value.is_open()
+        } else {
+            field.depth() > 0
+        };
         // The constructor line, `mk ::`, is complete as it stands.
-        let complete = items
-            .last()
-            .is_some_and(|last| ends_with_complete_term(last) || last.ends_with("::"));
-        let body_of_let = !has_value && complete && field.line_starts_binding_body(line.indent);
-        if items.is_empty() || (at_base && complete && !body_of_let && starts_field(line.text)) {
+        let complete = (has_value && value.in_tactic_block())
+            || items
+                .last()
+                .is_some_and(|last| ends_with_complete_term(last) || last.ends_with("::"));
+        let line_break = if has_value {
+            None
+        } else {
+            field.line_break(line.indent, complete)
+        };
+        let starts_item = at_base && complete && !in_bracket && line_break.is_none();
+        if items.is_empty() || (starts_item && starts_field(line.text)) {
             items.push(String::new());
             field = StatementScanner::default();
             has_value = false;
+            value = TermTail::default();
         }
-        if let Some(last) = items.last_mut() {
-            if body_of_let {
-                last.push(';');
-            }
-            if !last.is_empty() {
-                last.push(' ');
-            }
-            last.push_str(line.text);
+        let Some(last) = items.last_mut() else {
+            continue;
+        };
+        mark_line_break(last, line_break);
+        if !last.is_empty() {
+            last.push(' ');
         }
-        if !has_value {
+        let offset = last.len();
+        last.push_str(line.text);
+        let chars: Vec<char> = line.text.chars().collect();
+        if has_value {
+            value.feed(&chars);
+        } else if let Some(at) = field.feed_at(offset, line.indent, &chars) {
             // Past the field's own `:=` only its default value follows.
-            let chars: Vec<char> = line.text.chars().collect();
-            has_value = field.feed(line.indent, &chars).is_some();
+            has_value = true;
+            value.feed(&chars[at..]);
         }
     }
     let mut text = header.trim().to_string();
@@ -331,19 +416,21 @@ fn constructors(chunk: &str, out: &mut Vec<String>) {
         vec![chunk.trim()]
     };
     for piece in pieces {
-        let text = strip_field_modifiers(piece).trim();
+        let (modifier, text) = split_field_modifiers(piece);
+        let text = text.trim();
         if text.is_empty() {
             continue;
         }
+        let modifier = modifier_prefix(modifier);
         match top_level_colon(text) {
             // In the one-line form a `|` outside brackets starts a
             // constructor, so a type that has one gets parentheses.
             Some(colon) if has_top_level(&text[colon + 1..], '|') => out.push(format!(
-                "{} : ({})",
+                "{modifier}{} : ({})",
                 text[..colon].trim(),
                 text[colon + 1..].trim()
             )),
-            _ => out.push(text.to_string()),
+            _ => out.push(format!("{modifier}{text}")),
         }
     }
 }
@@ -465,20 +552,20 @@ mod tests {
 
     fn structure_of(src: &str) -> String {
         let lines = lines_of(src);
-        let (command, _) = command_lines(&lines, 0, 0);
+        let (command, _) = command_lines(&lines, 0, 0, 0);
         structure_text(&command)
     }
 
     fn inductive_of(src: &str) -> String {
         let lines = lines_of(src);
-        let (command, _) = command_lines(&lines, 0, 0);
+        let (command, _) = command_lines(&lines, 0, 0, 0);
         inductive_text(&command)
     }
 
     #[test]
     fn command_ends_at_the_next_column_zero_line() {
         let lines = lines_of("alias a :=\n  b\n\ntheorem c : True := trivial\n");
-        let (command, next) = command_lines(&lines, 0, 0);
+        let (command, next) = command_lines(&lines, 0, 0, 0);
         assert_eq!(joined(&command), "alias a := b");
         assert_eq!(next, 3);
     }
@@ -502,6 +589,80 @@ mod tests {
     }
 
     #[test]
+    fn fields_that_end_with_a_symbol_are_separate_fields() {
+        let src = "structure S where\n  f : α → ℝ≥0∞\n  g : ℕ\n  top : x ≤ ⊤\n  h : Type*\n  k : a = ∅\n  l : ℕ\n";
+        assert_eq!(
+            structure_of(src),
+            "structure S where (f : α → ℝ≥0∞) (g : ℕ) (top : x ≤ ⊤) (h : Type*) (k : a = ∅) (l : ℕ)"
+        );
+    }
+
+    #[test]
+    fn field_after_a_tactic_block_is_kept() {
+        let src = "class C (α : Type*) where\n  prf : ∀ x : α, x = x := by\n    intro x\n    simp [foo] <;>\n      rfl\n  nxt : ℕ\n  map := fun x => by\n    exact x +\n      1\n  last : α\n";
+        assert_eq!(
+            structure_of(src),
+            "class C (α : Type*) where (prf : ∀ x : α, x = x := sorry) (nxt : ℕ) (map := sorry) (last : α)"
+        );
+    }
+
+    #[test]
+    fn open_bracket_keeps_a_field_together() {
+        let src = "structure T where\n  f : foo (bar\n  baz)\n  g : ℕ := (1 +\n  2)\n  h : ℕ\n";
+        assert_eq!(
+            structure_of(src),
+            "structure T where (f : foo (bar baz)) (g : ℕ := sorry) (h : ℕ)"
+        );
+    }
+
+    #[test]
+    fn tactic_block_in_a_field_type_gets_parentheses() {
+        let src = "class R where\n  red :\n    letI I : Foo := by\n      infer_instance\n    Bar I\n  nxt : ℕ\n";
+        assert_eq!(
+            structure_of(src),
+            "class R where (red : letI I : Foo := (by infer_instance); Bar I) (nxt : ℕ)"
+        );
+    }
+
+    #[test]
+    fn constructor_that_ends_with_a_symbol_is_complete() {
+        let src = "inductive I : Type where\n  | a : Foo ⊤\n  | b : Bar ℝ≥0∞\n  | c : I\n";
+        assert_eq!(
+            inductive_of(src),
+            "inductive I : Type where | a : Foo ⊤ | b : Bar ℝ≥0∞ | c : I"
+        );
+    }
+
+    #[test]
+    fn constructor_name_at_column_zero_keeps_the_fields() {
+        let src = "class HasImageMap (sq : f ⟶ g) : Prop where\nmk' ::\n  has_image_map : Nonempty (ImageMap sq)\n\ntheorem next : True := trivial\n";
+        assert_eq!(
+            structure_of(src),
+            "class HasImageMap (sq : f ⟶ g) : Prop where mk' :: (has_image_map : Nonempty (ImageMap sq))"
+        );
+    }
+
+    #[test]
+    fn deriving_instance_is_the_next_command() {
+        let src = "structure Foo where\n  x : Nat\n\nderiving instance Repr for Foo\n";
+        assert_eq!(structure_of(src), "structure Foo where (x : Nat)");
+        let src = "structure Foo where\n  x : Nat\nderiving Repr\n";
+        assert_eq!(
+            structure_of(src),
+            "structure Foo where (x : Nat) deriving Repr"
+        );
+    }
+
+    #[test]
+    fn header_binders_may_continue_at_column_zero() {
+        let src = "structure Foo (α : Type*)\n[Group α] where\n  x : α\n";
+        assert_eq!(
+            structure_of(src),
+            "structure Foo (α : Type*) [Group α] where (x : α)"
+        );
+    }
+
+    #[test]
     fn default_values_become_sorry() {
         let src = "structure Config where\n  depth : Nat := 3\n  h : depth > 0 := by simp\n  toFun := fun x => x\n";
         assert_eq!(
@@ -516,10 +677,29 @@ mod tests {
             "structure Hom (X Y : C) where\n  private mk ::\n  @[simp] protected hom : X ⟶ Y\n";
         assert_eq!(
             structure_of(src),
-            "structure Hom (X Y : C) where mk :: (hom : X ⟶ Y)"
+            "structure Hom (X Y : C) where private mk :: (protected hom : X ⟶ Y)"
         );
         let src = "structure Hom where mk ::\n  hom : X\n";
         assert_eq!(structure_of(src), "structure Hom where mk :: (hom : X)");
+    }
+
+    #[test]
+    fn constructor_with_binders_is_not_a_field() {
+        // `toLp (p) ::` names the constructor and makes `p` explicit for it.
+        let src = "structure WithLp (p : ℝ≥0∞) (V : Type*) where\n  toLp (p) ::\n  ofLp : V\n";
+        assert_eq!(
+            structure_of(src),
+            "structure WithLp (p : ℝ≥0∞) (V : Type*) where toLp (p) :: (ofLp : V)"
+        );
+        let src = "structure Cat (R : Type u) [CommRing R] where\n  of (R) ::\n  protected X : Type v\n  [commRing : CommRing X]\n";
+        assert_eq!(
+            structure_of(src),
+            "structure Cat (R : Type u) [CommRing R] where of (R) :: (protected X : Type v) [commRing : CommRing X]"
+        );
+        // A field whose type ends with the list constructor is still a field.
+        assert!(!names_the_constructor("(h : a ::"));
+        assert!(!names_the_constructor("tail : a ::"));
+        assert!(names_the_constructor("protected mk {α} (p) ::"));
     }
 
     #[test]
@@ -613,11 +793,11 @@ mod tests {
     }
 
     #[test]
-    fn constructor_modifiers_are_dropped() {
+    fn constructor_modifiers_are_kept_and_attributes_dropped() {
         let src = "inductive LE : α → α → Prop\n  | protected lift {a b} : a ≤ b → LE a b\n  | @[simp] refl x : LE x x\n";
         assert_eq!(
             inductive_of(src),
-            "inductive LE : α → α → Prop | lift {a b} : a ≤ b → LE a b | refl x : LE x x"
+            "inductive LE : α → α → Prop | protected lift {a b} : a ≤ b → LE a b | refl x : LE x x"
         );
     }
 

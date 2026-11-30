@@ -6,7 +6,7 @@
 mod tests {
     use super::*;
     use crate::ast_impl::{
-        BinderKind, Decl, DoAction, Literal, Located, Pattern, SortKind, SurfaceExpr,
+        BinderKind, Decl, DoAction, Literal, Located, Pattern, SortKind, StructParent, SurfaceExpr,
     };
     use crate::error_impl::ParseError;
     use crate::lexer::Lexer;
@@ -479,8 +479,8 @@ mod tests {
             Decl::Structure { name, fields, .. } => {
                 assert_eq!(name, "Point");
                 assert_eq!(fields.len(), 2);
-                assert_eq!(fields[0].name, "x");
-                assert_eq!(fields[1].name, "y");
+                assert_eq!(fields[0].name(), "x");
+                assert_eq!(fields[1].name(), "y");
             }
             other => panic!("Expected Structure, got {:?}", other),
         }
@@ -752,7 +752,8 @@ mod tests {
         match &decl.value {
             Decl::Structure { name, extends, .. } => {
                 assert_eq!(name, "ColorPoint");
-                assert_eq!(extends, &["Point"]);
+                let heads: Vec<_> = extends.iter().filter_map(StructParent::head_name).collect();
+                assert_eq!(heads, ["Point"]);
             }
             other => panic!("Expected Structure, got {:?}", other),
         }
@@ -1389,7 +1390,9 @@ mod tests {
         match &decl.value {
             Decl::ClassDecl { name, extends, .. } => {
                 assert_eq!(name, "Functor");
-                assert!(extends.contains(&"Inhabited".to_string()));
+                assert!(extends
+                    .iter()
+                    .any(|p| p.head_name().as_deref() == Some("Inhabited")));
             }
             other => panic!("Expected ClassDecl, got {:?}", other),
         }

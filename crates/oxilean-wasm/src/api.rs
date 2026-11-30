@@ -6,7 +6,7 @@ use crate::error::WasmResult;
 use crate::types::*;
 use oxilean_elab::{elaborate_decl, DeclElabError};
 use oxilean_kernel::Environment;
-use oxilean_parse::{print_decl, print_expr, Decl, Lexer, Located, Parser};
+use oxilean_parse::{print_decl, print_expr, AliasNames, Decl, Lexer, Located, Parser};
 
 /// Main OxiLean WASM interface
 pub struct OxiLean {
@@ -321,7 +321,9 @@ fn decl_info_from_parse(decl: &Decl) -> Option<DeclInfo> {
         Decl::Inductive { name, ty, .. } => Some(DeclInfo {
             name: name.clone(),
             kind: DeclKind::Inductive,
-            ty: print_expr(&ty.value),
+            ty: ty
+                .as_ref()
+                .map_or_else(|| "_".to_string(), |t| print_expr(&t.value)),
         }),
         Decl::Structure { name, .. } => Some(DeclInfo {
             name: name.clone(),
@@ -362,8 +364,13 @@ fn decl_name(decl: &Decl) -> Option<String> {
         | Decl::Inductive { name, .. }
         | Decl::Structure { name, .. }
         | Decl::ClassDecl { name, .. }
+        | Decl::ClassAbbrev { name, .. }
         | Decl::Namespace { name, .. }
         | Decl::SectionDecl { name, .. } => Some(name.clone()),
+        Decl::Alias {
+            names: AliasNames::Single(name),
+            ..
+        } => Some(name.clone()),
         Decl::InstanceDecl {
             name, class_name, ..
         } => Some(
@@ -384,7 +391,9 @@ fn decl_type_hint(decl: &Decl) -> String {
             None => print_expr(&val.value),
         },
         Decl::Axiom { ty, .. } => print_expr(&ty.value),
-        Decl::Inductive { ty, .. } => print_expr(&ty.value),
+        Decl::Inductive { ty, .. } => ty
+            .as_ref()
+            .map_or_else(|| "_".to_string(), |t| print_expr(&t.value)),
         Decl::Structure { .. } | Decl::ClassDecl { .. } => "Type".to_string(),
         Decl::InstanceDecl { ty, .. } => print_expr(&ty.value),
         _ => "_".to_string(),
@@ -398,7 +407,10 @@ fn completion_kind_for_decl(decl: &Decl) -> CompletionKind {
         Decl::Definition { .. } => CompletionKind::Definition,
         Decl::Axiom { .. } => CompletionKind::Definition,
         Decl::Inductive { .. } => CompletionKind::Definition,
-        Decl::Structure { .. } | Decl::ClassDecl { .. } => CompletionKind::Definition,
+        Decl::Structure { .. } | Decl::ClassDecl { .. } | Decl::ClassAbbrev { .. } => {
+            CompletionKind::Definition
+        }
+        Decl::Alias { .. } => CompletionKind::Definition,
         Decl::InstanceDecl { .. } => CompletionKind::Definition,
         _ => CompletionKind::Keyword,
     }
@@ -627,6 +639,20 @@ mod tests {
         let labels: Vec<&str> = completions.iter().map(|c| c.label.as_str()).collect();
         assert!(labels.contains(&"theorem"));
         assert!(labels.contains(&"intro"));
+    }
+
+    #[test]
+    fn test_completions_include_class_abbrev_and_alias_names() {
+        let ox = OxiLean::new();
+        let src = "class abbrev Both (α : Type) := Foo α, Bar α\nalias both_comm := Foo.comm";
+        let completions = ox.completions(src, 0, 0);
+        for name in ["Both", "both_comm"] {
+            let item = completions
+                .iter()
+                .find(|c| c.label == name)
+                .unwrap_or_else(|| panic!("`{name}` must be offered as a completion"));
+            assert!(matches!(item.kind, CompletionKind::Definition));
+        }
     }
 
     #[test]

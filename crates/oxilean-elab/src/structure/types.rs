@@ -2,6 +2,7 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use super::decl_blocks::BlockParts;
 use super::functions::*;
 use oxilean_kernel::Node;
 use oxilean_kernel::{BinderInfo, Environment, Expr, FVarId, Level, Name};
@@ -198,7 +199,7 @@ pub struct StructureElaborator<'env> {
     /// Reference to the kernel environment.
     env: &'env Environment,
     /// Registry of elaborated structures.
-    structures: HashMap<Name, StructureInfo>,
+    pub(super) structures: HashMap<Name, StructureInfo>,
 }
 impl<'env> StructureElaborator<'env> {
     /// Create a new structure elaborator.
@@ -219,48 +220,25 @@ impl<'env> StructureElaborator<'env> {
             Decl::Structure {
                 name,
                 univ_params,
+                params,
+                ty,
                 extends,
+                ctor,
                 fields,
-            } => {
-                let struct_name = Name::str(name);
-                self.check_circular_inheritance(&struct_name, extends)?;
-                let mut all_fields = Vec::new();
-                let parent_names: Vec<Name> = extends.iter().map(Name::str).collect();
-                for parent_name in &parent_names {
-                    let parent_fields = self.process_parent(parent_name, &[])?;
-                    for pf in parent_fields {
-                        if !all_fields.iter().any(|f: &FieldInfo| f.name == pf.name) {
-                            all_fields.push(pf);
-                        }
-                    }
-                }
-                let own_fields = elaborate_fields(&struct_name, fields)?;
-                for field in &own_fields {
-                    if all_fields.iter().any(|f| f.name == field.name) {
-                        return Err(StructElabError::DuplicateField(format!(
-                            "field '{}' already exists (inherited from parent)",
-                            field.name
-                        )));
-                    }
-                }
-                all_fields.extend(own_fields);
-                for (i, f) in all_fields.iter_mut().enumerate() {
-                    f.idx = i;
-                }
-                let ctor_name = Name::str(format!("{}.mk", name));
-                let mk_name = ctor_name.clone();
-                let info = StructureInfo {
-                    name: struct_name,
-                    univ_params: univ_params.iter().map(Name::str).collect(),
-                    params: Vec::new(),
-                    fields: all_fields,
-                    parent_structs: parent_names,
-                    is_class: false,
-                    ctor_name,
-                    mk_name,
-                };
-                Ok(info)
-            }
+                deriving,
+            } => self.elaborate_block(
+                BlockParts {
+                    name,
+                    univ_params,
+                    params,
+                    ty: ty.as_ref(),
+                    extends,
+                    ctor: ctor.as_ref(),
+                    fields,
+                    deriving,
+                },
+                false,
+            ),
             _ => Err(StructElabError::Other(
                 "expected Structure declaration".to_string(),
             )),
@@ -272,56 +250,25 @@ impl<'env> StructureElaborator<'env> {
             Decl::ClassDecl {
                 name,
                 univ_params,
+                params,
+                ty,
                 extends,
+                ctor,
                 fields,
-            } => {
-                let struct_name = Name::str(name);
-                self.check_circular_inheritance(&struct_name, extends)?;
-                let mut all_fields = Vec::new();
-                let parent_names: Vec<Name> = extends.iter().map(Name::str).collect();
-                for parent_name in &parent_names {
-                    if let Some(parent_info) = self.structures.get(parent_name) {
-                        if !parent_info.is_class {
-                            return Err(StructElabError::InvalidClass(format!(
-                                "parent '{}' is not a class",
-                                parent_name
-                            )));
-                        }
-                    }
-                    let parent_fields = self.process_parent(parent_name, &[])?;
-                    for pf in parent_fields {
-                        if !all_fields.iter().any(|f: &FieldInfo| f.name == pf.name) {
-                            all_fields.push(pf);
-                        }
-                    }
-                }
-                let own_fields = elaborate_fields(&struct_name, fields)?;
-                for field in &own_fields {
-                    if all_fields.iter().any(|f| f.name == field.name) {
-                        return Err(StructElabError::DuplicateField(format!(
-                            "field '{}' already exists (inherited from parent)",
-                            field.name
-                        )));
-                    }
-                }
-                all_fields.extend(own_fields);
-                for (i, f) in all_fields.iter_mut().enumerate() {
-                    f.idx = i;
-                }
-                let ctor_name = Name::str(format!("{}.mk", name));
-                let mk_name = ctor_name.clone();
-                let info = StructureInfo {
-                    name: struct_name,
-                    univ_params: univ_params.iter().map(Name::str).collect(),
-                    params: Vec::new(),
-                    fields: all_fields,
-                    parent_structs: parent_names,
-                    is_class: true,
-                    ctor_name,
-                    mk_name,
-                };
-                Ok(info)
-            }
+                deriving,
+            } => self.elaborate_block(
+                BlockParts {
+                    name,
+                    univ_params,
+                    params,
+                    ty: ty.as_ref(),
+                    extends,
+                    ctor: ctor.as_ref(),
+                    fields,
+                    deriving,
+                },
+                true,
+            ),
             _ => Err(StructElabError::Other(
                 "expected ClassDecl declaration".to_string(),
             )),
@@ -493,13 +440,13 @@ impl<'env> StructureElaborator<'env> {
         }
     }
     /// Check for circular inheritance by walking the parent chain.
-    fn check_circular_inheritance(
+    pub(super) fn check_circular_inheritance(
         &self,
         struct_name: &Name,
-        extends: &[String],
+        extends: &[Name],
     ) -> Result<(), StructElabError> {
         let mut visited = vec![struct_name.clone()];
-        let mut work_list: Vec<Name> = extends.iter().map(Name::str).collect();
+        let mut work_list: Vec<Name> = extends.to_vec();
         while let Some(parent) = work_list.pop() {
             if visited.contains(&parent) {
                 return Err(StructElabError::CircularInheritance(format!(

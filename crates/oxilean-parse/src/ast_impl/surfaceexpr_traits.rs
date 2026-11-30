@@ -110,6 +110,36 @@ impl fmt::Display for SurfaceExpr {
                 }
                 write!(f, ")")
             }
+            SurfaceExpr::CalcFrom(head, steps) => {
+                write!(f, "(calc {}", head.value)?;
+                for step in steps {
+                    write!(
+                        f,
+                        "; {} {} {} := ...",
+                        step.lhs.value, step.rel, step.rhs.value
+                    )?;
+                }
+                write!(f, ")")
+            }
+            SurfaceExpr::MultiMatch(m) => {
+                write!(f, "(match ")?;
+                for (i, s) in m.scrutinees.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{}", s.expr.value)?;
+                }
+                write!(f, " with ...)")
+            }
+            SurfaceExpr::LamAlts(alts) => write!(f, "(fun | ... ({} alternatives))", alts.len()),
+            SurfaceExpr::LetPattern(binding) => {
+                write!(
+                    f,
+                    "(let ... := {} in {})",
+                    binding.val.value, binding.body.value
+                )
+            }
+            SurfaceExpr::NestedAction(action) => write!(f, "(<- {})", action.value),
         }
     }
 }

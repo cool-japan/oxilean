@@ -1052,6 +1052,12 @@ impl DependencyAnalyzer {
             D::Inductive { name, .. } => name.clone(),
             D::Structure { name, .. } => name.clone(),
             D::ClassDecl { name, .. } => name.clone(),
+            D::ClassAbbrev { name, .. } => name.clone(),
+            D::Alias { names, target } => names
+                .introduced()
+                .first()
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| format!("{}_alias", target)),
             D::InstanceDecl {
                 name, class_name, ..
             } => name

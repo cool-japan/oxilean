@@ -65,3 +65,56 @@ fn anonymous_instance_with_priority_clause() {
         other => panic!("expected Instance, got {other:?}"),
     }
 }
+
+#[test]
+fn alias_is_delegated_to_the_declaration_parser() {
+    use crate::ast_impl::AliasNames;
+    match command("alias foo := Nat.add_comm") {
+        Command::Decl(Decl::Alias { names, target }) => {
+            assert_eq!(names, AliasNames::Single("foo".to_string()));
+            assert_eq!(target, "Nat.add_comm");
+        }
+        other => panic!("expected an Alias, got {other:?}"),
+    }
+    match command("alias ⟨of_le, _⟩ := le_iff") {
+        Command::Decl(Decl::Alias { names, .. }) => assert_eq!(
+            names,
+            AliasNames::Iff {
+                mp: Some("of_le".to_string()),
+                mpr: None
+            }
+        ),
+        other => panic!("expected an Alias, got {other:?}"),
+    }
+}
+
+#[test]
+fn alias_is_not_a_command_keyword_so_it_stays_a_binder_name() {
+    use crate::tokens::TokenKind;
+    assert!(!CommandParser::is_command_keyword(&TokenKind::Ident(
+        "alias".to_string()
+    )));
+}
+
+#[test]
+fn class_inductive_and_class_abbrev_are_delegated_to_the_declaration_parser() {
+    match command("class inductive C : Prop | a : C") {
+        Command::Decl(Decl::Inductive { name, is_class, .. }) => {
+            assert_eq!(name, "C");
+            assert!(is_class);
+        }
+        other => panic!("expected a class inductive, got {other:?}"),
+    }
+    match command("class abbrev Both (α : Type) := Foo α, Bar α") {
+        Command::Decl(Decl::ClassAbbrev { name, parents, .. }) => {
+            assert_eq!(name, "Both");
+            assert_eq!(parents.len(), 2);
+        }
+        other => panic!("expected a class abbrev, got {other:?}"),
+    }
+    // A plain class still goes through the command parser's own rule.
+    assert!(matches!(
+        command("class Foo (α : Type) where"),
+        Command::Class { .. }
+    ));
+}

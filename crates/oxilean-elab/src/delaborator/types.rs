@@ -906,6 +906,28 @@ impl SurfacePrinter {
                 self.write(" | ");
                 self.print_pattern(&b.value);
             }
+            oxilean_parse::Pattern::Typed(inner, ty) => {
+                self.write("(");
+                self.print_pattern(&inner.value);
+                self.write(" : ");
+                self.print_expr(&ty.value);
+                self.write(")");
+            }
+            oxilean_parse::Pattern::Tuple(elems) | oxilean_parse::Pattern::AnonCtor(elems) => {
+                let (open, close) = if matches!(pat, oxilean_parse::Pattern::Tuple(_)) {
+                    ("(", ")")
+                } else {
+                    ("\u{27e8}", "\u{27e9}")
+                };
+                self.write(open);
+                for (i, elem) in elems.iter().enumerate() {
+                    if i > 0 {
+                        self.write(", ");
+                    }
+                    self.print_pattern(&elem.value);
+                }
+                self.write(close);
+            }
         }
     }
 }

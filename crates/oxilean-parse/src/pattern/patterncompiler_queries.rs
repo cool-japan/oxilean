@@ -130,7 +130,27 @@ impl PatternCompiler {
             if col >= row.patterns.len() {
                 continue;
             }
+            let product = row.patterns[col].product_parts();
             match &row.patterns[col] {
+                Pattern::Tuple(_) | Pattern::AnonCtor(_) => {
+                    if let Some((name, args)) = product {
+                        if name == ctor {
+                            let mut new_patterns = Vec::new();
+                            for (i, p) in row.patterns.iter().enumerate() {
+                                if i == col {
+                                    new_patterns.extend(args.iter().map(|a| a.value.clone()));
+                                } else {
+                                    new_patterns.push(p.clone());
+                                }
+                            }
+                            result.push(PatternRow {
+                                patterns: new_patterns,
+                                body: row.body.clone(),
+                                guard: row.guard.clone(),
+                            });
+                        }
+                    }
+                }
                 Pattern::Ctor(name, args) => {
                     if name == ctor {
                         let mut new_patterns = Vec::new();
@@ -168,6 +188,11 @@ impl PatternCompiler {
                     });
                 }
                 Pattern::Lit(_) => {}
+                Pattern::Typed(inner, _) => {
+                    let mut inner_row = row.clone();
+                    inner_row.patterns[col] = inner.value.clone();
+                    result.extend(self.specialize(&[inner_row], col, ctor, arity));
+                }
                 Pattern::Or(left, right) => {
                     let mut left_row = row.clone();
                     left_row.patterns[col] = left.value.clone();
@@ -349,6 +374,24 @@ impl PatternCompiler {
                     .collect();
                 Pattern::Ctor(name.clone(), simplified_args)
             }
+            Pattern::Tuple(args) | Pattern::AnonCtor(args) => {
+                let simplified_args: Vec<crate::Located<Pattern>> = args
+                    .iter()
+                    .map(|a| crate::Located::new(self.simplify_pattern(&a.value), a.span.clone()))
+                    .collect();
+                if matches!(pattern, Pattern::Tuple(_)) {
+                    Pattern::Tuple(simplified_args)
+                } else {
+                    Pattern::AnonCtor(simplified_args)
+                }
+            }
+            Pattern::Typed(inner, ty) => Pattern::Typed(
+                Box::new(crate::Located::new(
+                    self.simplify_pattern(&inner.value),
+                    inner.span.clone(),
+                )),
+                ty.clone(),
+            ),
             Pattern::Wild => Pattern::Wild,
             Pattern::Var(v) => Pattern::Var(v.clone()),
             Pattern::Lit(l) => Pattern::Lit(l.clone()),

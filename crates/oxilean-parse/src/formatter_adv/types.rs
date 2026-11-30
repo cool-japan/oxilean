@@ -515,6 +515,79 @@ impl AstFormatter {
                 }
                 doc
             }
+            SurfaceExpr::CalcFrom(head, steps) => {
+                let mut doc = keyword("calc").space(self.format_expr(&head.value));
+                for step in steps {
+                    doc = doc.cat(Doc::HardLine).cat(
+                        self.format_expr(&step.lhs.value)
+                            .space(Doc::text(&step.rel))
+                            .space(self.format_expr(&step.rhs.value))
+                            .space(operator(":="))
+                            .space(self.format_expr(&step.proof.value))
+                            .nest(self.config.indent_size),
+                    );
+                }
+                doc
+            }
+            SurfaceExpr::MultiMatch(m) => {
+                let mut doc = keyword("match");
+                if let Some(motive) = &m.motive {
+                    doc = doc.space(parens(
+                        ident("motive")
+                            .space(operator(":="))
+                            .space(self.format_expr(&motive.value)),
+                    ));
+                }
+                let scrut_docs: Vec<Doc> = m
+                    .scrutinees
+                    .iter()
+                    .map(|s| match &s.name {
+                        Some(name) => ident(name)
+                            .space(operator(":"))
+                            .space(self.format_expr(&s.expr.value)),
+                        None => self.format_expr(&s.expr.value),
+                    })
+                    .collect();
+                doc = doc
+                    .space(intersperse(&scrut_docs, Doc::text(", ")))
+                    .space(keyword("with"));
+                for alt in &m.alts {
+                    doc = doc
+                        .cat(Doc::HardLine)
+                        .cat(self.format_match_alt(alt).nest(self.config.indent_size));
+                }
+                doc
+            }
+            SurfaceExpr::LamAlts(alts) => {
+                let mut doc = keyword("fun");
+                for alt in alts {
+                    doc = doc
+                        .cat(Doc::HardLine)
+                        .cat(self.format_match_alt(alt).nest(self.config.indent_size));
+                }
+                doc
+            }
+            SurfaceExpr::LetPattern(binding) => {
+                let kw = match binding.keyword {
+                    LocalKeyword::Let => "let",
+                    LocalKeyword::Have => "have",
+                };
+                let mut doc = keyword(kw).space(self.format_pattern(&binding.pattern.value));
+                if let Some(ty) = &binding.ty {
+                    doc = doc.space(operator(":")).space(self.format_expr(&ty.value));
+                }
+                doc.space(operator(":="))
+                    .cat(Doc::SoftLine)
+                    .cat(
+                        self.format_expr(&binding.val.value)
+                            .nest(self.config.indent_size),
+                    )
+                    .cat(Doc::HardLine)
+                    .cat(self.format_expr(&binding.body.value))
+            }
+            SurfaceExpr::NestedAction(action) => {
+                parens(operator("<-").space(self.format_expr(&action.value)))
+            }
             SurfaceExpr::StringInterp(_parts) => Doc::text("s!\"...\""),
             SurfaceExpr::Range(start, end) => {
                 let mut doc = Doc::Nil;
@@ -576,6 +649,25 @@ impl AstFormatter {
         );
         doc
     }
+    /// Format an alternative of a multi-scrutinee match or `fun | …`.
+    fn format_match_alt(&self, alt: &MatchAlt) -> Doc {
+        let row_docs: Vec<Doc> = alt
+            .rows
+            .iter()
+            .map(|row| {
+                let pats: Vec<Doc> = row.iter().map(|p| self.format_pattern(&p.value)).collect();
+                intersperse(&pats, Doc::text(", "))
+            })
+            .collect();
+        Doc::text("| ")
+            .cat(intersperse(&row_docs, Doc::text(" | ")))
+            .space(operator("=>"))
+            .cat(Doc::SoftLine)
+            .cat(
+                self.format_expr(&alt.rhs.value)
+                    .nest(self.config.indent_size),
+            )
+    }
     /// Format a pattern.
     fn format_pattern(&self, pat: &Pattern) -> Doc {
         match pat {
@@ -595,6 +687,27 @@ impl AstFormatter {
                 .format_pattern(&a.value)
                 .space(operator("|"))
                 .space(self.format_pattern(&b.value)),
+            Pattern::Tuple(elems) => {
+                let docs: Vec<Doc> = elems
+                    .iter()
+                    .map(|e| self.format_pattern(&e.value))
+                    .collect();
+                parens(intersperse(&docs, Doc::text(", ")))
+            }
+            Pattern::Typed(inner, ty) => parens(
+                self.format_pattern(&inner.value)
+                    .space(operator(":"))
+                    .space(self.format_expr(&ty.value)),
+            ),
+            Pattern::AnonCtor(elems) => {
+                let docs: Vec<Doc> = elems
+                    .iter()
+                    .map(|e| self.format_pattern(&e.value))
+                    .collect();
+                Doc::text("\u{27e8}")
+                    .cat(intersperse(&docs, Doc::text(", ")))
+                    .cat(Doc::text("\u{27e9}"))
+            }
         }
     }
     /// Format a do-notation action.
@@ -615,6 +728,24 @@ impl AstFormatter {
                 .space(self.format_expr(&val.value)),
             DoAction::Expr(expr) => self.format_expr(&expr.value),
             DoAction::Return(expr) => keyword("return").space(self.format_expr(&expr.value)),
+            DoAction::BindTyped(name, ty, val) => keyword("let")
+                .space(ident(name))
+                .space(operator(":"))
+                .space(self.format_expr(&ty.value))
+                .space(operator("<-"))
+                .space(self.format_expr(&val.value)),
+            DoAction::BindPattern(pat, ty, val) | DoAction::LetPattern(pat, ty, val) => {
+                let mut doc = keyword("let").space(self.format_pattern(&pat.value));
+                if let Some(ty) = ty {
+                    doc = doc.space(operator(":")).space(self.format_expr(&ty.value));
+                }
+                let op = if matches!(action, DoAction::BindPattern(..)) {
+                    "<-"
+                } else {
+                    ":="
+                };
+                doc.space(operator(op)).space(self.format_expr(&val.value))
+            }
         }
     }
     /// Format a top-level declaration.
@@ -696,53 +827,16 @@ impl AstFormatter {
                 .space(ident(name))
                 .space(operator(":"))
                 .space(self.format_expr(&ty.value)),
-            Decl::Inductive {
-                name,
-                params,
-                ty,
-                ctors,
-                ..
-            } => {
-                let mut doc = keyword("inductive").space(ident(name));
-                for p in params {
-                    doc = doc.space(self.format_binder(p));
-                }
-                doc = doc.space(operator(":")).space(self.format_expr(&ty.value));
-                doc = doc.space(keyword("where"));
-                for ctor in ctors {
-                    doc = doc.cat(Doc::HardLine).cat(
-                        Doc::text("| ")
-                            .cat(ident(&ctor.name))
-                            .space(operator(":"))
-                            .space(self.format_expr(&ctor.ty.value))
-                            .nest(self.config.indent_size),
-                    );
-                }
-                doc
-            }
-            Decl::Structure {
-                name,
-                extends,
-                fields,
-                ..
-            } => {
-                let mut doc = keyword("structure").space(ident(name));
-                if !extends.is_empty() {
-                    doc = doc.space(keyword("extends"));
-                    let ext_docs: Vec<Doc> = extends.iter().map(|e| ident(e)).collect();
-                    doc = doc.space(intersperse(&ext_docs, Doc::text(", ")));
-                }
-                doc = doc.space(keyword("where"));
-                for field in fields {
-                    doc = doc.cat(Doc::HardLine).cat(
-                        ident(&field.name)
-                            .space(operator(":"))
-                            .space(self.format_expr(&field.ty.value))
-                            .nest(self.config.indent_size),
-                    );
-                }
-                doc
-            }
+            // The block declarations have many parts (universes, binders of
+            // every kind, parents, constructor, modifiers, `deriving`, ...);
+            // they are written by the pretty printer, whose output the
+            // parser reads back to the same AST, so formatting never drops
+            // a part of them.
+            Decl::Inductive { .. }
+            | Decl::Structure { .. }
+            | Decl::ClassDecl { .. }
+            | Decl::ClassAbbrev { .. }
+            | Decl::Alias { .. } => printed_decl(decl),
             Decl::Import { path } => keyword("import").space(Doc::text(path.join("."))),
             Decl::Namespace { name, decls } => {
                 let mut doc = keyword("namespace").space(ident(name));
@@ -1639,4 +1733,19 @@ impl TokenStream2 {
     pub fn token_count(&self) -> usize {
         self.tokens.len()
     }
+}
+
+/// `decl` as the pretty printer writes it (universes shown), one [`Doc`]
+/// line per printed line.
+fn printed_decl(decl: &Decl) -> Doc {
+    let config = crate::prettyprint::PrettyConfig::new().with_show_universes(true);
+    let text = crate::prettyprint::print_decl_with_config(decl, config);
+    let mut doc = Doc::Nil;
+    for (i, line) in text.lines().enumerate() {
+        if i > 0 {
+            doc = doc.cat(Doc::HardLine);
+        }
+        doc = doc.cat(Doc::text(line));
+    }
+    doc
 }

@@ -6,7 +6,9 @@
 use crate::ast::{SimpleNodeKindExt, TreeNodeExt};
 use crate::tokens::{Span, StringPart};
 
+use super::decl_blocks::{AliasNames, DeclModifier, StructCtor, StructParent};
 use super::functions::*;
+use super::term_forms::{MatchAlt, MultiMatch, PatternLet};
 
 /// Binder kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,6 +211,16 @@ pub enum SurfaceExpr {
     ByTactic(Vec<Located<TacticRef>>),
     /// Calc expression: calculational proof
     Calc(Vec<CalcStep>),
+    /// Calc whose first line is a bare term: `calc a; _ = b := p; …`
+    CalcFrom(Box<Located<SurfaceExpr>>, Vec<CalcStep>),
+    /// Match with several scrutinees, a named scrutinee or a motive
+    MultiMatch(Box<MultiMatch>),
+    /// Pattern-matching lambda: `fun | p₁, p₂ => a | …`, and `fun ⟨a, b⟩ => e`
+    LamAlts(Vec<MatchAlt>),
+    /// Destructuring local definition: `let ⟨a, b⟩ := v in body`
+    LetPattern(Box<PatternLet>),
+    /// Nested action of a `do` block: `(← e)`
+    NestedAction(Box<Located<SurfaceExpr>>),
 }
 impl SurfaceExpr {
     /// Create a variable expression.
@@ -319,6 +331,12 @@ pub enum Pattern {
     Lit(Literal),
     /// Or pattern: p1 | p2
     Or(Box<Located<Pattern>>, Box<Located<Pattern>>),
+    /// Tuple pattern: (p1, p2, ...)
+    Tuple(Vec<Located<Pattern>>),
+    /// Anonymous constructor pattern: (langle) p1, p2, ... (rangle)
+    AnonCtor(Vec<Located<Pattern>>),
+    /// Pattern with a type ascription: (p : T)
+    Typed(Box<Located<Pattern>>, Box<Located<SurfaceExpr>>),
 }
 /// Top-level declaration.
 #[derive(Clone, Debug, PartialEq)]
@@ -365,7 +383,7 @@ pub enum Decl {
         /// Attributes
         attrs: Vec<AttributeKind>,
     },
-    /// Inductive type
+    /// Inductive type (`inductive` or `class inductive`)
     Inductive {
         /// Name
         name: String,
@@ -375,10 +393,14 @@ pub enum Decl {
         params: Vec<Binder>,
         /// Indices (varying)
         indices: Vec<Binder>,
-        /// Type
-        ty: Located<SurfaceExpr>,
+        /// Result type (`None` when the source writes none)
+        ty: Option<Located<SurfaceExpr>>,
         /// Constructors
         ctors: Vec<Constructor>,
+        /// Classes of the `deriving` clause, as written (dotted names joined)
+        deriving: Vec<String>,
+        /// Written as `class inductive`
+        is_class: bool,
     },
     /// Import declaration
     Import {
@@ -398,10 +420,18 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
-        /// Parent structures (extends)
-        extends: Vec<String>,
+        /// Parameters, with their binder kinds
+        params: Vec<Binder>,
+        /// Result sort (`: Prop`, `: Type u`), when written
+        ty: Option<Located<SurfaceExpr>>,
+        /// Parents of the `extends` clause
+        extends: Vec<StructParent>,
+        /// Explicit constructor (`where mk ::`), when written
+        ctor: Option<StructCtor>,
         /// Fields
         fields: Vec<FieldDecl>,
+        /// Classes of the `deriving` clause, as written (dotted names joined)
+        deriving: Vec<String>,
     },
     /// Class declaration
     ClassDecl {
@@ -409,10 +439,18 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
-        /// Parent classes (extends)
-        extends: Vec<String>,
+        /// Parameters, with their binder kinds
+        params: Vec<Binder>,
+        /// Result sort (`: Prop`, `: Type u`), when written
+        ty: Option<Located<SurfaceExpr>>,
+        /// Parents of the `extends` clause
+        extends: Vec<StructParent>,
+        /// Explicit constructor (`where mk ::`), when written
+        ctor: Option<StructCtor>,
         /// Fields/methods
         fields: Vec<FieldDecl>,
+        /// Classes of the `deriving` clause, as written (dotted names joined)
+        deriving: Vec<String>,
     },
     /// Instance declaration
     InstanceDecl {
@@ -494,6 +532,26 @@ pub enum Decl {
         /// Universe variable names
         names: Vec<String>,
     },
+    /// Class abbreviation: `class abbrev Name params : Sort := P₁, P₂`
+    ClassAbbrev {
+        /// Class name
+        name: String,
+        /// Universe parameters
+        univ_params: Vec<String>,
+        /// Parameters, with their binder kinds
+        params: Vec<Binder>,
+        /// Result sort, when written
+        ty: Option<Located<SurfaceExpr>>,
+        /// The classes it bundles, in source order
+        parents: Vec<Located<SurfaceExpr>>,
+    },
+    /// Alias: `alias new := old` or `alias ⟨mp, mpr⟩ := old`
+    Alias {
+        /// The new name(s)
+        names: AliasNames,
+        /// The existing constant (dotted names joined with `.`)
+        target: String,
+    },
 }
 impl Decl {
     /// Get the name of this declaration, if it has one.
@@ -507,7 +565,12 @@ impl Decl {
             | Decl::Namespace { name, .. }
             | Decl::Structure { name, .. }
             | Decl::ClassDecl { name, .. }
+            | Decl::ClassAbbrev { name, .. }
             | Decl::SectionDecl { name, .. } => Some(name),
+            Decl::Alias {
+                names: AliasNames::Single(name),
+                ..
+            } => Some(name),
             Decl::InstanceDecl { name, .. } => name.as_deref(),
             Decl::Derive { type_name, .. } => Some(type_name),
             Decl::NotationDecl { name, .. } => Some(name),
@@ -675,28 +738,65 @@ pub enum DoAction {
     Expr(Located<SurfaceExpr>),
     /// return e
     Return(Located<SurfaceExpr>),
+    /// let x : tau <- e
+    BindTyped(String, Located<SurfaceExpr>, Located<SurfaceExpr>),
+    /// let (langle) a, b (rangle) [: tau] <- e
+    BindPattern(
+        Located<Pattern>,
+        Option<Located<SurfaceExpr>>,
+        Located<SurfaceExpr>,
+    ),
+    /// let (langle) a, b (rangle) [: tau] := e
+    LetPattern(
+        Located<Pattern>,
+        Option<Located<SurfaceExpr>>,
+        Located<SurfaceExpr>,
+    ),
 }
-/// Field declaration for structures and classes.
+/// Field declaration for structures and classes:
+/// `[modifier] names binders : type := default`, in brackets or not.
+///
+/// One `FieldDecl` is one source group, so `(f g : A)` is one `FieldDecl`
+/// with two names. A field without a type (`(k := v)`, `k := v`) overrides
+/// the default value of an inherited field.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldDecl {
-    /// Field name
-    pub name: String,
-    /// Field type
-    pub ty: Located<SurfaceExpr>,
+    /// Field names of the group (at least one)
+    pub names: Vec<String>,
+    /// `private` / `protected`, if written
+    pub modifier: Option<DeclModifier>,
+    /// Binder kind of the group: `( )` / no bracket = `Default`,
+    /// `{ }` = `Implicit`, `[ ]` = `Instance`, `{{ }}` = `StrictImplicit`
+    pub binder_kind: BinderKind,
+    /// Binders written after the names (`f (x : A) : B`)
+    pub binders: Vec<Binder>,
+    /// Field type (`None` for a default-value override)
+    pub ty: Option<Located<SurfaceExpr>>,
     /// Default value (optional)
     pub default: Option<Located<SurfaceExpr>>,
+}
+impl FieldDecl {
+    /// The first name of the group.
+    pub fn name(&self) -> &str {
+        self.names.first().map(String::as_str).unwrap_or("_")
+    }
 }
 /// An identity transform that returns the input unchanged.
 #[allow(dead_code)]
 #[allow(missing_docs)]
 pub struct IdentityTransformExt;
-/// Constructor for inductive types.
+/// Constructor for inductive types: `| [modifier] name binders [: type]`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Constructor {
     /// Constructor name
     pub name: String,
-    /// Constructor type
-    pub ty: Located<SurfaceExpr>,
+    /// `private` / `protected`, if written
+    pub modifier: Option<DeclModifier>,
+    /// Binders written after the name (`node (l r : Tree α)`)
+    pub binders: Vec<Binder>,
+    /// Constructor type after the binders (`None` when the source writes
+    /// none: the constructor then builds the inductive type itself)
+    pub ty: Option<Located<SurfaceExpr>>,
 }
 /// A memo table for tree transformations (cache-aside pattern).
 #[allow(dead_code)]

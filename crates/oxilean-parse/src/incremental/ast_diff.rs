@@ -79,6 +79,10 @@ pub enum DeclKind {
     Notation,
     /// `universe`
     Universe,
+    /// `class abbrev`
+    ClassAbbrev,
+    /// `alias`
+    Alias,
     /// Any other / anonymous declaration
     Other,
 }
@@ -105,6 +109,8 @@ impl DeclKind {
             Decl::Derive { .. } => DeclKind::Derive,
             Decl::NotationDecl { .. } => DeclKind::Notation,
             Decl::Universe { .. } => DeclKind::Universe,
+            Decl::ClassAbbrev { .. } => DeclKind::ClassAbbrev,
+            Decl::Alias { .. } => DeclKind::Alias,
         }
     }
 }

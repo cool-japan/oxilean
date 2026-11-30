@@ -19,6 +19,7 @@ use oxilean_parse::{Lexer, Parser, TokenKind};
 
 use super::extract::{extract_decls, DeclKind};
 use super::normalize_heads::taken_apart;
+use super::survival::SurvivalReport;
 
 /// Stack size of one scanner thread.
 ///
@@ -171,6 +172,9 @@ pub(super) struct FileReport {
     pub(super) passed: Vec<(String, String)>,
     /// Counts per declaration keyword.
     pub(super) by_kind: BTreeMap<DeclKind, CorpusStats>,
+    /// Operand-survival screen of the declarations that parsed; see
+    /// [`super::survival`].
+    pub(super) survival: SurvivalReport,
 }
 
 /// Message of the failure reported for a declaration whose parts the kind
@@ -255,6 +259,29 @@ pub(super) fn assert_parses(decl: &str) {
     }
 }
 
+/// Assert that `decl` parses to the end of the input and that its
+/// normalized text holds every string of `kept` and none of `absent`.
+///
+/// The parser reads almost any sequence of terms as an application, so "it
+/// parses" does not show that a rewrite kept its operands. A regression test
+/// for a pass of the normalizer names what has to survive it.
+pub(super) fn assert_normalizes(decl: &str, kept: &[&str], absent: &[&str]) {
+    assert_parses(decl);
+    let (normalized, _) = check_decl(decl);
+    for part in kept {
+        assert!(
+            normalized.contains(part),
+            "`{part}` is missing\n  lean: {decl}\n  norm: {normalized}"
+        );
+    }
+    for part in absent {
+        assert!(
+            !normalized.contains(part),
+            "`{part}` must not occur\n  lean: {decl}\n  norm: {normalized}"
+        );
+    }
+}
+
 /// Turn the result of [`check_decl`] into the normalized text (`Ok`, the
 /// declaration parsed to the end) or a [`Failure`].
 fn failure_from(
@@ -316,6 +343,7 @@ fn scan_one(base: &Path, path: &Path, keep_passed: bool) -> Option<FileReport> {
         match failure_from(&report.file, &decl.text, normalized, outcome) {
             Ok(normalized) => {
                 counted.ok = 1;
+                report.survival.record(&decl.text, &normalized);
                 if keep_passed {
                     report.passed.push((decl.text, normalized));
                 }
@@ -443,7 +471,7 @@ pub(super) fn kind_stats(reports: &[FileReport]) -> BTreeMap<DeclKind, CorpusSta
 }
 
 /// Escape tabs, line breaks and backslashes so `s` fits in one TSV field.
-fn escape_field(s: &str) -> String {
+pub(super) fn escape_field(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {

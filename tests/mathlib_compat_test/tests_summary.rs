@@ -4,11 +4,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::corpus::{
-    all_decls_tsv, failures_tsv, kind_stats, lean_files_flat, lean_files_recursive, scan_files,
-    scan_files_keeping_all, total_stats, CorpusStats, FileReport,
+    all_decls_tsv, failures_tsv, kind_stats, lean_files_flat, lean_files_recursive, percent,
+    scan_files, scan_files_keeping_all, total_stats, CorpusStats, FileReport,
 };
 use super::extract::DeclKind;
 use super::normalize::normalize_lean4_to_oxilean;
+use super::survival::{lost_tsv, survival_stats, SurvivalStats};
 use super::test_infra::{mathlib4_root, try_parse_decl};
 use super::tests_tools::env_path;
 
@@ -117,6 +118,40 @@ fn stats_row(name: &str, stats: &CorpusStats) -> String {
     )
 }
 
+/// The operand-survival part of the summary: how many parsed declarations
+/// kept every identifier of their statement, and how many lost one.
+///
+/// `total` is the number of declarations, parsed or not.
+fn survival_lines(stats: &SurvivalStats, total: usize) -> Vec<String> {
+    vec![
+        format!(
+            "Complete (every identifier kept): {} of {} parsed ({:.3}%)",
+            stats.complete(),
+            stats.checked,
+            percent(stats.complete(), stats.checked)
+        ),
+        format!(
+            "Parsed and complete:              {} of {} declarations ({:.3}%)",
+            stats.complete(),
+            total,
+            percent(stats.complete(), total)
+        ),
+        format!("An identifier is gone:            {}", stats.gone),
+        format!(
+            "An identifier occurs fewer times: {} (marked ~)",
+            stats.fewer
+        ),
+        format!(
+            "Only universe levels gone:        {} (declared)",
+            stats.universe_only
+        ),
+        format!(
+            "Only head instance binders gone:  {} (declared)",
+            stats.instance_only
+        ),
+    ]
+}
+
 /// The per-keyword part of the summary: one row per declaration keyword.
 fn kind_lines(reports: &[FileReport]) -> Vec<String> {
     let kinds = kind_stats(reports);
@@ -148,6 +183,10 @@ fn kind_lines(reports: &[FileReport]) -> Vec<String> {
 ///   to `<file>`, tab-separated, one per line.
 /// - `MATHLIB_COMPAT_ALL=<file>`: write every declaration, parsed or not, with
 ///   its normalized text to `<file>`.
+/// - `MATHLIB_COMPAT_LOST=<file>`: write every parsed declaration that lost an
+///   identifier of its statement (see [`super::survival`]) to `<file>`,
+///   tab-separated: `file`, the lost identifiers (`~` marks one that occurs
+///   fewer times), `decl`, `normalized`.
 #[test]
 #[ignore]
 fn test_overall_compat_summary() {
@@ -217,6 +256,11 @@ fn test_overall_compat_summary() {
         total.lenient_rate()
     );
     println!("Rejected:                       {}", total.errors);
+    let survival = survival_lines(&survival_stats(&reports), total.total);
+    println!("\nOperand survival of the parsed declarations:");
+    for line in &survival {
+        println!("{line}");
+    }
     let by_keyword = kind_lines(&reports);
     println!("\nBy declaration keyword:");
     for line in &by_keyword {
@@ -246,6 +290,14 @@ fn test_overall_compat_summary() {
             .unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
         println!("All declarations written to {}", out.display());
     }
+    if let Some(out) = env_path("MATHLIB_COMPAT_LOST") {
+        std::fs::write(&out, lost_tsv(&reports))
+            .unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
+        println!(
+            "Declarations that lost an identifier written to {}",
+            out.display()
+        );
+    }
 
     let mut report = String::from("# OxiLean Mathlib4 Parser Compatibility Report\n\n");
     report.push_str(&format!("Mathlib4 revision: {revision}\n\n"));
@@ -262,6 +314,14 @@ fn test_overall_compat_summary() {
         total.trailing
     ));
     report.push_str(&format!("- Rejected: {}\n\n", total.errors));
+    report.push_str("## Operand survival of the parsed declarations\n\n");
+    for line in &survival {
+        report.push_str(&format!(
+            "- {}\n",
+            line.split_whitespace().collect::<Vec<_>>().join(" ")
+        ));
+    }
+    report.push('\n');
     report.push_str("## By top-level directory\n\n```text\n");
     for line in &table {
         report.push_str(line);

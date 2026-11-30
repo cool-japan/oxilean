@@ -10,6 +10,7 @@ use oxilean_kernel::Node;
 use oxilean_kernel::{BinderInfo, Environment, Expr, Level, Name};
 use oxilean_parse::{AttributeKind, Binder, Decl, Located, SurfaceExpr, WhereClause};
 
+use super::decl_blocks;
 use super::types::{
     DeclElabError, DeclElaborator, DeclFilter, DeclPipeline, DeclRepository, DeclStats,
     DeclValidator, NamespaceManager, PendingDecl, ProcessedAttrs, ValidationError,
@@ -88,7 +89,22 @@ pub fn elaborate_decl(env: &Environment, decl: &Decl) -> Result<PendingDecl, Dec
             indices,
             ty,
             ctors,
-        } => elaborate_inductive(env, name, univ_params, params, indices, ty, ctors),
+            deriving,
+            is_class,
+        } => {
+            let ty = decl_blocks::inductive_result_type(name, ty.as_ref(), deriving)?;
+            let pending = elaborate_inductive(env, name, univ_params, params, indices, ty, ctors)?;
+            Ok(if *is_class {
+                decl_blocks::with_attr(pending, AttributeKind::Instance)
+            } else {
+                pending
+            })
+        }
+        Decl::ClassAbbrev { name, .. } => Err(DeclElabError::UnsupportedDecl(format!(
+            "class abbrev is not supported yet (in '{}')",
+            name
+        ))),
+        Decl::Alias { names, target } => decl_blocks::elaborate_alias(env, names, target),
         Decl::Import { path } => Err(DeclElabError::UnsupportedDecl(format!(
             "import {} not yet supported in elaboration",
             path.join(".")
@@ -130,44 +146,42 @@ pub fn elaborate_decl(env: &Environment, decl: &Decl) -> Result<PendingDecl, Dec
         Decl::Structure {
             name,
             univ_params,
+            params,
+            ty,
+            extends,
+            ctor,
             fields,
-            ..
+            deriving,
         } => {
-            let mut ctx = ElabContext::new(env);
-            register_univ_params_ctx(&mut ctx, univ_params);
-            let mut field_tys: Vec<Expr> = Vec::new();
-            let mut max_field_level = Level::zero();
-            for field in fields {
-                match elaborate_expr(&mut ctx, &field.ty) {
-                    Ok(field_ty) => {
-                        let field_sort = sort_level_of_type(&field_ty, univ_params);
-                        max_field_level = Level::max(max_field_level, field_sort);
-                        ctx.push_hypothesis(Name::str(&field.name), field_ty.clone());
-                        field_tys.push(field_ty);
-                    }
-                    Err(_) => {
-                        field_tys.push(Expr::Sort(Level::zero()));
-                    }
-                }
-            }
-            let sort_level = if max_field_level == Level::zero() {
-                if let Some(first_param) = univ_params.first() {
-                    Level::param(Name::str(first_param))
-                } else {
-                    Level::succ(Level::zero())
-                }
-            } else {
-                max_field_level
+            let header = decl_blocks::BlockHeader {
+                keyword: "structure",
+                name,
+                params,
+                extends,
+                ctor: ctor.as_ref(),
+                deriving,
             };
-            Ok(PendingDecl::Axiom {
-                name: Name::str(name),
-                ty: Expr::Sort(sort_level),
-                attrs: vec![],
-            })
+            decl_blocks::elaborate_structure(env, &header, univ_params, ty.as_ref(), fields)
         }
         Decl::ClassDecl {
-            name, univ_params, ..
+            name,
+            univ_params,
+            params,
+            ty,
+            extends,
+            ctor,
+            deriving,
+            ..
         } => {
+            let header = decl_blocks::BlockHeader {
+                keyword: "class",
+                name,
+                params,
+                extends,
+                ctor: ctor.as_ref(),
+                deriving,
+            };
+            decl_blocks::check_class(&header, ty.as_ref())?;
             let mut ctx = ElabContext::new(env);
             register_univ_params_ctx(&mut ctx, univ_params);
             Ok(PendingDecl::Axiom {
@@ -476,7 +490,8 @@ fn elaborate_inductive(
     let ty_expr = elaborate_expr(&mut ctx, ty)?;
     let mut ctor_exprs = Vec::new();
     for ctor in ctors {
-        let ctor_ty = elaborate_expr(&mut ctx, &ctor.ty)?;
+        let ctor_surface = decl_blocks::constructor_type(name, params, ctor, &ty.span)?;
+        let ctor_ty = elaborate_expr(&mut ctx, &ctor_surface)?;
         ctor_exprs.push((Name::str(&ctor.name), ctor_ty));
     }
     for _ in indices {
@@ -634,7 +649,7 @@ fn build_pi_from_binders(
 }
 /// Register universe parameters in an elaboration context.
 #[allow(dead_code)]
-fn register_univ_params_ctx(ctx: &mut ElabContext, params: &[String]) {
+pub(super) fn register_univ_params_ctx(ctx: &mut ElabContext, params: &[String]) {
     for p in params {
         ctx.push_univ_param(Name::str(p));
     }
@@ -646,7 +661,7 @@ fn register_univ_params_ctx(ctx: &mut ElabContext, params: &[String]) {
 /// an arbitrary term we conservatively return `Level::zero()` (Prop), which is
 /// correct for concrete types.  Universe-parameter names are looked up in
 /// `univ_params` to produce `Level::Param` nodes.
-fn sort_level_of_type(ty: &Expr, _univ_params: &[String]) -> Level {
+pub(super) fn sort_level_of_type(ty: &Expr, _univ_params: &[String]) -> Level {
     match ty {
         Expr::Sort(l) => l.clone(),
         _ => Level::zero(),
@@ -954,17 +969,19 @@ mod tests {
             univ_params: vec![],
             params: vec![],
             indices: vec![],
-            ty: loc(SurfaceExpr::Sort(SortKind::Type)),
+            ty: Some(loc(SurfaceExpr::Sort(SortKind::Type))),
             ctors: vec![
-                oxilean_parse::Constructor {
-                    name: "myTrue".to_string(),
-                    ty: loc(SurfaceExpr::Var("MyBool".to_string())),
-                },
-                oxilean_parse::Constructor {
-                    name: "myFalse".to_string(),
-                    ty: loc(SurfaceExpr::Var("MyBool".to_string())),
-                },
+                oxilean_parse::Constructor::typed(
+                    "myTrue",
+                    loc(SurfaceExpr::Var("MyBool".to_string())),
+                ),
+                oxilean_parse::Constructor::typed(
+                    "myFalse",
+                    loc(SurfaceExpr::Var("MyBool".to_string())),
+                ),
             ],
+            deriving: vec![],
+            is_class: false,
         };
         let result = elaborate_decl(&env, &decl);
         assert!(result.is_err());
@@ -977,8 +994,10 @@ mod tests {
             univ_params: vec![],
             params: vec![],
             indices: vec![],
-            ty: loc(SurfaceExpr::Sort(SortKind::Prop)),
+            ty: Some(loc(SurfaceExpr::Sort(SortKind::Prop))),
             ctors: vec![],
+            deriving: vec![],
+            is_class: false,
         };
         let result = elaborate_decl(&env, &decl).expect("elaboration should succeed");
         assert!(result.is_inductive());
@@ -1000,8 +1019,10 @@ mod tests {
                 info: oxilean_parse::BinderKind::Default,
             }],
             indices: vec![],
-            ty: loc(SurfaceExpr::Sort(SortKind::TypeU("u".to_string()))),
+            ty: Some(loc(SurfaceExpr::Sort(SortKind::TypeU("u".to_string())))),
             ctors: vec![],
+            deriving: vec![],
+            is_class: false,
         };
         let result = elaborate_decl(&env, &decl).expect("elaboration should succeed");
         assert!(result.is_inductive());
@@ -1235,8 +1256,12 @@ mod tests {
         let decl = Decl::Structure {
             name: "Point".to_string(),
             univ_params: vec![],
+            params: vec![],
+            ty: None,
             extends: vec![],
+            ctor: None,
             fields: vec![],
+            deriving: vec![],
         };
         let result = elaborate_decl(&env, &decl).expect("elaboration should succeed");
         assert!(result.is_axiom());
@@ -1248,8 +1273,12 @@ mod tests {
         let decl = Decl::ClassDecl {
             name: "Monad".to_string(),
             univ_params: vec!["u".to_string()],
+            params: vec![],
+            ty: None,
             extends: vec![],
+            ctor: None,
             fields: vec![],
+            deriving: vec![],
         };
         let result = elaborate_decl(&env, &decl).expect("elaboration should succeed");
         assert!(result.is_axiom());

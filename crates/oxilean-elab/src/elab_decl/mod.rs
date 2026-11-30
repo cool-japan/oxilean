@@ -1,5 +1,6 @@
 //! Auto-generated module structure
 
+mod decl_blocks;
 pub mod declelaberror_traits;
 pub mod declpipeline_traits;
 pub mod functions;
@@ -15,5 +16,7 @@ pub use types::*;
 pub use validationerror_traits::*;
 pub use validationwarning_traits::*;
 
+#[cfg(test)]
+mod decl_blocks_tests;
 #[cfg(test)]
 mod decl_forms_tests;

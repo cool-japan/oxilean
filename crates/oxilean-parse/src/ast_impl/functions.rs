@@ -83,12 +83,12 @@ mod tests {
     }
     #[test]
     fn test_field_decl() {
-        let field = FieldDecl {
-            name: "x".to_string(),
-            ty: Located::new(SurfaceExpr::Var("Nat".to_string()), mk_span()),
-            default: None,
-        };
-        assert_eq!(field.name, "x");
+        let field = FieldDecl::simple(
+            "x",
+            Located::new(SurfaceExpr::Var("Nat".to_string()), mk_span()),
+            None,
+        );
+        assert_eq!(field.name(), "x");
         assert!(field.default.is_none());
     }
     #[test]
@@ -121,18 +121,26 @@ mod tests {
         let _structure = Decl::Structure {
             name: "Point".to_string(),
             univ_params: vec![],
+            params: vec![],
+            ty: None,
             extends: vec![],
-            fields: vec![FieldDecl {
-                name: "x".to_string(),
-                ty: Located::new(SurfaceExpr::Var("Nat".to_string()), span.clone()),
-                default: None,
-            }],
+            ctor: None,
+            fields: vec![FieldDecl::simple(
+                "x",
+                Located::new(SurfaceExpr::Var("Nat".to_string()), span.clone()),
+                None,
+            )],
+            deriving: vec![],
         };
         let _class = Decl::ClassDecl {
             name: "Monad".to_string(),
             univ_params: vec!["u".to_string()],
+            params: vec![],
+            ty: None,
             extends: vec![],
+            ctor: None,
             fields: vec![],
+            deriving: vec![],
         };
         let _var = Decl::Variable {
             binders: vec![Binder {

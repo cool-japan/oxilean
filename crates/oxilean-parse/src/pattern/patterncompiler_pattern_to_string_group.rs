@@ -36,6 +36,23 @@ impl PatternCompiler {
                 }
             }
             Pattern::Lit(lit) => format!("{}", lit),
+            Pattern::Typed(inner, ty) => {
+                format!("({} : {})", self.pattern_to_string(&inner.value), ty.value)
+            }
+            Pattern::Tuple(args) => {
+                let parts: Vec<String> = args
+                    .iter()
+                    .map(|a| self.pattern_to_string(&a.value))
+                    .collect();
+                format!("({})", parts.join(", "))
+            }
+            Pattern::AnonCtor(args) => {
+                let parts: Vec<String> = args
+                    .iter()
+                    .map(|a| self.pattern_to_string(&a.value))
+                    .collect();
+                format!("\u{27e8}{}\u{27e9}", parts.join(", "))
+            }
             Pattern::Or(left, right) => {
                 let ls = self.pattern_to_string(&left.value);
                 let rs = self.pattern_to_string(&right.value);

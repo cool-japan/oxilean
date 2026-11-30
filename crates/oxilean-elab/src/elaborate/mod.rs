@@ -3,6 +3,7 @@
 pub mod elaberror_traits;
 pub mod functions;
 pub mod functions_2;
+mod term_forms;
 pub mod types;
 
 // Re-export all types

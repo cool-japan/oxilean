@@ -21,6 +21,14 @@ impl PatternCompiler {
                 self.collect_pattern_ctors(&left.value, covered);
                 self.collect_pattern_ctors(&right.value, covered);
             }
+            Pattern::Tuple(_) | Pattern::AnonCtor(_) => {
+                if let Some((name, _)) = pattern.product_parts() {
+                    if !covered.iter().any(|c| c == name) {
+                        covered.push(name.to_string());
+                    }
+                }
+            }
+            Pattern::Typed(inner, _) => self.collect_pattern_ctors(&inner.value, covered),
             Pattern::Wild | Pattern::Var(_) | Pattern::Lit(_) => {}
         }
     }

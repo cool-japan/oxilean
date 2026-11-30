@@ -20,6 +20,10 @@ impl PatternCompiler {
         match pattern {
             Pattern::Wild | Pattern::Var(_) => true,
             Pattern::Ctor(_, _) | Pattern::Lit(_) => false,
+            Pattern::Typed(inner, _) => self.is_irrefutable(&inner.value),
+            Pattern::Tuple(args) | Pattern::AnonCtor(args) => {
+                args.iter().all(|a| self.is_irrefutable(&a.value))
+            }
             Pattern::Or(left, right) => {
                 self.is_irrefutable(&left.value) || self.is_irrefutable(&right.value)
             }

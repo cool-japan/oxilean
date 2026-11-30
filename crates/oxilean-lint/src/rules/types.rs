@@ -137,6 +137,11 @@ impl UnreachableCodeRule {
                     self.walk_for_unreachable(ctx, &arm.rhs);
                 }
             }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.walk_for_unreachable(ctx, c);
+                }
+            }
             _ => {}
         }
     }
@@ -180,6 +185,14 @@ impl ComplexExprRule {
                     .max()
                     .unwrap_or(0);
                 1 + self.measure_depth(&s.value).max(arm_max)
+            }
+            other if other.is_block_term() => {
+                1 + other
+                    .children()
+                    .iter()
+                    .map(|c| self.measure_depth(&c.value))
+                    .max()
+                    .unwrap_or(0)
             }
             _ => 0,
         }
@@ -470,6 +483,11 @@ impl SimplifiableExprRule {
                     self.walk_expr(ctx, &arm.rhs);
                 }
             }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.walk_expr(ctx, c);
+                }
+            }
             _ => {}
         }
     }
@@ -550,6 +568,11 @@ impl UnusedHypothesisRule {
                     self.check_have_in_expr(ctx, &arm.rhs, span);
                 }
             }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.check_have_in_expr(ctx, c, span);
+                }
+            }
             _ => {}
         }
     }
@@ -584,6 +607,11 @@ impl RedundantAssumptionRule {
             SurfaceExpr::Let(_, _, val, body) => {
                 Self::collect_have_names(&val.value, names);
                 Self::collect_have_names(&body.value, names);
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    Self::collect_have_names(&c.value, names);
+                }
             }
             _ => {}
         }
@@ -638,6 +666,11 @@ impl RedundantAssumptionRule {
             SurfaceExpr::Let(_, _, val, body) => {
                 self.check_expr_for_redundancy(ctx, val, span);
                 self.check_expr_for_redundancy(ctx, body, span);
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.check_expr_for_redundancy(ctx, c, span);
+                }
             }
             _ => {}
         }
@@ -714,6 +747,11 @@ impl LongProofRule {
                         .map(|a| self.count_tactic_lines(&a.rhs.value))
                         .sum::<usize>()
             }
+            other if other.is_block_term() => other
+                .children()
+                .iter()
+                .map(|c| self.count_tactic_lines(&c.value))
+                .sum(),
             _ => 0,
         }
     }
@@ -822,15 +860,9 @@ impl SorryInProofRule {
             SurfaceExpr::Tuple(elems) => elems.iter().any(|e| Self::contains_sorry(&e.value)),
             SurfaceExpr::Return(e) => Self::contains_sorry(&e.value),
             SurfaceExpr::Proj(e, _) => Self::contains_sorry(&e.value),
-            SurfaceExpr::Do(actions) => actions.iter().any(|a| match a {
-                DoAction::Bind(_, e) | DoAction::Expr(e) | DoAction::Return(e) => {
-                    Self::contains_sorry(&e.value)
-                }
-                DoAction::Let(_, e) => Self::contains_sorry(&e.value),
-                DoAction::LetTyped(_, ty, e) => {
-                    Self::contains_sorry(&ty.value) || Self::contains_sorry(&e.value)
-                }
-            }),
+            SurfaceExpr::Do(actions) => actions
+                .iter()
+                .any(|a| a.exprs().iter().any(|e| Self::contains_sorry(&e.value))),
             SurfaceExpr::Calc(steps) => steps.iter().any(|s| Self::contains_sorry(&s.proof.value)),
             SurfaceExpr::Range(lo, hi) => {
                 lo.as_ref()
@@ -845,6 +877,14 @@ impl SorryInProofRule {
             | SurfaceExpr::Lit(_)
             | SurfaceExpr::Sort(_)
             | SurfaceExpr::Hole => false,
+            SurfaceExpr::CalcFrom(_, _)
+            | SurfaceExpr::MultiMatch(_)
+            | SurfaceExpr::LamAlts(_)
+            | SurfaceExpr::LetPattern(_)
+            | SurfaceExpr::NestedAction(_) => expr
+                .children()
+                .iter()
+                .any(|c| Self::contains_sorry(&c.value)),
         }
     }
 }
@@ -945,6 +985,11 @@ impl DeprecatedTacticRule {
                 self.scan_for_deprecated_tactics(ctx, scrut, span);
                 for arm in arms {
                     self.scan_for_deprecated_tactics(ctx, &arm.rhs, span);
+                }
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.scan_for_deprecated_tactics(ctx, c, span);
                 }
             }
             _ => {}
@@ -1108,6 +1153,11 @@ impl RedundantPatternRule {
                 self.walk_expr_for_matches(ctx, c);
                 self.walk_expr_for_matches(ctx, t);
                 self.walk_expr_for_matches(ctx, e);
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.walk_expr_for_matches(ctx, c);
+                }
             }
             _ => {}
         }
@@ -1323,6 +1373,11 @@ impl DeprecatedApiRule {
                 }
                 self.check_name_in_expr(ctx, val);
                 self.check_name_in_expr(ctx, body);
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.check_name_in_expr(ctx, c);
+                }
             }
             _ => {}
         }

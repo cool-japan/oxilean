@@ -93,24 +93,29 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
             SurfaceExpr::Return(e) => collect_expr(&e.value, out),
             SurfaceExpr::Do(actions) => {
                 for action in actions {
-                    match action {
-                        oxilean_parse::DoAction::Bind(_, e) => collect_expr(&e.value, out),
-                        oxilean_parse::DoAction::Expr(e) => collect_expr(&e.value, out),
-                        oxilean_parse::DoAction::Return(e) => collect_expr(&e.value, out),
-                        oxilean_parse::DoAction::Let(_, e) => collect_expr(&e.value, out),
-                        oxilean_parse::DoAction::LetTyped(_, e, ty) => {
-                            collect_expr(&e.value, out);
-                            collect_expr(&ty.value, out);
-                        }
+                    for e in action.exprs() {
+                        collect_expr(&e.value, out);
                     }
                 }
             }
             SurfaceExpr::StringInterp(_parts) => {}
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    collect_expr(&c.value, out);
+                }
+            }
             _ => {}
         }
     }
     fn collect_located(e: &oxilean_parse::Located<SurfaceExpr>, out: &mut HashSet<String>) {
         collect_expr(&e.value, out);
+    }
+    fn collect_binders(binders: &[oxilean_parse::Binder], out: &mut HashSet<String>) {
+        for b in binders {
+            if let Some(t) = &b.ty {
+                collect_located(t, out);
+            }
+        }
     }
     match decl {
         D::Axiom { ty, .. } => collect_located(ty, out),
@@ -146,37 +151,70 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
                 collect_located(&w.val, out);
             }
         }
-        D::Inductive { ty, ctors, .. } => {
-            collect_located(ty, out);
+        D::Inductive {
+            params, ty, ctors, ..
+        } => {
+            collect_binders(params, out);
+            if let Some(t) = ty {
+                collect_located(t, out);
+            }
             for ctor in ctors {
-                collect_located(&ctor.ty, out);
+                collect_binders(&ctor.binders, out);
+                if let Some(t) = &ctor.ty {
+                    collect_located(t, out);
+                }
             }
         }
         D::Structure {
-            extends, fields, ..
+            params,
+            ty,
+            extends,
+            fields,
+            ..
+        }
+        | D::ClassDecl {
+            params,
+            ty,
+            extends,
+            fields,
+            ..
         } => {
+            collect_binders(params, out);
+            if let Some(t) = ty {
+                collect_located(t, out);
+            }
             for e in extends {
-                out.insert(e.clone());
+                if let Some(head) = e.head_name() {
+                    out.insert(head);
+                }
+                collect_located(&e.ty, out);
             }
             for f in fields {
-                collect_located(&f.ty, out);
+                collect_binders(&f.binders, out);
+                if let Some(t) = &f.ty {
+                    collect_located(t, out);
+                }
                 if let Some(d) = &f.default {
                     collect_located(d, out);
                 }
             }
         }
-        D::ClassDecl {
-            extends, fields, ..
+        D::ClassAbbrev {
+            params,
+            ty,
+            parents,
+            ..
         } => {
-            for e in extends {
-                out.insert(e.clone());
+            collect_binders(params, out);
+            if let Some(t) = ty {
+                collect_located(t, out);
             }
-            for f in fields {
-                collect_located(&f.ty, out);
-                if let Some(d) = &f.default {
-                    collect_located(d, out);
-                }
+            for p in parents {
+                collect_located(p, out);
             }
+        }
+        D::Alias { target, .. } => {
+            out.insert(target.clone());
         }
         D::InstanceDecl {
             ty,
