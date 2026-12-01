@@ -14,6 +14,7 @@ members = [
     "crates/oxilean-parse",
     "crates/oxilean-runtime",
     "crates/oxilean-std",
+    "crates/oxilean-syntax",
     "crates/oxilean-verify",
     "crates/oxilean-verify-wasm",
     "crates/oxilean-wasm",
@@ -58,6 +59,7 @@ oxilean-elab = { path = "crates/oxilean-elab", version = "0.1.7" }
 oxilean-codegen = { path = "crates/oxilean-codegen", version = "0.1.7" }
 oxilean-runtime = { path = "crates/oxilean-runtime", version = "0.1.7" }
 oxilean-std = { path = "crates/oxilean-std", version = "0.1.7" }
+oxilean-syntax = { path = "crates/oxilean-syntax", version = "0.1.7" }
 oxilean-lint = { path = "crates/oxilean-lint", version = "0.1.7" }
 oxilean-build = { path = "crates/oxilean-build", version = "0.1.7" }
 oxilean-verify = { path = "crates/oxilean-verify", version = "0.1.7" }
@@ -75,6 +77,7 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 # CLI / serialization / error handling / misc
 clap = { version = "4.6", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0.154"
 anyhow = "1.0"
 
 # Dev-only: temp dirs and benchmarking

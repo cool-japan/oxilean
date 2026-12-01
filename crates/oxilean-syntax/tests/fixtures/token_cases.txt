@@ -1,0 +1,1469 @@
+# Token oracle cases of crates/oxilean-syntax (task 1.3). Read by tests/token/cases.rs.
+#
+# Format:
+#   `== <group>` starts a group. Every group is run by real Lean in a file of its own:
+#   tests/fixtures/token_fixture.lean, then the group's lines in order.
+#   `> <command>` is a Lean command of the group (it may add tokens to the table).
+#   Any other line is an input, taken verbatim (also trailing spaces). A line that starts with
+#   `\ ` (backslash, space) is an escaped input: the rest of the line with `\n`, `\t`, `\r`,
+#   `\\` and `\u{<hex>}` decoded (for newlines, tabs, carriage returns and invisible characters).
+#   Lines starting with `#` and empty lines are skipped.
+# The kind of a group is given by its name:
+#   `w8b-leaf…`  inputs `<p1> <p2> @@ <input>`: every leaf parser function on the input
+#   `w8b-cache…` inputs `<p> @@ <input>`: the token cache scenarios with token `p`
+#   `w8b-class…` inputs: hexadecimal code points, one per line: the character classes
+#   any other   inputs: the token stream (Lean's `tokenFn` and the readers after a `.`)
+# The first 551 inputs (groups `ident-chars` to `fix-lx-numbers`) are the inputs of W6a's lexer
+# oracle (crates/oxilean-parse/tests/oracle/lex_cases.txt); the groups `w8b-…` are new.
+
+
+== ident-chars
+x₁
+x₁₂
+xᵢ
+xⱼ
+α₀
+α₀'
+aₐ
+xₜ
+x₉y
+x_1
+_x
+__x
+x__
+f'
+f''
+f'''
+f'x
+a'b'c
+x' y'
+a!
+a!!
+a?
+a!b
+a?b
+a!?
+decide!
+exact?
+h!.1
+a! b
+a ! b
+a?.b
+x!=y
+x != y
+x?=y
+x²
+x⁻¹
+x⁻¹⁻¹
+xᵀ
+αᵒᵖ
+Xᶜ
+Rˣ
+aʰ
+x¹
+xᵃ
+x₁ᵀ
+αᵢᵒᵖ
+
+== letter-like
+α
+β
+ω
+αβγ
+λ
+λx
+xλ
+Π
+Σ
+Πx
+xΣ
+Α
+Ω
+Δx
+xΦ
+ϊ
+ϻ
+ϕ
+ϐx
+ἀ
+ῼ
+ᾶx
+ℕ
+ℝ
+ℂ
+ℤ
+ℚ
+ℓ
+℘
+ℵ₀
+ⅅ
+ℏx
+x℃
+𝒜
+𝓝
+𝔽
+𝕜
+𝕜₁
+𝔸ᵢ
+𝖣
+𝐞
+𝒄
+é
+Ø
+ßx
+xÿ
+À
+x×y
+x÷y
+ā
+Łx
+ſ
+а
+x漢
+ⅰ
+ʰ
+
+== dotted
+Nat.succ_le
+h.symm
+a.b.c.d
+x.α
+x.ℕ
+x.«a b»
+«a b».c
+«a.b»
+x.«
+x.f y.g
+x .f
+x. f
+x.
+x..y
+x.1
+x.1.2
+x.1.f
+x.10
+x.0
+x.01
+x.12a
+(x).1
+(x).f
+(x).1.2
+f (g x).1 y
+(x) .1
+(x). 1
+.inl
+.inl.foo
+. inl
+(.inl)
+x.fun
+x.end
+(x).end
+x.λ
+x._
+x._y
+x₁.y₂
+x.y!
+x!.y
+x?.y
+x'.y
+x.1ᵀ
+f.{u}
+Nat.succ.{u}
+
+== numbers
+0
+42
+007
+1_000
+1__0
+1_
+1_x
+0x1F
+0X1f
+0xff_ff
+0xg
+0x
+0x_1
+0b101
+0B11
+0b102
+0b
+0b2
+0o17
+0O7
+0o8
+0o
+2.5
+2.
+2.e3
+2.5e3
+1e3
+1E3
+1e+3
+1e-3
+1e
+1e+
+1ex
+2..5
+2...5
+2.x
+2.5.3
+1.5e10
+1_000.000_1
+1.5_
+x2
+2x
+2 x
+.5
+1.2.3
+2.5x
+3.14159
+0.0
+00.5
+1e0
+5e-0
+2.«a»
+12345678901234567890
+
+== literals
+"a"
+"a b"
+"a\"b"
+"\n"
+"\t\\"
+"\x41"
+"\u0041"
+"\q"
+"\x4"
+"abc
+"a" "b"
+"a"b
+f"a"
+'a'
+'\n'
+'\''
+'\\'
+'\x41'
+'\u03B1'
+'ab'
+''
+f''
+'a
+'α'
+' '
+'\q'
+x '' y
+x ' y
+r"a"
+r#"a"b"#
+r##"a"#b"##
+r x
+r#x
+r"abc
+rx"a"
+`foo
+`foo.bar
+`«a b»
+`x.1
+` x
+`1
+`foo bar
+
+== comments
+a -- b
+a --b
+a/-b-/c
+a /- x /- y -/ z -/ b
+a /- x
+a /--/ b
+a /- - -/ b
+a-b
+a - -b
+-- only a comment
+/- only -/
+  a  
+a  b   c
+a /-/ b -/ c
+
+== symbols
+a < b
+a <= b
+a <-> b
+a <$> b
+a <| b
+a <|> b
+a |> b
+a |>. b
+a := b
+a :: b
+a : b
+a -> b
+a - b
+a → b
+a ≠ b
+a = b
+a == b
+a => b
+a + b
+a ++ b
+a × b
+a ×' b
+a ∘ b
+a ! b
+a != b
+a && b
+a &&& b
+a || b
+a ||| b
+a ^^^ b
+a ^ b
+a <<< b
+a >>> b
+a >>= b
+a >= b
+a .. b
+a . b
+a • b
+a % b
+a ∣ b
+a ∈ b
+a ∉ b
+a ⊆ b
+a ∪ b
+a ∩ b
+a \ b
+a /\ b
+a \/ b
+a ¬ b
+a ∧ b
+a ∨ b
+a ↔ b
+a ≤ b
+a ≥ b
+a ⁻¹ b
+a ∅ b
+a { b
+a } b
+a [ b
+a ] b
+a ( b
+a ) b
+a ⟨ b
+a ⟩ b
+a @ b
+a $ b
+a # b
+a<b
+a<=b
+a<->b
+a<$>b
+a<|b
+a<|>b
+a|>b
+a|>.b
+a:=b
+a::b
+a:b
+a->b
+a-b
+a→b
+a≠b
+a=b
+a==b
+a=>b
+a+b
+a++b
+a×b
+a×'b
+a∘b
+a!b
+a!=b
+a&&b
+a&&&b
+a||b
+a|||b
+a^^^b
+a^b
+a<<<b
+a>>>b
+a>>=b
+a>=b
+a•b
+a%b
+a∣b
+a∈b
+a∉b
+a⊆b
+a∪b
+a∩b
+a\b
+a/\b
+a\/b
+a¬b
+a∧b
+a∨b
+a↔b
+a≤b
+a≥b
+a⁻¹b
+a∅b
+a{b
+a}b
+a[b
+a]b
+a(b
+a)b
+a⟨b
+a⟩b
+a@b
+a$b
+a#b
+a<->b
+a<=>b
+a<-b
+a=>>b
+a:::b
+a+++b
+a&&&&b
+a|||b
+a||b
+a!!=b
+a⁻¹⁻¹
+a⁻b
+a¹
+(a)⁻¹.b
+a⁻¹.b
+↑x
+⇑f
+∀x
+∃x
+x∀
+∑
+∏ x
+
+== pre-identlike
+> notation "π" => 3
+> notation "fooo" => 3
+π
+π₁
+πx
+x.π
+(x).π
+π.x
+fooo
+foooo
+fooo.x
+x.fooo
+foo
+fooo!
+π!
+
+== pre-mixed
+> notation "ℝ≥0" => Nat
+> notation "ℝ≥0∞" => Nat
+> notation "Type*" => Nat
+> notation "ℕ+" => Nat
+> notation "ℕ∞" => Nat
+ℝ≥0
+ℝ≥0∞
+ℝ≥
+ℝ
+ℝ≥1
+ℝ₁≥0
+Type*
+Type
+Type* → Type*
+Type*x
+Types*
+ℕ+
+ℕ+1
+ℕ∞
+ℕ
+ℕ₀+
+ℕ+.x
+x.ℕ+
+
+== pre-postfix
+> postfix:max "ᵀ" => id
+> postfix:max "ᵒᵖ" => id
+> postfix:max "⁻¹'" => id
+> infixl:80 " '' " => f
+Aᵀ
+Aᵀᵀ
+Aᵀ.det
+Aᵀ.1
+(f x)ᵀ.foo
+αᵒᵖ
+αᵒ
+αᵒᵖᵒᵖ
+e⁻¹'
+e⁻¹' s
+e⁻¹
+f '' s
+f''s
+f '' s ⁻¹' t
+Aᵀᵒᵖ
+
+== pre-dotted-tokens
+> notation "ab.cd" => 1
+> notation "x.y.z" => 2
+> notation "q." => 3
+ab.cd
+ab.cde
+ab.c
+ab
+ab.cd.e
+x.y.z
+x.y
+x.y.zz
+x.y.z.w
+q.
+q.r
+q
+q.1
+
+== pre-prefix-of-token
+> infixl:65 " +++ " => f
+> infixl:65 " ++++ " => f
+> notation "λ_" => 1
+> notation "≤ᵀ" => 2
+a+++b
+a++++b
+a+++++b
+a ++ + b
+λ_
+λ_ x
+λ x
+λ_x
+λ__
+a ≤ᵀ b
+a≤ᵀb
+a ≤ b
+
+== pre-scoped
+> namespace N
+> scoped notation "⊞⊞" => 1
+> end N
+a ⊞⊞ b
+
+== pre-scoped-open
+> namespace N
+> scoped notation "⊞⊞" => 1
+> end N
+> open N
+a ⊞⊞ b
+a⊞⊞⊞b
+
+== pre-local
+> section
+> local notation "σσ" => 1
+> end
+σσ
+σσ.x
+
+# W6a review: the inputs where the gatekeeper found the tokenizers to differ
+# (handover/w6a-engine-work/review/out/lex_compare.tsv).
+
+== rv-lx-ident
+Σx
+Σ
+x...
+x.{u}
+x·
+
+== rv-lx-numbers
+1...2
+
+== rv-lx-literals
+"\u{41}"
+` x
+`1
+``foo
+s!"a{b}c"
+f!"x"
+'\0'
+'\u{41}'
+"\0"
+
+== rv-lx-symbols
+a&&&&b
+a<*>b
+a>>b
+a$b
+a~b
+‹a›
+(·+1)
+·
+a·b
+x▸y
+a<|b
+a|>b
+a|>.b
+a//b
+a▸▸b
+a↦b
+---a
+@[a]
+$a
+&a
+~a
+...
+....
+⊢
+⋯
+↑
+↓
+↦
+⇑
+‹
+›
+⌜
+⌝
+▸
+
+== rv-lx-symbols-ws
+a --- b
+/-! mod -/ a
+a& &b
+( · + 1 )
+x ▸ y
+fun x ↦ x
+a/-!x-/b
+--- x
+a ---
+
+# W6a fixes.
+
+== fix-lx-dotted-token
+> notation "π" => pi
+π.x
+π
+π.1
+π.«x»
+
+== fix-lx-numbers
+18446744073709551615
+18446744073709551616
+0x10000000000000000
+
+# ---------------------------------------------------------------------------------------------
+# New groups of task 1.3 (w8b-token).
+
+== w8b-trivia
+a
+  a
+a  
+a b
+a -- c
+\ a -- c\nb
+\ a\n\nb
+\ a\n  \n  b
+a /- c -/ b
+a /- c -/
+a/- c -/b
+a /- /- x -/ -/ b
+a /- /- x -/ b
+a /- -/-/ b
+a/--/b
+a /-- doc -/
+a /-! mod -/
+a /--/ b
+a /-/ b
+a /-
+a /
+a -
+a --
+a --x
+a--x
+a-
+\ a --x\n  \n b
+\ a\n-- c\nb
+\ a /- \n -/ b
+\ a\n
+\ a --
+\ a\n/-- d -/
+\ a\n/-! d -/
+\ a -- c\n/-- d -/
+a /--- x -/ b
+a /-- x
+a /-!
+a /-- 
+a ---- b
+a ----
+a /- - / -/ b
+a /- -/ /- -/ b
+a /--/-/ b
+a /- */ b
+a -/ b
+-/
+a /-x-/-- y
+
+== w8b-ws-errors
+\ a\tb
+\ \ta
+\ a \t
+\ a\rb
+\ \ra
+\ a\r\nb
+\ a /- \t -/ b
+\ a -- \t\nb
+\ a\n\tb
+\ "a\tb"
+\ 1\t
+\ "a"\t
+\ «a»\t
+\ 'a'\t
+\ `a\t
+\ r"a"\t
+\ 1.5\t
+\ x.1\t
+\ x.y\t
+\ (\t
+\ a /- \r -/ b
+\ a -- \r\nb
+\ a\n\r
+\ a\u{c}
+\ a\u{a0}b
+\ «a\tb»
+
+== w8b-multibyte
+αβ
+xα
+αx
+α.β
+α.1
+α.β.γ
+«α β»
+«α».β
+x.«α»
+«α»
+ℕ
+𝔽
+𝔽x
+x𝔽
+𝓐.𝓑
+ā
+É
+×
+a×b
+÷
+⟨a⟩
+a→b
+∀x
+∑ x
+x⁻¹
+‹x›
+a -- α
+\ a -- α\nb
+a /- α -/ b
+a /- 𝔽 /- β -/ -/ b
+a /- α
+"α"
+"α\"β"
+"𝔽"
+"αα"
+"αβ"
+'α'
+'𝔽'
+'αβ'
+"α
+'α
+1α
+1.α
+0xα
+1e₁
+1₁
+1.5α
+`α
+`α.β
+`«α β»
+`𝔽.x
+r"α"
+r#"𝔽"#
+x.α
+.α
+α..β
+x.𝔽
+x.₁
+x₁.y₂
+λα
+λ x
+Πx
+Σx
+∑x
+α∘β
+∘α
+→α
+α→
+«»
+`«»
+«α»'
+
+== w8b-multibyte-tie
+> notation "αβ" => 1
+> notation "x∘" => 2
+> notation "ℝ≥" => 3
+αβ
+αβγ
+αβ.γ
+αβ'
+αβ₁
+αβ αβ
+x∘
+x∘y
+x∘∘
+xy∘
+ℝ≥
+ℝ≥0
+ℝ
+ℝ≥≥
+«αβ»
+
+== w8b-raw
+r""
+r"a"
+r"a\nb"
+r"a\"
+r#""#
+r#"a"#
+r#"a"b"#
+r#"a""#
+r##"a"#"##
+r##"a"##
+r##"a"#
+r#"a
+r#"a"
+r#"a"##
+r#
+r##
+r
+r#x
+r #"a"#
+r"α"
+r#"𝔽"#
+xr"a"
+r"a"b
+\ r"a\nb"
+\ r#"a\n"#
+r###"a"##"###
+r#"a"#"#
+r#"""#
+r##""#"##
+r"
+r"\
+r#"#
+r#"a"x"#
+r#"a"#b
+ra
+r1
+r'
+r«x»
+\ r"a"\t
+r#""
+
+== w8b-gaps
+\ "a\\\nb"
+\ "a\\\n   b"
+\ "a\\\n\n b"
+\ "a\\ \n b"
+\ "a\\\n"
+\ "a\\\n
+\ "a\\\n  
+\ "a\\
+\ "a\\\n \t b"
+\ "a\\\n \r b"
+\ "a\\\r\nb"
+\ 'a\\\nb'
+\ '\\\n'
+\ "\\\n"
+\ "a\\\nb\\\nc"
+\ "a\\\n \n"
+\ "\\\n\\\n"
+\ "a\\\n\u{a0}b"
+\ "a\\\nα"
+
+== w8b-eoi
+"
+"a
+"\
+"\x
+"\x4
+"\x41
+"\u
+"\u004
+"A
+"\u00g0
+"\xg
+"\q
+'
+'a
+'\
+'\x
+'\x4
+'\x41
+'\u12
+'A
+'\n
+'\q
+'\
+'ab
+0x
+0X
+0b
+0B
+0o
+0O
+0b2
+0o8
+0xg
+0x_
+0x1_
+0x_1
+0b_1
+0b1_
+0o_7
+1_
+1__2
+1_000
+1_000_
+_1
+1e
+1e+
+1e-
+1E5
+1e+5
+1e-5
+1e5e5
+1.
+1.e5
+1.5e
+1.5e+
+1.x
+1.«x»
+1.«x
+1.e
+1.E
+1.ex
+1..2
+1..
+1..x
+2.5.6
+0.5
+00
+007
+0b1.5
+0x1.5
+0o7e1
+0.
+0.0e0
+1e1.5
+1.0.
+1._
+1._5
+1.5_
+1.5_0
+1e_5
+1e5_0
+`
+`a.
+`«
+`«a
+`a.«b
+`a.«b»
+`a.«b».
+`a.1
+«
+«a
+«a»
+«a».
+a.«b
+a.«b».c
+/-
+/- x
+/- /- -/
+/- -/ -/
+/- -
+/- /
+/- /-
+/- -/-/
+-
+--
+/
+/-!
+/--
+/-!x
+/--x
+a.
+a..
+.
+..
+...
+a.b.
+a.b..c
+x.0
+
+== w8b-after-dot
+x.1
+x.10
+x.01
+x.0
+x .1
+x. 1
+x.1.2
+x.ab
+x.def
+x.fun.y
+(x).1
+(x).ab
+(x).def
+x.«a»
+x.1e5
+x.1.5
+x.1a
+x.12x
+f.1.1
+.1
+.x
+.def
+x..1
+a.b.1
+a.b.def
+(x).«y»
+(x).α
+(x). y
+(x) .y
+(x).0
+(x).01
+(x).`a
+(x)."a"
+(x).1_0
+
+== w8b-keywords
+fun
+funx
+fun.x
+fun'
+fun₁
+def
+def'
+def.x
+by
+by?
+at
+λ
+λx
+Type
+Type*
+Sort
+Prop
+x.y.z
+if
+then
+else
+let
+let'
+have
+show
+from
+match
+with
+do
+do!
+s!
+s!"a"
+f!"x"
+m!
+m!"a"
+x!
+`(x)
+``(x)
+`[x]
+``x
+'(
+''
+''x
+x''
+@x
+@[x]
+#check
+#x
+#eval
+%[
+$x
+$(x)
+_
+_x
+__
+?x
+?_
+!x
+!=
+≠
+∘
+<;>
+<|>
+<|
+|>.
+=>
+⇒
+←
+<-
+->
+→
+↔
+<->
+:=
+::
+:
+::=
+..
+...
+.
+·
+•
+
+== w8b-symbols
+a+b
+a++b
+a+++b
+a++++b
+a<=b
+a≤b
+a<b>c
+a<<<b
+a>>>b
+a>>=b
+a>=>b
+a=b
+a==b
+a===b
+a!==b
+a/b
+a//b
+a/-b-/c
+a%b
+a^b
+a^^^b
+a*b
+a**b
+a&b
+a&&b
+a&&&b
+a|b
+a||b
+a|||b
+a~b
+a~~~b
+(a,b)
+[a;b]
+{a|b}
+⟨a,b⟩
+⦃a⦄
+⟦a⟧
+⌊a⌋
+‖a‖
+∥a∥
+a∣b
+a ∣ b
+a∈b
+a∉b
+a∪b
+a∩b
+a⊆b
+a⊂b
+a\b
+a\\b
+\ a\\b
+a×ˢb
+a•b
+a⬝b
+a∘b
+a∀b
+a∃b
+
+
+# Verifier 3 of W8 (w8e-numbers): 84 inputs the groups above do not have (groups `more-…`).
+== more-chars
+'A'
+'a'b
+'"'
+x'a'
+f 'a'
+
+== more-strings
+"\u004"
+"\u00G1"
+"\x4G"
+"\r"
+"\'"
+"{"
+"\{"
+"a{b}"
+"}"
+"\ "
+""""
+"a"b"c"
+"\uD800"
+
+== more-names
+`a.b.c
+``a
+`«a».b
+`a.«»
+`a?
+`x.y!
+``a.b
+`(a)
+`+
+`a.«b c».d
+`_
+` a
+
+== more-numbers
+0b1e3
+1_e3
+1e_3
+1e1_0
+1.0_e3
+0.5e-1_0
+1e+-3
+0_
+0b1_0
+1e3x
+1.5e3.2
+0xFFg
+1.5E+2
+9.
+.e1
+1e99999999999999999999
+
+== more-idents
+«a».«b».c
+a.«».b
+x.y.
+.«x»
+x.._
+a.1b
+αᵢ.x
+𝔸.b
+x?.1
+h.2.1
+a'.b'
+ℓ'
+Ω₀'
+«a b».c.«d e»
+x.«1»
+«x»»
+a.«»
+\ «a\nb»
+_root_.x
+@x.y
+
+== more-ws
+\ a\u{2003}b
+\ a\u{feff}b
+\ a\u{85}b
+\ a\u{2028}b
+\ a\u{b}b
+\ a\u{0}b
+\ \u{a0}a
+
+== more-symbols
+:=:
+$$
+@[
+..x
+.(
+_.x
+·.x
+x·y
+⁻¹'
+←x
+↦x
+
+== w8b-leaf
+x x @@ x
+x x @@ y
+x x @@ x.y
+x x @@ «x»
+def def @@ def
+def def @@ x
+def def @@ define
+λ fun @@ λ
+λ fun @@ fun
+λ fun @@ funx
+λ fun @@ x
+foo foo @@ «foo»
+foo foo @@ foo.bar
+foo foo @@ foo
+foo.bar foo.bar @@ foo.bar
+foo.bar foo.bar @@ foo.«bar»
+max max @@ max
+max max @@ max.x
+:= := @@ :=
+:= := @@ :
+:= := @@ x
+→ -> @@ ->
+→ -> @@ →
+→ -> @@ <-
+1 1 @@ 1
+1 1 @@ 0x1F
+1 1 @@ 1.5
+1 1 @@ 1e5
+1 1 @@ "a"
+1 1 @@ 'a'
+1 1 @@ `a
+1 1 @@ `a.b
+1 1 @@ 12
+1 1 @@ 0
+1 1 @@ 01
+1 1 @@ ff
+1 1 @@ fF0
+1 1 @@ 0_1
+1 1 @@ abc_1
+1 1 @@ 1_
+1 1 @@ g
+1 1 @@ r"a"
+1 1 @@ r#"a"#
+x x @@ 
+x x @@   
+x x @@ -- c
+x x @@ "a
+x x @@ (
+x x @@ $x
+x x @@ ·
+x x @@ α
+x x @@ «x y»
+x x @@ «x
+x x @@ x.1
+x x @@ 12a
+x x @@ 1.
+do do @@ do
+do do @@ do'
+do do @@ «do»
+invariant invariant @@ invariant
+invariant invariant @@ invariant.x
+fun λ @@ fun x
+x x @@ \x
+
+== w8b-cache
+do @@ do x
+do @@ x
+do @@ do
+fun @@ fun x
+x @@ x y
+zz @@ zz
++++ @@ +++
++++ @@ ++ +
+ab @@ ab c
+ab @@ abc
+:= @@ := x
+x @@ "a" x
+x @@ 1 x
+x @@ "a
+x @@ 
+x @@ x
+αβ @@ αβ
+a.b @@ a.b
+. @@ .x
+r @@ r"a"
+"a @@ "a"
+
+== w8b-class
+0
+9
+a
+d
+20
+21
+22
+23
+27
+2d
+2e
+2f
+30
+39
+3a
+3f
+40
+41
+5a
+5b
+5c
+5f
+60
+61
+66
+67
+6e
+72
+74
+78
+7a
+7b
+7c
+7d
+7e
+7f
+85
+a0
+ab
+bb
+bf
+c0
+d7
+e9
+f7
+ff
+100
+17f
+180
+390
+391
+3a0
+3a3
+3a9
+3aa
+3b0
+3b1
+3bb
+3c9
+3ca
+3fb
+3fc
+1d61
+1d62
+1d6a
+1d6b
+1eff
+1f00
+1ffe
+1fff
+2000
+2003
+2028
+207f
+2080
+2089
+208a
+208f
+2090
+209c
+209d
+20ff
+2100
+2115
+214f
+2150
+2c7b
+2c7c
+2c7d
+3000
+4e2d
+feff
+1d49b
+1d49c
+1d59f
+1d5a0
+1f600

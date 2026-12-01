@@ -5,7 +5,7 @@
 >
 > Development version 0.1.7 (unreleased); latest release: 0.1.6 (2026-11-27) — see CHANGELOG.md.
 >
-> **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. The project has 17 crates and 1.36M+ lines implemented.
+> **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. The project has 18 crates and 1.42M+ lines implemented.
 >
 > **Phases 1-5 Status**: The interactive-prover phases (1–5) are complete. The v0.1.3 campaign (Waves 1–4) delivered the independent verify product: oxilean-export, oxilean-verify, oxilean-verify-wasm, plus kernel soundness fixes (BigNat, quotients, struct eta, re-derived recursors, complete level defeq). See TODO_VERIFY.md for full status.
 
@@ -348,15 +348,15 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 | Phase 4: Tactics | ✅ Complete | ~5,000 | (included in elab) |
 | Phase 5+: Advanced | ✅ Complete | ~120,000+ | ~956,000+ |
 
-**Total Project Lines**: ~1,369,900 lines across 17 crates, 6,185 files
+**Total Project Lines**: ~1,422,323 lines across 18 crates, 6,347 files
 
 ---
 
 ## Project Status: Phases 1-5 COMPLETE; v0.1.6 released
 
 **Phases 1-5 complete as of 2026-05-03. v0.1.3 shipped 2026-07-16. v0.1.4 shipped 2026-11-12. v0.1.5 shipped 2026-11-13. v0.1.6 shipped 2026-11-27.**
-- 17 crates, 6,185 files, 1,369,900 lines implemented
-- 33,955 tests passing (workspace; 779 ignored)
+- 18 crates, 6,347 files, 1,422,323 lines implemented
+- 34,696 tests passing (workspace; 82 ignored)
 - 0 warnings
 - Mathlib4 compatibility: 99.4% parse rate after normalization (271,400/272,981 declarations, Mathlib4 `a855d08be9`)
 - 320 curated theorem proofs: 100% pass rate

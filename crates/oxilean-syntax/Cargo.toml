@@ -1,0 +1,36 @@
+[package]
+name = "oxilean-syntax"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/oxilean-syntax"
+description = "OxiLean syntax engine - a Rust port of Lean 4's parser engine, driven by grammar data"
+readme = "README.md"
+keywords = ["parser", "lean", "syntax", "grammar", "proof-assistant"]
+categories = ["parsing", "development-tools"]
+
+[lib]
+name = "oxilean_syntax"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+
+[features]
+default = []
+# Planted defects of the context tracker, for the instruments' fault tests only.
+instrument-faults = []
+
+[lints]
+workspace = true
+
+[[test]]
+name = "gold_faults"
+required-features = ["instrument-faults"]

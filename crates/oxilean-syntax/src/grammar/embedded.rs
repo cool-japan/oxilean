@@ -1,0 +1,80 @@
+//! **The toolchain grammar shipped with the crate**: the files of `data/` (the `core` dump of
+//! format 2: `import Lean, Lake`, see `data/MANIFEST`), compiled into the library byte for byte
+//! with `include_str!`, so that a program (also on `wasm32`) gets the grammar of the pinned
+//! toolchain without file access.
+//!
+//! [`core_layer`] reads them through the same loader as a dump on disk ([`GrammarLayer`]);
+//! [`core_grammar`] puts that layer into a [`Grammar`]. The texts themselves are [`FILES`]
+//! (and the constants named there), for a reader that wants the side files too (module order,
+//! namespaces, tokens).
+//!
+//! ```
+//! use oxilean_syntax::grammar::{embedded, Compiler, InfoAlgebra};
+//! use oxilean_syntax::name::Name;
+//! use std::sync::Arc;
+//!
+//! let grammar = Arc::new(embedded::core_grammar().expect("the shipped data loads"));
+//! let term = Name::dotted("term");
+//! let app = grammar
+//!     .parser(&term, &Name::dotted("Lean.Parser.Term.app"))
+//!     .expect("a parser record");
+//! let compiler = Compiler::new(InfoAlgebra, grammar.clone());
+//! let info = compiler.compile_tree(&app.tree).expect("compiles");
+//! assert!(info.kinds().contains(&Name::dotted("Lean.Parser.Term.app")));
+//! ```
+
+use super::{Grammar, GrammarLayer, LayerKind, RecordError};
+
+/// `data/MANIFEST`: provenance, record counts and checksums of the shipped files.
+pub const MANIFEST: &str = include_str!("../../data/MANIFEST");
+/// `data/core.jsonl`: header, categories, root, parser and `def` records.
+pub const CORE_JSONL: &str = include_str!("../../data/core.jsonl");
+/// `data/core.aliases.jsonl`: the alias records with their values.
+pub const CORE_ALIASES: &str = include_str!("../../data/core.aliases.jsonl");
+/// `data/core.consts.jsonl`: every parser-typed constant with its module.
+pub const CORE_CONSTS: &str = include_str!("../../data/core.consts.jsonl");
+/// `data/core.mappings.jsonl`: character mappings (none in the toolchain).
+pub const CORE_MAPPINGS: &str = include_str!("../../data/core.mappings.jsonl");
+/// `data/core.namespaces.jsonl`: the registered namespaces per module.
+pub const CORE_NAMESPACES: &str = include_str!("../../data/core.namespaces.jsonl");
+/// `data/core.modules.txt`: the modules in import order.
+pub const CORE_MODULES: &str = include_str!("../../data/core.modules.txt");
+/// `data/core.tokens.txt`: the token table after import, sorted.
+pub const CORE_TOKENS: &str = include_str!("../../data/core.tokens.txt");
+/// `data/core.tokens.tsv`: the tokens with the module that adds each.
+pub const CORE_TOKENS_TSV: &str = include_str!("../../data/core.tokens.tsv");
+/// `data/core.defs.txt`: the names of the `def` records.
+pub const CORE_DEFS: &str = include_str!("../../data/core.defs.txt");
+
+/// Every shipped file: (name in `data/`, text), in the order of the checksums of
+/// [`MANIFEST`].
+pub const FILES: [(&str, &str); 9] = [
+    ("core.aliases.jsonl", CORE_ALIASES),
+    ("core.consts.jsonl", CORE_CONSTS),
+    ("core.defs.txt", CORE_DEFS),
+    ("core.jsonl", CORE_JSONL),
+    ("core.mappings.jsonl", CORE_MAPPINGS),
+    ("core.modules.txt", CORE_MODULES),
+    ("core.namespaces.jsonl", CORE_NAMESPACES),
+    ("core.tokens.tsv", CORE_TOKENS_TSV),
+    ("core.tokens.txt", CORE_TOKENS),
+];
+
+/// The toolchain layer: `core.jsonl` with its side files `core.aliases.jsonl`,
+/// `core.consts.jsonl` and `core.mappings.jsonl`, loaded as [`LayerKind::Core`]. The stored
+/// information fields of the parser records (first tokens, filing, tokens) are loaded as they
+/// are; the compiler does not read them.
+pub fn core_layer() -> Result<GrammarLayer, RecordError> {
+    let mut layer = GrammarLayer::parse(LayerKind::Core, CORE_JSONL)?;
+    for side in [CORE_ALIASES, CORE_CONSTS, CORE_MAPPINGS] {
+        layer.add_text(side)?;
+    }
+    Ok(layer)
+}
+
+/// A [`Grammar`] holding the toolchain layer ([`core_layer`]) only.
+pub fn core_grammar() -> Result<Grammar, RecordError> {
+    let mut grammar = Grammar::new();
+    grammar.push(core_layer()?);
+    Ok(grammar)
+}

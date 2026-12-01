@@ -1,0 +1,1 @@
+{"file":"s06_header_column.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"s06_header_column","rerun_reasons":[],"stats":{"commands":6,"defs":0,"errors":[{"line":5,"msg":"unexpected token '#'; expected '#' (header) to start at column 0","phase":"elab"}],"parsers":0},"type":"header"}

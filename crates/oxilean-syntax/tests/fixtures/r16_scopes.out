@@ -1,0 +1,14 @@
+r16_scopes.lean:11:57: warning: `Lean.Options.find` has been deprecated: Use `Lean.Options.find?` instead
+
+Hint: Replace the deprecated name:
+  find?̲
+r16_scopes.lean:15:0: error: invalid scope
+ns=[anonymous] depth=1 opens=[]
+isNamespace A = false
+isNamespace B = false
+isNamespace CoA = true
+isNamespace CoB = true
+isNamespace CoB.y = true
+option trace.profiler.output = some (Lean.DataValue.ofString "ab")
+option trace.profiler.output = some (Lean.DataValue.ofString "a b")
+r16_scopes exit 1

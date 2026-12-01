@@ -1,0 +1,10 @@
+{"msg":0,"cmd":9,"class":"syn"}
+{"msg":1,"cmd":10,"class":"parse","harness":"runCat","cat":"term","input":"@nc zz","ok":"(«term@nc__» \"@nc\" zz)"}
+{"msg":2,"cmd":10,"class":"parse","harness":"runCat","cat":"term","input":"@nc @k2","ok":"(«term@nc__» \"@nc\" («w7s@k2» \"@k2\"))"}
+{"msg":3,"cmd":10,"class":"parse","harness":"runCat","cat":"term","input":"@nc 3","fail":{"line":1,"col":4,"byte":4,"msg":"expected identifier or w7s"}}
+{"msg":4,"cmd":12,"class":"syn"}
+{"msg":5,"cmd":13,"class":"parse","harness":"runCat","cat":"term","input":"@fq f «zzq»","ok":"(«term@fq_» \"@fq\" (Lean.Parser.Term.app f [«zzq»]))"}
+{"msg":6,"cmd":13,"class":"parse","harness":"runCat","cat":"term","input":"@fq f zzq.y","ok":"(«term@fq_» \"@fq\" (Lean.Parser.Term.app f [zzq.y]))"}
+{"msg":7,"cmd":13,"class":"parse","harness":"runCat","cat":"term","input":"@fq f zzq","fail":{"line":1,"col":6,"byte":6,"msg":"expected end of input"}}
+{"msg":8,"cmd":13,"class":"parse","harness":"runCat","cat":"term","input":"@fq (zzq)","ok":"(«term@fq_» \"@fq\" (Lean.Parser.Term.paren (Lean.Parser.Term.hygienicLParen \"(\" (hygieneInfo [anonymous])) zzq \")\"))"}
+{"msg":9,"cmd":14,"class":"syn"}

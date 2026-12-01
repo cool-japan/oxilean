@@ -1,0 +1,76 @@
+# Fixtures of task 1.5: the real-Lean tests of the engine study (w7), Lean v4.37.0-rc1, toolchain only.
+# One row per test file; the file's directory is <id>/ (input <id>/<id>.lean, the bytes real Lean read).
+# Classes (review-modes F6): A = gold-format, every state resolves against the toolchain grammar;
+#   A' = gold-format, needs its per-file grammar dump (grammar.jsonl); B = probes through
+#   runParserCategory / W7Help (#w7parse, #w7tok) / frontdump, with a full gold run for the state;
+#   D = direct calls of Lean's parser functions (ported by hand: tests/study_primitives.rs).
+#   C (needs Mathlib or Qq) and E (no expected output) are not in the repository (decision D9).
+# Columns: id, class, group (of the producing runs), source (path below the corpus root of the
+#   original test), bytes (of the input), commands (records of gold.jsonl after the header),
+#   grammar_records (records of grammar.jsonl after the header), messages (lines of messages.jsonl),
+#   parse_ok / parse_fail / token_probes / doc_probes (probes.jsonl by class and outcome),
+#   data_messages (messages kept as data: syn, descr, alias, print, category-tables, eval-info, info),
+#   diagnostics (warnings and errors), regen (which tool writes which file, keys below).
+# Regeneration (each one Lean process per file, toolchain-sized memory limit; outputs are compared
+#   after removing stats.seconds from header records):
+#   gold      gold.jsonl     goldparse of gold-tools-v2 (the gold dump's producer):
+#                            goldparse --src . --out OUT --mode full --no-elide-body --no-elide-by
+#                            --no-mathlib-options --force <id>.lean   (LEAN_PATH = the toolchain's lib/lean)
+#             sets/tokens/<hash>.txt, sets/kinds/<hash>.txt: its _tokensets/, _allkindsets/ files
+#   grammar   grammar.jsonl  tools/lean-grammar-dump: run.sh file --src . --out OUT --prims primitives.txt
+#                            --mode full --force --no-mathlib-options --exclude-records <toolchain core.jsonl> <id>.lean
+#   json      messages.jsonl lean --json <id>.lean   (tests/study_fixtures.rs regenerates it with OXILEAN_LEAN_BIN)
+#   frontdump frontdump.out  lean --run frontdump.lean <id>.lean with LEAN_SYSROOT = lean --print-prefix (same test)
+#   probes    probes.jsonl   converted from messages.jsonl, gold.jsonl and frontdump.out by the corpus-side
+#                            script handover/w8c-fixtures-work/scripts/convert.py; tests/study_fixtures.rs
+#                            prints every probe back to its message and requires the same text
+id	class	group	source	bytes	commands	grammar_records	messages	parse_ok	parse_fail	token_probes	doc_probes	data_messages	diagnostics	regen
+s01_selection	A	A-verso	w7/lean/verso/s01_selection.lean	1112	44	1	0	0	0	0	0	0	0	gold,grammar
+s02_failure	A	A-verso	w7/lean/verso/s02_failure.lean	429	17	0	0	0	0	0	0	0	0	gold,grammar
+s03_blocks	A	A-verso	w7/lean/verso/s03_blocks.lean	1373	32	1	0	0	0	0	0	0	0	gold,grammar
+s04_inlines	A	A-verso	w7/lean/verso/s04_inlines.lean	1335	35	0	0	0	0	0	0	0	0	gold,grammar
+s05_more	A	A-verso	w7/lean/verso/s05_more.lean	976	22	1	0	0	0	0	0	0	0	gold,grammar
+s06_header_column	A	A-verso	w7/lean/verso/s06_header_column.lean	281	6	0	0	0	0	0	0	0	0	gold,grammar
+s07_tabs	A	A-verso	w7/lean/verso/s07_tabs.lean	186	8	0	0	0	0	0	0	0	0	gold,grammar
+x01_verso_attack	A	A-verify-w7b	w7/verify-w7b/lean/x01_verso_attack.lean	3011	93	0	0	0	0	0	0	0	0	gold,grammar
+x02_s01	A	A-verify-w7b	w7/verify-w7b/lean/x02_s01.lean	126	6	1	0	0	0	0	0	0	0	gold,grammar
+x02_s02	A	A-verify-w7b	w7/verify-w7b/lean/x02_s02.lean	126	6	0	0	0	0	0	0	0	0	gold,grammar
+x02_s03	A	A-verify-w7b	w7/verify-w7b/lean/x02_s03.lean	86	4	0	0	0	0	0	0	0	0	gold,grammar
+x02_s04	A	A-verify-w7b	w7/verify-w7b/lean/x02_s04.lean	44	1	0	0	0	0	0	0	0	0	gold,grammar
+x02_s05	A	A-verify-w7b	w7/verify-w7b/lean/x02_s05.lean	51	1	0	0	0	0	0	0	0	0	gold,grammar
+x02_s06	A	A-verify-w7b	w7/verify-w7b/lean/x02_s06.lean	58	1	0	0	0	0	0	0	0	0	gold,grammar
+x02_s07	A	A-verify-w7b	w7/verify-w7b/lean/x02_s07.lean	64	1	0	0	0	0	0	0	0	0	gold,grammar
+x02_s08	A	A-verify-w7b	w7/verify-w7b/lean/x02_s08.lean	82	1	0	0	0	0	0	0	0	0	gold,grammar
+x02_s09	A	A-verify-w7b	w7/verify-w7b/lean/x02_s09.lean	105	6	1	0	0	0	0	0	0	0	gold,grammar
+x02_s10	A	A-verify-w7b	w7/verify-w7b/lean/x02_s10.lean	230	6	1	0	0	0	0	0	0	0	gold,grammar
+x02_s11	A	A-verify-w7b	w7/verify-w7b/lean/x02_s11.lean	48	2	0	0	0	0	0	0	0	0	gold,grammar
+x02_s12	A	A-verify-w7b	w7/verify-w7b/lean/x02_s12.lean	141	8	0	0	0	0	0	0	0	0	gold,grammar
+x02_s13	A	A-verify-w7b	w7/verify-w7b/lean/x02_s13.lean	200	8	0	0	0	0	0	0	0	0	gold,grammar
+x02_s14	A	A-verify-w7b	w7/verify-w7b/lean/x02_s14.lean	125	2	0	0	0	0	0	0	0	0	gold,grammar
+x02_s15	A	A-verify-w7b	w7/verify-w7b/lean/x02_s15.lean	170	3	1	0	0	0	0	0	0	0	gold,grammar
+x02_ALLINONE_polluted	A	A-verify-w7b	w7/verify-w7b/lean/x02_ALLINONE_polluted.lean	1600	52	1	0	0	0	0	0	0	0	gold,grammar
+x04_choice	A'	A-verify-w7b	w7/verify-w7b/lean/x04_choice.lean	2129	67	25	0	0	0	0	0	0	0	gold,grammar
+t01_stx_grammar	B	B-engine	w7/lean/engine/t01_stx_grammar.lean	4331	9	3	72	61	11	0	0	0	0	gold,grammar,json,probes
+t02_elab_syntax	B	B-engine	w7/lean/engine/t02_elab_syntax.lean	5157	74	106	78	0	0	0	0	64	14	gold,grammar,json,probes
+t03_descr	B	B-engine	w7/lean/engine/t03_descr.lean	3969	44	39	37	0	0	0	0	37	0	gold,grammar,json,probes
+t04_combinators	B	B-engine	w7/lean/engine/t04_combinators.lean	5735	56	85	92	54	38	0	0	0	0	gold,grammar,json,probes
+t05_combinators2	B	B-engine	w7/lean/engine/t05_combinators2.lean	4742	37	51	51	36	15	0	0	0	0	gold,grammar,json,probes
+t06_first_tokens_macro_cat	B	B-engine	w7/lean/engine/t06_first_tokens_macro_cat.lean	5182	61	83	74	16	2	0	0	52	4	gold,grammar,json,probes
+t07_aliases_core	B	B-engine	w7/lean/engine/t07_aliases_core.lean	824	2	0	1	0	0	0	0	1	0	gold,grammar,json,probes
+t08_misc	B	B-engine	w7/lean/engine/t08_misc.lean	4561	36	45	45	16	8	0	0	19	2	gold,grammar,json,probes
+t10_parse_inventory	B	B-engine	w7/lean/engine/t10_parse_inventory.lean	3458	10	3	0	0	0	0	0	0	0	gold,grammar
+t10b_parse_retry	B	B-engine	w7/lean/engine/t10b_parse_retry.lean	3399	9	3	0	0	0	0	0	0	0	gold,grammar
+t11_no_candidates	B	B-engine	w7/lean/engine/t11_no_candidates.lean	3026	14	14	13	7	3	0	0	3	0	gold,grammar,json,probes
+t12_lex_elab	B	B-engine	w7/lean/engine/t12_lex_elab.lean	4974	35	25	63	31	2	0	0	22	8	gold,grammar,json,probes
+t13_runtime	B	B-engine	w7/lean/engine/t13_runtime.lean	6188	33	31	49	19	16	0	0	13	1	gold,grammar,json,probes
+t14_prec_choice	B	B-engine	w7/lean/engine/t14_prec_choice.lean	3829	18	17	13	4	1	0	0	8	0	gold,grammar,json,probes
+t15_engine_more	B	B-engine	w8b/t15-prefix/t15_engine_more.lean	4891	24	28	18	5	2	0	0	10	1	gold,grammar,json,probes
+t16_engine_more2	B	B-engine	w7/lean/engine/t16_engine_more2.lean	3771	15	16	10	5	2	0	0	3	0	gold,grammar,json,probes
+t01_macro_args	B	B-commands	w7/lean/commands/build/t01_macro_args.lean	9227	77	67	74	18	1	5	0	29	21	gold,grammar,json,probes
+t02_names_notation	B	B-commands	w7/lean/commands/build/t02_names_notation.lean	8795	60	53	34	7	1	3	0	22	1	gold,grammar,json,probes
+t03_cats_abbrev	B	B-commands	w7/lean/commands/build/t03_cats_abbrev.lean	9689	86	68	43	13	1	13	0	15	1	gold,grammar,json,probes
+t08_macro_edge	B	B-commands	w7/lean/commands/build/t08_macro_edge.lean	9159	69	54	43	13	3	2	0	23	2	gold,grammar,json,probes
+v01_core_rules	B	B-verify	w7/verify/lean/build/v01_core_rules.lean	19163	186	218	333	88	27	4	0	210	4	gold,grammar,json,probes
+g01_options	B	B-gaps	w7/lean/gaps/g01_options.lean	2156	49	1	9	0	0	0	27	1	8	gold,grammar,json,frontdump,probes
+g02_primitives	D	D	w7/lean/gaps/g02_primitives.lean	3893	0	0	32	0	0	0	0	32	0	json
+x03_primitives	D	D	w7/verify-w7b/lean/x03_primitives.lean	3877	0	0	29	0	0	0	0	29	0	json

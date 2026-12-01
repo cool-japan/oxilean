@@ -1,0 +1,1 @@
+{"file":"x02_s11.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"x02_s11","rerun_reasons":[],"stats":{"commands":2,"defs":0,"errors":[{"line":1,"msg":"set_option value type mismatch: The value\n  1\nhas type\n  Nat\nbut the option `doc.verso` expects a value of type\n  Bool","phase":"elab"}],"parsers":0},"type":"header"}

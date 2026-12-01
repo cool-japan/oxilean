@@ -1,0 +1,43 @@
+{"msg":0,"cmd":47,"class":"diagnostic","severity":"error"}
+{"msg":1,"cmd":48,"class":"diagnostic","severity":"error"}
+{"msg":2,"cmd":49,"class":"descr"}
+{"msg":3,"cmd":49,"class":"descr"}
+{"msg":4,"cmd":49,"class":"descr"}
+{"msg":5,"cmd":49,"class":"descr"}
+{"msg":6,"cmd":49,"class":"descr"}
+{"msg":7,"cmd":49,"class":"descr"}
+{"msg":8,"cmd":49,"class":"descr"}
+{"msg":9,"cmd":49,"class":"descr"}
+{"msg":10,"cmd":49,"class":"descr"}
+{"msg":11,"cmd":49,"class":"descr"}
+{"msg":12,"cmd":49,"class":"descr"}
+{"msg":13,"cmd":49,"class":"descr"}
+{"msg":14,"cmd":49,"class":"descr"}
+{"msg":15,"cmd":49,"class":"descr"}
+{"msg":16,"cmd":49,"class":"descr"}
+{"msg":17,"cmd":49,"class":"descr"}
+{"msg":18,"cmd":49,"class":"descr"}
+{"msg":19,"cmd":49,"class":"descr"}
+{"msg":20,"cmd":49,"class":"descr"}
+{"msg":21,"cmd":49,"class":"descr"}
+{"msg":22,"cmd":49,"class":"descr"}
+{"msg":23,"cmd":49,"class":"descr"}
+{"msg":24,"cmd":49,"class":"descr"}
+{"msg":25,"cmd":51,"class":"parse","harness":"w7parse","cat":"term","input":"a1 kw1","ok":"(T8.termA1Kw1 \"a1\" \"kw1\")"}
+{"msg":26,"cmd":52,"class":"parse","harness":"w7parse","cat":"term","input":"a2 5","ok":"(T8.termA2_ \"a2\" [(num \"5\")])"}
+{"msg":27,"cmd":53,"class":"parse","harness":"w7parse","cat":"term","input":"a3 x","ok":"(T8.termA3_ \"a3\" (group x))"}
+{"msg":28,"cmd":54,"class":"parse","harness":"w7parse","cat":"term","input":"a5 1","ok":"(T8.termA5_ \"a5\" (group (num \"1\")))"}
+{"msg":29,"cmd":55,"class":"parse","harness":"w7parse","cat":"term","input":"a6 1, 2","ok":"(T8.«termA6_,_» \"a6\" (group (num \"1\") \",\" (num \"2\")))"}
+{"msg":30,"cmd":56,"class":"parse","harness":"w7parse","cat":"term","input":"a7 1, 2 ;","ok":"(T8.«termA7_,,;» \"a7\" [(num \"1\") \",\" (num \"2\")] \";\")"}
+{"msg":31,"cmd":57,"class":"parse","harness":"w7parse","cat":"term","input":"a8 3","ok":"(T8.termA8__ \"a8\" (num \"3\"))"}
+{"msg":32,"cmd":58,"class":"parse","harness":"w7parse","cat":"term","input":"a9 1, 2","ok":"(T8.«termA9_,,» \"a9\" [(num \"1\") \",\" (num \"2\")])"}
+{"msg":33,"cmd":59,"class":"parse","harness":"w7parse","cat":"term","input":"a12 x y z","ok":"(T8.termA12_ \"a12\" [x y z])"}
+{"msg":34,"cmd":60,"class":"parse","harness":"w7parse","cat":"term","input":"a13 (1)","ok":"(T8.«termA13(_)» \"a13\" \"(\" (num \"1\") \")\")"}
+{"msg":35,"cmd":61,"class":"parse","harness":"w7parse","cat":"term","input":"1 ≺≺ 2 ≺≺ 3","ok":"(T8.«term_≺≺_» (num \"1\") \"≺≺\" (T8.«term_≺≺_» (num \"2\") \"≺≺\" (num \"3\")))"}
+{"msg":36,"cmd":62,"class":"parse","harness":"w7parse","cat":"term","input":"f x !!! !!!","fail":{"line":1,"col":4,"byte":4,"msg":"expected end of input"}}
+{"msg":37,"cmd":63,"class":"parse","harness":"w7parse","cat":"term","input":"x +++ 1","ok":"(T8.«term_+++_» x \"+++\" (num \"1\"))"}
+{"msg":38,"cmd":64,"class":"parse","harness":"w7parse","cat":"term","input":"(x) +++ 1","fail":{"line":1,"col":4,"byte":4,"msg":"expected end of input"}}
+{"msg":39,"cmd":65,"class":"parse","harness":"w7parse","cat":"term","input":"2 ⁂","fail":{"line":1,"col":2,"byte":2,"msg":"expected end of input"}}
+{"msg":40,"cmd":66,"class":"parse","harness":"w7parse","cat":"term","input":"2⁂","ok":"(T8.«term__⁂» (num \"2\") \"⁂\")"}
+{"msg":41,"cmd":67,"class":"token","token":"kw1","present":true}
+{"msg":42,"cmd":68,"class":"token","token":"⁂","present":true}

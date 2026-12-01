@@ -1,0 +1,51 @@
+{"msg":0,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"m8 1 xx 2 yy","ok":"(termM8__ \"m8\" [(group (num \"1\") xx) (group (num \"2\") yy)])"}
+{"msg":1,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"m9 1 xx","ok":"(termM9__ \"m9\" (group (num \"1\") xx))"}
+{"msg":2,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"m10 1 xx %%","ok":"(«termM10__%%» \"m10\" (num \"1\") xx \"%%\")"}
+{"msg":3,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"s4 1 xx; 2 yy","ok":"(«termS4__;» \"s4\" [(group (num \"1\") xx) \";\" (group (num \"2\") yy)])"}
+{"msg":4,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"n2 @at xx","ok":"(«termN2@at_» \"n2\" \"@at\" xx)"}
+{"msg":5,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l1 @z","ok":"(«termL1@z@z» \"l1\" \"@z\")"}
+{"msg":6,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l1 @y","fail":{"line":1,"col":3,"byte":3,"msg":"expected '@z'"}}
+{"msg":7,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l2 @z","fail":{"line":1,"col":3,"byte":3,"msg":"unexpected element"}}
+{"msg":8,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l2 yy","ok":"(«termL2@z_» \"l2\" yy)"}
+{"msg":9,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l3 @a @b","ok":"(«termL3@a@b@a@b@a@c» \"l3\" (group \"@a\" \"@b\"))"}
+{"msg":10,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l3 @a @c","fail":{"line":1,"col":6,"byte":6,"msg":"expected '@b'"}}
+{"msg":11,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l4 @a @b","ok":"(«termL4@a@b@a@b@a@c» \"l4\" (group \"@a\" \"@b\"))"}
+{"msg":12,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l4 @a @c","ok":"(«termL4@a@b@a@b@a@c» \"l4\" (group \"@a\" \"@c\"))"}
+{"msg":13,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l5 @a @c","fail":{"line":1,"col":6,"byte":6,"msg":"expected '@b'"}}
+{"msg":14,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"l5 @d","fail":{"line":1,"col":3,"byte":3,"msg":"expected '@a'"}}
+{"msg":15,"cmd":19,"class":"parse","harness":"runCat","cat":"term","input":"e1 @p","fail":{"line":1,"col":5,"byte":5,"msg":"unexpected end of input; expected numeral"}}
+{"msg":16,"cmd":19,"class":"parse","harness":"runCat","cat":"term","input":"e1 @r","fail":{"line":1,"col":3,"byte":3,"msg":"expected '@p', '@q' or identifier"}}
+{"msg":17,"cmd":19,"class":"parse","harness":"runCat","cat":"term","input":"e1 @q 1","fail":{"line":1,"col":6,"byte":6,"msg":"expected string literal"}}
+{"msg":18,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"lm 1","ok":"(termLm_ \"lm\" (num \"1\"))"}
+{"msg":19,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"lm 1 2","ok":"(termLm__ \"lm\" (num \"1\") (num \"2\"))"}
+{"msg":20,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"ln 1","ok":"(choice (termLn__1 \"ln\" (num \"1\")) (termLn_ \"ln\" (num \"1\")))"}
+{"msg":21,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"lp 1","ok":"(termLp_ \"lp\" (num \"1\"))"}
+{"msg":22,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"lq 1","ok":"(termLq_ \"lq\" (num \"1\"))"}
+{"msg":23,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"lq 1 2","ok":"(termLq__ \"lq\" (num \"1\") (num \"2\"))"}
+{"msg":24,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"1 <<+>> 2","ok":"(«term_<<+>>_» (num \"1\") \"<<+>>\" (num \"2\"))"}
+{"msg":25,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"1 <<+>> 2 <<+>> 3","fail":{"line":1,"col":10,"byte":10,"msg":"expected end of input"}}
+{"msg":26,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"1 <<*>> 2 <<*>> 3","ok":"(«term_<<*>>_» («term_<<*>>_» (num \"1\") \"<<*>>\" (num \"2\")) \"<<*>>\" (num \"3\"))"}
+{"msg":27,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"1 <<+>> 2 <<*>> 3","ok":"(«term_<<+>>_» (num \"1\") \"<<+>>\" («term_<<*>>_» (num \"2\") \"<<*>>\" (num \"3\")))"}
+{"msg":28,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"f x ⁂","fail":{"line":1,"col":4,"byte":4,"msg":"expected end of input"}}
+{"msg":29,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"(f x) ⁂","ok":"(«term_⁂» (Lean.Parser.Term.paren (Lean.Parser.Term.hygienicLParen \"(\" (hygieneInfo [anonymous])) (Lean.Parser.Term.app f [x]) \")\") \"⁂\")"}
+{"msg":30,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"x ⁂ ⁂","fail":{"line":1,"col":4,"byte":6,"msg":"expected end of input"}}
+{"msg":31,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$x","ok":"(term.pseudo.antiquot \"$\" [] x [])"}
+{"msg":32,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$x + 1","ok":"(«term_+_» (term.pseudo.antiquot \"$\" [] x []) \"+\" (num \"1\"))"}
+{"msg":33,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"f $x","ok":"(Lean.Parser.Term.app f [(term.pseudo.antiquot \"$\" [] x [])])"}
+{"msg":34,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"f $ x","ok":"(«term_$__» f \"$\" x)"}
+{"msg":35,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$x:term","ok":"(term.pseudo.antiquot \"$\" [] x (antiquotName \":\" \"term\"))"}
+{"msg":36,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$x:ident","ok":"(ident.antiquot \"$\" [] x (antiquotName \":\" \"ident\"))"}
+{"msg":37,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$(f 1)","ok":"(term.pseudo.antiquot \"$\" [] (antiquotNestedExpr \"(\" (Lean.Parser.Term.app f [(num \"1\")]) \")\") [])"}
+{"msg":38,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$_","ok":"(term.pseudo.antiquot \"$\" [] \"_\" [])"}
+{"msg":39,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$$x","ok":"(term.pseudo.antiquot \"$\" [\"$\"] x [])"}
+{"msg":40,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"[$x,*]","ok":"(«term[_]» \"[\" [(sepBy.antiquot_suffix_splice (term.pseudo.antiquot \"$\" [] x []) \",*\")] \"]\")"}
+{"msg":41,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"[$xs,*]","ok":"(«term[_]» \"[\" [(sepBy.antiquot_suffix_splice (term.pseudo.antiquot \"$\" [] xs []) \",*\")] \"]\")"}
+{"msg":42,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$[x]*","fail":{"line":1,"col":0,"byte":0,"msg":"expected '(', '_', '`(tactic|', 'do' or identifier"}}
+{"msg":43,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"f $x*","ok":"(Lean.Parser.Term.app f [(many.antiquot_suffix_splice (term.pseudo.antiquot \"$\" [] x []) \"*\")])"}
+{"msg":44,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"($x)","ok":"(Lean.Parser.Term.paren (Lean.Parser.Term.hygienicLParen \"(\" (hygieneInfo [anonymous])) (term.pseudo.antiquot \"$\" [] x []) \")\")"}
+{"msg":45,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"fun $x => 1","ok":"(Lean.Parser.Term.fun \"fun\" (Lean.Parser.Term.basicFun [(Lean.Parser.Term.funBinder.pseudo.antiquot \"$\" [] x [])] [] \"=>\" (num \"1\")))"}
+{"msg":46,"cmd":33,"class":"parse","harness":"runCat","cat":"term","input":"$ x","fail":{"line":1,"col":0,"byte":0,"msg":"expected '`(tactic|', 'do' or no space before spliced term"}}
+{"msg":47,"cmd":36,"class":"parse","harness":"runCat","cat":"term","input":"fb f x do 1","ok":"(termFb_Do_ \"fb\" (Lean.Parser.Term.app f [x]) \"do\" (num \"1\"))"}
+{"msg":48,"cmd":36,"class":"parse","harness":"runCat","cat":"term","input":"fb (f do) do 1","fail":{"line":1,"col":8,"byte":8,"msg":"expected '{', identifier or term"}}
+{"msg":49,"cmd":36,"class":"parse","harness":"runCat","cat":"term","input":"fb f (x) do 1","ok":"(termFb_Do_ \"fb\" (Lean.Parser.Term.app f [(Lean.Parser.Term.paren (Lean.Parser.Term.hygienicLParen \"(\" (hygieneInfo [anonymous])) x \")\")]) \"do\" (num \"1\"))"}
+{"msg":50,"cmd":36,"class":"parse","harness":"runCat","cat":"term","input":"fb do do 1","fail":{"line":1,"col":3,"byte":3,"msg":"expected forbidden token"}}

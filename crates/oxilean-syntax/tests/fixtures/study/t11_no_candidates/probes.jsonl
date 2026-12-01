@@ -1,0 +1,13 @@
+{"msg":0,"cmd":9,"class":"syn"}
+{"msg":1,"cmd":10,"class":"syn"}
+{"msg":2,"cmd":11,"class":"syn"}
+{"msg":3,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@t @end","ok":"(«term@t_@end» \"@t\" [] \"@end\")"}
+{"msg":4,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@t @k @end","ok":"(«term@t_@end» \"@t\" [(«w7c@k» \"@k\")] \"@end\")"}
+{"msg":5,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@u 3","ok":"(«term@u__» \"@u\" (num \"3\"))"}
+{"msg":6,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@u @k","ok":"(«term@u__» \"@u\" («w7c@k» \"@k\"))"}
+{"msg":7,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@v @end","ok":"(«term@v_,@end» \"@v\" [] \"@end\")"}
+{"msg":8,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@v @k, @k @end","ok":"(«term@v_,@end» \"@v\" [(«w7c@k» \"@k\") \",\" («w7c@k» \"@k\")] \"@end\")"}
+{"msg":9,"cmd":13,"class":"parse","harness":"runCat","cat":"w7c","input":"@k","ok":"(«w7c@k» \"@k\")"}
+{"msg":10,"cmd":13,"class":"parse","harness":"runCat","cat":"w7c","input":"@end","fail":{"line":1,"col":0,"byte":0,"msg":"expected w7c"}}
+{"msg":11,"cmd":13,"class":"parse","harness":"runCat","cat":"w7c","input":"zz","fail":{"line":1,"col":0,"byte":0,"msg":"expected w7c"}}
+{"msg":12,"cmd":13,"class":"parse","harness":"runCat","cat":"w7c","input":"3","fail":{"line":1,"col":0,"byte":0,"msg":"expected w7c"}}

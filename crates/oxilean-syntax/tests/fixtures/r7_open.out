@@ -1,0 +1,15 @@
+opens=[x → A.B.x]
+opens=[y → A.B.x]
+r7_open.lean:33:5: warning: Ambiguous namespace `C`: it is interpreted as `_root_.D.C` because this `open` occurs inside `namespace D`, while `_root_.C` is silently not opened. Specify the namespace unambiguously, e.g. `_root_.D.C`. The warning can sometimes also be addressed by moving the `open` outside of the surrounding `namespace`.
+
+Note: This linter can be disabled with `set_option linter.ambiguousOpen false`
+opens=[x → D.C.x]
+r7_open.lean:37:5: warning: Ambiguous namespace `C`: it is interpreted as `_root_.D.C` because this `open` occurs inside `namespace D`, while `_root_.C` is silently not opened. Specify the namespace unambiguously, e.g. `_root_.D.C`. The warning can sometimes also be addressed by moving the `open` outside of the surrounding `namespace`.
+
+Note: This linter can be disabled with `set_option linter.ambiguousOpen false`
+r7_open.lean:37:8: error(lean.unknownIdentifier): Unknown constant `D.C.z`
+opens=[]
+r7_open.lean:43:14: error(lean.unknownIdentifier): Unknown constant `C.w`
+opens=[]
+opens=[C hiding [z]]
+r7_open exit 1

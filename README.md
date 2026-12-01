@@ -54,8 +54,8 @@ We enforce a strict boundary:
 OxiLean is also a **memory-safe, high-performance Interactive Theorem Prover (ITP)** written entirely in Rust with zero C/Fortran dependencies. Inspired by Lean 4, it brings formal verification to the Rust ecosystem with:
 
 - **Zero-dependency kernel** -- Trusted Computing Base with zero external crate dependencies
-- **1.36M+ lines of Rust** across 6,185 source files and 17 crates
-- **33,955 tests passing** -- comprehensive test suite with zero warnings (779 ignored)
+- **1.42M+ lines of Rust** across 6,347 source files and 18 crates
+- **34,696 tests passing** -- comprehensive test suite with zero warnings (82 ignored)
 - **WASM support** -- Runs in the browser with no server required; on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean) ([usage](#wasm--npm))
 - **Tactic framework** -- intro, apply, simp, ring, omega, and more. The decision procedures (omega, linarith, polyrith) rebuild a proof term from their certificate and have the kernel check it; a goal they cannot certify falls back to `sorry`
 - **Interactive REPL** -- Theorem proving from the command line
@@ -430,21 +430,22 @@ cargo formal check
 | `oxilean-verify` | 3,972 | 69 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
 | `oxilean-verify-wasm` | 387 | 4 | "Kernel in a Tab" WASM bindings (~165 KB gzip) |
 | `oxilean-meta` | 163,140 | 5,426 | Metavar-aware WHNF, unification, type class synthesis, tactics |
-| `oxilean-parse` | 67,822 | 2,388 | Concrete syntax to abstract syntax parser |
-| `oxilean-elab` | 103,289 | 3,511 | Surface syntax to kernel terms elaborator |
-| `oxilean-cli` | 73,685 | 2,206 | Command-line interface with REPL |
+| `oxilean-parse` | 77,188 | 2,501 | Concrete syntax to abstract syntax parser |
+| `oxilean-syntax` | 29,864 | 244 | Port of Lean 4's parser engine, run on grammar data taken from real Lean (in progress: foundations and tests, the engine itself is not written yet; no other crate uses it) |
+| `oxilean-elab` | 102,672 | 3,504 | Surface syntax to kernel terms elaborator |
+| `oxilean-cli` | 73,722 | 2,210 | Command-line interface with REPL |
 | `oxilean-std` | 442,730 | 7,977 | Standard library (mathematics, logic, data structures) |
 | `oxilean-codegen` | 248,329 | 4,755 | LCNF-based compilation and optimization code generator |
 | `oxilean-runtime` | 35,716 | 1,187 | Memory management, closures, I/O, task scheduling |
 | `oxilean-build` | 30,604 | 795 | Project compilation and dependency management |
-| `oxilean-lint` | 22,179 | 428 | Static analysis and lint rules |
+| `oxilean-lint` | 22,529 | 434 | Static analysis and lint rules |
 | `oxilean-doc` | 2,726 | 102 | Documentation generation |
-| `oxilake` | 2,539 | 63 | Lake-style project/package tooling |
-| `oxilean-wasm` | 1,793 | 59 | WebAssembly bindings (browser support) |
+| `oxilake` | 2,540 | 63 | Lake-style project/package tooling |
+| `oxilean-wasm` | 1,931 | 61 | WebAssembly bindings (browser support) |
 | `oxilean` (umbrella) | 22 | 0 | Facade crate re-exporting the workspace |
-| workspace `tests/` | — | 1,689 | Root integration suites (incl. Mathlib compat harness) |
-| doc tests (`cargo test --doc`) | — | 94 | Doctests across the workspace (61 run + 33 ignored) |
-| **Total** | **1,369,900** | **34,734** | **17 crates, 6,185 Rust files** (33,955 run + 779 ignored) |
+| workspace `tests/` | — | 1,359 | Root integration suites (incl. Mathlib compat harness) |
+| doc tests (`cargo test --doc`) | — | 106 | Doctests across the workspace (74 run + 32 ignored) |
+| **Total** | **1,422,323** | **34,778** | **18 crates, 6,347 Rust files** (34,696 run + 82 ignored) |
 
 > Fun fact: The COCOMO cost estimate for this codebase is **$53M+**.
 
@@ -776,7 +777,7 @@ From JavaScript or TypeScript, without a Rust toolchain: `npm install @cooljapan
 ### Running Tests
 
 ```bash
-# All tests (33,955 tests; 779 ignored)
+# All tests (34,696 tests; 82 ignored)
 cargo test --workspace
 
 # With cargo-nextest (recommended; about 140 s on an Apple M3)

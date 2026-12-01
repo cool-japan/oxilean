@@ -1,0 +1,34 @@
+{"msg":0,"cmd":26,"class":"diagnostic","severity":"error"}
+{"msg":1,"cmd":46,"class":"token","token":"lln","present":true}
+{"msg":2,"cmd":48,"class":"token","token":"lln","present":false}
+{"msg":3,"cmd":49,"class":"token","token":"+ll","present":false}
+{"msg":4,"cmd":51,"class":"descr"}
+{"msg":5,"cmd":51,"class":"descr"}
+{"msg":6,"cmd":51,"class":"descr"}
+{"msg":7,"cmd":51,"class":"descr"}
+{"msg":8,"cmd":51,"class":"descr"}
+{"msg":9,"cmd":51,"class":"descr"}
+{"msg":10,"cmd":51,"class":"descr"}
+{"msg":11,"cmd":51,"class":"descr"}
+{"msg":12,"cmd":51,"class":"descr"}
+{"msg":13,"cmd":51,"class":"descr"}
+{"msg":14,"cmd":51,"class":"descr"}
+{"msg":15,"cmd":51,"class":"descr"}
+{"msg":16,"cmd":51,"class":"descr"}
+{"msg":17,"cmd":51,"class":"descr"}
+{"msg":18,"cmd":51,"class":"descr"}
+{"msg":19,"cmd":51,"class":"descr"}
+{"msg":20,"cmd":51,"class":"descr"}
+{"msg":21,"cmd":51,"class":"descr"}
+{"msg":22,"cmd":51,"class":"descr"}
+{"msg":23,"cmd":51,"class":"descr"}
+{"msg":24,"cmd":51,"class":"descr"}
+{"msg":25,"cmd":51,"class":"descr"}
+{"msg":26,"cmd":52,"class":"parse","harness":"w7parse","cat":"term","input":"1 ⊞⊞ 2 ⊞⊞ 3","ok":"(T2.«term_⊞⊞_» (num \"1\") \"⊞⊞\" (T2.«term_⊞⊞_» (num \"2\") \"⊞⊞\" (num \"3\")))"}
+{"msg":27,"cmd":53,"class":"parse","harness":"w7parse","cat":"term","input":"1 ⊠⊠ 2 ⊠⊠ 3","ok":"(T2.«term_⊠⊠_» (num \"1\") \"⊠⊠\" (T2.«term_⊠⊠_» (num \"2\") \"⊠⊠\" (num \"3\")))"}
+{"msg":28,"cmd":54,"class":"parse","harness":"w7parse","cat":"term","input":"1 +ₗ 2 +ₗ 3","ok":"(T2.«term_+ₗ_» (T2.«term_+ₗ_» (num \"1\") \"+ₗ\" (num \"2\")) \"+ₗ\" (num \"3\"))"}
+{"msg":29,"cmd":55,"class":"parse","harness":"w7parse","cat":"term","input":"1 ::ᵣ 2 ::ᵣ 3","ok":"(T2.«term_::ᵣ_» (num \"1\") \"::ᵣ\" (T2.«term_::ᵣ_» (num \"2\") \"::ᵣ\" (num \"3\")))"}
+{"msg":30,"cmd":56,"class":"parse","harness":"w7parse","cat":"term","input":"1 ≈≈ 2 ≈≈ 3","fail":{"line":1,"col":7,"byte":11,"msg":"expected end of input"}}
+{"msg":31,"cmd":57,"class":"parse","harness":"w7parse","cat":"term","input":"f √√ x","ok":"(Lean.Parser.Term.app f [(T2.«term√√_» \"√√\" x)])"}
+{"msg":32,"cmd":58,"class":"parse","harness":"w7parse","cat":"term","input":"x ⁺⁺ ⁺⁺","ok":"(T2.«term_⁺⁺» (T2.«term_⁺⁺» x \"⁺⁺\") \"⁺⁺\")"}
+{"msg":33,"cmd":59,"class":"parse","harness":"w7parse","cat":"term","input":"uu <=< 1","ok":"(T2.«termUu≤≤_» \"uu\" \"<=<\" (num \"1\"))"}

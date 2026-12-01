@@ -1,0 +1,333 @@
+{"msg":0,"cmd":27,"class":"syn"}
+{"msg":1,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"vk+","ok":"(«termVk+» \"vk+\")"}
+{"msg":2,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"vk +1","ok":"(«term_+_» vk \"+\" (num \"1\"))"}
+{"msg":3,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"vk.1","ok":"(Lean.Parser.Term.proj vk \".\" (fieldIdx \"1\"))"}
+{"msg":4,"cmd":28,"class":"parse","harness":"runCat","cat":"term","input":"vk","ok":"vk"}
+{"msg":5,"cmd":29,"class":"syn"}
+{"msg":6,"cmd":30,"class":"syn"}
+{"msg":7,"cmd":31,"class":"syn"}
+{"msg":8,"cmd":32,"class":"syn"}
+{"msg":9,"cmd":33,"class":"syn"}
+{"msg":10,"cmd":34,"class":"syn"}
+{"msg":11,"cmd":35,"class":"syn"}
+{"msg":12,"cmd":36,"class":"syn"}
+{"msg":13,"cmd":37,"class":"parse","harness":"runCat","cat":"term","input":"1 @vb @vc","ok":"(«term_@vb@vc» (num \"1\") \"@vb\" \"@vc\")"}
+{"msg":14,"cmd":37,"class":"parse","harness":"runCat","cat":"term","input":"1 @ve @vf","ok":"(«term_@ve@vf» (num \"1\") \"@ve\" \"@vf\")"}
+{"msg":15,"cmd":37,"class":"parse","harness":"runCat","cat":"term","input":"f 1 @vb @vc","ok":"(«term_@vb@vc» (Lean.Parser.Term.app f [(num \"1\")]) \"@vb\" \"@vc\")"}
+{"msg":16,"cmd":38,"class":"diagnostic","severity":"error"}
+{"msg":17,"cmd":38,"class":"syn"}
+{"msg":18,"cmd":39,"class":"syn"}
+{"msg":19,"cmd":40,"class":"syn"}
+{"msg":20,"cmd":41,"class":"syn"}
+{"msg":21,"cmd":42,"class":"syn"}
+{"msg":22,"cmd":43,"class":"syn"}
+{"msg":23,"cmd":44,"class":"syn"}
+{"msg":24,"cmd":45,"class":"syn"}
+{"msg":25,"cmd":46,"class":"syn"}
+{"msg":26,"cmd":47,"class":"syn"}
+{"msg":27,"cmd":48,"class":"syn"}
+{"msg":28,"cmd":49,"class":"syn"}
+{"msg":29,"cmd":50,"class":"syn"}
+{"msg":30,"cmd":51,"class":"syn"}
+{"msg":31,"cmd":52,"class":"syn"}
+{"msg":32,"cmd":53,"class":"syn"}
+{"msg":33,"cmd":54,"class":"syn"}
+{"msg":34,"cmd":55,"class":"syn"}
+{"msg":35,"cmd":56,"class":"syn"}
+{"msg":36,"cmd":57,"class":"syn"}
+{"msg":37,"cmd":58,"class":"syn"}
+{"msg":38,"cmd":59,"class":"syn"}
+{"msg":39,"cmd":60,"class":"syn"}
+{"msg":40,"cmd":61,"class":"syn"}
+{"msg":41,"cmd":62,"class":"syn"}
+{"msg":42,"cmd":63,"class":"syn"}
+{"msg":43,"cmd":64,"class":"syn"}
+{"msg":44,"cmd":64,"class":"diagnostic","severity":"warning"}
+{"msg":45,"cmd":65,"class":"syn"}
+{"msg":46,"cmd":66,"class":"syn"}
+{"msg":47,"cmd":67,"class":"syn"}
+{"msg":48,"cmd":68,"class":"syn"}
+{"msg":49,"cmd":69,"class":"parse","harness":"runCat","cat":"term","input":"@vm1 1","ok":"(«term@vm1__» \"@vm1\" (group) (group (num \"1\")))"}
+{"msg":50,"cmd":69,"class":"parse","harness":"runCat","cat":"term","input":"@vm2 a, b","ok":"(«term@vm2_,,» \"@vm2\" [a \",\" b])"}
+{"msg":51,"cmd":69,"class":"parse","harness":"runCat","cat":"term","input":"@vm3 1 @vm3b","ok":"(«term@vm3_@vm3b» \"@vm3\" (group (num \"1\") \"@vm3b\"))"}
+{"msg":52,"cmd":69,"class":"parse","harness":"runCat","cat":"term","input":"@vm4 1 @vm4b","ok":"(«term@vm4_@vm4b» \"@vm4\" (num \"1\") \"@vm4b\")"}
+{"msg":53,"cmd":69,"class":"parse","harness":"runCat","cat":"term","input":"@vm5 1","ok":"(«term@vm5__» \"@vm5\" (group) (group (num \"1\")))"}
+{"msg":54,"cmd":69,"class":"parse","harness":"runCat","cat":"term","input":"@vm7@vm7b","ok":"(«term@vm7_@vm7b» \"@vm7\" (group) \"@vm7b\")"}
+{"msg":55,"cmd":69,"class":"parse","harness":"runCat","cat":"term","input":"@vm8 ⊗v","ok":"(«term@vm8⊗v» \"@vm8\" (group \"⊗v\"))"}
+{"msg":56,"cmd":69,"class":"parse","harness":"runCat","cat":"term","input":"@vm8 @vm8u","ok":"(«term@vm8⊗v» \"@vm8\" (group \"@vm8u\"))"}
+{"msg":57,"cmd":70,"class":"syn"}
+{"msg":58,"cmd":71,"class":"syn"}
+{"msg":59,"cmd":72,"class":"syn"}
+{"msg":60,"cmd":73,"class":"parse","harness":"runCat","cat":"term","input":"@vo @vo1","ok":"(«term@vo@vo1Vo2» \"@vo\" (token.« @vo1» \"@vo1\"))"}
+{"msg":61,"cmd":73,"class":"parse","harness":"runCat","cat":"term","input":"@vo vo2","ok":"(«term@vo@vo1Vo2» \"@vo\" (token.vo2 \"vo2\"))"}
+{"msg":62,"cmd":73,"class":"parse","harness":"runCat","cat":"term","input":"@vo3 ( 1 )","ok":"(«term@vo3(_)(_)» \"@vo3\" (group \"(\" (num \"1\") \")\"))"}
+{"msg":63,"cmd":73,"class":"parse","harness":"runCat","cat":"term","input":"@vo3 ( x )","fail":{"line":1,"col":7,"byte":7,"msg":"expected numeral"}}
+{"msg":64,"cmd":73,"class":"parse","harness":"runCat","cat":"term","input":"@vo4 ( x )","ok":"(«term@vo4(_)(_)» \"@vo4\" (group \"(\" x \")\"))"}
+{"msg":65,"cmd":73,"class":"parse","harness":"runCat","cat":"term","input":"@vo4 ( 1 )","ok":"(«term@vo4(_)(_)» \"@vo4\" (group \"(\" (num \"1\") \")\"))"}
+{"msg":66,"cmd":74,"class":"syn"}
+{"msg":67,"cmd":75,"class":"parse","harness":"runCat","cat":"term","input":"@vla @vx1 @vx2","ok":"(«term@vla@vx1@vx2@vx1@vx2@vx1@vx3» \"@vla\" (group \"@vx1\" \"@vx2\"))"}
+{"msg":68,"cmd":75,"class":"parse","harness":"runCat","cat":"term","input":"@vla @vx1 @vx3","fail":{"line":1,"col":10,"byte":10,"msg":"expected '@vx2'"}}
+{"msg":69,"cmd":76,"class":"syn"}
+{"msg":70,"cmd":77,"class":"parse","harness":"runCat","cat":"term","input":"@vmn @va1 1 @va1 2 @va1 @va2","fail":{"line":1,"col":24,"byte":24,"msg":"expected numeral"}}
+{"msg":71,"cmd":77,"class":"parse","harness":"runCat","cat":"term","input":"@vmn @va1 @va2","fail":{"line":1,"col":10,"byte":10,"msg":"expected numeral"}}
+{"msg":72,"cmd":78,"class":"syn"}
+{"msg":73,"cmd":79,"class":"parse","harness":"runCat","cat":"term","input":"@vop @vop1 1","ok":"(«term@vop@vop1_» \"@vop\" [\"@vop1\" (num \"1\")])"}
+{"msg":74,"cmd":79,"class":"parse","harness":"runCat","cat":"term","input":"@vop","ok":"(«term@vop@vop1_» \"@vop\" [])"}
+{"msg":75,"cmd":80,"class":"syn"}
+{"msg":76,"cmd":81,"class":"syn"}
+{"msg":77,"cmd":82,"class":"syn"}
+{"msg":78,"cmd":83,"class":"syn"}
+{"msg":79,"cmd":84,"class":"syn"}
+{"msg":80,"cmd":85,"class":"syn"}
+{"msg":81,"cmd":86,"class":"parse","harness":"runCat","cat":"term","input":"@vsb 1 @vs1 @vs2 2 @vs1 @vs3","ok":"(«term@vsb_@vs1@vs1@vs2@vs1@vs3» \"@vsb\" [(num \"1\") (group \"@vs1\" \"@vs2\") (num \"2\")] \"@vs1\" \"@vs3\")"}
+{"msg":82,"cmd":86,"class":"parse","harness":"runCat","cat":"term","input":"@vst 1, 2, @vste","ok":"(«term@vst_,,@vste» \"@vst\" [(num \"1\") \",\" (num \"2\") \",\"] \"@vste\")"}
+{"msg":83,"cmd":86,"class":"parse","harness":"runCat","cat":"term","input":"@vst @vste","ok":"(«term@vst_,,@vste» \"@vst\" [] \"@vste\")"}
+{"msg":84,"cmd":86,"class":"parse","harness":"runCat","cat":"term","input":"@vsu 1, 2, @vsue","fail":{"line":1,"col":11,"byte":11,"msg":"expected numeral"}}
+{"msg":85,"cmd":86,"class":"parse","harness":"runCat","cat":"term","input":"@vsc @vsce","ok":"(«term@vsc_,@vsce» \"@vsc\" [] \"@vsce\")"}
+{"msg":86,"cmd":86,"class":"parse","harness":"runCat","cat":"term","input":"@vsc 1, 2 @vsce","ok":"(«term@vsc_,@vsce» \"@vsc\" [[(num \"1\") \",\" (num \"2\")]] \"@vsce\")"}
+{"msg":87,"cmd":86,"class":"parse","harness":"runCat","cat":"term","input":"@vsd 1 @vq 2","ok":"(«term@vsd_@vq» \"@vsd\" [(num \"1\") \"@vq\" (num \"2\")])"}
+{"msg":88,"cmd":86,"class":"parse","harness":"runCat","cat":"term","input":"@vsg 1 @vsg2, 2 @vsg2","ok":"(«term@vsg_@vsg2,» \"@vsg\" [(group (num \"1\") \"@vsg2\") \",\" (group (num \"2\") \"@vsg2\")])"}
+{"msg":89,"cmd":87,"class":"diagnostic","severity":"error"}
+{"msg":90,"cmd":87,"class":"syn"}
+{"msg":91,"cmd":88,"class":"parse","harness":"runCat","cat":"term","input":"@vsi 1; 2\n     3","fail":{"line":1,"col":6,"byte":6,"msg":"expected end of input"}}
+{"msg":92,"cmd":88,"class":"parse","harness":"runCat","cat":"term","input":"@vsi 1 2","ok":"(Lean.Parser.Term.app (Lean.Parser.Term.explicit \"@\" vsi) [(num \"1\") (num \"2\")])"}
+{"msg":93,"cmd":88,"class":"parse","harness":"runCat","cat":"term","input":"@vsi 1\n      3","ok":"(Lean.Parser.Term.app (Lean.Parser.Term.explicit \"@\" vsi) [(num \"1\") (num \"3\")])"}
+{"msg":94,"cmd":89,"class":"syn"}
+{"msg":95,"cmd":90,"class":"syn"}
+{"msg":96,"cmd":91,"class":"syn"}
+{"msg":97,"cmd":92,"class":"parse","harness":"runCat","cat":"term","input":"@vlb\nzz","fail":{"line":2,"col":0,"byte":5,"msg":"expected line break"}}
+{"msg":98,"cmd":92,"class":"parse","harness":"runCat","cat":"term","input":"@vlb 1\nzz","ok":"(«term@vlb___» \"@vlb\" [(num \"1\")] zz)"}
+{"msg":99,"cmd":92,"class":"parse","harness":"runCat","cat":"term","input":"@vws zz","ok":"(«term@vws___» \"@vws\" [] zz)"}
+{"msg":100,"cmd":92,"class":"parse","harness":"runCat","cat":"term","input":"@vws/-c-/zz","ok":"(«term@vws___» \"@vws\" [] zz)"}
+{"msg":101,"cmd":92,"class":"parse","harness":"runCat","cat":"term","input":"@vnw zz","fail":{"line":1,"col":5,"byte":5,"msg":"expected no space before"}}
+{"msg":102,"cmd":92,"class":"parse","harness":"runCat","cat":"term","input":"@vnwzz","ok":"(«term@vnw___» \"@vnw\" [] zz)"}
+{"msg":103,"cmd":92,"class":"parse","harness":"runCat","cat":"term","input":"@vnw 1zz","ok":"(«term@vnw___» \"@vnw\" [(num \"1\")] zz)"}
+{"msg":104,"cmd":93,"class":"syn"}
+{"msg":105,"cmd":94,"class":"syn"}
+{"msg":106,"cmd":95,"class":"syn"}
+{"msg":107,"cmd":96,"class":"parse","harness":"runCat","cat":"term","input":"@vwp 1\n2","ok":"(«term@vwp___» \"@vwp\" (num \"1\") (num \"2\"))"}
+{"msg":108,"cmd":96,"class":"parse","harness":"runCat","cat":"term","input":"@vwq 1\n2","fail":{"line":2,"col":0,"byte":7,"msg":"expected checkColGt"}}
+{"msg":109,"cmd":96,"class":"parse","harness":"runCat","cat":"term","input":"@vwq 1\n 2","fail":{"line":2,"col":1,"byte":8,"msg":"expected checkColGt"}}
+{"msg":110,"cmd":96,"class":"parse","harness":"runCat","cat":"term","input":"@vcg\n1","ok":"(«term@vcg__» \"@vcg\" (num \"1\"))"}
+{"msg":111,"cmd":97,"class":"syn"}
+{"msg":112,"cmd":98,"class":"parse","harness":"runCat","cat":"term","input":"@vfb f x do 1","ok":"(«term@vfb_Do_» \"@vfb\" (Lean.Parser.Term.app f [x]) \"do\" (num \"1\"))"}
+{"msg":113,"cmd":98,"class":"parse","harness":"runCat","cat":"term","input":"@vfb f (x) do 1","ok":"(«term@vfb_Do_» \"@vfb\" (Lean.Parser.Term.app f [(Lean.Parser.Term.paren (Lean.Parser.Term.hygienicLParen \"(\" (hygieneInfo [anonymous])) x \")\")]) \"do\" (num \"1\"))"}
+{"msg":114,"cmd":98,"class":"parse","harness":"runCat","cat":"term","input":"@vfb do do 1","fail":{"line":1,"col":5,"byte":5,"msg":"expected forbidden token"}}
+{"msg":115,"cmd":99,"class":"syn"}
+{"msg":116,"cmd":100,"class":"parse","harness":"runCat","cat":"term","input":"@vc0 1 + 2 @vc0e","ok":"(«term@vc0_@vc0e» \"@vc0\" («term_+_» (num \"1\") \"+\" (num \"2\")) \"@vc0e\")"}
+{"msg":117,"cmd":100,"class":"parse","harness":"runCat","cat":"term","input":"@vc0 $x @vc0e","ok":"(«term@vc0_@vc0e» \"@vc0\" (term.pseudo.antiquot \"$\" [] x []) \"@vc0e\")"}
+{"msg":118,"cmd":100,"class":"parse","harness":"runCat","cat":"term","input":"@vc0 $x:term @vc0e","ok":"(«term@vc0_@vc0e» \"@vc0\" (term.pseudo.antiquot \"$\" [] x (antiquotName \":\" \"term\")) \"@vc0e\")"}
+{"msg":119,"cmd":100,"class":"parse","harness":"runCat","cat":"term","input":"@vc0 $ x @vc0e","fail":{"line":1,"col":5,"byte":5,"msg":"expected '`(tactic|', 'do' or no space before spliced term"}}
+{"msg":120,"cmd":102,"class":"syn"}
+{"msg":121,"cmd":103,"class":"syn"}
+{"msg":122,"cmd":104,"class":"syn"}
+{"msg":123,"cmd":105,"class":"parse","harness":"runCat","cat":"term","input":"@vnc 3","ok":"(«term@vnc__» \"@vnc\" (num \"3\"))"}
+{"msg":124,"cmd":105,"class":"parse","harness":"runCat","cat":"term","input":"@vnc @vck","ok":"(«term@vnc__» \"@vnc\" («vcat@vck» \"@vck\"))"}
+{"msg":125,"cmd":105,"class":"parse","harness":"runCat","cat":"term","input":"@vnd 3","ok":"(«term@vnd__» \"@vnd\" [] (num \"3\"))"}
+{"msg":126,"cmd":105,"class":"parse","harness":"runCat","cat":"term","input":"@vnc x","fail":{"line":1,"col":5,"byte":5,"msg":"expected numeral or vcat"}}
+{"msg":127,"cmd":106,"class":"syn"}
+{"msg":128,"cmd":107,"class":"syn"}
+{"msg":129,"cmd":108,"class":"syn"}
+{"msg":130,"cmd":109,"class":"parse","harness":"runCat","cat":"term","input":"@vco","ok":"(choice («term_@vco» \"@vco\") («term_@vco_1» \"@vco\") («term@vco» \"@vco\"))"}
+{"msg":131,"cmd":110,"class":"syn"}
+{"msg":132,"cmd":111,"class":"syn"}
+{"msg":133,"cmd":112,"class":"parse","harness":"runCat","cat":"term","input":"1 @vtr","ok":"(choice («term_@vtr» (num \"1\") \"@vtr\") («term__@vtr» (num \"1\") \"@vtr\"))"}
+{"msg":134,"cmd":113,"class":"syn"}
+{"msg":135,"cmd":114,"class":"syn"}
+{"msg":136,"cmd":115,"class":"syn"}
+{"msg":137,"cmd":116,"class":"syn"}
+{"msg":138,"cmd":117,"class":"syn"}
+{"msg":139,"cmd":118,"class":"syn"}
+{"msg":140,"cmd":119,"class":"parse","harness":"runCat","cat":"term","input":"@vlm 1","ok":"(«term@vlm_» \"@vlm\" (num \"1\"))"}
+{"msg":141,"cmd":119,"class":"parse","harness":"runCat","cat":"term","input":"@vlm 1 @vlm2 x","fail":{"line":1,"col":13,"byte":13,"msg":"expected numeral"}}
+{"msg":142,"cmd":119,"class":"parse","harness":"runCat","cat":"term","input":"@vlm 1 @vlm2 2","ok":"(«term@vlm_@vlm2_» \"@vlm\" (num \"1\") \"@vlm2\" (num \"2\"))"}
+{"msg":143,"cmd":119,"class":"parse","harness":"runCat","cat":"term","input":"@vpr 1","ok":"(«term@vpr__1» \"@vpr\" (num \"1\"))"}
+{"msg":144,"cmd":119,"class":"parse","harness":"runCat","cat":"term","input":"@vps 1","ok":"(«term@vps_» \"@vps\" (num \"1\"))"}
+{"msg":145,"cmd":119,"class":"parse","harness":"runCat","cat":"term","input":"@vps 1 2","ok":"(«term@vps__» \"@vps\" (num \"1\") (num \"2\"))"}
+{"msg":146,"cmd":120,"class":"syn"}
+{"msg":147,"cmd":121,"class":"syn"}
+{"msg":148,"cmd":122,"class":"syn"}
+{"msg":149,"cmd":123,"class":"syn"}
+{"msg":150,"cmd":124,"class":"parse","harness":"runCat","cat":"term","input":"1 @vas 2 @vas 3","ok":"(«term_@vas_» (num \"1\") \"@vas\" («term_@vas_» (num \"2\") \"@vas\" (num \"3\")))"}
+{"msg":151,"cmd":124,"class":"parse","harness":"runCat","cat":"term","input":"1 @vin 2 @vin 3","fail":{"line":1,"col":9,"byte":9,"msg":"expected end of input"}}
+{"msg":152,"cmd":124,"class":"parse","harness":"runCat","cat":"term","input":"1 @vin 2","ok":"(«term_@vin_» (num \"1\") \"@vin\" (num \"2\"))"}
+{"msg":153,"cmd":124,"class":"parse","harness":"runCat","cat":"term","input":"1 @vdup 2","ok":"(choice («term_@vdup__1» (num \"1\") \"@vdup\" (num \"2\")) («term_@vdup_» (num \"1\") \"@vdup\" (num \"2\")))"}
+{"msg":154,"cmd":125,"class":"syn"}
+{"msg":155,"cmd":126,"class":"syn"}
+{"msg":156,"cmd":127,"class":"syn"}
+{"msg":157,"cmd":128,"class":"syn"}
+{"msg":158,"cmd":129,"class":"syn"}
+{"msg":159,"cmd":130,"class":"syn"}
+{"msg":160,"cmd":131,"class":"syn"}
+{"msg":161,"cmd":132,"class":"syn"}
+{"msg":162,"cmd":133,"class":"parse","harness":"runCat","cat":"term","input":"@vabu @vab 1","ok":"(«term@vabu_» \"@vabu\" (vabbr \"@vab\" (num \"1\")))"}
+{"msg":163,"cmd":134,"class":"parse","harness":"runCat","cat":"term","input":"x.10","ok":"(Lean.Parser.Term.proj x \".\" (fieldIdx \"10\"))"}
+{"msg":164,"cmd":134,"class":"parse","harness":"runCat","cat":"term","input":"x.01","fail":{"line":1,"col":2,"byte":2,"msg":"expected end of input"}}
+{"msg":165,"cmd":134,"class":"parse","harness":"runCat","cat":"term","input":"Nat.succ.{0}","ok":"(Lean.Parser.Term.explicitUniv Nat.succ \".{\" [(num \"0\")] \"}\")"}
+{"msg":166,"cmd":134,"class":"parse","harness":"runCat","cat":"term","input":"(Nat.succ).{0}","fail":{"line":1,"col":10,"byte":10,"msg":"expected end of input"}}
+{"msg":167,"cmd":134,"class":"parse","harness":"runCat","cat":"term","input":"x.1.{u}","ok":"(Lean.Parser.Term.explicitUniv (Lean.Parser.Term.proj x \".\" (fieldIdx \"1\")) \".{\" [u] \"}\")"}
+{"msg":168,"cmd":134,"class":"parse","harness":"runCat","cat":"term","input":"f x.{u}","ok":"(Lean.Parser.Term.app f [(Lean.Parser.Term.explicitUniv x \".{\" [u] \"}\")])"}
+{"msg":169,"cmd":134,"class":"parse","harness":"runCat","cat":"term","input":"x@h","ok":"(Lean.Parser.Term.namedPattern x \"@\" [] h)"}
+{"msg":170,"cmd":134,"class":"parse","harness":"runCat","cat":"term","input":"(x)@h","fail":{"line":1,"col":3,"byte":3,"msg":"expected end of input"}}
+{"msg":171,"cmd":135,"class":"parse","harness":"runCat","cat":"term","input":"(1)","ok":"(Lean.Parser.Term.paren (Lean.Parser.Term.hygienicLParen \"(\" (hygieneInfo [anonymous])) (num \"1\") \")\")"}
+{"msg":172,"cmd":138,"class":"syn"}
+{"msg":173,"cmd":140,"class":"parse","harness":"runCat","cat":"term","input":"@vsc1","fail":{"line":1,"col":5,"byte":5,"msg":"unexpected end of input; expected '@vsce'"}}
+{"msg":174,"cmd":140,"class":"parse","harness":"runCat","cat":"term","input":"open VS in @vsc1","ok":"(Lean.Parser.Term.open \"open\" (Lean.Parser.Command.openSimple [VS]) \"in\" (VS.«term@vsc1» \"@vsc1\"))"}
+{"msg":175,"cmd":140,"class":"parse","harness":"runCat","cat":"term","input":"open scoped VS in @vsc1","ok":"(Lean.Parser.Term.open \"open\" (Lean.Parser.Command.openScoped \"scoped\" [VS]) \"in\" (VS.«term@vsc1» \"@vsc1\"))"}
+{"msg":176,"cmd":140,"class":"parse","harness":"runCat","cat":"term","input":"open VS hiding foo in @vsc1","fail":{"line":1,"col":27,"byte":27,"msg":"unexpected end of input; expected '@vsce'"}}
+{"msg":177,"cmd":140,"class":"parse","harness":"runCat","cat":"term","input":"open VS (foo) in @vsc1","fail":{"line":1,"col":22,"byte":22,"msg":"unexpected end of input; expected '@vsce'"}}
+{"msg":178,"cmd":143,"class":"token","token":"@vsc1","present":true}
+{"msg":179,"cmd":147,"class":"token","token":"@vsc1","present":false}
+{"msg":180,"cmd":151,"class":"token","token":"@vsc1","present":false}
+{"msg":181,"cmd":153,"class":"token","token":"@vsc1","present":false}
+{"msg":182,"cmd":156,"class":"syn"}
+{"msg":183,"cmd":157,"class":"syn"}
+{"msg":184,"cmd":158,"class":"syn"}
+{"msg":185,"cmd":159,"class":"syn"}
+{"msg":186,"cmd":160,"class":"parse","harness":"runCat","cat":"vcb","input":"vkwb","ok":"(choice (vcbVkwb \"vkwb\") (vcb_ vkwb))"}
+{"msg":187,"cmd":160,"class":"parse","harness":"runCat","cat":"vcb","input":"zz","ok":"(vcb_ zz)"}
+{"msg":188,"cmd":161,"class":"parse","harness":"runCat","cat":"vcs","input":"vkws","ok":"(vcsVkws \"vkws\")"}
+{"msg":189,"cmd":161,"class":"parse","harness":"runCat","cat":"vcs","input":"zz","ok":"(vcs_ zz)"}
+{"msg":190,"cmd":162,"class":"syn"}
+{"msg":191,"cmd":163,"class":"parse","harness":"runCat","cat":"term","input":"vkwl 1","ok":"(Lean.Parser.Term.app vkwl [(num \"1\")])"}
+{"msg":192,"cmd":164,"class":"syn"}
+{"msg":193,"cmd":165,"class":"parse","harness":"runCat","cat":"term","input":"@vlo 1","ok":"(«term@vlo_» \"@vlo\" (num \"1\"))"}
+{"msg":194,"cmd":165,"class":"parse","harness":"runCat","cat":"term","input":"f @vlo 1","fail":{"line":1,"col":2,"byte":2,"msg":"expected end of input"}}
+{"msg":195,"cmd":165,"class":"parse","harness":"runCat","cat":"term","input":"@vlo 1 + 1","fail":{"line":1,"col":7,"byte":7,"msg":"expected end of input"}}
+{"msg":196,"cmd":165,"class":"parse","harness":"runCat","cat":"term","input":"1 + @vlo 1","fail":{"line":1,"col":4,"byte":4,"msg":"unexpected token at this precedence level; consider parenthesizing the term; expected '@vco', '@vk2', '@vk3', '@vk4', '@vk9b' or '@vkd'"}}
+{"msg":197,"cmd":166,"class":"syn"}
+{"msg":198,"cmd":167,"class":"parse","harness":"runCat","cat":"term","input":"@vis \"a{1}b{x}c\"","ok":"(«term@vis_» \"@vis\" (interpolatedStrKind (interpolatedStrLitKind \"\\\"a{\") (num \"1\") (interpolatedStrLitKind \"}b{\") x (interpolatedStrLitKind \"}c\\\"\")))"}
+{"msg":199,"cmd":168,"class":"syn"}
+{"msg":200,"cmd":169,"class":"syn"}
+{"msg":201,"cmd":170,"class":"parse","harness":"runCat","cat":"term","input":"@vnf2 a b","ok":"(«term@vnf2@vnz_» \"@vnf2\" [(group a) (group b)])"}
+{"msg":202,"cmd":170,"class":"parse","harness":"runCat","cat":"term","input":"@vpg 1 @vpg2 2 @vpg2","ok":"(«term@vpg_@vpg2» \"@vpg\" [(group (num \"1\") \"@vpg2\") (group (num \"2\") \"@vpg2\")])"}
+{"msg":203,"cmd":171,"class":"syn"}
+{"msg":204,"cmd":171,"class":"diagnostic","severity":"warning"}
+{"msg":205,"cmd":172,"class":"parse","harness":"runCat","cat":"term","input":"@vnt 1","ok":"(«term@vnt_» \"@vnt\" (num \"1\"))"}
+{"msg":206,"cmd":172,"class":"parse","harness":"runCat","cat":"term","input":"@vnt x","ok":"(«term@vnt_» \"@vnt\" x)"}
+{"msg":207,"cmd":173,"class":"syn"}
+{"msg":208,"cmd":174,"class":"parse","harness":"runCat","cat":"term","input":"∃ x @vbp 3, True","ok":"(Lean.«term∃__,_» \"∃\" (Lean.binderIdent x) («binderPred@vbp_» \"@vbp\" (num \"3\")) \",\" True)"}
+{"msg":209,"cmd":174,"class":"parse","harness":"runCat","cat":"term","input":"∀ x @vbp 3, True","ok":"(Lean.«term∀__,_» \"∀\" (Lean.binderIdent x) («binderPred@vbp_» \"@vbp\" (num \"3\")) \",\" True)"}
+{"msg":210,"cmd":174,"class":"parse","harness":"runCat","cat":"term","input":"∃ x y @vbp 3, True","fail":{"line":1,"col":6,"byte":8,"msg":"expected ','"}}
+{"msg":211,"cmd":175,"class":"syn"}
+{"msg":212,"cmd":176,"class":"parse","harness":"runCat","cat":"term","input":"1 + 2 @vtl","ok":"(«term_+_» (num \"1\") \"+\" («term_@vtl» (num \"2\") \"@vtl\"))"}
+{"msg":213,"cmd":176,"class":"parse","harness":"runCat","cat":"term","input":"f x @vtl","ok":"(«term_@vtl» (Lean.Parser.Term.app f [x]) \"@vtl\")"}
+{"msg":214,"cmd":177,"class":"parse","harness":"runCat","cat":"term","input":"∃ x > 0, True","ok":"(Lean.«term∃__,_» \"∃\" (Lean.binderIdent x) (Lean.«binderPred>_» \">\" (num \"0\")) \",\" True)"}
+{"msg":215,"cmd":177,"class":"parse","harness":"runCat","cat":"term","input":"∃ x y, True","ok":"(«term∃_,_» \"∃\" (Lean.explicitBinders (Lean.unbracketedExplicitBinders [(Lean.binderIdent x) (Lean.binderIdent y)] [])) \",\" True)"}
+{"msg":216,"cmd":177,"class":"parse","harness":"runCat","cat":"term","input":"∃ _ ∈ s, True","ok":"(Lean.«term∃__,_» \"∃\" (Lean.binderIdent (Lean.Parser.Term.hole \"_\")) (Lean.«binderPred∈_» \"∈\" s) \",\" True)"}
+{"msg":217,"cmd":177,"class":"parse","harness":"runCat","cat":"term","input":"∃ (x : Nat) (y : Nat), True","ok":"(«term∃_,_» \"∃\" (Lean.explicitBinders [(Lean.bracketedExplicitBinders \"(\" [(Lean.binderIdent x)] \":\" Nat \")\") (Lean.bracketedExplicitBinders \"(\" [(Lean.binderIdent y)] \":\" Nat \")\")]) \",\" True)"}
+{"msg":218,"cmd":178,"class":"syn"}
+{"msg":219,"cmd":179,"class":"parse","harness":"runCat","cat":"term","input":"@vsj 1; 2\n     3","ok":"(«term@vsj_» \"@vsj\" [(num \"1\") \";\" (num \"2\") [] (num \"3\")])"}
+{"msg":220,"cmd":179,"class":"parse","harness":"runCat","cat":"term","input":"@vsj 1 2","fail":{"line":1,"col":7,"byte":7,"msg":"expected end of input"}}
+{"msg":221,"cmd":179,"class":"parse","harness":"runCat","cat":"term","input":"@vsj 1\n      3","fail":{"line":2,"col":6,"byte":13,"msg":"expected end of input"}}
+{"msg":222,"cmd":179,"class":"parse","harness":"runCat","cat":"term","input":"@vsj 1;\n     2","ok":"(«term@vsj_» \"@vsj\" [(num \"1\") \";\" (num \"2\")])"}
+{"msg":223,"cmd":179,"class":"parse","harness":"runCat","cat":"term","input":"@vsj 1; 2;","ok":"(«term@vsj_» \"@vsj\" [(num \"1\") \";\" (num \"2\") \";\"])"}
+{"msg":224,"cmd":180,"class":"descr"}
+{"msg":225,"cmd":180,"class":"descr"}
+{"msg":226,"cmd":180,"class":"descr"}
+{"msg":227,"cmd":180,"class":"descr"}
+{"msg":228,"cmd":180,"class":"descr"}
+{"msg":229,"cmd":180,"class":"descr"}
+{"msg":230,"cmd":180,"class":"descr"}
+{"msg":231,"cmd":180,"class":"descr"}
+{"msg":232,"cmd":180,"class":"descr"}
+{"msg":233,"cmd":180,"class":"descr"}
+{"msg":234,"cmd":180,"class":"descr"}
+{"msg":235,"cmd":180,"class":"descr"}
+{"msg":236,"cmd":180,"class":"descr"}
+{"msg":237,"cmd":180,"class":"descr"}
+{"msg":238,"cmd":180,"class":"descr"}
+{"msg":239,"cmd":180,"class":"descr"}
+{"msg":240,"cmd":180,"class":"descr"}
+{"msg":241,"cmd":180,"class":"descr"}
+{"msg":242,"cmd":180,"class":"descr"}
+{"msg":243,"cmd":180,"class":"descr"}
+{"msg":244,"cmd":180,"class":"descr"}
+{"msg":245,"cmd":180,"class":"descr"}
+{"msg":246,"cmd":180,"class":"descr"}
+{"msg":247,"cmd":180,"class":"descr"}
+{"msg":248,"cmd":180,"class":"descr"}
+{"msg":249,"cmd":180,"class":"descr"}
+{"msg":250,"cmd":180,"class":"descr"}
+{"msg":251,"cmd":180,"class":"descr"}
+{"msg":252,"cmd":180,"class":"descr"}
+{"msg":253,"cmd":180,"class":"descr"}
+{"msg":254,"cmd":180,"class":"descr"}
+{"msg":255,"cmd":180,"class":"descr"}
+{"msg":256,"cmd":180,"class":"descr"}
+{"msg":257,"cmd":180,"class":"descr"}
+{"msg":258,"cmd":180,"class":"descr"}
+{"msg":259,"cmd":180,"class":"descr"}
+{"msg":260,"cmd":180,"class":"descr"}
+{"msg":261,"cmd":180,"class":"descr"}
+{"msg":262,"cmd":180,"class":"descr"}
+{"msg":263,"cmd":180,"class":"descr"}
+{"msg":264,"cmd":180,"class":"descr"}
+{"msg":265,"cmd":180,"class":"descr"}
+{"msg":266,"cmd":180,"class":"descr"}
+{"msg":267,"cmd":180,"class":"descr"}
+{"msg":268,"cmd":180,"class":"descr"}
+{"msg":269,"cmd":180,"class":"descr"}
+{"msg":270,"cmd":180,"class":"descr"}
+{"msg":271,"cmd":180,"class":"descr"}
+{"msg":272,"cmd":180,"class":"descr"}
+{"msg":273,"cmd":180,"class":"descr"}
+{"msg":274,"cmd":180,"class":"descr"}
+{"msg":275,"cmd":180,"class":"descr"}
+{"msg":276,"cmd":180,"class":"descr"}
+{"msg":277,"cmd":180,"class":"descr"}
+{"msg":278,"cmd":180,"class":"descr"}
+{"msg":279,"cmd":180,"class":"descr"}
+{"msg":280,"cmd":180,"class":"descr"}
+{"msg":281,"cmd":180,"class":"descr"}
+{"msg":282,"cmd":180,"class":"descr"}
+{"msg":283,"cmd":180,"class":"descr"}
+{"msg":284,"cmd":180,"class":"descr"}
+{"msg":285,"cmd":180,"class":"descr"}
+{"msg":286,"cmd":180,"class":"descr"}
+{"msg":287,"cmd":180,"class":"descr"}
+{"msg":288,"cmd":180,"class":"descr"}
+{"msg":289,"cmd":180,"class":"descr"}
+{"msg":290,"cmd":180,"class":"descr"}
+{"msg":291,"cmd":180,"class":"descr"}
+{"msg":292,"cmd":180,"class":"descr"}
+{"msg":293,"cmd":180,"class":"descr"}
+{"msg":294,"cmd":180,"class":"descr"}
+{"msg":295,"cmd":180,"class":"descr"}
+{"msg":296,"cmd":180,"class":"descr"}
+{"msg":297,"cmd":180,"class":"descr"}
+{"msg":298,"cmd":180,"class":"descr"}
+{"msg":299,"cmd":180,"class":"descr"}
+{"msg":300,"cmd":180,"class":"descr"}
+{"msg":301,"cmd":180,"class":"descr"}
+{"msg":302,"cmd":180,"class":"descr"}
+{"msg":303,"cmd":180,"class":"descr"}
+{"msg":304,"cmd":180,"class":"descr"}
+{"msg":305,"cmd":180,"class":"descr"}
+{"msg":306,"cmd":180,"class":"descr"}
+{"msg":307,"cmd":180,"class":"descr"}
+{"msg":308,"cmd":180,"class":"descr"}
+{"msg":309,"cmd":181,"class":"descr"}
+{"msg":310,"cmd":181,"class":"descr"}
+{"msg":311,"cmd":181,"class":"descr"}
+{"msg":312,"cmd":181,"class":"descr"}
+{"msg":313,"cmd":181,"class":"descr"}
+{"msg":314,"cmd":181,"class":"descr"}
+{"msg":315,"cmd":182,"class":"descr"}
+{"msg":316,"cmd":182,"class":"descr"}
+{"msg":317,"cmd":182,"class":"descr"}
+{"msg":318,"cmd":182,"class":"descr"}
+{"msg":319,"cmd":182,"class":"descr"}
+{"msg":320,"cmd":182,"class":"descr"}
+{"msg":321,"cmd":182,"class":"descr"}
+{"msg":322,"cmd":182,"class":"descr"}
+{"msg":323,"cmd":182,"class":"descr"}
+{"msg":324,"cmd":182,"class":"descr"}
+{"msg":325,"cmd":182,"class":"descr"}
+{"msg":326,"cmd":182,"class":"descr"}
+{"msg":327,"cmd":182,"class":"descr"}
+{"msg":328,"cmd":182,"class":"descr"}
+{"msg":329,"cmd":183,"class":"descr"}
+{"msg":330,"cmd":183,"class":"descr"}
+{"msg":331,"cmd":184,"class":"descr"}
+{"msg":332,"cmd":185,"class":"descr"}

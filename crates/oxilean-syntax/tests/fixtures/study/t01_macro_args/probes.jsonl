@@ -1,0 +1,74 @@
+{"msg":0,"cmd":24,"class":"diagnostic","severity":"warning"}
+{"msg":1,"cmd":24,"class":"diagnostic","severity":"warning"}
+{"msg":2,"cmd":25,"class":"diagnostic","severity":"warning"}
+{"msg":3,"cmd":26,"class":"diagnostic","severity":"warning"}
+{"msg":4,"cmd":27,"class":"diagnostic","severity":"warning"}
+{"msg":5,"cmd":27,"class":"diagnostic","severity":"warning"}
+{"msg":6,"cmd":28,"class":"diagnostic","severity":"warning"}
+{"msg":7,"cmd":28,"class":"diagnostic","severity":"warning"}
+{"msg":8,"cmd":30,"class":"diagnostic","severity":"warning"}
+{"msg":9,"cmd":31,"class":"diagnostic","severity":"warning"}
+{"msg":10,"cmd":31,"class":"diagnostic","severity":"warning"}
+{"msg":11,"cmd":32,"class":"diagnostic","severity":"warning"}
+{"msg":12,"cmd":33,"class":"diagnostic","severity":"warning"}
+{"msg":13,"cmd":34,"class":"diagnostic","severity":"warning"}
+{"msg":14,"cmd":34,"class":"diagnostic","severity":"warning"}
+{"msg":15,"cmd":34,"class":"diagnostic","severity":"warning"}
+{"msg":16,"cmd":35,"class":"diagnostic","severity":"warning"}
+{"msg":17,"cmd":35,"class":"diagnostic","severity":"warning"}
+{"msg":18,"cmd":36,"class":"diagnostic","severity":"warning"}
+{"msg":19,"cmd":36,"class":"diagnostic","severity":"warning"}
+{"msg":20,"cmd":40,"class":"diagnostic","severity":"error"}
+{"msg":21,"cmd":52,"class":"descr"}
+{"msg":22,"cmd":52,"class":"descr"}
+{"msg":23,"cmd":52,"class":"descr"}
+{"msg":24,"cmd":52,"class":"descr"}
+{"msg":25,"cmd":52,"class":"descr"}
+{"msg":26,"cmd":52,"class":"descr"}
+{"msg":27,"cmd":52,"class":"descr"}
+{"msg":28,"cmd":52,"class":"descr"}
+{"msg":29,"cmd":52,"class":"descr"}
+{"msg":30,"cmd":52,"class":"descr"}
+{"msg":31,"cmd":52,"class":"descr"}
+{"msg":32,"cmd":52,"class":"descr"}
+{"msg":33,"cmd":52,"class":"descr"}
+{"msg":34,"cmd":52,"class":"descr"}
+{"msg":35,"cmd":52,"class":"descr"}
+{"msg":36,"cmd":52,"class":"descr"}
+{"msg":37,"cmd":52,"class":"descr"}
+{"msg":38,"cmd":52,"class":"descr"}
+{"msg":39,"cmd":52,"class":"descr"}
+{"msg":40,"cmd":52,"class":"descr"}
+{"msg":41,"cmd":52,"class":"descr"}
+{"msg":42,"cmd":52,"class":"descr"}
+{"msg":43,"cmd":52,"class":"descr"}
+{"msg":44,"cmd":52,"class":"descr"}
+{"msg":45,"cmd":52,"class":"descr"}
+{"msg":46,"cmd":52,"class":"descr"}
+{"msg":47,"cmd":52,"class":"descr"}
+{"msg":48,"cmd":52,"class":"descr"}
+{"msg":49,"cmd":52,"class":"descr"}
+{"msg":50,"cmd":53,"class":"parse","harness":"w7parse","cat":"term","input":"m1 5","ok":"(T1.termM1_ \"m1\" (num \"5\"))"}
+{"msg":51,"cmd":54,"class":"parse","harness":"w7parse","cat":"term","input":"m2 5","ok":"(T1.termM2_ \"m2\" (group (num \"5\")))"}
+{"msg":52,"cmd":55,"class":"parse","harness":"w7parse","cat":"term","input":"s2 5","ok":"(T1.termS2_ \"s2\" (num \"5\"))"}
+{"msg":53,"cmd":56,"class":"parse","harness":"w7parse","cat":"term","input":"m3 a 1, 2","ok":"(T1.«termM3__,,» \"m3\" a [(num \"1\") \",\" (num \"2\")])"}
+{"msg":54,"cmd":57,"class":"parse","harness":"w7parse","cat":"term","input":"m4 1, 2","ok":"(T1.«termM4_,_» \"m4\" (num \"1\") \",\" (num \"2\"))"}
+{"msg":55,"cmd":58,"class":"parse","harness":"w7parse","cat":"term","input":"m5 1","ok":"(T1.termM5__ \"m5\" (num \"1\"))"}
+{"msg":56,"cmd":59,"class":"parse","harness":"w7parse","cat":"term","input":"m6 tok6 nr6","ok":"(T1.termM6Tok6Nr6 \"m6\" \"tok6\" \"nr6\")"}
+{"msg":57,"cmd":60,"class":"parse","harness":"w7parse","cat":"term","input":"m7 a 1 2","ok":"(T1.termM7__ \"m7\" [a] [(Lean.Parser.Term.app (num \"1\") [(num \"2\")])])"}
+{"msg":58,"cmd":61,"class":"parse","harness":"w7parse","cat":"term","input":"m7 1 2","ok":"(T1.termM7__ \"m7\" [] [(Lean.Parser.Term.app (num \"1\") [(num \"2\")])])"}
+{"msg":59,"cmd":62,"class":"parse","harness":"w7parse","cat":"term","input":"m8 1","fail":{"line":1,"col":3,"byte":3,"msg":"expected no space before"}}
+{"msg":60,"cmd":63,"class":"parse","harness":"w7parse","cat":"term","input":"m9 1","ok":"(T1.termM9_ \"m9\" (num \"1\"))"}
+{"msg":61,"cmd":64,"class":"parse","harness":"w7parse","cat":"term","input":"m11 with 1","ok":"(T1.termM11With_ \"m11\" [\"with\" (num \"1\")])"}
+{"msg":62,"cmd":65,"class":"parse","harness":"w7parse","cat":"term","input":"m11","ok":"(T1.termM11With_ \"m11\" [])"}
+{"msg":63,"cmd":66,"class":"parse","harness":"w7parse","cat":"term","input":"m12 1 ;; 2","ok":"(T1.«termM12_;;» \"m12\" [(num \"1\") \";;\" (num \"2\")])"}
+{"msg":64,"cmd":67,"class":"parse","harness":"w7parse","cat":"term","input":"1 +++ 2 +++ 3","ok":"(T1.«term_+++_» (num \"1\") \"+++\" (T1.«term_+++_» (num \"2\") \"+++\" (num \"3\")))"}
+{"msg":65,"cmd":68,"class":"parse","harness":"w7parse","cat":"term","input":"dup 1","ok":"(choice (T1.termDup__2 \"dup\" (num \"1\")) (T1.termDup__1 \"dup\" (num \"1\")) (T1.termDup_ \"dup\" (num \"1\")))"}
+{"msg":66,"cmd":69,"class":"parse","harness":"w7parse","cat":"term","input":"≼≼ 1","ok":"(T1.«term≼≼_» \"≼≼\" (num \"1\"))"}
+{"msg":67,"cmd":70,"class":"parse","harness":"w7parse","cat":"term","input":"<<= 1","ok":"(T1.«term≼≼_» \"<<=\" (num \"1\"))"}
+{"msg":68,"cmd":71,"class":"parse","harness":"w7parse","cat":"term","input":"nrfirst 1","ok":"(Lean.Parser.Term.app nrfirst [(num \"1\")])"}
+{"msg":69,"cmd":72,"class":"token","token":"nrfirst","present":false}
+{"msg":70,"cmd":73,"class":"token","token":"nr6","present":false}
+{"msg":71,"cmd":74,"class":"token","token":"tok6","present":true}
+{"msg":72,"cmd":75,"class":"token","token":"sp","present":false}
+{"msg":73,"cmd":76,"class":"token","token":"sp a  ce","present":false}

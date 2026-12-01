@@ -1,0 +1,36 @@
+{"msg":0,"cmd":4,"class":"diagnostic","severity":"error"}
+{"msg":1,"cmd":21,"class":"diagnostic","severity":"error"}
+{"msg":2,"cmd":28,"class":"diagnostic","severity":"error"}
+{"msg":3,"cmd":31,"class":"diagnostic","severity":"error"}
+{"msg":4,"cmd":32,"class":"diagnostic","severity":"error"}
+{"msg":5,"cmd":36,"class":"info"}
+{"msg":6,"cmd":36,"class":"diagnostic","severity":"error"}
+{"msg":7,"cmd":42,"class":"diagnostic","severity":"error"}
+{"msg":8,"cmd":45,"class":"diagnostic","severity":"error"}
+{"msg":null,"cmd":0,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- A plain (default) -/ "}
+{"msg":null,"cmd":1,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.moduleDoc","verso":false,"text":"/-! M1 plain module doc (default) -/⏎"}
+{"msg":null,"cmd":3,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- B verso *b* -/ "}
+{"msg":null,"cmd":4,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.moduleDoc","verso":true,"text":"/-! M2 verso -/⏎"}
+{"msg":null,"cmd":7,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- C plain -/ "}
+{"msg":null,"cmd":9,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- D verso after end -/ "}
+{"msg":null,"cmd":12,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- E plain -/ "}
+{"msg":null,"cmd":14,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- F verso: end X.Y popped both scopes -/ "}
+{"msg":null,"cmd":18,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- G verso: inside P, only scope Q popped -/ "}
+{"msg":null,"cmd":22,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- H verso: ill-typed standalone value rejected, option unc"}
+{"msg":null,"cmd":25,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- I verso via command in -/ "}
+{"msg":null,"cmd":26,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- J plain: the in form ended -/ "}
+{"msg":null,"cmd":27,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- K verso: nested in -/ "}
+{"msg":null,"cmd":28,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- K2 verso: open in, then set_option in -/ "}
+{"msg":null,"cmd":29,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- L verso term-level -/ "}
+{"msg":null,"cmd":30,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- M plain -/ "}
+{"msg":null,"cmd":31,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- N plain: Nat value reads false -/ "}
+{"msg":null,"cmd":32,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- O plain: String value -/ "}
+{"msg":null,"cmd":33,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- P verso tactic-level -/ "}
+{"msg":null,"cmd":34,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- Q plain -/ "}
+{"msg":null,"cmd":36,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- R plain: #guard_msgs uses plainDocComment -/⏎"}
+{"msg":null,"cmd":38,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.moduleDoc","verso":false,"text":"/-! M3 plain: doc.verso.module explicitly false beats doc.ve"}
+{"msg":null,"cmd":39,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":true,"text":"/-- S verso: doc comments do not read doc.verso.module -/ "}
+{"msg":null,"cmd":42,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.moduleDoc","verso":true,"text":"/-! M4 verso: doc.verso.module true with doc.verso false -/⏎"}
+{"msg":null,"cmd":45,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.moduleDoc","verso":false,"text":"/-! M5 plain: doc.verso.module present with a Nat value read"}
+{"msg":null,"cmd":47,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- T plain: doc.verso false here -/ "}
+{"msg":null,"cmd":48,"class":"doc","source":"frontdump","doc_kind":"Lean.Parser.Command.docComment","verso":false,"text":"/-- U plain -/ "}

@@ -1,0 +1,2 @@
+{"file":"x02_s01.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"x02_s01","rerun_reasons":[],"stats":{"commands":6,"defs":0,"errors":[{"line":1,"msg":"Missing name after `end`: Expected the current scope name `NsIn`\n\nHint: To end the current scope `NsIn`, specify its name:\n  i̵n̵e̲n̲d̲ ̲N̲s̲I̲n̲","phase":"elab"}],"parsers":0},"type":"header"}
+{"module":"x02_s01","names":["NsIn"],"type":"namespaces"}

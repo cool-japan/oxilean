@@ -1,0 +1,7 @@
+7 : Nat
+7 : Nat
+open_in_parse_time.lean:9:28: error: expected token
+open_in_parse_time.lean:10:23: error: expected token
+open_in_parse_time.lean:11:34: error: expected token
+7 : Nat
+open_in_parse_time.lean:13:29: error: expected token

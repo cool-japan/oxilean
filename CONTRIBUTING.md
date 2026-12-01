@@ -1,6 +1,6 @@
 # Contributing to OxiLean
 
-Thank you for your interest in contributing to OxiLean! This document provides guidelines for contributing to our proof assistant (Lean4-like kernel) implemented in Rust. The project consists of 17 crates with over 1.36M lines of Rust code (1,369,900 lines) across 6,185 files, with 33,955 tests.
+Thank you for your interest in contributing to OxiLean! This document provides guidelines for contributing to our proof assistant (Lean4-like kernel) implemented in Rust. The project consists of 18 crates with over 1.42M lines of Rust code (1,422,323 lines) across 6,347 files, with 34,696 tests.
 
 ---
 
@@ -123,6 +123,7 @@ docs: update BLUEPRINT with quotient types section
 | `oxilean-kernel` | **NONE** (zero external deps) |
 | `oxilean-meta` | Minimal (metaprogramming primitives) |
 | `oxilean-parse` | Minimal (prefer hand-written) |
+| `oxilean-syntax` | Minimal (`serde`, `serde_json` for the grammar data; no other workspace crate) |
 | `oxilean-elab` | Reasonable (no heavy frameworks) |
 | `oxilean-cli` | As needed for CLI ergonomics |
 | `oxilean-std` | Minimal (standard library definitions) |
@@ -145,7 +146,7 @@ docs: update BLUEPRINT with quotient types section
 ### Good First Issues
 
 - Writing additional unit tests for undercovered modules
-- Improving error messages across all 17 crates
+- Improving error messages across all 18 crates
 - Documentation improvements (rustdoc comments, examples)
 - Adding `Display` implementations where missing
 - Fixing clippy lints and code style issues

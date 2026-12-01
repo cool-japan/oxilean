@@ -48,3 +48,6 @@ __pycache__/
 
 # Claude Code (agent worktrees, local settings)
 .claude/
+
+# Lake build directories (real-Lean fixtures and the grammar dump tool)
+.lake/

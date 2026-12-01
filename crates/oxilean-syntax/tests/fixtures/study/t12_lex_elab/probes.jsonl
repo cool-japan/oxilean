@@ -1,0 +1,63 @@
+{"msg":0,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"ab","ok":"ab"}
+{"msg":1,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"ab₁","ok":"ab₁"}
+{"msg":2,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"ab!","ok":"ab!"}
+{"msg":3,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"ab?","ok":"ab?"}
+{"msg":4,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"ab.c","ok":"ab.c"}
+{"msg":5,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"ab'","ok":"ab'"}
+{"msg":6,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"f!","fail":{"line":1,"col":2,"byte":2,"msg":"unexpected end of input"}}
+{"msg":7,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"f!x","ok":"f!x"}
+{"msg":8,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"q.r","ok":"q.r"}
+{"msg":9,"cmd":7,"class":"parse","harness":"runCat","cat":"term","input":"q.rs","ok":"q.rs"}
+{"msg":10,"cmd":8,"class":"syn"}
+{"msg":11,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"ab","ok":"(termAb \"ab\")"}
+{"msg":12,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"ab₁","ok":"ab₁"}
+{"msg":13,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"ab!","ok":"ab!"}
+{"msg":14,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"ab?","ok":"ab?"}
+{"msg":15,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"ab.c","ok":"ab.c"}
+{"msg":16,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"ab'","ok":"ab'"}
+{"msg":17,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"«ab»","ok":"«ab»"}
+{"msg":18,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"ab+c","ok":"(«term_+_» (termAb \"ab\") \"+\" c)"}
+{"msg":19,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"ab.1","ok":"(Lean.Parser.Term.proj (termAb \"ab\") \".\" (fieldIdx \"1\"))"}
+{"msg":20,"cmd":10,"class":"syn"}
+{"msg":21,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"f!","ok":"(termF! \"f!\")"}
+{"msg":22,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"f!x","ok":"f!x"}
+{"msg":23,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"f! x","ok":"(Lean.Parser.Term.app (termF! \"f!\") [x])"}
+{"msg":24,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"f!.y","ok":"f!.y"}
+{"msg":25,"cmd":12,"class":"syn"}
+{"msg":26,"cmd":13,"class":"parse","harness":"runCat","cat":"term","input":"q.r","ok":"(«termQ.r» \"q.r\")"}
+{"msg":27,"cmd":13,"class":"parse","harness":"runCat","cat":"term","input":"q.rs","ok":"q.rs"}
+{"msg":28,"cmd":13,"class":"parse","harness":"runCat","cat":"term","input":"q.r.s","ok":"q.r.s"}
+{"msg":29,"cmd":13,"class":"parse","harness":"runCat","cat":"term","input":"q .r","ok":"(Lean.Parser.Term.app q [(Lean.Parser.Term.dotIdent \".\" r)])"}
+{"msg":30,"cmd":14,"class":"diagnostic","severity":"error"}
+{"msg":31,"cmd":14,"class":"syn"}
+{"msg":32,"cmd":15,"class":"diagnostic","severity":"error"}
+{"msg":33,"cmd":15,"class":"syn"}
+{"msg":34,"cmd":16,"class":"diagnostic","severity":"error"}
+{"msg":35,"cmd":16,"class":"syn"}
+{"msg":36,"cmd":17,"class":"diagnostic","severity":"error"}
+{"msg":37,"cmd":17,"class":"syn"}
+{"msg":38,"cmd":18,"class":"diagnostic","severity":"error"}
+{"msg":39,"cmd":18,"class":"syn"}
+{"msg":40,"cmd":19,"class":"diagnostic","severity":"error"}
+{"msg":41,"cmd":19,"class":"syn"}
+{"msg":42,"cmd":20,"class":"diagnostic","severity":"error"}
+{"msg":43,"cmd":20,"class":"syn"}
+{"msg":44,"cmd":21,"class":"syn"}
+{"msg":45,"cmd":22,"class":"syn"}
+{"msg":46,"cmd":23,"class":"syn"}
+{"msg":47,"cmd":24,"class":"syn"}
+{"msg":48,"cmd":25,"class":"syn"}
+{"msg":49,"cmd":26,"class":"syn"}
+{"msg":50,"cmd":27,"class":"syn"}
+{"msg":51,"cmd":28,"class":"syn"}
+{"msg":52,"cmd":29,"class":"diagnostic","severity":"error"}
+{"msg":53,"cmd":30,"class":"print"}
+{"msg":54,"cmd":31,"class":"print"}
+{"msg":55,"cmd":32,"class":"print"}
+{"msg":56,"cmd":33,"class":"print"}
+{"msg":57,"cmd":34,"class":"parse","harness":"runCat","cat":"term","input":"x.1","ok":"(Lean.Parser.Term.proj x \".\" (fieldIdx \"1\"))"}
+{"msg":58,"cmd":34,"class":"parse","harness":"runCat","cat":"term","input":"_","ok":"(Lean.Parser.Term.hole \"_\")"}
+{"msg":59,"cmd":34,"class":"parse","harness":"runCat","cat":"term","input":"?_","ok":"(Lean.Parser.Term.syntheticHole \"?\" \"_\")"}
+{"msg":60,"cmd":34,"class":"parse","harness":"runCat","cat":"term","input":"?x","ok":"(Lean.Parser.Term.syntheticHole \"?\" x)"}
+{"msg":61,"cmd":34,"class":"parse","harness":"runCat","cat":"term","input":"x.1.2","ok":"(Lean.Parser.Term.proj (Lean.Parser.Term.proj x \".\" (fieldIdx \"1\")) \".\" (fieldIdx \"2\"))"}
+{"msg":62,"cmd":34,"class":"parse","harness":"runCat","cat":"term","input":"x.0","fail":{"line":1,"col":2,"byte":2,"msg":"expected end of input"}}

@@ -1,0 +1,11 @@
+name = "grammardump"
+version = "0.1.0"
+defaultTargets = ["grammardump"]
+
+[[lean_lib]]
+name = "GD"
+
+[[lean_exe]]
+name = "grammardump"
+root = "Main"
+supportInterpreter = true
