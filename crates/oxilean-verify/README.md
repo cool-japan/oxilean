@@ -70,7 +70,27 @@ oxilean-verify --limits corpus --compare challenge.ndjson solution.ndjson
 # raise the per-declaration budget, deadline and stack for very heavy proofs
 oxilean-verify --limits corpus --decl-fuel 2^30 --decl-timeout 1800 \
   --stack-size 16384 --compare challenge.ndjson solution.ndjson
+
+# refuse (exit 2) a file not written by the pinned exporter of the pinned Lean
+oxilean-verify --require-pinned-header path/to/Init.ndjson
 ```
+
+## Pins
+
+The reader is pinned to the exporter bundled with Lean v4.37.0-rc1
+(`bin/leanexport`, githash `0b77e12952ad39077d80d8bd6b66d601f225c321`,
+header `lean4export 3.1.0`, NDJSON format 3.1.0); `--version` prints them and
+every JSON report records them (`pins.lean4export_commit` is that githash).
+Files from other Lean versions are checked the same way unless
+`--require-pinned-header` is given. Re-measured on the pin (2026-12-06,
+`--limits corpus`): the full safe `Init` export (every safe constant, with
+`mdata`) **67,292 verified · 0 unsupported · 0 rejected** in 1 m 42 s; the
+Mathlib slice (the 13,005 non-internal declarations of Mathlib's `Order`,
+`Data`, `Logic`, `Algebra`, `GroupTheory` and `Control` modules imported by
+`Mathlib.GroupTheory.Congruence.Defs`, with dependencies: 28,524 records)
+**27,744 · 780 · 0** in 45 s — the 780 are four nested inductives with
+parameters (`Lean.PersistentHashMap.Node`, `Lean.PersistentArrayNode`,
+`Lean.ConstTrie`, `Lean.PrefixTreeNode`) and their dependents.
 
 ## Library API
 
@@ -128,7 +148,7 @@ rebuilt), not a cloned tree node.
 oxilean-verify = "0.1.7"
 ```
 
-- Size: 3,250 SLOC in 9 source files under `src/`; 69 tests
+- Size: 3,302 SLOC in 9 source files under `src/`; 71 tests (5 more, ignored, form the replay gate: `tests/replay_gate.rs`, the replay and its four planted mutations)
 - License: Apache-2.0
 - Edition: 2021
 - Rust version: 1.89+

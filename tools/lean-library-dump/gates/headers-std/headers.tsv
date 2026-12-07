@@ -1,0 +1,9 @@
+# Header kinds of an importer of Std (design ecp-e0r2-stddesign, D1): name, header file, server (1 = a `module` file in the language server).
+# Reference: `run.sh probe-headers OUT_DIR <this file>` (Lean's own parseHeader / headerToImports / importModules).
+plain-std	plain-std.lean	0
+prelude-std	prelude-std.lean	0
+prelude-init-std	prelude-init-std.lean	0
+module-std	module-std.lean	0
+module-std-server	module-std.lean	1
+module-public-std	module-public-std.lean	0
+module-prelude-std	module-prelude-std.lean	0

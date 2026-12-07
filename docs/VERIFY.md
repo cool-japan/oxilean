@@ -74,7 +74,8 @@ the community to close it *with* you.
 | `3`  | With `--compare`: nothing was rejected, but the comparison did **not** establish the challenge statements (see [Comparing with a challenge](#comparing-with-a-challenge---compare)). |
 
 Exit `2` covers a *broken file* — invalid JSON, a spec violation, a bad index
-reference, a materialization-budget blowout, a missing file, or a bad flag. **A
+reference, a materialization-budget blowout, a missing file, a bad flag, or (with
+`--require-pinned-header`) a header that is not the pinned one. **A
 malformed export file is not a rejection.** It is reported on stderr with a
 message that says the file is broken, and it never trips the exit-`1` alarm.
 
@@ -98,12 +99,13 @@ oxilean-verify [OPTIONS] <FILE.ndjson>...
 | `--limits <P>`    | Materialization budget preset: `default` (small, for untrusted input) or `corpus` (large, for trusted whole-corpus exports such as Lean core / Mathlib). The preset also sets the **per-declaration resource budget** (see below). |
 | `--stack-size <MiB>` | Stack size of the verification thread, in MiB (default **512**).           |
 | `--fail-fast`     | Stop at the first rejected declaration.                                      |
+| `--require-pinned-header` | Refuse (exit 2) a file whose header was not written by the pinned exporter of the pinned Lean (`bin/leanexport` of Lean v4.37.0-rc1, `oxilean_export::check_header`), naming each differing field; checked before any declaration. |
 | `--decl-fuel <N>` | Per-declaration resource budget in units of kernel work (`N` or `2^K`), overriding the preset's (2^24 / 2^26). |
 | `--decl-timeout <S>` | Per-declaration wall-clock deadline in seconds, or `none`, overriding the preset's (none / 30 s). |
 | `--compare <CHALLENGE>` | Also check that the single input proves the statements of a challenge export, from permitted axioms only (see below). |
 | `--theorems <A,B,…>` | With `--compare`: the target theorems (default: the challenge's theorems whose proof mentions `sorryAx`). |
 | `--axioms <A,B,…>` | With `--compare`: the permitted axioms (default: `propext,Classical.choice,Quot.sound`). |
-| `--version`, `-V` | Print the version and the pinned `lean4export` commit / Lean toolchain.       |
+| `--version`, `-V` | Print the version, the pinned exporter (`lean4export 3.1.0`, bundled with Lean) and its commit / Lean toolchain / NDJSON format. |
 | `--help`, `-h`    | Print help.                                                                   |
 
 When `--json -` is used, stdout carries **only** the JSON report; the
@@ -290,8 +292,8 @@ platform-independent.
     "version": "0.1.2"
   },
   "pins": {
-    "lean4export_commit": "3de59f10bc4b4a0f2de698597aeb1246caa0df0a",
-    "lean_toolchain": "v4.32.0-rc1",
+    "lean4export_commit": "0b77e12952ad39077d80d8bd6b66d601f225c321",
+    "lean_toolchain": "v4.37.0-rc1",
     "reader_format_version": "3.1.0",
     "file_format_version": "3.1.0",
     "file_lean_version": "4.32.0-rc1",
@@ -321,6 +323,10 @@ platform-independent.
   "decls": [ /* present only with --json-full */ ]
 }
 ```
+
+(The example reads a committed fixture written by the earlier pin, lean4export
+`3de59f10` on Lean v4.32.0-rc1, so its `file_*` pins differ from the build
+pins.)
 
 ### Field reference
 
@@ -363,12 +369,47 @@ Every report records both classes of provenance (engineering brief §2, §7 —
   githash/version that *this particular input file* was produced with, read from
   its `meta` record.
 
-Current pins:
+Current pins (since 2026-12-06; until then lean4export `3de59f10` on Lean
+v4.32.0-rc1):
 
-* `lean4export` commit: `3de59f10bc4b4a0f2de698597aeb1246caa0df0a`
-* Lean toolchain: `v4.32.0-rc1` (`leanprover/lean4:v4.32.0-rc1`)
+* `lean4export` commit: `0b77e12952ad39077d80d8bd6b66d601f225c321` (the exporter
+  ships with Lean since v4.37, `bin/leanexport`, so it is Lean's githash)
+* Lean toolchain: `v4.37.0-rc1` (`leanprover/lean4:v4.37.0-rc1`)
 * NDJSON format version: `3.1.0` (major version `3` required; `3.0.0` exports are
   also accepted — see the reader's discrepancy notes)
+
+---
+
+## The library cache (`oxilean-library`)
+
+The elaborator's `Init` comes from a cache built by `oxilean-library` from a library dump of real
+Lean (`tools/lean-library-dump`): every declaration is replayed through the same kernel and
+checked before anything is written, and every file is pinned by SHA-256 (the index file's digest
+is the pin). Two checks of that cache belong to this document:
+
+* `library verify <cache> [--pin SHA256]` replays the cache again in the export's order and
+  compares the result, constant by constant and exactly, with what the cache loads. It also
+  recomputes the digest of every module's tables at the three `.olean` levels (private, exported,
+  server) and compares it with the digests the index records: a table changed after the build is
+  named, even when every declaration still verifies. A wrong pin is refused (exit 2).
+* The loader (`Library::load`) takes a file header (`module` or not, each import's `public`,
+  `meta` and `all` flags, in the language server or not) and loads what Lean's own header
+  processing loads: the import closure and module levels of `importModulesCore`, each module's
+  private or exported part, and a theorem realized in several modules resolved as
+  `resolveImportedEntry` resolves it. Its gate compares that with real Lean on 19 headers, module
+  by module and constant by constant by full structural hash. In the language server (the server
+  level), a module's tables are the `.olean.server` part's (declaration ranges and docstrings,
+  which the exported part does not have); its constants are the exported part's.
+
+The figures, commands and pins are in `crates/oxilean-library/README.md`.
+
+The replay gate of that dump is a test of this crate (`tests/replay_gate.rs`, ignored; run it with
+`OXILEAN_LIBRARY_EXPORT` and `OXILEAN_LIBRARY_EXPECTED`, or logged through
+`tools/elab-core-gates/gate/replay/run-gate.sh`): the full safe `Init` export must give exactly
+the declaration events that `tools/elab-core-gates/gate/expected-replay.py` computed from the
+export's records before any replay (67,292 verified, 0 unsupported, 0 rejected), and four planted
+mutations must be rejected under the mutated declaration's name. The scripts that write the gates'
+expectations and drive them are listed in `tools/elab-core-gates/README.md`.
 
 ---
 

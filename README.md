@@ -54,8 +54,8 @@ We enforce a strict boundary:
 OxiLean is also a **memory-safe, high-performance Interactive Theorem Prover (ITP)** written entirely in Rust with zero C/Fortran dependencies. Inspired by Lean 4, it brings formal verification to the Rust ecosystem with:
 
 - **Zero-dependency kernel** -- Trusted Computing Base with zero external crate dependencies
-- **1.42M+ lines of Rust** across 6,347 source files and 18 crates
-- **34,696 tests passing** -- comprehensive test suite with zero warnings (82 ignored)
+- **1.43M+ lines of Rust** across 6,388 source files and 19 crates
+- **34,751 tests passing** -- comprehensive test suite with zero warnings (89 ignored)
 - **WASM support** -- Runs in the browser with no server required; on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean) ([usage](#wasm--npm))
 - **Tactic framework** -- intro, apply, simp, ring, omega, and more. The decision procedures (omega, linarith, polyrith) rebuild a proof term from their certificate and have the kernel check it; a goal they cannot certify falls back to `sorry`
 - **Interactive REPL** -- Theorem proving from the command line
@@ -339,9 +339,12 @@ structural sharing, were ~3,280 decls/s for lean4lean against ~376 (0.1.2) and
 
 | what | pin |
 |---|---|
-| lean4export | `3de59f10bc4b4a0f2de698597aeb1246caa0df0a` |
-| Lean | `v4.32.0-rc1` (githash `b4812ae53eea93439ad5dce5a5c26591c31cb697`) |
+| lean4export | Lean's bundled exporter (`bin/leanexport`, header `lean4export 3.1.0`), githash `0b77e12952ad39077d80d8bd6b66d601f225c321` |
+| Lean | `v4.37.0-rc1` (githash `0b77e12952ad39077d80d8bd6b66d601f225c321`) |
 | NDJSON format | `3.1.0` |
+
+(Until 2026-12-06 the pin was the external lean4export `3de59f10` on Lean v4.32.0-rc1; the
+committed fixtures and the Mathlib slice of the differential runs above were written by it.)
 
 `oxilean-verify --version` prints the pins. Full schema, exit codes, JSON
 report format, and the unsupported-feature list: [`docs/VERIFY.md`](docs/VERIFY.md).
@@ -426,8 +429,9 @@ cargo formal check
 | Crate | SLOC | Tests | Description |
 |-------|-----:|------:|-------------|
 | `oxilean-kernel` | 139,656 | 3,848 | Trusted Computing Base -- type checking core (zero external deps, `#![forbid(unsafe_code)]`) |
-| `oxilean-export` | 7,416 | 133 | lean4export NDJSON v3.1.0 reader + replay (TCB, zero external deps) |
-| `oxilean-verify` | 3,972 | 69 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
+| `oxilean-export` | 10,670 | 147 | lean4export NDJSON v3.1.0 reader, record store, writer + replay (TCB, zero external deps) |
+| `oxilean-verify` | 4,547 | 71 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
+| `oxilean-library` | 13,041 | 39 | Lean 4.37's `Init` as dumped by real Lean: cross-checked, replayed through the kernel and cached per module under a SHA-256 pin, with a loader that follows Lean's header processing |
 | `oxilean-verify-wasm` | 387 | 4 | "Kernel in a Tab" WASM bindings (~165 KB gzip) |
 | `oxilean-meta` | 163,140 | 5,426 | Metavar-aware WHNF, unification, type class synthesis, tactics |
 | `oxilean-parse` | 77,188 | 2,501 | Concrete syntax to abstract syntax parser |
@@ -445,7 +449,7 @@ cargo formal check
 | `oxilean` (umbrella) | 22 | 0 | Facade crate re-exporting the workspace |
 | workspace `tests/` | — | 1,359 | Root integration suites (incl. Mathlib compat harness) |
 | doc tests (`cargo test --doc`) | — | 106 | Doctests across the workspace (74 run + 32 ignored) |
-| **Total** | **1,422,323** | **34,778** | **18 crates, 6,347 Rust files** (34,696 run + 82 ignored) |
+| **Total** | **1,439,193** | **34,840** | **19 crates, 6,388 Rust files** (34,751 run + 89 ignored) |
 
 > Fun fact: The COCOMO cost estimate for this codebase is **$53M+**.
 
@@ -777,7 +781,7 @@ From JavaScript or TypeScript, without a Rust toolchain: `npm install @cooljapan
 ### Running Tests
 
 ```bash
-# All tests (34,696 tests; 82 ignored)
+# All tests (34,751 tests; 89 ignored)
 cargo test --workspace
 
 # With cargo-nextest (recommended; about 140 s on an Apple M3)

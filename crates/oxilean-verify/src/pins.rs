@@ -3,9 +3,12 @@
 //!
 //! Two classes of pin:
 //!
-//! * **Build-time constants** — the tool version, and the `lean4export` commit
-//!   and Lean toolchain this checker's reader is pinned to (re-exported from
-//!   `oxilean-export`). These are the same for every run of a given binary.
+//! * **Build-time constants** — the tool version, and the exporter commit and
+//!   Lean toolchain this checker's reader is pinned to (re-exported from
+//!   `oxilean-export`). Since Lean v4.37 the exporter is bundled with Lean
+//!   (`bin/leanexport`), so the exporter commit is the toolchain's githash
+//!   (`0b77e129…`, Lean v4.37.0-rc1). These are the same for every run of a
+//!   given binary.
 //! * **Per-file values** — the NDJSON `format_version` and the exact Lean
 //!   githash/version *this particular file* was produced with, read from the
 //!   file's `meta` record. These vary per input.
@@ -23,7 +26,9 @@ pub struct EnvironmentPins {
     pub tool_name: &'static str,
     /// This tool's version (`CARGO_PKG_VERSION` of the verify crate).
     pub tool_version: &'static str,
-    /// The `lean4export` git commit the reader targets.
+    /// The exporter commit the reader targets: the git commit of the pinned
+    /// Lean toolchain, whose `bin/leanexport` is the exporter (the JSON key
+    /// stays `lean4export_commit`).
     pub lean4export_commit: &'static str,
     /// The Lean toolchain version the reader targets.
     pub lean_toolchain: &'static str,

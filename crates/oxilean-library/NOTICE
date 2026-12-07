@@ -1,0 +1,35 @@
+oxilean-library
+Copyright (c) COOLJAPAN OU (Team KitaSan)
+
+This crate is licensed under the Apache License, Version 2.0.
+
+It contains material derived from Lean 4 (https://github.com/leanprover/lean4),
+Copyright (c) Microsoft Corporation, the Lean FRO and the Lean 4 contributors,
+released under the Apache License, Version 2.0:
+
+  * `testdata/init-closure.pack.zst` holds data exported from the `Init` library
+    of the Lean 4 toolchain, pinned version v4.37.0-rc1 (githash
+    0b77e12952ad39077d80d8bd6b66d601f225c321): declaration and pool records in
+    the `lean4export` 3.1.0 format and the table records of
+    `tools/lean-library-dump` (format described in its `RECORDS.md`), at the
+    private, the exported and the server `.olean` level, and the structural hashes Lean
+    computed for those constants (`libraryprobe hash`), and, reduced to those
+    constants, what Lean's header processing gave ten file headers
+    (`libraryprobe header`: the loaded modules with their flags, the constants'
+    structural hashes). It is the closure of 1,819 names (1,835 constants: the
+    1,813 names of the earlier closure plus four theorems realized in several
+    modules, and what their copies use), computed by `examples/make_closure.rs`
+    from a dump made by `tools/lean-library-dump`; the data was written by Lean,
+    not by hand. It is used by the crate's tests only and is not compiled into
+    the library.
+
+  * A few functions port definitions of Lean 4 and name them in their rustdoc:
+    the exported-level transformation of `src/Lean/AddDecl.lean` (the
+    `OLeanLevel.exported` branch), in `src/exported.rs`; the import closure of
+    `src/Lean/Environment.lean` (`importModulesCore`, its `go`) and the header
+    rules of `src/Lean/Elab/Import.lean` (`HeaderSyntax.imports`,
+    `processHeaderCore`), in `src/closure.rs`; the duplicate-entry rule of
+    `src/Lean/Environment.lean` (`resolveImportedEntry`, `subsumesInfo`,
+    `checkImportConflicts`), in `src/resolve.rs`; the table part a module
+    contributes (`mainModule?`, `serverData?`, `setImportedEntries`), in
+    `src/loader.rs`.

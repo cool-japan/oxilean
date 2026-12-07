@@ -53,8 +53,159 @@ unsupported · 0 rejected, `compare verdict: ESTABLISHED`**, 35 min 38 s, peak
   the default 512 MiB stack before G3). Make the CLI degrade to
   `unsupported` instead: a default `fuel::set_reduction_nesting_limit`
   proportional to the stack, or a larger default stack on 64-bit targets.
-- [ ] **G8. Re-measure Lean core `Init` and the Mathlib slice on 0.1.6**
-  (exports via `scripts/regen-corpus.sh`).
+- [x] **G8. Re-measure Lean core `Init` and the Mathlib slice on 0.1.6**
+  (exports via `scripts/regen-corpus.sh`). *(2026-12-06, the 0.1.7 tree, on
+  the new pin — the exporter bundled with Lean v4.37.0-rc1, see "Pin moved to
+  Lean v4.37.0-rc1" below; release CLI, `--limits corpus`, Apple M3 24 GB:*
+
+  | corpus | result | wall / peak RSS |
+  |---|---|---|
+  | `Init` 4.37, every safe constant with `mdata` (68,748 constants, 67,292 declaration events) | **67,292 · 0 · 0** | 1 m 42 s / 967 MB |
+  | Mathlib slice 4.37 (13,005 listed names, 28,524 declaration records with dependencies) | **27,744 · 780 · 0** | 45 s / 447 MB |
+  | `Init` 4.32 (57,277, the previous pin's export) | **57,277 · 0 · 0** | 1 m 53 s / 737 MB |
+
+  *The Mathlib slice follows the 4.32 slice's rule: the non-internal
+  declarations of the `Order`, `Data`, `Logic`, `Algebra`, `GroupTheory` and
+  `Control` modules that `Mathlib.GroupTheory.Congruence.Defs` imports
+  (`mathlib4-gold` built with v4.37.0-rc1). Its 780 unsupported are four
+  nested inductives with parameters (`Lean.PersistentHashMap.Node`,
+  `Lean.PersistentArrayNode`, `Lean.ConstTrie`, `Lean.PrefixTreeNode`, the
+  named feature `NESTED_INDUCTIVES`) and 776 dependents — open as G12.)*
+  *Which rows the script produced (one complete `OUT_DIR=… scripts/regen-corpus.sh
+  --resume` run under the Lean lock, 2026-12-07, 108 s, 2.65 GB peak): the
+  Mathlib slice and its name list are byte-identical to the files measured
+  above (sha256 `1830f7b1…` and `47d7458a…`), so its row is the script's
+  output. The `Init` 4.37 row was measured on the library dump's
+  `Init.ndjson` (wave E0 part 1b, every safe constant with `mdata`), not on
+  the script's: the script writes LeanExport's default selection,
+  `Init.ndjson` 6,888,849 lines and `Init.mdata.ndjson` 6,906,037 lines,
+  each **61,002 · 0 · 0** (112 s / 878 MB and 148 s / 910 MB, release
+  `oxilean-verify`). The five small corpus files equal the pins of
+  `regen-test/MANIFEST.tsv`.*
+- [ ] **G11. The kernel's derived recursors differ from Lean's as terms.** The
+  recursors `Environment` holds after a replay are the kernel's own
+  derivation; written back (`reexport --exact --kernel`, from the exactly
+  shared dump of 2026-12-06) and compared with Lean's own structural hashes
+  (`libraryprobe hash`, `check_const_hash.py`), 316 of the 614 inductive
+  records of `Init` 4.37 differ in their recursors (the 316 recursor
+  overrides of the cache; five of these records also differ in one
+  constructor type, by the erasure named below): in 87 a recursor's type or rules differ
+  structurally — `HXor.rec` binds `γ : outParam (Sort (w+1))`, as `HXor` and
+  `HXor.mk` do in both files, where Lean's `HXor.rec` binds `γ : Sort (w+1)`
+  — and in 229 only binder names and binder infos. Where Lean's terms come
+  from: Lean's kernel, `mk_local_decl` and `mk_local_decl_for` in
+  `src/kernel/inductive.cpp:209-215`, apply `consume_type_annotations` to
+  every binder type of the declarations it derives, which removes
+  `outParam` (and `optParam`/`autoParam`). The four quotient primitives differ
+  in binder names only (`add_quot`). No other declaration differs in binder
+  names or infos (the 148 of the earlier count came from the old
+  `Expr.eqv` sharing of the dump); the other differences of that file are
+  the `mdata` nodes and `letE` `nondep` flags the kernel conversion erases
+  (among them five constructor types: `LawfulGetElem.mk` loses one `mdata`
+  node, four `Std.Packages.*Args.mk` lose `nondep` on 1-6 `let`s each). Definitionally equal, so
+  the replay accepts them; `nanoda_bin` 0.4.31, which compares an imported
+  recursor with its own derivation, refuses that file (panic in
+  `inductive.rs:1341`) while it accepts the same declarations written from the
+  records (68,747 checked). Make the kernel's derivation produce Lean's terms.
+  Until then the `oxilean-library` cache serves the kernel's own terms for
+  517 constants (its `overrides.tsv`: 197 inductive types that differ in
+  `isProp` only, the 4 quotient primitives, 316 recursors), so nothing may pin
+  a recursor's or a quotient primitive's term from the cache, and the
+  independent checker runs only on the strip re-export written from the
+  records. Doing G11 changes what the cache holds: `FORMAT_VERSION` goes up and
+  the cache pin, the checked-in closure pack and its golden digest are
+  measured again. First item of wave E1's kernel track, with G12; its gate is
+  0 overrides in the cache build.
+- [ ] **G12. Nested inductives with parameters** (`NESTED_INDUCTIVES`) are the
+  only unsupported roots left in the Mathlib slice 4.37 (four roots, 776
+  dependents; see G8). (G11/G12 continue G1–G8 above; the G9/G10 of the
+  2026-07 campaign below are other items.) Deferred to wave E1 of the
+  elaborator-core plan (`PLAN-elab-core.md`), whose gate is the Mathlib slice
+  replayed with 28,524 verified, 0 unsupported, 0 rejected (the 27,744
+  verified today plus the 780 roots and dependents G12 leaves unsupported).
+  Neither `Init` nor `Std` has a nested inductive type with parameters (nested
+  without parameters: `Lean.Syntax` in `Init`, `MCasesPat` and `MRefinePat` in
+  `Std`), so G12 is needed for the Mathlib slice and for user files, not for
+  the `Init` or `Std` replay.
+
+## Pin moved to Lean v4.37.0-rc1 (2026-12-06, 0.1.7 tree)
+
+Since Lean v4.37 the exporter ships with Lean (`bin/leanexport`, sources
+`src/LeanExport*.lean`), writing lean4export format 3.1.0 under the header
+`lean4export 3.1.0`. `oxilean-export` is pinned to it: `LEAN_VERSION`
+`4.37.0-rc1`, `LEAN_TOOLCHAIN` `v4.37.0-rc1`, `LEAN_GITHASH` =
+`LEAN4EXPORT_COMMIT` = `0b77e12952ad39077d80d8bd6b66d601f225c321`,
+`EXPORTER_NAME`/`EXPORTER_VERSION`, `check_header`; `oxilean-verify
+--require-pinned-header` refuses another header (exit 2), and `--version`
+names the exporter. Exports of other Lean versions are read and checked as
+before.
+
+- [x] **The reader keeps every record** (`read_records`,
+  `read_streaming_records` → `RecordStore`), including `mdata` and `letE`'s
+  `nondep`; the kernel conversion erases both in one function
+  (`materialize::kernel_shape`, until wave E1 adds them to the kernel `Expr`).
+- [x] **The export writer** (`write_export`, `leanexport_order`): LeanExport's
+  order (`dumpConstant`, `dumpDeps` with `getUsedConstants`'s order,
+  `dumpUparams`, `dumpNatDeps`/`dumpStrDeps`, `Json.compress` escaping). The
+  full `Init` export (7,129,530 lines) comes out byte for byte;
+  `WriteOptions::strip_mdata` writes what LeanExport writes without
+  `--export-mdata`. `KernelRecords` writes kernel declarations;
+  `compare_stores` compares two stores constant by constant.
+- [x] **The replay gate** (`crates/oxilean-verify/tests/replay_gate.rs`,
+  ignored, run with `OXILEAN_LIBRARY_EXPORT` / `OXILEAN_LIBRARY_EXPECTED`):
+  67,292 verified · 0 · 0 against the count `expected-replay.py` computed
+  from the export's records before the first replay, every event equal to the
+  expected name list; planted mutations (a theorem's value, a theorem's type,
+  a constructor type inside an inductive record, a recursor rule) are
+  rejected under the mutated declaration's name. Three release runs on the
+  exactly shared dump (2026-12-06): 44.8-88.8 s wall (the machine's load
+  varies), peak RSS 958-968 MiB.
+- [ ] **The Std replay** (wave E1's measurement; round 2 of the E0 fixes dumped
+  Std as a layered dump over Init, `RECORDS.md` section 3 of
+  `tools/lean-library-dump`, and pinned the replay without running it): the
+  export of Std's 52,456 own constants replayed over Init's replayed
+  environment must give **51,084 events** (0 unsupported, 0 deferred) and the
+  chain Init + Std **118,376** (67,292 + 51,084), every event equal to the
+  expected name list (`gate-Std/expected-replay.names.tsv`, SHA-256
+  `a9fe0929…`; `expected-replay.json` SHA-256 `451b4cf7…`), written by
+  `expected-replay.py --base-modules --base-replay --blocks --nested` from the
+  records alone. Left out by reason (`expected-replay.excluded.tsv`): 336
+  `isUnsafeRecName` + 107 `isUnsafe`, all definitions. Std has 459 inductive
+  blocks, 0 mutual, 2 nested, 0 nested with parameters (a nested block with
+  parameters would count as unsupported). The replay needs the export reader
+  to resolve a reference to an Init constant by name against Init's export
+  (the Rust cross-check already does, `BaseConstant`).
+- [x] **`nanoda_bin` 0.4.31** accepts LeanExport's own default `Init` export
+  (62,453 checked) and OxiLean's re-export written from the records
+  (68,747 checked), and refuses that re-export with one universe parameter
+  dropped. It cannot read a file with `mdata` ("Expr.mdata not supported"),
+  and it refuses the re-export written from the kernel's terms (G11).
+- [x] **The `Init` library cache** (`crates/oxilean-library`, new; wave E0 of
+  the elaborator-core plan): the library dump of `tools/lean-library-dump` is
+  cross-checked, replayed (67,292 verified before anything is written) and
+  cached per module, `FORMAT_VERSION` 5, 678 module files and a global file,
+  60,685,268 bytes, pin `729d22b5…` (the SHA-256 of `library.idx`). Gates:
+  G-1 round trip (68,748 constants, 0 differing), the exported view, TABLES
+  (262,380 / 201,009 / 246,277 records at the three levels, 0 differing), HASH
+  (68,748 + 54,366 constants against real Lean's structural hashes, 0
+  differing), VERIFY, and the loader gate against real Lean's header
+  processing (19 headers, 0 differing modules and hashes), each with planted
+  faults, and code mutations of the crate that must turn them red
+  (`tools/elab-core-gates/gate/mutations/mutate_library.py`).
+- [x] **Gate scripts in the repository** (2026-12-07): the corpus-side scripts
+  of wave E0 (the corpus lists, the split, the simulation, the replay
+  expectation, the drivers of the replay gate, the cache build, G8, the
+  hash vectors and the independent checker, the mutation driver) are in
+  `tools/elab-core-gates/`, without data and without the salt of the split;
+  no script holds a location (`corpus/check_no_paths.py`, run by
+  `corpus/run_gates.sh`).
+- [ ] **A Std cache** (before wave E9): `FORMAT_VERSION` 6 (the record
+  `deprecated_syntax_replacement.declName` is optional in Lean; format 5
+  refuses an absent one), a Std cache over Init's, and the header gate with
+  hashes on Std's headers (`tools/lean-library-dump/gates/headers-std/`; today
+  only their module lists are gated, G-L3). 24 names have rows in both
+  libraries (39 rows); in the environment of `import Std`,
+  `Nat.repeat.eq_def` is Std's copy.
 
 ## Status on the 0.1.4 tree (re-measured 2026-11-04, `86227a8`)
 
@@ -143,7 +294,11 @@ The campaign is **shipped** at 0.1.3 (branches `wave4/fuzz-ci`,
   v4.32.0-rc1 when its `lean-toolchain` is overridden; the differential was
   re-run with it.)*
 - **Corpus re-export scripting** (`scripts/regen-corpus.sh` committed; the
-  elan/lean4export install steps remain manual) — V5 residual.
+  elan/lean4export install steps remain manual) — V5 residual. *(2026-12-06:
+  no install steps any more — the script runs the pinned toolchain's own
+  `bin/leanexport` (`OXILEAN_LEAN_SYSROOT`), checks its header against the
+  pins first, writes into `$CORPUS_DIR/exports-4.37/` with a manifest, and
+  never writes the committed fixtures.)*
 - **F1–F4** deliberate follow-ups (TCB slimming, MSRV, legacy export format,
   announcement) — unchanged.
 

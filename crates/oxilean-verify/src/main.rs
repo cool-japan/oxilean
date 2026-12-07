@@ -225,6 +225,36 @@ fn run(cfg: RunConfig) -> ExitCode {
             let _ = writeln!(h, "== {path} ==");
         }
 
+        // `--require-pinned-header`: the file must come from the pinned
+        // exporter of the pinned Lean (checked before any declaration).
+        if cfg.require_pinned_header {
+            let header = std::fs::File::open(path)
+                .map_err(|e| e.to_string())
+                .and_then(|f| {
+                    oxilean_export::read_header(BufReader::new(f)).map_err(|e| e.to_string())
+                });
+            match header {
+                Ok(meta) => {
+                    let mismatches = oxilean_export::check_header(&meta);
+                    if !mismatches.is_empty() {
+                        let mut err = stderr.lock();
+                        for m in &mismatches {
+                            let _ = writeln!(
+                                err,
+                                "oxilean-verify: '{path}': header not the pinned one: {m}"
+                            );
+                        }
+                        return ExitCode::from(exit::USAGE_OR_IO);
+                    }
+                }
+                Err(e) => {
+                    let mut err = stderr.lock();
+                    let _ = writeln!(err, "oxilean-verify: '{path}': {e}");
+                    return ExitCode::from(exit::USAGE_OR_IO);
+                }
+            }
+        }
+
         // Feed the engine by streaming the file directly (a second pass); the
         // per-decl callback streams a line live (true streaming: each verdict is
         // written as the kernel produces it) and feeds the JSON accumulator.

@@ -1,0 +1,22 @@
+# The headers of the loader gate (oxilean-library, gatekeeper GK-6 (4)), fixed before the gate's
+# first run. One line per probe run: name, header file (relative to this directory), server
+# (1: a `module` file in the language server, level .server). `run.sh probe-headers` runs the
+# probe's `header` mode once per line; the dump's own exported import is added by run.sh from the
+# dump's modules.txt (names dump-exported, dump-server).
+plain-init	plain-init.lean	0
+module-init	module-init.lean	0
+module-init-server	module-init.lean	1
+plain-list-basic	plain-list-basic.lean	0
+module-list-lemmas	module-list-lemmas.lean	0
+module-list-lemmas-server	module-list-lemmas.lean	1
+public-import	public-import.lean	0
+import-all	import-all.lean	0
+import-all-server	import-all.lean	1
+copies-takedrop-impl	copies-takedrop-impl.lean	0
+copies-impl-takedrop	copies-impl-takedrop.lean	0
+copies-slice	copies-slice.lean	0
+meta-import	meta-import.lean	0
+by-cases	by-cases.lean	0
+ne-zero	ne-zero.lean	0
+forward-pattern	forward-pattern.lean	0
+string-slice	string-slice.lean	0

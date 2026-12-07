@@ -1,0 +1,30 @@
+[package]
+name = "oxilean-library"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/oxilean-library"
+rust-version.workspace = true
+readme = "README.md"
+description = "OxiLean library: Lean 4.37's Init as dumped by real Lean, cross-checked, kernel-checked and cached per module"
+keywords = ["lean4", "lean", "library", "cache", "proof-assistant"]
+categories = ["development-tools", "science"]
+
+[lib]
+name = "oxilean_library"
+path = "src/lib.rs"
+
+[dependencies]
+oxilean-kernel = { workspace = true }
+oxilean-export = { workspace = true }
+oxicode = { workspace = true }
+oxiarc-zstd = { workspace = true }
+sha2 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

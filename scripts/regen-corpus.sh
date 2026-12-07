@@ -1,194 +1,222 @@
 #!/usr/bin/env bash
 # Copyright 2026 COOLJAPAN OU (Team KitaSan). Apache-2.0.
 #
-# regen-corpus.sh — reproduce the oxilean-verify NDJSON corpus from scratch.
+# regen-corpus.sh — reproduce the oxilean-verify NDJSON corpus with the pinned
+# Lean toolchain's own exporter.
 #
-# This is the V5 re-export pipeline: elan + lean4export -> NDJSON. Every pin is
-# hardcoded here so the corpus is byte-reproducible by anyone with the same
-# toolchain. The pins below MUST match the ones the reader is built against
-# (oxilean_export::LEAN_TOOLCHAIN / LEAN4EXPORT_COMMIT) and the ones recorded in
-# every oxilean-verify report.
+# Since Lean v4.37 the exporter is part of Lean: the toolchain ships
+# bin/leanexport (sources src/LeanExport*.lean of the Lean repository), which
+# writes the lean4export NDJSON format 3.1.0. Nothing is cloned or built: the
+# script only runs that binary, one Lean environment per process.
+#
+# The pins below MUST match the reader's (oxilean_export::LEAN_VERSION /
+# LEAN_GITHASH / EXPORTER_VERSION / NDJSON_FORMAT_VERSION; LEAN4EXPORT_COMMIT
+# is LEAN_GITHASH) and the ones every oxilean-verify report records. The
+# script checks the toolchain against them before exporting anything.
 #
 # What it does:
-#   1. verifies elan + the pinned Lean toolchain are installed,
-#   2. clones/pins lean4export at the exact commit and `lake build`s it,
-#   3. re-exports every corpus file into $CORPUS_DIR,
-#   4. copies the small fixtures (< 1 MB) into tests/fixtures/lean4export/ —
-#      all but Nat.add_succ, which is exported to $CORPUS_DIR only (see step 4),
-#   5. writes a corpus README with the toolchain versions and per-file repro
-#      commands.
+#   1. checks that $OXILEAN_LEAN_SYSROOT/bin/leanexport writes the pinned
+#      header (a one-constant export),
+#   2. exports Lean core Init into $OUT_DIR: Init.ndjson (every non-internal
+#      constant in scope, LeanExport's default) and Init.mdata.ndjson (the same
+#      with --export-mdata),
+#   3. exports the small single-declaration files (Nat.add_succ, Nat, List,
+#      Prod.mk, Quot.lift) into $OUT_DIR,
+#   4. with MATHLIB4_ROOT set (a Mathlib checkout built with this toolchain),
+#      exports the Mathlib slice: the non-internal declarations of the Order,
+#      Data, Logic, Algebra, GroupTheory and Control modules that
+#      Mathlib.GroupTheory.Congruence.Defs imports, with their dependencies,
+#   5. writes $OUT_DIR/MANIFEST.tsv (sha256, lines, bytes) and
+#      $OUT_DIR/README.md with the pins and the repro commands.
 #
-# It is idempotent: existing clones/builds are reused. Pass --force to rebuild.
+# It never writes into tests/fixtures/lean4export/: the committed fixtures were
+# written by the previous pin (the external lean4export at 3de59f10, Lean
+# v4.32.0-rc1; Nat.add_succ.ndjson is lean4export's own format-3.0.0 example)
+# and the tests pin them as they are.
+#
+# The full safe name list of Init with mdata (the elaborator-core library
+# export, 68,748 constants) is written by tools/lean-library-dump (run.sh
+# dump), not by this script: LeanExport takes its constant list on the command
+# line, which that list does not fit.
 #
 # Usage:
-#   scripts/regen-corpus.sh [--force] [--fixtures-only] [--skip-init]
+#   scripts/regen-corpus.sh [--skip-init] [--skip-small] [--resume]
 #
-# Environment overrides (defaults shown):
-#   WORK_DIR      ~/work                       (parent of the external checkouts)
-#   CORPUS_DIR    ~/work/oxilean-corpus        (where NDJSON is written)
-#   SCRATCH_DIR   ~/work/lean4-scratch         (custom fixture Lean project)
+#   --resume   keep every export file that a previous run of the same OUT_DIR finished (each file
+#              is written to <name>.tmp and renamed when its process exits 0, so an existing file
+#              is complete); the header probe, the manifest and the README are always redone
+#
+# Environment:
+#   OXILEAN_LEAN_SYSROOT   required: the pinned toolchain (holds bin/leanexport,
+#                          bin/lean, lib/lean)
+#   OXILEAN_LEAN_GUARD     optional: a command that runs ONE Lean process under
+#                          a memory watchdog, called as
+#                          `$OXILEAN_LEAN_GUARD <limit_mb> <command> [args…]`
+#                          (unset: the command runs directly)
+#   OXILEAN_LEAN_LIMIT_MB  memory limit per process (default 8000)
+#   OUT_DIR                required: the output directory (outside the repository)
+#   MATHLIB4_ROOT          optional: a Mathlib checkout built with the toolchain
 set -euo pipefail
 
-# --- PINS (hardcoded; keep in lockstep with oxilean-export) ------------------
-LEAN_TOOLCHAIN="leanprover/lean4:v4.32.0-rc1"
-LEAN_GITHASH="b4812ae53eea93439ad5dce5a5c26591c31cb697"
-LEAN4EXPORT_REPO="https://github.com/leanprover/lean4export"
-LEAN4EXPORT_COMMIT="3de59f10bc4b4a0f2de698597aeb1246caa0df0a"
+# --- PINS (keep in lockstep with crates/oxilean-export/src/header.rs) --------
+LEAN_TOOLCHAIN="leanprover/lean4:v4.37.0-rc1"
+LEAN_VERSION="4.37.0-rc1"
+LEAN_GITHASH="0b77e12952ad39077d80d8bd6b66d601f225c321"
+EXPORTER_NAME="lean4export"
+EXPORTER_VERSION="3.1.0"
 NDJSON_FORMAT_VERSION="3.1.0"
 
-WORK_DIR="${WORK_DIR:-$HOME/work}"
-CORPUS_DIR="${CORPUS_DIR:-$HOME/work/oxilean-corpus}"
-SCRATCH_DIR="${SCRATCH_DIR:-$HOME/work/lean4-scratch}"
-LEAN4EXPORT_DIR="$WORK_DIR/lean4export"
+: "${OXILEAN_LEAN_SYSROOT:?set OXILEAN_LEAN_SYSROOT to the pinned Lean toolchain ($LEAN_TOOLCHAIN)}"
+: "${OUT_DIR:?set OUT_DIR to the output directory (outside the repository)}"
+LIMIT="${OXILEAN_LEAN_LIMIT_MB:-8000}"
+EXPORTER="$OXILEAN_LEAN_SYSROOT/bin/leanexport"
+[[ -x "$EXPORTER" ]] || { echo "FATAL: $EXPORTER missing (not a v4.37+ toolchain?)" >&2; exit 2; }
+# `findSysroot` runs `lean --print-prefix`: the toolchain's lean comes first.
+export PATH="$OXILEAN_LEAN_SYSROOT/bin:$PATH"
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FIXTURE_DIR="$ROOT/tests/fixtures/lean4export"
-
-FORCE=0
-FIXTURES_ONLY=0
 SKIP_INIT=0
+SKIP_SMALL=0
+RESUME=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --force)          FORCE=1; shift ;;
-        --fixtures-only)  FIXTURES_ONLY=1; shift ;;
-        --skip-init)      SKIP_INIT=1; shift ;;
+        --skip-init)  SKIP_INIT=1; shift ;;
+        --skip-small) SKIP_SMALL=1; shift ;;
+        --resume)     RESUME=1; shift ;;
         -h|--help)
-            sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            sed -n '2,64p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 
-# Ensure elan-provided tools (lake, lean) are reachable.
-if [[ -d "$HOME/.elan/bin" ]]; then
-    export PATH="$HOME/.elan/bin:$PATH"
-fi
-command -v lake >/dev/null 2>&1 || {
-    echo "FATAL: lake not found on PATH; install elan (~/.elan) first." >&2
-    exit 2
+# guarded <command…>: one Lean process, under the guard when one is set.
+guarded() {
+    if [[ -n "${OXILEAN_LEAN_GUARD:-}" ]]; then
+        "$OXILEAN_LEAN_GUARD" "$LIMIT" "$@"
+    else
+        "$@"
+    fi
 }
 
+mkdir -p "$OUT_DIR"
 echo "== regen-corpus =="
 echo "  Lean toolchain : $LEAN_TOOLCHAIN ($LEAN_GITHASH)"
-echo "  lean4export    : $LEAN4EXPORT_COMMIT"
+echo "  exporter       : $EXPORTER ($EXPORTER_NAME $EXPORTER_VERSION)"
 echo "  NDJSON format  : $NDJSON_FORMAT_VERSION"
-echo "  corpus dir     : $CORPUS_DIR"
+echo "  output dir     : $OUT_DIR"
 echo
 
-# --- 1. lean4export checkout + build -----------------------------------------
-if [[ ! -d "$LEAN4EXPORT_DIR/.git" ]]; then
-    echo "-- cloning lean4export --"
-    git clone "$LEAN4EXPORT_REPO" "$LEAN4EXPORT_DIR"
+# --- 1. the toolchain writes the pinned header --------------------------------
+probe="$OUT_DIR/.header-probe.ndjson"
+guarded "$EXPORTER" Init -- Nat.zero > "$probe"
+want="{\"meta\":{\"exporter\":{\"name\":\"$EXPORTER_NAME\",\"version\":\"$EXPORTER_VERSION\"},\"format\":{\"version\":\"$NDJSON_FORMAT_VERSION\"},\"lean\":{\"githash\":\"$LEAN_GITHASH\",\"version\":\"$LEAN_VERSION\"}}}"
+got="$(head -n 1 "$probe")"
+rm -f "$probe"
+if [[ "$got" != "$want" ]]; then
+    echo "FATAL: the toolchain's exporter does not write the pinned header" >&2
+    echo "  want: $want" >&2
+    echo "  got:  $got" >&2
+    exit 2
 fi
-(
-    cd "$LEAN4EXPORT_DIR"
-    CURRENT="$(git rev-parse HEAD)"
-    if [[ "$CURRENT" != "$LEAN4EXPORT_COMMIT" ]]; then
-        echo "-- pinning lean4export to $LEAN4EXPORT_COMMIT --"
-        git fetch --all --tags
-        git checkout "$LEAN4EXPORT_COMMIT"
-    fi
-    if [[ "$FORCE" == "1" || ! -x ".lake/build/bin/lean4export" ]]; then
-        echo "-- lake build lean4export --"
-        lake build
-    fi
-)
-EXPORTER="$LEAN4EXPORT_DIR/.lake/build/bin/lean4export"
-[[ -x "$EXPORTER" ]] || { echo "FATAL: lean4export binary missing: $EXPORTER" >&2; exit 2; }
+echo "-- header matches the pins"
 
-mkdir -p "$CORPUS_DIR"
-
-# export_from <project_dir> <out_name> <mod> [decl...]
-# Runs lean4export inside <project_dir> for the given module and optional decls.
-export_from() {
-    local proj="$1" out="$2" mod="$3"; shift 3
-    local dest="$CORPUS_DIR/$out"
-    echo "-- export $out ($mod ${*:-})"
-    if [[ $# -eq 0 ]]; then
-        ( cd "$proj" && lake env "$EXPORTER" "$mod" ) > "$dest"
-    else
-        ( cd "$proj" && lake env "$EXPORTER" "$mod" -- "$@" ) > "$dest"
+# export <out_name> <import> [extra options…] [-- constants…]
+export_one() {
+    local out="$1" mod="$2"; shift 2
+    if [[ "$RESUME" == "1" && -f "$OUT_DIR/$out" ]]; then
+        echo "-- keep $out (finished by an earlier run)"
+        return 0
     fi
+    echo "-- export $out ($mod ${1:-} … $# arguments)"
+    guarded "$EXPORTER" "$mod" "$@" > "$OUT_DIR/$out.tmp"
+    mv "$OUT_DIR/$out.tmp" "$OUT_DIR/$out"
 }
 
-if [[ "$FIXTURES_ONLY" == "0" ]]; then
-    # --- 2. Lean core Init exports (run from the lean4export project) ---------
-    if [[ "$SKIP_INIT" == "0" ]]; then
-        export_from "$LEAN4EXPORT_DIR" "Init.ndjson"          Init
-    fi
-    export_from "$LEAN4EXPORT_DIR" "Nat.add_succ.ndjson"  Init Nat.add_succ
-    export_from "$LEAN4EXPORT_DIR" "Nat.ndjson"           Init Nat
-    export_from "$LEAN4EXPORT_DIR" "List.ndjson"          Init List
-    export_from "$LEAN4EXPORT_DIR" "Prod.mk.ndjson"       Init Prod.mk
-    export_from "$LEAN4EXPORT_DIR" "Quot.lift.ndjson"     Init Quot.lift
-
-    # --- 3. Custom scratch exports (run from the scratch project) ------------
-    if [[ -d "$SCRATCH_DIR" ]]; then
-        export_from "$SCRATCH_DIR" "simple_add.ndjson"       Scratch simple_add
-        export_from "$SCRATCH_DIR" "point_swap_swap.ndjson"  Scratch point_swap_swap
-        export_from "$SCRATCH_DIR" "Parity.isEven.ndjson"    Scratch Parity.isEven
-        export_from "$SCRATCH_DIR" "Tree_Forest.ndjson"      Scratch Tree Forest
-        export_from "$SCRATCH_DIR" "Tree_Forest_full.ndjson" Scratch Tree Forest Tree.size Forest.size
-    else
-        echo "WARNING: scratch project $SCRATCH_DIR not found; skipped custom fixtures." >&2
-    fi
+# --- 2. Lean core Init ---------------------------------------------------------
+if [[ "$SKIP_INIT" == "0" ]]; then
+    export_one "Init.ndjson"       Init
+    export_one "Init.mdata.ndjson" Init --export-mdata
 fi
 
-# --- 4. copy small fixtures into the repo ------------------------------------
-# Nat.add_succ is deliberately NOT copied. tests/fixtures/lean4export/
-# Nat.add_succ.ndjson is lean4export's own examples/Nat.add_succ.ndjson at the
-# pinned commit, byte for byte: format 3.0.0, Lean 4.27.0-rc1 — the one fixture
-# in the 3.0.0 record shapes ({"def":[{...}]}, {"thm":[{...}]},
-# inductiveVals/constructorVals/recursorVals), and the tests pin it as such.
-# The re-export above (format 3.1.0, Lean 4.32.0-rc1) is a different file with
-# one more declaration (Nat.add._f); copying it over the fixture drops the
-# 3.0.0 coverage and fails the pinned tests in oxilean-export and
-# oxilean-verify.
-echo "-- copying fixtures < 1 MB into $FIXTURE_DIR --"
-mkdir -p "$FIXTURE_DIR"
-for f in point_swap_swap Tree_Forest Tree_Forest_full simple_add Parity.isEven; do
-    src="$CORPUS_DIR/$f.ndjson"
-    if [[ -f "$src" ]]; then
-        sz=$(wc -c < "$src" 2>/dev/null | tr -d ' ')
-        sz="${sz:-0}"
-        if [[ "$sz" -lt 1048576 ]]; then
-            cp "$src" "$FIXTURE_DIR/$f.ndjson"
-            echo "   copied $f.ndjson ($sz bytes)"
-        else
-            echo "   SKIP $f.ndjson (>= 1 MB, kept in corpus only)"
-        fi
+# --- 3. single-declaration exports --------------------------------------------
+if [[ "$SKIP_SMALL" == "0" ]]; then
+    export_one "Nat.add_succ.ndjson" Init -- Nat.add_succ
+    export_one "Nat.ndjson"          Init -- Nat
+    export_one "List.ndjson"         Init -- List
+    export_one "Prod.mk.ndjson"      Init -- Prod.mk
+    export_one "Quot.lift.ndjson"    Init -- Quot.lift
+fi
+
+# --- 4. the Mathlib slice ------------------------------------------------------
+if [[ -n "${MATHLIB4_ROOT:-}" ]]; then
+    lp="$MATHLIB4_ROOT/.lake/build/lib/lean"
+    for p in "$MATHLIB4_ROOT"/.lake/packages/*; do
+        [[ -d "$p/.lake/build/lib/lean" ]] && lp="$lp:$p/.lake/build/lib/lean"
+    done
+    lister="$OUT_DIR/ListSlice.lean"
+    cat > "$lister" <<'LEAN'
+import Lean
+open Lean
+
+/-- The non-internal declarations of the `Order`, `Data`, `Logic`, `Algebra`, `GroupTheory` and
+`Control` modules of Mathlib that the root module imports, one per line. -/
+def main (args : List String) : IO Unit := do
+  let root := args.headD "Mathlib.GroupTheory.Congruence.Defs"
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{ module := root.toName }] {}
+  let prefixes := [`Mathlib.Order, `Mathlib.Data, `Mathlib.Logic, `Mathlib.Algebra,
+    `Mathlib.GroupTheory, `Mathlib.Control]
+  for (c, _) in env.constants.toList do
+    if c.isInternal then continue
+    let some idx := env.getModuleIdxFor? c | continue
+    let some m := env.header.moduleNames[idx.toNat]? | continue
+    if prefixes.any (·.isPrefixOf m) then IO.println c
+LEAN
+    if [[ "$RESUME" == "1" && -f "$OUT_DIR/mathlib-slice.names.txt" ]]; then
+        echo "-- keep mathlib-slice.names.txt (finished by an earlier run)"
+    else
+        echo "-- listing the Mathlib slice"
+        LEAN_PATH="$lp" guarded "$OXILEAN_LEAN_SYSROOT/bin/lean" --run "$lister" > "$OUT_DIR/mathlib-slice.names.txt.tmp"
+        mv "$OUT_DIR/mathlib-slice.names.txt.tmp" "$OUT_DIR/mathlib-slice.names.txt"
     fi
-done
+    echo "   $(wc -l < "$OUT_DIR/mathlib-slice.names.txt" | tr -d ' ') names"
+    # shellcheck disable=SC2046 # one argument per name, by design
+    LEAN_PATH="$lp" export_one "mathlib-slice.ndjson" Mathlib.GroupTheory.Congruence.Defs \
+        -- $(cat "$OUT_DIR/mathlib-slice.names.txt")
+fi
 
-# --- 5. write the corpus README ----------------------------------------------
-echo "-- writing $CORPUS_DIR/README.md --"
-cat > "$CORPUS_DIR/README.md" <<EOF
-# oxilean-corpus
+# --- 5. manifest and README ----------------------------------------------------
+( cd "$OUT_DIR"
+  printf 'path\tsha256\tlines\tbytes\n'
+  for f in *.ndjson mathlib-slice.names.txt; do
+      [[ -f "$f" ]] || continue
+      printf '%s\t%s\t%s\t%s\n' "$f" "$(shasum -a 256 "$f" | cut -d' ' -f1)" \
+          "$(wc -l < "$f" | tr -d ' ')" "$(wc -c < "$f" | tr -d ' ')"
+  done ) > "$OUT_DIR/MANIFEST.tsv"
 
-Lean 4 NDJSON export corpus for the oxilean-verify campaign.
-Regenerated by \`scripts/regen-corpus.sh\` in the oxilean repo.
+cat > "$OUT_DIR/README.md" <<EOF
+# oxilean-verify corpus (Lean $LEAN_VERSION)
 
-## Toolchain Versions (pinned)
+Regenerated by \`scripts/regen-corpus.sh\` in the oxilean repository.
 
-- **Lean toolchain:** $LEAN_TOOLCHAIN (commit $LEAN_GITHASH)
-- **lean4export:** commit $LEAN4EXPORT_COMMIT
-- **lean4export binary:** $EXPORTER
+## Pins
+
+- **Lean toolchain:** $LEAN_TOOLCHAIN (githash $LEAN_GITHASH)
+- **Exporter:** the toolchain's bin/leanexport ($EXPORTER_NAME $EXPORTER_VERSION)
 - **Format version:** NDJSON v$NDJSON_FORMAT_VERSION
 - **Generated:** $(date +%Y-%m-%d)
 
 ## Repro
 
 \`\`\`
-scripts/regen-corpus.sh          # full corpus (Init.ndjson is ~330 MB)
-scripts/regen-corpus.sh --skip-init   # everything except the huge Init export
+OXILEAN_LEAN_SYSROOT=<toolchain> OUT_DIR=<dir> scripts/regen-corpus.sh
+OXILEAN_LEAN_SYSROOT=<toolchain> OUT_DIR=<dir> MATHLIB4_ROOT=<mathlib> scripts/regen-corpus.sh --skip-init --skip-small
 \`\`\`
 
-Init.ndjson is too large to commit; it lives here in $CORPUS_DIR only.
-Fixtures under 1 MB are copied into tests/fixtures/lean4export/ in the repo,
-except Nat.add_succ.ndjson: the repo keeps lean4export's own format-3.0.0
-example under that name (see step 4 of the script).
+Checksums are in MANIFEST.tsv. The committed fixtures under
+tests/fixtures/lean4export/ come from the previous pin and are not written here.
 EOF
 
 echo
 echo "== regen-corpus done =="
-ls -la "$CORPUS_DIR"/*.ndjson 2>/dev/null || true
+ls -la "$OUT_DIR"/*.ndjson 2>/dev/null || true

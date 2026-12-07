@@ -1,0 +1,33 @@
+lean-library-dump
+Copyright 2026 COOLJAPAN OU (Team KitaSan). Apache-2.0.
+
+This directory contains code ported from Lean 4 (https://github.com/leanprover/lean4),
+Copyright (c) Microsoft Corporation and the Lean FRO, LLC, licensed under the Apache License,
+Version 2.0, at the pinned toolchain v4.37.0-rc1:
+
+- LD/Basic.lean `exprIdx`, `natDeps`, `strDeps`, `dumpConstantE`, `uparams`, `names` and the name
+  writer: ports of `dumpExprAux`, `dumpNatDeps`, `dumpStrDeps`, `dumpConstant`, `dumpUparams`,
+  `dumpNames` and `dumpName` of lean4export (src/lean/LeanExport/Basic.lean, Authors: Henrik
+  Böving), with the expression pool keyed by the written record instead of `Expr.eqv`.
+- gates/check_hash.py: Python ports of `String.hash` (MurmurHash64A, src/runtime/hash.cpp),
+  `mixHash` / `mixHash32` (src/include/lean/lean.h), `Literal.natHash` (lean.h, src/runtime/mpz.cpp)
+  and `Name.hash` (src/Init/Prelude.lean).
+- gates/check_const_hash.py and probe/Probe.lean namespace `LP.H`: the structural hash of
+  RECORDS.md section 10 (OxiLean's own definition; it reads Lean's data structures through Lean's
+  public API only).
+- gates/check_docs.py: Python ports of `findDocString?` (src/Lean/DocString.lean),
+  `findSimpleDocString?` / `findInternalDocString?` (src/Lean/DocString/Markdown.lean,
+  src/Lean/DocString/Extension.lean), `alternativeOfTactic` and `getTacticExtensionString`
+  (src/Lean/Parser/Tactic/Doc.lean), `getRecommendedSpellingString` (src/Lean/Parser/Term/Doc.lean)
+  and `rewriteManualLinks` with its domain map and error report text
+  (src/Lean/DocString/Links.lean).
+- gates/check_table_values.py: the kind-level reading of `resolveImportedEntry` / `subsumesInfo`
+  (src/Lean/Environment.lean).
+- probe/LP/Header.lean: calls Lean's own `Parser.parseHeader`, `Elab.headerToImports` and
+  `importModules`, and repeats `processHeaderCore`'s level choice (src/Lean/Elab/Import.lean).
+
+The header probe's outputs reduced by `gates/headers/expected_copies.py` into
+`gates/headers/expected-copies.tsv` are data Lean computed (structural hashes of constants of
+Lean 4's `Init`, Apache-2.0).
+
+The dumps this tool writes are data exported from Lean 4's library (Apache-2.0).

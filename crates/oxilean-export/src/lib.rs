@@ -8,13 +8,30 @@
 //!
 //! ## Pins
 //!
-//! This reader targets a specific, pinned version of the format and toolchain:
+//! This reader targets the exporter bundled with the pinned Lean toolchain
+//! (see [`header`]):
 //!
-//! * **lean4export commit:** `3de59f10bc4b4a0f2de698597aeb1246caa0df0a`
-//! * **Lean toolchain:** `leanprover/lean4:v4.32.0-rc1`
+//! * **Lean toolchain:** `leanprover/lean4:v4.37.0-rc1`, githash
+//!   `0b77e12952ad39077d80d8bd6b66d601f225c321` — the exporter is the
+//!   toolchain's own `bin/leanexport` (`src/lean/LeanExport*.lean` at that
+//!   commit), header `exporter = lean4export 3.1.0`.
 //! * **NDJSON format version:** `3.1.0` (major version `3` is required; the
 //!   reader also accepts `3.0.0` exports, which differ in a few record shapes —
-//!   see the discrepancy notes below).
+//!   see the discrepancy notes below). Exports of other Lean versions are
+//!   read the same way; [`check_header`] tells whether a header is the pinned
+//!   one.
+//!
+//! ## Records, the writer, and the kernel boundary
+//!
+//! The reader keeps every record of the file in a [`RecordStore`]
+//! ([`read_records`], [`read_streaming_records`]), including `mdata`
+//! payloads and `letE`'s `nondep` flag, which the kernel's `Expr` does not
+//! have yet. Those two are erased in exactly one place, when records become
+//! kernel terms (`materialize::kernel_shape`; wave E1 of the elaborator-core
+//! plan adds them to the kernel). [`write_export`] writes records back as
+//! NDJSON in LeanExport's own order, [`KernelRecords`] turns kernel
+//! declarations into records, and [`compare_stores`] compares two stores
+//! constant by constant.
 //!
 //! ## Pipeline
 //!
@@ -55,34 +72,37 @@
 #![warn(clippy::all)]
 
 pub mod error;
+pub mod header;
 pub mod json;
+pub mod kernel_records;
+pub mod materialize;
 pub mod model;
+pub mod records;
+pub mod records_compare;
 pub mod replay;
+pub mod writer;
 
 mod convert;
 mod reader;
 
 pub use error::{ExportError, ExportResult, Position};
+pub use header::{
+    check_header, HeaderMismatch, EXPORTER_NAME, EXPORTER_VERSION, LEAN4EXPORT_COMMIT,
+    LEAN_GITHASH, LEAN_TOOLCHAIN, LEAN_VERSION, NDJSON_FORMAT_MAJOR, NDJSON_FORMAT_VERSION,
+};
+pub use kernel_records::{decl_from_env, KernelRecords};
 pub use model::{ExportDecl, InductiveBundle, Meta, OversizedVal};
 pub use reader::{
-    read, read_str, read_streaming, read_with_limits, ExportFile, Limits, ReadStats,
-    BUDGET_FEATURE, CORPUS_DECL_MATERIALIZE_BUDGET, CORPUS_MATERIALIZE_BUDGET, DECL_BUDGET_FEATURE,
+    read, read_header, read_records, read_str, read_streaming, read_streaming_records,
+    read_with_limits, DeclSpan, ExportFile, Limits, ReadStats, BUDGET_FEATURE,
+    CORPUS_DECL_MATERIALIZE_BUDGET, CORPUS_MATERIALIZE_BUDGET, DECL_BUDGET_FEATURE,
     DEFAULT_MATERIALIZE_BUDGET,
 };
+pub use records::RecordStore;
+pub use records_compare::{compare_stores, StoreComparison};
 pub use replay::{
     replay_decl, replay_file, replay_streaming, ReplayEntry, ReplayLimits, ReplayOutcome,
     ReplayReport, ReplayRun, ReplayStats, Replayer, CORPUS_DECL_FUEL, DEFAULT_DECL_FUEL,
     DEFERRED_DEPENDENCY, NESTED_INDUCTIVES, REDUCTION_LIMIT, RESOURCE_LIMIT, TERM_DEPTH_LIMIT,
 };
-
-/// The lean4export git commit this reader is pinned to.
-pub const LEAN4EXPORT_COMMIT: &str = "3de59f10bc4b4a0f2de698597aeb1246caa0df0a";
-
-/// The Lean toolchain version this reader is pinned to.
-pub const LEAN_TOOLCHAIN: &str = "v4.32.0-rc1";
-
-/// The NDJSON format version this reader targets.
-pub const NDJSON_FORMAT_VERSION: &str = "3.1.0";
-
-/// The required NDJSON format major version.
-pub const NDJSON_FORMAT_MAJOR: u32 = 3;
+pub use writer::{leanexport_order, write_export, WriteOptions, WriteStats};

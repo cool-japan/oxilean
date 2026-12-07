@@ -9,6 +9,7 @@ members = [
     "crates/oxilean-elab",
     "crates/oxilean-export",
     "crates/oxilean-kernel",
+    "crates/oxilean-library",
     "crates/oxilean-lint",
     "crates/oxilean-meta",
     "crates/oxilean-parse",
@@ -49,6 +50,11 @@ num-rational = { version = "0.4", default-features = false, features = ["num-big
 
 # Compression (OxiARC - COOLJAPAN Pure Rust compression, replaces flate2/zip/zstd)
 oxiarc-deflate = "0.4.2"
+# Zstandard, for the oxilean-library per-module cache
+oxiarc-zstd = "0.4.2"
+
+# SHA-256 pins of the oxilean-library cache
+sha2 = "0.11.3"
 
 # Internal dependencies
 oxilean-kernel = { path = "crates/oxilean-kernel", version = "0.1.7" }
@@ -61,6 +67,7 @@ oxilean-runtime = { path = "crates/oxilean-runtime", version = "0.1.7" }
 oxilean-std = { path = "crates/oxilean-std", version = "0.1.7" }
 oxilean-syntax = { path = "crates/oxilean-syntax", version = "0.1.7" }
 oxilean-lint = { path = "crates/oxilean-lint", version = "0.1.7" }
+oxilean-library = { path = "crates/oxilean-library", version = "0.1.7" }
 oxilean-build = { path = "crates/oxilean-build", version = "0.1.7" }
 oxilean-verify = { path = "crates/oxilean-verify", version = "0.1.7" }
 oxilean-verify-wasm = { path = "crates/oxilean-verify-wasm", version = "0.1.7" }

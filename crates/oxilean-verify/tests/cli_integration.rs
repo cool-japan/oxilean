@@ -729,7 +729,7 @@ fn json_report_is_well_formed_and_has_pins() {
         "\"name\": \"oxilean-verify\"",
         "\"pins\"",
         "\"lean4export_commit\"",
-        "3de59f10bc4b4a0f2de698597aeb1246caa0df0a",
+        "0b77e12952ad39077d80d8bd6b66d601f225c321",
         "\"lean_toolchain\"",
         "\"reader_format_version\"",
         "\"input\"",

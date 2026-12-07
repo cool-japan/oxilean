@@ -30,7 +30,7 @@ A: OxiLean is a pure Rust implementation of an Interactive Theorem Prover (ITP) 
 
 A: OxiLean fills several niches:
 
-1. **Pure Rust** -- 1,422,323 SLOC across 18 crates, all in Rust with no C/Fortran dependencies
+1. **Pure Rust** -- 1,439,193 SLOC across 19 crates, all in Rust with no C/Fortran dependencies
 2. **Rust integration** -- Proofs as first-class Cargo items
 3. **WASM capability** -- Run proofs in browsers via oxilean-wasm bindings
 4. **Pedagogical** -- Clear, auditable design for learning ITP implementation
@@ -70,7 +70,7 @@ OxiLean is NOT a Lean fork. Key differences:
 |--------|---------|--------|
 | Kernel deps | 0 | 200+ |
 | SLOC (kernel) | 128K | 50,000+ |
-| Total SLOC | 1,422,323 | N/A |
+| Total SLOC | 1,439,193 | N/A |
 | Target platforms | WASM, Native | Native |
 | Tactic system | 20+ tactics | Complex |
 | Standard library | 443K SLOC | 10,000+ items |
