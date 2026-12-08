@@ -30,6 +30,35 @@
 //!   pending error, recovered errors, `lhs_prec` and the caches.
 //! * **Errors merge by one rule**, [`ParserState::merge_errors`] with [`ParserError::merge`].
 //! * **The environment is read through [`ParserEnv`] only.**
+//!
+//! # The two caches, field by field (phase 3c, E-n)
+//!
+//! Compared with the pinned toolchain (`Lean/Parser/Types.lean`, `Lean/Parser/Basic.lean`,
+//! v4.37.0-rc1); every field and step has its counterpart, none is missing or added.
+//!
+//! | Lean | here |
+//! |---|---|
+//! | `CacheableParserContext` (Types.lean:180-186): `prec`, `quotDepth`, `suppressInsideQuot`, `savedPos?`, `forbiddenTks : Array Token` | [`CacheableParserContext`] (`context.rs`): `prec`, `quot_depth`, `suppress_inside_quot`, `saved_pos`, `forbidden_tks` |
+//! | its `BEq` (Types.lean:191-197): every field, the forbidden tokens by pointer first | its `PartialEq` (`context.rs`): the same, `Arc::ptr_eq` first |
+//! | `ParserCacheKey extends CacheableParserContext` (Types.lean:257-260): the context, `parserName`, `pos`; `Hashable` by `(pos, parserName)` only (:262-264) | [`ParserCacheKey`] (`state.rs`): `context`, `parser_name`, `pos`; `Hash` by position and name |
+//! | `ParserCacheEntry` (Types.lean:266-270): `stx`, `lhsPrec`, `newPos`, `errorMsg` | [`ParserCacheEntry`] (`state.rs`): `stx`, `lhs_prec`, `new_pos`, `error_msg` |
+//! | `TokenCacheEntry` (Types.lean:252-255): `startPos`, `stopPos`, `token` | [`TokenCacheEntry`] (`state.rs`): `start_pos`, `stop_pos`, `token` |
+//! | `ParserCache` (Types.lean:272-274), `initCacheForInput` (:276-278: token cache at `rawEndPos + ' '`) | [`ParserCache`], [`ParserCache::for_input`] (`state.rs`) |
+//! | `withCacheFn` (Types.lean:560-570): hit pushes `stx`, sets `lhsPrec`, `pos`, `errorMsg`, keeps caches and recovered errors; miss runs `p` with the stack hidden (`withStackDrop`), `lhsPrec := 0`, `errorMsg := none`, stores the top (the `panic!` on stack growth is dropped by the compiler) | [`with_cache_fn`] |
+//! | `withResetCacheFn` (Types.lean:541-544): empty parser cache, whole stack visible, the old cache back afterwards | [`with_reset_cache_fn`] |
+//! | `adaptCacheableContextFn` (:526-527), `adaptUncacheableContextFn` (:550-551, through `withResetCacheFn`) | [`adapt_cacheable_context_fn`], [`adapt_uncacheable_context_fn`] |
+//! | `tokenFn` (Basic.lean:1057-1067): a hit when `tkc.startPos == i`, **no forbidden-token check** on a hit; `updateTokenCache` (:1047-1055): only after a read without error and with a non-empty stack | `crate::token::token_fn`, `update_token_cache` (`token/reader.rs`) |
+//!
+//! Where Lean applies the parser cache: `categoryParser` (Basic.lean:1776, `withCacheFn catName`
+//! under the precedence of the call; here [`crate::engine::gaps`]) and every builtin parser
+//! written with `leading_parser` and no parameters (`elabParserMacroAux`,
+//! `Lean/Elab/BuiltinNotation.lean:166-179`, wraps it in `withCache kind`; these come with the
+//! grammar data, 815 `withCache` nodes in `data/core.jsonl`, compiled by the algebra). The cache
+//! is emptied for the extent of `withResetCache` (`doIf`, `Lean/Parser/Do.lean:176`) and of every
+//! `adaptUncacheableContextFn` (Extension.lean: `evalParserConst` :446, `evalInsideQuot` :461,
+//! `withNamespaces` of `withOpen` :670, `withSetOptionValueFnCore` :735, `parserOfStack` :847;
+//! `withoutVersoSyntax`, `Lean/DocString/Parser.lean:2304`; the `%%%` token of the Verso
+//! parsers, `Lean/DocString/Parser.lean:1393` and `Syntax.lean:513`).
 
 mod context;
 mod env;
@@ -52,14 +81,15 @@ pub use env::{
 pub use error::ParserError;
 pub use info::{CollectKinds, CollectTokens, FirstTokens, KindSet, ParserInfo};
 pub use state::{
-    ParserCache, ParserCacheEntry, ParserCacheKey, ParserCacheMap, ParserState, RecoveredError,
-    TokenCacheEntry,
+    keep_top, EngineGap, ParserCache, ParserCacheEntry, ParserCacheKey, ParserCacheMap,
+    ParserState, RecoveredError, TokenCacheEntry, DEFAULT_MAX_DEPTH, STACK_BACK_PANIC,
 };
 pub use tables::{
     AliasEntry, AliasValue, BinaryAlias, LeadingIdentBehavior, ParserCategory, PrattParsingTables,
     TableEntry, TokenMap, UnaryAlias,
 };
 
+use crate::engine::faults::{active as engine_fault, EngineFault};
 use crate::name::Name;
 use crate::token::TokenTable;
 use std::fmt;
@@ -176,9 +206,17 @@ fn with_stack_drop(drop: usize, p: &ParserFn, c: &ParserContext, s: &mut ParserS
 /// `withResetCacheFn p`: runs `p` with an empty parser cache and the whole stack accessible, and
 /// puts the previous parser cache back afterwards. What `p` cached is dropped. The token cache
 /// is **not** reset.
+///
+/// `Lean/Parser/Types.lean:541-544`. Under the planted fault
+/// [`EngineFault::ParserCacheKeptAcrossReset`] `p` starts from a copy of the cache instead
+/// (gate: the oracle case `q-cache-reset-token` of `tests/engine_quotations.rs`, recorded from
+/// real Lean).
 pub fn with_reset_cache_fn(p: ParserFn) -> ParserFn {
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
         let saved = std::mem::take(&mut s.cache.parser_cache);
+        if engine_fault(EngineFault::ParserCacheKeptAcrossReset) {
+            s.cache.parser_cache = saved.clone();
+        }
         with_stack_drop(0, &p, c, s);
         s.cache.parser_cache = saved;
     })
@@ -210,19 +248,24 @@ pub fn adapt_uncacheable_context_fn(
 ///   cached run had recovered from are **not** reported again.
 /// * **Miss**: `p` runs with `lhs_prec` 0, no error and **the whole stack hidden**, so that its
 ///   result cannot depend on what was parsed before; then its result is stored. `p` must push
-///   exactly one syntax; if it does not, Lean prints a panic message and stores the top of the
-///   stack anyway, and so does this port, without the message.
+///   exactly one syntax; if it does not, the top of the stack is stored anyway. Lean's source
+///   has `panic!` there (`withCacheFn: unexpected stack growth …`), but the toolchain prints
+///   nothing: the panic is a statement of type `Id Unit` whose value is unused, and the compiler
+///   drops it (measured: oracle case `withcache-growth` of `tests/engine_oracle.rs`, whose
+///   standard error has no such line). So nothing is recorded here either.
 ///
 /// Consequently `p` must be a parser whose behaviour depends on nothing but the key: category
 /// parsers and parsers wrapped by `withCache`.
 pub fn with_cache_fn(parser_name: Name, p: ParserFn) -> ParserFn {
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
         let key = ParserCacheKey {
-            context: c.cacheable.clone(),
+            context: cache_key_context(&c.cacheable),
             parser_name: parser_name.clone(),
             pos: s.pos,
         };
-        if let Some(entry) = s.cache.parser_cache.get(&key) {
+        let cache_off =
+            engine_fault(EngineFault::NoParserCache) || engine_fault(EngineFault::NoCaches);
+        if let Some(entry) = s.cache.parser_cache.get(&key).filter(|_| !cache_off) {
             let entry = entry.clone();
             s.stx_stack.push(entry.stx);
             s.lhs_prec = entry.lhs_prec;
@@ -240,6 +283,33 @@ pub fn with_cache_fn(parser_name: Name, p: ParserFn) -> ParserFn {
             new_pos: s.pos,
             error_msg: s.error_msg.clone(),
         };
-        s.cache.parser_cache.insert(key, entry);
+        if !cache_off {
+            s.cache.parser_cache.insert(key, entry);
+        }
     })
+}
+
+/// The context part of a parser-cache key: the whole cacheable context
+/// (`c.toCacheableParserContext`, Types.lean:561), except under the planted faults of gate G-n
+/// that drop the quotation depth, the forbidden tokens or the precedence from it.
+fn cache_key_context(c: &CacheableParserContext) -> CacheableParserContext {
+    if engine_fault(EngineFault::ParserCacheKeyWithoutPrec) {
+        return CacheableParserContext {
+            prec: 0,
+            ..c.clone()
+        };
+    }
+    if engine_fault(EngineFault::ParserCacheKeyWithoutQuotDepth) {
+        return CacheableParserContext {
+            quot_depth: 0,
+            ..c.clone()
+        };
+    }
+    if engine_fault(EngineFault::ParserCacheKeyWithoutForbidden) {
+        return CacheableParserContext {
+            forbidden_tks: Arc::from(Vec::new()),
+            ..c.clone()
+        };
+    }
+    c.clone()
 }

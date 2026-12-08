@@ -118,6 +118,7 @@ fn environment(
     layers: &[&[RawParser]],
     modules: &HashMap<Name, u32>,
     order: Order,
+    pins: &OrderPins,
     gate: &mut Gate,
 ) -> OrderedState {
     let mut fd = dump.file("-none-.lean");
@@ -176,8 +177,9 @@ fn environment(
     // A toolchain record whose module the environment does not import (Mathlib imports neither
     // `Lake` nor `Lean.Util.TestExtern`, …) is not active there: Lean never ran its
     // registration. Reported; the equality of every list shows the exclusion is right.
-    gate.report(
+    gate.pin(
         "global records of modules outside the environment (not active)",
+        pins.outside,
         outside,
     );
     gate.expect("global records registered twice", 0, duplicate);
@@ -192,7 +194,13 @@ fn environment(
 }
 
 /// Compares the state's listing with the real one; returns the lists that differ.
-fn compare(name: &str, state: &OrderedState, real_file: &str, gate: &mut Gate) -> u64 {
+fn compare(
+    name: &str,
+    state: &OrderedState,
+    real_file: &str,
+    pins: &OrderPins,
+    gate: &mut Gate,
+) -> u64 {
     let out = gold::out_dir("w8d-state");
     let real_path = gate_root().join("checks").join(real_file);
     let real = read_real(&real_path);
@@ -244,10 +252,20 @@ fn compare(name: &str, state: &OrderedState, real_file: &str, gate: &mut Gate) -
     gate.expect("lists equal entry by entry", real.len() as u64, equal);
     gate.expect("lists with 2+ entries equal", multi, equal_multi);
     gate.expect("lists only in the state", 0, extra);
-    for (cat, (n, eq)) in per_cat {
-        gate.report(&format!("{cat}: lists"), n);
-        gate.report(&format!("{cat}: equal"), eq);
+    for (cat, (n, eq)) in &per_cat {
+        let (n_pin, eq_pin) = pins
+            .per_category
+            .iter()
+            .find(|(c, _, _)| c == cat)
+            .map_or((0, 0), |(_, n, e)| (*n, *e));
+        gate.pin(&format!("{cat}: lists"), n_pin, *n);
+        gate.pin(&format!("{cat}: equal"), eq_pin, *eq);
     }
+    gate.pin(
+        "categories with lists",
+        pins.per_category.len() as u64,
+        per_cat.len() as u64,
+    );
     differ
 }
 
@@ -275,12 +293,14 @@ fn run(env: &str, order: Order, name: &str) -> (Gate, u64) {
     let dump = v2_with_checks();
     let out = gold::out_dir("w8d-state");
     let mut gate = Gate::start(&out, name);
+    let pins = order_pins(env);
     let state = if env == "core" {
         environment(
             &dump,
             &[&dump.core.parsers],
             &dump.core_modules,
             order,
+            &pins,
             &mut gate,
         )
     } else {
@@ -289,11 +309,18 @@ fn run(env: &str, order: Order, name: &str) -> (Gate, u64) {
             &[&dump.core.parsers, &dump.mathlib.parsers],
             &dump.mathlib_modules,
             order,
+            &pins,
             &mut gate,
         )
     };
-    gate.report("active entries", state.len() as u64);
-    let differ = compare(name, &state, &format!("order-{env}.tsv.real"), &mut gate);
+    gate.pin("active entries", pins.active, state.len() as u64);
+    let differ = compare(
+        name,
+        &state,
+        &format!("order-{env}.tsv.real"),
+        &pins,
+        &mut gate,
+    );
     (gate, differ)
 }
 
@@ -318,7 +345,12 @@ fn fault_unordered() {
         let name = format!("fault-unordered-{env}");
         let (gate, differ) = run(env, Order::Dropped, &name);
         eprintln!("planted fault {name}: {differ} lists differ");
-        gate.assert_caught(&["lists equal entry by entry", "lists with 2+ entries equal"]);
+        // W9 instrument: the per-category counts of equal lists are pinned and move too.
+        gate.assert_caught(&[
+            "lists equal entry by entry",
+            "lists with 2+ entries equal",
+            gold::table::PINS_MOVED,
+        ]);
     }
 }
 
@@ -406,3 +438,104 @@ fn unordered_tables_differ() {
     let unordered = build(Order::Dropped);
     assert_ne!(ordered, unordered, "dropping the order changes no list");
 }
+
+/// The pinned reported counts of the order gates (W9 instrument, I4), from the last W8 run
+/// (`w8f-leftovers`) before the first W9 measurement: the global records of modules outside the
+/// environment, the active entries, and per category the lists and the lists equal.
+struct OrderPins {
+    outside: u64,
+    active: u64,
+    per_category: &'static [(&'static str, u64, u64)],
+}
+
+fn order_pins(env: &str) -> OrderPins {
+    if env == "core" {
+        OrderPins {
+            outside: 0,
+            active: 1097,
+            per_category: &ORDER_CORE_CATEGORIES,
+        }
+    } else {
+        OrderPins {
+            outside: 7,
+            active: 2204,
+            per_category: &ORDER_MATHLIB_CATEGORIES,
+        }
+    }
+}
+
+const ORDER_CORE_CATEGORIES: [(&str, u64, u64); 29] = [
+    ("attr", 44, 44),
+    ("binderPred", 11, 11),
+    ("command", 165, 165),
+    ("conv", 60, 60),
+    ("doElem", 29, 29),
+    ("grind", 64, 64),
+    ("grind_filter", 7, 7),
+    ("grind_mod", 25, 25),
+    ("grind_ref", 3, 3),
+    ("json", 10, 10),
+    ("level", 8, 8),
+    ("mcasesPat", 10, 10),
+    ("mintroPat", 2, 2),
+    ("mrefinePat", 10, 10),
+    ("mrevertPat", 3, 3),
+    ("prec", 10, 10),
+    ("prio", 9, 9),
+    ("rcasesPat", 7, 7),
+    ("rintroPat", 2, 2),
+    ("structInstFieldDecl", 4, 4),
+    ("stx", 17, 17),
+    ("sym_discharger", 4, 4),
+    ("sym_dsimp_field", 3, 3),
+    ("sym_dsimproc", 11, 11),
+    ("sym_simp_field", 5, 5),
+    ("sym_simproc", 11, 11),
+    ("tactic", 239, 239),
+    ("term", 268, 268),
+    ("vcgenDischarge", 1, 1),
+];
+
+const ORDER_MATHLIB_CATEGORIES: [(&str, u64, u64); 41] = [
+    ("Aesop.attr_rules", 2, 2),
+    ("Aesop.bool_lit", 2, 2),
+    ("Aesop.builder_name", 9, 9),
+    ("Aesop.builder_option", 1, 1),
+    ("Aesop.feature", 4, 4),
+    ("Aesop.indexing_mode", 3, 3),
+    ("Aesop.phase", 3, 3),
+    ("Aesop.priority", 3, 3),
+    ("Aesop.rule_expr", 1, 1),
+    ("Aesop.tactic_clause", 1, 1),
+    ("attr", 152, 152),
+    ("binderPred", 11, 11),
+    ("command", 262, 262),
+    ("conv", 92, 92),
+    ("doElem", 33, 33),
+    ("grind", 64, 64),
+    ("grind_filter", 7, 7),
+    ("grind_mod", 25, 25),
+    ("grind_ref", 3, 3),
+    ("json", 10, 10),
+    ("level", 8, 8),
+    ("mcasesPat", 10, 10),
+    ("mintroPat", 2, 2),
+    ("mrefinePat", 10, 10),
+    ("mrevertPat", 3, 3),
+    ("prec", 10, 10),
+    ("prio", 9, 9),
+    ("rcasesPat", 7, 7),
+    ("rintroPat", 2, 2),
+    ("stacksTagDB", 2, 2),
+    ("structInstFieldDecl", 4, 4),
+    ("stx", 17, 17),
+    ("sym_discharger", 4, 4),
+    ("sym_dsimp_field", 3, 3),
+    ("sym_dsimproc", 11, 11),
+    ("sym_simp_field", 5, 5),
+    ("sym_simproc", 11, 11),
+    ("tactic", 532, 532),
+    ("term", 800, 800),
+    ("translateReorder", 1, 1),
+    ("vcgenDischarge", 1, 1),
+];

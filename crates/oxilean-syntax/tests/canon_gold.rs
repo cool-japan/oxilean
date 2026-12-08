@@ -42,6 +42,21 @@ const PINNED_DOUBTFUL_IDENT_OCCURRENCES: u64 = 149;
 const PINNED_DOUBTFUL_IDENT_COMMANDS: usize = 75;
 /// Identifier texts with guillemets that `Name.toString` of the value would not write.
 const PINNED_IDENTS_DISPLAY_DIFFERS: usize = 66;
+/// The counts the report printed without asserting them, pinned (W9 instrument 2, K1; from the
+/// W9 instrument's I7 run, `w9-instrument-work/out/canon_gold_report.txt`).
+const PINNED_TREE_BYTES: usize = 578_408_532;
+const PINNED_NODES: u64 = 27_787_520;
+const PINNED_MAX_DEPTH: usize = 98;
+const PINNED_DISTINCT_KINDS: usize = 3_465;
+const PINNED_KINDS_ESCAPED: usize = 1_359;
+const PINNED_ESCAPED_OCCURRENCES: u64 = 1_080_405;
+const PINNED_DISTINCT_IDENTS: usize = 431_756;
+const PINNED_IDENTS_WITH_GUILLEMETS: usize = 177;
+/// The null nodes holding `[anonymous]`, by parent kind.
+const PINNED_NULL_ANONYMOUS_PARENTS: [(&str, u64); 2] = [("Lean.Parser.Term.app", 2), ("null", 8)];
+/// Gate 4: the opaque reader fails the name gate on these many distinct kinds and identifiers.
+const PINNED_OPAQUE_KINDS_FAILING: usize = 3_377;
+const PINNED_OPAQUE_IDENTS_FAILING: usize = 221_227;
 
 /// What one walk over a tree read with structured names counts.
 #[derive(Default)]
@@ -425,6 +440,38 @@ fn gold_canon_gates() {
     // Gate 4: the opaque reader passes the round trip and fails the name gate.
     assert_eq!(opaque_read_errors, 0);
     assert_eq!(opaque_round_trip_failures, 0);
-    assert!(opaque_kinds_failing > 0);
-    assert!(opaque_idents_failing > 0);
+    assert_eq!(opaque_kinds_failing, PINNED_OPAQUE_KINDS_FAILING);
+    assert_eq!(opaque_idents_failing, PINNED_OPAQUE_IDENTS_FAILING);
+    // The counts of the report (W9 instrument 2, K1).
+    assert_eq!(bytes, PINNED_TREE_BYTES, "tree bytes");
+    assert_eq!(stats.nodes, PINNED_NODES, "nodes");
+    assert_eq!(stats.max_depth, PINNED_MAX_DEPTH, "max depth");
+    assert_eq!(lean_kinds.len(), PINNED_DISTINCT_KINDS, "distinct kinds");
+    assert_eq!(
+        kinds_escaped, PINNED_KINDS_ESCAPED,
+        "kinds needing escaping"
+    );
+    assert_eq!(
+        escaped_occurrences, PINNED_ESCAPED_OCCURRENCES,
+        "node occurrences of the kinds needing escaping"
+    );
+    assert_eq!(
+        lean_idents.len(),
+        PINNED_DISTINCT_IDENTS,
+        "distinct identifier texts"
+    );
+    assert_eq!(
+        idents_with_guillemets, PINNED_IDENTS_WITH_GUILLEMETS,
+        "identifier texts with guillemets"
+    );
+    let parents: Vec<(String, u64)> = stats
+        .null_anonymous
+        .iter()
+        .map(|(p, n)| (p.clone(), *n))
+        .collect();
+    let want: Vec<(String, u64)> = PINNED_NULL_ANONYMOUS_PARENTS
+        .iter()
+        .map(|(p, n)| ((*p).to_owned(), *n))
+        .collect();
+    assert_eq!(parents, want, "null nodes [anonymous] by parent");
 }

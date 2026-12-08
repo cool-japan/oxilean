@@ -725,7 +725,8 @@ impl<'a> Source<'a> {
     }
 
     /// Reads the leaves of a probe tree: Lean's leading `whitespace`, then the leaves; at the end
-    /// the whole input must have been read.
+    /// the whole input must have been read. R2d applies as for a command (W9: the class-C probes
+    /// of Mathlib's cross-reference tags; the repository's fixtures have no raw kinds).
     pub fn read_probe(&self, tree: &Syntax, ctx: &str) -> Report {
         let mut rep = Report {
             trees: 1,
@@ -738,7 +739,12 @@ impl<'a> Source<'a> {
             prev_dot: false,
             after_missing: false,
         };
-        self.items(&flatten(tree), &mut cur, ctx, &mut rep);
+        self.items(
+            &flatten_with(tree, &self.raw_kinds),
+            &mut cur,
+            ctx,
+            &mut rep,
+        );
         if !cur.after_missing && cur.pos != self.text.len() {
             fail(
                 &mut rep,

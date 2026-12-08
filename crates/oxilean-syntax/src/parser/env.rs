@@ -135,6 +135,20 @@ pub trait ParserEnv: Send + Sync {
     /// on hot paths (`ParserDescr.parser`, `parserOfStack`).
     fn eval_parser_const(&self, decl_name: &Name) -> Result<ParserConst, ParserConstError>;
 
+    /// The parser of a toolchain definition applied to arguments
+    /// ([`crate::engine::toolchain`]): `mkAntiquot` for the antiquotation of `fieldIdx`,
+    /// `antiquotExpr` for `tokenAntiquotFn`, `mkCategoryAntiquotParser kind` for the
+    /// antiquotation parser `categoryParserFnImpl` hands to `prattParser`, each evaluated from
+    /// the toolchain's `def` record.
+    ///
+    /// The default is the named gap of the definition
+    /// ([`crate::engine::toolchain::toolchain_gap_fn`]) for an environment that cannot evaluate
+    /// the toolchain's definitions; the engine asks only on the inputs that reach such a parser
+    /// (after a `$` or a `%`).
+    fn toolchain_parser(&self, app: &crate::engine::toolchain::ToolchainApp) -> super::ParserFn {
+        crate::engine::toolchain::toolchain_gap_fn(app)
+    }
+
     /// `resolveParserNameCore env currNamespace openDecls ident`: what the identifier `ident`
     /// names as a parser. In Lean's order of attempts:
     ///

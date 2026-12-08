@@ -110,6 +110,18 @@ impl ContextTracker {
         }
     }
 
+    /// The planted fault [`TrackerFault::HidingActivatesNothing`].
+    #[cfg(feature = "instrument-faults")]
+    fn hiding_activates_nothing(&self) -> bool {
+        self.fault == TrackerFault::HidingActivatesNothing
+    }
+
+    /// Without the feature `instrument-faults` there is no fault.
+    #[cfg(not(feature = "instrument-faults"))]
+    fn hiding_activates_nothing(&self) -> bool {
+        false
+    }
+
     /// The planted fault [`TrackerFault::DropUnscopedLongSingle`]: the namespaces of a
     /// one-identifier `open` of a name of two or more components, dropped unless the file
     /// registered one of them.
@@ -168,7 +180,9 @@ impl ContextTracker {
             }
         } else if kind == k.hiding {
             let ns = self.resolve_unique_ns(st, decl.get_arg(0).get_id())?;
-            self.activate(&ns);
+            if !self.hiding_activates_nothing() {
+                self.activate(&ns);
+            }
             let except: Vec<Name> = idents(decl.get_arg(2)).cloned().collect();
             for id in &except {
                 self.resolve_id_or_issue(st, &ns, id)?;

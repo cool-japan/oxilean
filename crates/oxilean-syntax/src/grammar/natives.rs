@@ -88,7 +88,7 @@ pub enum ParamKind {
     /// `Mathlib.Tactic.Superscript.Mapping` ([`Value::Mapping`]).
     Mapping,
     /// A function (`Syntax → Bool`, `Char → Bool`, `ParserFn → ParserFn`, …): a
-    /// [`Value::NativeFn`] or a [`Value::Fn`].
+    /// [`Value::NativeFn`], a [`Value::NativeClosure`] or a [`Value::Fn`].
     Function,
 }
 
@@ -105,7 +105,10 @@ impl ParamKind {
                 | (ParamKind::Name, Value::Name(_))
                 | (ParamKind::Strs, Value::Strs(_))
                 | (ParamKind::Mapping, Value::Mapping(_))
-                | (ParamKind::Function, Value::NativeFn(_) | Value::Fn(_))
+                | (
+                    ParamKind::Function,
+                    Value::NativeFn(_) | Value::NativeClosure(..) | Value::Fn(_)
+                )
         )
     }
 
@@ -189,8 +192,10 @@ const fn opaque(name: &'static str, params: &'static [NativeParam]) -> NativeSpe
 const MSG: &[NativeParam] = &[param("errorMsg", K::Str)];
 
 /// Every native constant with an information function: 78 of the 81 primitives of
-/// `primitives.tsv` (see [`OMITTED_PRIMITIVES`] for the other three) and the 13 hand-written
-/// parsers of `opaque.tsv`.
+/// `primitives.tsv` (see [`OMITTED_PRIMITIVES`] for the other three) and the 77 hand-written
+/// parsers of `opaque.tsv` (13 reached from registered parsers; 64 more since the dump has a
+/// `def` record for every parser-typed constant of the toolchain, W9: the Verso grammar of
+/// `Lean/DocString/Syntax.lean`, `Lean/Data/Html/Syntax.lean`, Lake's TOML grammar).
 pub static NATIVES: &[NativeSpec] = &[
     // Sequence, choice, repetition.
     prim("Lean.Parser.andthen", TWO_PARSERS),
@@ -357,6 +362,143 @@ pub static NATIVES: &[NativeSpec] = &[
             param("expected", K::Strs),
         ],
     ),
+    // Hand-written parsers of the toolchain that no registered parser reaches (W9): the Verso
+    // grammar (`Lean/DocString/Syntax.lean`), all `{ fn := … }`, `onFirstUse` or
+    // `tokenWithAntiquot { fn := … }`.
+    opaque("Lean.Doc.Parser.Block.blockquote", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.codeblock", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.command", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.directive", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.dl", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.footnote_ref", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.header", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.link_ref", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.metadata_block", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.ol", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.para", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Block.ul", NO_PARAMS),
+    opaque("Lean.Doc.Parser.DescItem.item", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.bold", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.display_math", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.emph", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.footnote", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.image", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.inline_math", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.linebreak", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.link", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.role", NO_PARAMS),
+    opaque("Lean.Doc.Parser.Inline.text", NO_PARAMS),
+    opaque("Lean.Doc.Parser.ListItem.item", NO_PARAMS),
+    opaque("Lean.Doc.Parser.block", NO_PARAMS),
+    opaque("Lean.Doc.Parser.inline", NO_PARAMS),
+    opaque(
+        "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.atomOf",
+        &[param("s", K::Str)],
+    ),
+    opaque(
+        "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.bulletAtom",
+        NO_PARAMS,
+    ),
+    opaque(
+        "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.charRun",
+        &[param("ch", K::Char)],
+    ),
+    opaque(
+        "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.descItemMarker",
+        NO_PARAMS,
+    ),
+    opaque(
+        "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.inlineCode",
+        NO_PARAMS,
+    ),
+    opaque(
+        "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.metadataContentsLit",
+        NO_PARAMS,
+    ),
+    opaque(
+        "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.numberAtom",
+        NO_PARAMS,
+    ),
+    opaque(
+        "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.onFirstUse",
+        &[param("p", K::Function)],
+    ),
+    // `Lean/Data/Html/Syntax.lean`.
+    opaque("Lean.Html.Syntax.comment", NO_PARAMS),
+    opaque(
+        "Lean.Html.Syntax.contentWith",
+        &[param("itemFn", K::Function)],
+    ),
+    opaque("Lean.Html.Syntax.text", NO_PARAMS),
+    opaque(
+        "_private.Lean.Data.Html.Syntax.0.Lean.Html.Syntax.parseFirstMany",
+        &[
+            param("kind", K::Name),
+            param("expected", K::Str),
+            param("firstP", K::Function),
+            param("manyP", K::Function),
+        ],
+    ),
+    // Lake's TOML grammar (`Lake/Toml/ParserUtil.lean`, `Lake/Toml/Grammar.lean`).
+    opaque(
+        "Lake.Toml.atom",
+        &[param("p", K::Function), param("trailingFn", K::Function)],
+    ),
+    opaque(
+        "Lake.Toml.chAtom",
+        &[
+            param("c", K::Char),
+            param("expected", K::Strs),
+            param("trailingFn", K::Function),
+        ],
+    ),
+    opaque("Lake.Toml.dynamicNode", &[param("p", K::Function)]),
+    opaque("Lake.Toml.epsilon", &[param("fn", K::Function)]),
+    opaque(
+        "Lake.Toml.lit",
+        &[
+            param("kind", K::Name),
+            param("p", K::Function),
+            param("trailingFn", K::Function),
+        ],
+    ),
+    opaque("Lake.Toml.recNode", &[param("f", K::Function)]),
+    opaque("Lake.Toml.skipInsideQuot", ONE_PARSER),
+    opaque(
+        "Lake.Toml.strAtom",
+        &[
+            param("s", K::Str),
+            param("expected", K::Strs),
+            param("trailingFn", K::Function),
+        ],
+    ),
+    opaque("Lake.Toml.trailing", &[param("p", K::Function)]),
+    opaque("Lake.Toml.arrayTable", NO_PARAMS),
+    opaque("Lake.Toml.basicString", NO_PARAMS),
+    opaque("Lake.Toml.false", NO_PARAMS),
+    opaque("Lake.Toml.header", NO_PARAMS),
+    opaque("Lake.Toml.key", NO_PARAMS),
+    opaque("Lake.Toml.literalString", NO_PARAMS),
+    opaque("Lake.Toml.mlBasicString", NO_PARAMS),
+    opaque("Lake.Toml.mlLiteralString", NO_PARAMS),
+    opaque("Lake.Toml.numeral", NO_PARAMS),
+    opaque("Lake.Toml.stdTable", NO_PARAMS),
+    opaque("Lake.Toml.trailingSep", NO_PARAMS),
+    opaque("Lake.Toml.trailingWs", NO_PARAMS),
+    opaque("Lake.Toml.true", NO_PARAMS),
+    opaque("Lake.Toml.unquotedKey", NO_PARAMS),
+    opaque(
+        "_private.Lake.Toml.Grammar.0.Lake.Toml.arrayCore",
+        &[param("val", K::Parser)],
+    ),
+    opaque(
+        "_private.Lake.Toml.Grammar.0.Lake.Toml.inlineTableCore",
+        &[param("val", K::Parser)],
+    ),
+    opaque(
+        "_private.Lake.Toml.Grammar.0.Lake.Toml.keyvalCore",
+        &[param("val", K::Parser)],
+    ),
     // Hand-written parsers of the packages.
     opaque("ProofWidgets.Jsx.jsxText", NO_PARAMS),
     opaque("Mathlib.CrossRef.stacksTagNoAntiquot", NO_PARAMS),
@@ -438,11 +580,235 @@ pub static NATIVE_FUNCTIONS: &[NativeFunction] = &[
         ty: "Char → Bool",
         source: "fun c => c.isWhitespace || c == '(' || c == ')' || c == ':' || c == '{' || c == '}' || c == '|'",
     },
+    // W9: the definitions no registered parser reaches.
+    NativeFunction {
+        id: "Char.isWhitespace",
+        ty: "Char → Bool",
+        source: "Char.isWhitespace (`skipUntilWs`)",
+    },
+    NativeFunction {
+        id: "Char.isAlpha",
+        ty: "Char → Bool",
+        source: "Char.isAlpha (`Lean.Html.Syntax.tagName`)",
+    },
+    NativeFunction {
+        id: "_private.Lean.Data.Html.Syntax.0.Lean.Html.Syntax.tagName.isTagNameChar",
+        ty: "Char → Bool",
+        source: "fun c => !isAsciiWhitespace c && c.toNat != 0x0000 && c ∉ ['/', '>']",
+    },
+    NativeFunction {
+        id: "_private.Lean.Data.Html.Syntax.0.Lean.Html.Syntax.attrName.isAttrNameFirstChar",
+        ty: "Char → Bool",
+        source: "fun c => isAttrNameChar c && c != '{'",
+    },
+    NativeFunction {
+        id: "_private.Lean.Data.Html.Syntax.0.Lean.Html.Syntax.attrName.isAttrNameChar",
+        ty: "Char → Bool",
+        source: "fun c => !isControl c && c ∉ [' ', '\"', '\\'', '>', '/', '='] && !isNonCharacter c",
+    },
+    NativeFunction {
+        id: "Lake.Toml.numeralOfKind#0",
+        ty: "Lean.Syntax → Bool",
+        source: "fun x => x.isOfKind kind (closes over the parameter `kind`: a `NativeClosure`)",
+    },
 ];
 
 /// The function value of a `native` leaf, by id.
 pub fn native_function(id: &str) -> Option<&'static NativeFunction> {
     NATIVE_FUNCTIONS.iter().find(|f| f.id == id)
+}
+
+/// Whether the id of a `native` leaf names a **lambda of a record** (`<owner>#<k>`: the `def`,
+/// `parser` or alias record it is in, and its number in the record; see
+/// [`crate::grammar::ExprTree::Native`]), as opposed to a constant (its name).
+///
+/// The dump carries no code for such a lambda. Decision of the W9 gatekeeper (fix GK-11): a
+/// lambda the crate has no function for ([`NATIVE_FUNCTIONS`]) is accepted by both algebras;
+/// the information of the native that receives it does not depend on it (`withFn f p` keeps
+/// `p`'s information; the predicates and maps of the other natives do not enter the
+/// information), and the engine's function of that native is the named gap of the lambda's id
+/// (`crate::engine::algebra::native_fn`), the not-implemented outcome when a run reaches it.
+/// A constant id that is in none of the tables is still
+/// [`crate::grammar::CompileError::UnknownNative`].
+pub fn is_record_lambda(id: &str) -> bool {
+    match id.rsplit_once('#') {
+        Some((owner, k)) => {
+            !owner.is_empty() && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit())
+        }
+        None => false,
+    }
+}
+
+/// The Lean type of the function values of [`PARSER_FN_MAPS`].
+const PARSER_FN_ENDO: &str = "Lean.Parser.ParserFn → Lean.Parser.ParserFn";
+
+const fn parser_fn_map(id: &'static str, source: &'static str) -> NativeFunction {
+    NativeFunction {
+        id,
+        ty: PARSER_FN_ENDO,
+        source,
+    }
+}
+
+/// **Phase 3d**: the toolchain constants of type `ParserFn → ParserFn` that the engine ports
+/// (`crate::engine::fnmap`): the function values `withFn f p` can take as a constant. Not ids of
+/// the dump (no record of the dumps uses `withFn`): every constant of that type in the
+/// environment of `import Lean, Lake` is listed by real Lean in
+/// `tests/fixtures/engine/fn_types.out`, and a unit test requires each id here to be one of
+/// them. The others of that list are Lean code the engine has no port of (the Verso helpers of
+/// `Lean.Doc.Parser`, `interpolatedStrFn`, Lake's TOML functions: phase 3e,
+/// [`PARSER_FN_MAPS_UNPORTED`]); a `native` leaf naming a lambda (`<record>#<k>`, code the dump
+/// does not carry) is the named gap of the lambda ([`is_record_lambda`]). A `native` leaf with an id of this table is
+/// accepted by both algebras ([`parser_fn_map_function`]); the information of `withFn f p` is
+/// `p`'s whatever `f` is.
+pub static PARSER_FN_MAPS: &[NativeFunction] = &[
+    parser_fn_map("Lean.Parser.atomicFn", "Lean.Parser.atomicFn (Basic.lean)"),
+    parser_fn_map(
+        "Lean.Parser.lookaheadFn",
+        "Lean.Parser.lookaheadFn (Basic.lean)",
+    ),
+    parser_fn_map("Lean.Parser.many1Fn", "Lean.Parser.many1Fn (Basic.lean)"),
+    parser_fn_map(
+        "Lean.Parser.manyAux",
+        "partial def Lean.Parser.manyAux (Basic.lean)",
+    ),
+    parser_fn_map(
+        "Lean.Parser.manyAux._unsafe_rec",
+        "the implementation of the partial def Lean.Parser.manyAux",
+    ),
+    parser_fn_map("Lean.Parser.manyFn", "Lean.Parser.manyFn (Basic.lean)"),
+    parser_fn_map(
+        "Lean.Parser.optionalFn",
+        "Lean.Parser.optionalFn (Basic.lean)",
+    ),
+    parser_fn_map(
+        "Lean.Parser.withOpenDeclFn",
+        "Lean.Parser.withOpenDeclFn (Extension.lean)",
+    ),
+    parser_fn_map(
+        "Lean.Parser.withOpenFn",
+        "Lean.Parser.withOpenFn (Extension.lean)",
+    ),
+    parser_fn_map(
+        "Lean.Parser.withResetCacheFn",
+        "Lean.Parser.withResetCacheFn (Types.lean)",
+    ),
+    parser_fn_map(
+        "Lean.Parser.withSetOptionFn",
+        "Lean.Parser.withSetOptionFn (Extension.lean)",
+    ),
+    parser_fn_map(
+        "Lean.Parser.withSetOptionValueFn",
+        "Lean.Parser.withSetOptionValueFn (Extension.lean)",
+    ),
+];
+
+/// A function value of [`PARSER_FN_MAPS`], by id.
+pub fn parser_fn_map_function(id: &str) -> Option<&'static NativeFunction> {
+    PARSER_FN_MAPS.iter().find(|f| f.id == id)
+}
+
+/// **Phase 3d**: the other toolchain constants of type `ParserFn → ParserFn` (real Lean's list,
+/// `tests/fixtures/engine/fn_types.out`, minus [`PARSER_FN_MAPS`]): Lean code the engine has no
+/// port of yet, owned by phase 3e (the Verso helpers of `Lean/DocString/Parser.lean`,
+/// `interpolatedStrFn`, Lake's TOML functions). A `native` leaf naming one is accepted by both
+/// algebras; `withFn f p` with such an `f` keeps `p`'s information and its function is the named
+/// gap `f` (`crate::engine::fnmap::with_fn_native`), the not-implemented outcome, never a guess.
+/// A unit test requires this table and [`PARSER_FN_MAPS`] together to be exactly real Lean's list.
+pub static PARSER_FN_MAPS_UNPORTED: &[NativeFunction] = &[
+    parser_fn_map(
+        "Lake.Toml.extendTrailingFn",
+        "Lake/Toml/ParserUtil.lean:235 (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "Lake.Toml.optFn",
+        "Lake/Toml/ParserUtil.lean:42 (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "Lake.Toml.skipInsideQuotFn",
+        "Lake/Toml/ParserUtil.lean:290 (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "Lean.Doc.Parser.ignoreFn",
+        "Lean/DocString/Parser.lean:161 (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "Lean.Doc.Parser.recoverBlockAtErrPos",
+        "Lean/DocString/Parser.lean:864 (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "Lean.Parser.interpolatedStrFn",
+        "Lean/Parser/StrInterpolation.lean:17 (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.argFn.flag",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn'",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.linkTargetFn.ref",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.linkTargetFn.url",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.recoverEol",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.recoverEolAtErrPos",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.recoverLineAtErrPos",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.recoverNonSpaceAtErrPos",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.recoverPendingError",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.recoverSkip",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.recoverWsAtErrPos",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.unlessLineEndConsumed",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.withNoPosition",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.withPercents",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.withPositionHere",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+    parser_fn_map(
+        "_private.Lean.DocString.Parser.0.Lean.Doc.Parser.withTrailing",
+        "Lean/DocString/Parser.lean (phase 3e: no port)",
+    ),
+];
+
+/// A function value of [`PARSER_FN_MAPS_UNPORTED`], by id.
+pub fn parser_fn_map_unported(id: &str) -> Option<&'static NativeFunction> {
+    PARSER_FN_MAPS_UNPORTED.iter().find(|f| f.id == id)
 }
 
 fn index() -> &'static HashMap<String, &'static NativeSpec> {
@@ -508,6 +874,18 @@ impl<P: HasInfo> Args<'_, P> {
             Value::Bool(b) => Ok(*b),
             other => Err(self.mismatch(i, other)),
         }
+    }
+
+    /// The information of every parser-valued argument, in order (the other arguments are
+    /// checked against the specification and not read).
+    fn parser_args(&self) -> Result<Vec<ParserInfo>, CompileError> {
+        let mut out = Vec::new();
+        for (i, param) in self.spec.params.iter().enumerate() {
+            if param.kind == ParamKind::Parser {
+                out.push(self.p(i)?.clone());
+            }
+        }
+        Ok(out)
     }
 
     fn n(&self, i: usize) -> Result<&Name, CompileError> {
@@ -666,6 +1044,59 @@ pub fn native_info<P: HasInfo>(name: &Name, args: &[Value<P>]) -> Result<ParserI
             &default_info(),
         ),
         "Mathlib.Tactic.Superscript.scriptParser" => script_parser(&a)?,
+        // W9. The Verso grammar: `{ fn := … }` (`Inline.*`, `Block.*`, `ListItem.item`,
+        // `DescItem.item`, `inline`, `block`), `onFirstUse p = { fn := … }`, and
+        // `atomOf s`, `charRun ch`, `bulletAtom`, `numberAtom` = `tokenWithAntiquot { fn := … }`
+        // (`tokenWithAntiquot` keeps the information): the default information. `inlineCode`,
+        // `metadataContentsLit` and `descItemMarker` are `onFirstUse fun _ => …`.
+        "Lean.Doc.Parser.Block.blockquote"
+        | "Lean.Doc.Parser.Block.codeblock"
+        | "Lean.Doc.Parser.Block.command"
+        | "Lean.Doc.Parser.Block.directive"
+        | "Lean.Doc.Parser.Block.dl"
+        | "Lean.Doc.Parser.Block.footnote_ref"
+        | "Lean.Doc.Parser.Block.header"
+        | "Lean.Doc.Parser.Block.link_ref"
+        | "Lean.Doc.Parser.Block.metadata_block"
+        | "Lean.Doc.Parser.Block.ol"
+        | "Lean.Doc.Parser.Block.para"
+        | "Lean.Doc.Parser.Block.ul"
+        | "Lean.Doc.Parser.DescItem.item"
+        | "Lean.Doc.Parser.Inline.bold"
+        | "Lean.Doc.Parser.Inline.display_math"
+        | "Lean.Doc.Parser.Inline.emph"
+        | "Lean.Doc.Parser.Inline.footnote"
+        | "Lean.Doc.Parser.Inline.image"
+        | "Lean.Doc.Parser.Inline.inline_math"
+        | "Lean.Doc.Parser.Inline.linebreak"
+        | "Lean.Doc.Parser.Inline.link"
+        | "Lean.Doc.Parser.Inline.role"
+        | "Lean.Doc.Parser.Inline.text"
+        | "Lean.Doc.Parser.ListItem.item"
+        | "Lean.Doc.Parser.block"
+        | "Lean.Doc.Parser.inline"
+        | "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.atomOf"
+        | "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.bulletAtom"
+        | "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.charRun"
+        | "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.descItemMarker"
+        | "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.inlineCode"
+        | "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.metadataContentsLit"
+        | "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.numberAtom"
+        | "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.onFirstUse" => default_info(),
+        // `Lean/Data/Html/Syntax.lean`: `text` and `comment` have `info := nodeInfo decl_name% {}`,
+        // `parseFirstMany kind …` has `info := nodeInfo kind {}`; `contentWith itemFn` has the
+        // information of `content` (it does not depend on `itemFn`).
+        "Lean.Html.Syntax.text" | "Lean.Html.Syntax.comment" => {
+            ParserInfo::node(name.clone(), &default_info())
+        }
+        "_private.Lean.Data.Html.Syntax.0.Lean.Html.Syntax.parseFirstMany" => {
+            ParserInfo::node(a.n(0)?.clone(), &default_info())
+        }
+        "Lean.Html.Syntax.contentWith" => html_content(),
+        // Lake's TOML grammar.
+        toml if toml.starts_with("Lake.Toml.") || toml.starts_with("_private.Lake.Toml.") => {
+            super::natives_toml::info(toml, &a.parser_args()?)?
+        }
         other => return Err(CompileError::UnknownNative(other.to_owned())),
     };
     Ok(info)

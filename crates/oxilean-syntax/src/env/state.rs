@@ -18,8 +18,12 @@
 //! or leaves the token table when its count changes between 0 and 1. Every category is behind
 //! its own [`Arc`] and the token table is persistent, so a clone (a snapshot) costs a few
 //! reference counts and a change copies only the category and the trie path it touches.
-//! [`OrderedState::build_tables`] and [`OrderedState::build_token_table`] build the same values
-//! from scratch, for the instruments that check the incremental ones.
+//! [`OrderedState::build_tables`], [`OrderedState::build_token_table`],
+//! [`OrderedState::build_token_counts`] and [`OrderedState::build_kind_counts`] build the same
+//! values from scratch **from the active entries themselves** (their information, filed oldest
+//! first), never from the incremental counts, for the instruments that check the incremental
+//! ones (W9 instrument, I2: a comparison with a table rebuilt from the same counts would not see
+//! a count that was not decremented).
 
 use super::EntryTier;
 use crate::grammar::{add_parser, filing, Filing};
@@ -82,6 +86,36 @@ impl std::fmt::Display for StateError {
 
 impl std::error::Error for StateError {}
 
+/// Why [`OrderedState::retier`] re-stamped nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RetierError {
+    /// The new times give this entry none.
+    NoTime(EntryKey),
+    /// The new times put this entry before (or at) the one that precedes it now.
+    OrderChanged(EntryKey),
+}
+
+impl std::fmt::Display for RetierError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RetierError::NoTime((c, d)) => write!(f, "{c}:{d} gets no time"),
+            RetierError::OrderChanged((c, d)) => write!(f, "{c}:{d} would change places"),
+        }
+    }
+}
+
+impl std::error::Error for RetierError {}
+
+/// A planted defect of the ordered state (the feature `instrument-faults` only, off by
+/// default): the instruments that check the incremental tables must catch it.
+#[cfg(feature = "instrument-faults")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateFault {
+    /// FAULT (W8 leftovers check, F2): removing an entry does not decrement the counts of its
+    /// tokens, so a token whose last parser left stays in the token table.
+    NoDecrement,
+}
+
 /// The ordered state of the parser extension (see the [module documentation](self)).
 #[derive(Clone, Debug, Default)]
 pub struct OrderedState {
@@ -93,12 +127,21 @@ pub struct OrderedState {
     active_scopes: Arc<BTreeSet<Name>>,
     tables: Arc<BTreeMap<Name, Arc<ParserCategory>>>,
     token_table: TokenTable,
+    #[cfg(feature = "instrument-faults")]
+    fault: Option<StateFault>,
 }
 
 impl OrderedState {
     /// The state with nothing registered.
     pub fn new() -> OrderedState {
         OrderedState::default()
+    }
+
+    /// The state with a planted fault ([`StateFault`]; instruments' fault tests only).
+    #[cfg(feature = "instrument-faults")]
+    pub fn with_fault(mut self, fault: StateFault) -> OrderedState {
+        self.fault = Some(fault);
+        self
     }
 
     /// Adds a category (`addParserCategory`). Adding one that exists replaces its declaration
@@ -180,9 +223,13 @@ impl OrderedState {
         let entry = Arc::make_mut(&mut self.entries)
             .remove(&(tier, key.0.clone(), key.1.clone()))
             .ok_or(StateError::NotActive(key))?;
+        #[cfg(feature = "instrument-faults")]
+        let decrement = self.fault != Some(StateFault::NoDecrement);
+        #[cfg(not(feature = "instrument-faults"))]
+        let decrement = true;
         let counts = Arc::make_mut(&mut self.token_counts);
         for token in entry.parser.info.tokens() {
-            if decrement_token(counts, token.as_ref()) {
+            if decrement && decrement_token(counts, token.as_ref()) {
                 self.token_table.remove(&token);
             }
         }
@@ -195,6 +242,39 @@ impl OrderedState {
             unfile(Arc::make_mut(category), &entry);
         }
         Ok(entry)
+    }
+
+    /// The same state with every active entry stamped with the time `tier_of` gives it, when
+    /// that keeps the order of the entries (by time, then category and declaration, the order
+    /// that files them): the tables, the token table, the kinds and the categories depend on
+    /// that order only, so they are shared, not rebuilt. An entry `tier_of` gives no time, or a
+    /// change of the order, is an error and nothing is re-stamped. (W9 instrument, I5: a header
+    /// state built once serves every file whose header gives the same entries in the same order
+    /// at other absolute times; no Lean function corresponds, Lean builds each file's state by
+    /// importing.)
+    pub fn retier(
+        &self,
+        tier_of: &dyn Fn(&ActiveParser) -> Option<EntryTier>,
+    ) -> Result<OrderedState, RetierError> {
+        let mut entries = BTreeMap::new();
+        let mut stamps = HashMap::with_capacity(self.stamps.len());
+        let mut previous: Option<(EntryTier, &Name, &Name)> = None;
+        for ((_, cat, decl), entry) in self.entries.iter() {
+            let tier =
+                tier_of(entry).ok_or_else(|| RetierError::NoTime((cat.clone(), decl.clone())))?;
+            if let Some(before) = previous {
+                if before >= (tier, cat, decl) {
+                    return Err(RetierError::OrderChanged((cat.clone(), decl.clone())));
+                }
+            }
+            previous = Some((tier, cat, decl));
+            stamps.insert((cat.clone(), decl.clone()), tier);
+            entries.insert((tier, cat.clone(), decl.clone()), entry.clone());
+        }
+        let mut out = self.clone();
+        out.entries = Arc::new(entries);
+        out.stamps = Arc::new(stamps);
+        Ok(out)
     }
 
     /// The time an active entry was inserted.
@@ -232,15 +312,51 @@ impl OrderedState {
         self.token_table.clone()
     }
 
-    /// The token table built from scratch from the token counts (what
-    /// [`OrderedState::token_table`] must equal).
+    /// The token table built from scratch from the information of the active entries
+    /// (`addParserTokens` of each, oldest first): what [`OrderedState::token_table`] must equal.
     pub fn build_token_table(&self) -> TokenTable {
-        self.token_counts.keys().map(String::as_str).collect()
+        self.build_token_counts()
+            .keys()
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// The token counts built from scratch from the information of the active entries: for
+    /// each token, the number of active entries whose collected tokens hold it (an entry counts
+    /// a token as often as its information lists it, as [`OrderedState::insert`] does). What
+    /// [`OrderedState::token_counts`] must equal.
+    pub fn build_token_counts(&self) -> BTreeMap<String, u32> {
+        let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+        for entry in self.entries.values() {
+            for token in entry.parser.info.tokens() {
+                *counts.entry(token.to_string()).or_insert(0) += 1;
+            }
+        }
+        counts
     }
 
     /// `true` when `kind` is a node kind of an active parser (or the declaration of one).
     pub fn has_kind(&self, kind: &SyntaxNodeKind) -> bool {
         self.kind_counts.contains_key(kind)
+    }
+
+    /// The node kinds of the active parsers and their declarations, each with the number of
+    /// active entries that give it.
+    pub fn kind_counts(&self) -> &HashMap<SyntaxNodeKind, u32> {
+        &self.kind_counts
+    }
+
+    /// The kind counts built from scratch from the information of the active entries (their
+    /// collected kinds and their declarations): what [`OrderedState::kind_counts`] must equal.
+    pub fn build_kind_counts(&self) -> HashMap<SyntaxNodeKind, u32> {
+        let mut kinds: HashMap<SyntaxNodeKind, u32> = HashMap::new();
+        for entry in self.entries.values() {
+            for kind in entry.parser.info.kinds() {
+                *kinds.entry(kind).or_insert(0) += 1;
+            }
+            *kinds.entry(entry.decl.clone()).or_insert(0) += 1;
+        }
+        kinds
     }
 
     /// The namespaces whose scoped entries were activated in this state (`activeScopes`).
@@ -464,6 +580,47 @@ mod tests {
         same_as_rebuilt(&snapshot);
     }
 
+    /// `retier` re-stamps when the order holds (the lists stay, new insertions file by the new
+    /// times) and refuses a change of the order or a missing time.
+    #[test]
+    fn retier_keeps_the_order_or_refuses() {
+        let mut s = OrderedState::new();
+        s.add_category(
+            Name::mk_simple("term"),
+            CategoryDecl {
+                decl_name: Name::anonymous(),
+                behavior: LeadingIdentBehavior::Default,
+            },
+        );
+        let t = |module, reg_index| EntryTier::Imported { module, reg_index };
+        s.insert(t(1, 0), entry("a", "x")).expect("insert a");
+        s.insert(t(3, 0), entry("b", "x")).expect("insert b");
+        let shifted = |e: &ActiveParser| match e.decl.to_string().as_str() {
+            "a" => Some(t(10, 0)),
+            "b" => Some(t(30, 0)),
+            _ => None,
+        };
+        let mut r = s.retier(&shifted).expect("the order holds");
+        assert_eq!(
+            r.tier_of(&Name::mk_simple("term"), &Name::dotted("b")),
+            Some(t(30, 0))
+        );
+        assert_eq!(list(&r, "x"), ["b", "a"]);
+        r.insert(t(20, 0), entry("c", "x")).expect("insert c");
+        assert_eq!(list(&r, "x"), ["b", "c", "a"]);
+        same_as_rebuilt(&r);
+        let swapped = |e: &ActiveParser| match e.decl.to_string().as_str() {
+            "a" => Some(t(30, 0)),
+            _ => Some(t(10, 0)),
+        };
+        assert!(matches!(
+            s.retier(&swapped),
+            Err(RetierError::OrderChanged(_))
+        ));
+        let missing = |e: &ActiveParser| (e.decl.to_string() == "a").then_some(t(1, 0));
+        assert!(matches!(s.retier(&missing), Err(RetierError::NoTime(_))));
+    }
+
     /// The incremental tables and token table equal those built from scratch.
     fn same_as_rebuilt(s: &OrderedState) {
         let rebuilt = s.build_tables();
@@ -488,6 +645,8 @@ mod tests {
             assert_eq!(lists(inc), lists(cat));
         }
         assert_eq!(s.token_table().values(), s.build_token_table().values());
+        assert_eq!(*s.token_counts(), s.build_token_counts());
+        assert_eq!(*s.kind_counts(), s.build_kind_counts());
     }
 
     #[test]

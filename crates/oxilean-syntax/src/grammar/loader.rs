@@ -291,6 +291,23 @@ impl GrammarLayer {
     pub fn aliases(&self) -> impl Iterator<Item = &AliasRecord> {
         self.aliases.values()
     }
+
+    /// The `const` records (the parser-typed constants of the environment).
+    pub fn consts(&self) -> impl Iterator<Item = &ConstRecord> {
+        self.consts.values()
+    }
+
+    /// Whether this layer gives `name` a definition of its own: a parser record, or a `def`
+    /// record with a tree or native code (an `opaque` stub or an unavailable record does not
+    /// count; [`Grammar`] uses those only when no lower layer defines the constant). This is
+    /// the `owns` of a layered compiler ([`super::Compiler::layered`]) for the top layer.
+    pub fn defines_const(&self, name: &Name) -> bool {
+        self.parsers_by_decl.contains_key(name)
+            || self
+                .defs
+                .get(name)
+                .is_some_and(|def| matches!(from_def(def), Found::Def(_)))
+    }
 }
 
 /// A definition found in a layer, before the layer rules are applied.

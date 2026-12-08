@@ -17,7 +17,9 @@
 //! | `Lean.Parser.Command.export` | `elabExport` (`Elab/BuiltinCommand.lean`): the aliases it adds |
 //! | `Lean.Parser.Command.set_option` | `elabSetOption` (`Elab/SetOption.lean`) |
 //! | `Lean.Parser.Command.in` | `expandInCmd`: `section C₁ end_local_scope C₂ end` |
-//! | `Lean.Parser.Command.withWeakNamespace` | `withWeakNamespace` (`Elab/Command/WithWeakNamespace.lean`) |
+//! | `Lean.Parser.Command.withWeakNamespace` | `withWeakNamespace`, `elabWithWeakNamespace` (`Elab/Command/WithWeakNamespace.lean`, lines 26-37; the parser is `Parser/Command.lean`, line 378) |
+//! | `Lean.Elab.Command.commandWith_weak_namespace__` | Mathlib's `withWeakNamespace` and its `elab` (`Mathlib/Util/WithWeakNamespace.lean`, lines 36-45): the same function as the toolchain's |
+//! | `choice` | `elabChoice`, `elabChoiceAux` (`Elab/BuiltinCommand.lean`, lines 275-286): only the first alternative is elaborated (`elabCommand` logs every exception, so the next alternative is never tried; fixture `tests/fixtures/with_weak_namespace_choice.lean`) |
 //! | `Mathlib.Tactic.scopedNS` | the `macro_rules` of `Mathlib/Tactic/ScopedNS.lean` and `Mathlib/Util/Notation3.lean` (to `with_weak_namespace`) |
 //! | `Lean.Parser.Command.mutual` | its declarations, in order |
 //! | declarations (`declaration`, Mathlib's `lemma`, `classAbbrev`, Batteries' `alias`) | the namespaces their names register: `expandNamespacedDeclaration`, `registerNamePrefixes` (`AddDecl.lean`), see [`DeclRegistration`]; the constants they add (`mkDeclName`, `mkPrivateName`) |
@@ -110,6 +112,10 @@ pub enum TrackerFault {
     /// was not registered by the file (Verifier 1's `drop-unscoped-long-single`, generalised:
     /// such an `open` reports `unknown namespace`).
     DropUnscopedLongSingle,
+    /// FAULT: `open N hiding …` activates nothing (the parse-time rule of `withOpenDeclFnCore`
+    /// applied at elaboration, where `elabOpenDecl` calls `activateScoped`; W9 instrument 2,
+    /// K5).
+    HidingActivatesNothing,
 }
 
 /// A namespace activated by a command (`activateScoped`).
@@ -250,6 +256,7 @@ struct Kinds {
     set_option: Name,
     in_: Name,
     with_weak_namespace: Name,
+    with_weak_namespace_mathlib: Name,
     scoped_ns: Name,
     mutual: Name,
     export: Name,
@@ -265,6 +272,7 @@ fn kinds() -> &'static Kinds {
         set_option: Name::dotted("Lean.Parser.Command.set_option"),
         in_: Name::dotted("Lean.Parser.Command.in"),
         with_weak_namespace: Name::dotted("Lean.Parser.Command.withWeakNamespace"),
+        with_weak_namespace_mathlib: Name::dotted("Lean.Elab.Command.commandWith_weak_namespace__"),
         scoped_ns: Name::dotted("Mathlib.Tactic.scopedNS"),
         mutual: Name::dotted("Lean.Parser.Command.mutual"),
         export: Name::dotted("Lean.Parser.Command.export"),
@@ -336,6 +344,16 @@ impl ContextTracker {
     fn head_mut(&mut self) -> &mut Level {
         let last = self.levels.len() - 1;
         &mut self.levels[last]
+    }
+
+    /// The first half of `withWeakNamespace` for a copy of the tracker that is used to compute
+    /// the scope a command is elaborated in (task 4.4, `with_weak_namespace` before `… in`):
+    /// registers the namespace `ns` (already resolved) and makes it the current namespace of the
+    /// innermost scope, without activating or opening anything. The caller never restores the
+    /// old namespace: it works on a clone and reads the scope afterwards.
+    pub fn enter_weak_namespace(&mut self, ns: &Name) {
+        self.register_one(ns);
+        self.head_mut().scope.curr_namespace = ns.clone();
     }
 
     /// The options of the innermost scope.
@@ -435,11 +453,25 @@ impl ContextTracker {
 
     /// `elabCommand` on the commands this module knows; anything else has no effect here
     /// besides the namespaces its declarations register.
+    ///
+    /// A `choice` node (two parsers of the command category read the same text: with Mathlib
+    /// imported, `with_weak_namespace` is one) is elaborated by `elabChoice`
+    /// (`Elab/BuiltinCommand.lean`, lines 275-286): `elabChoiceAux` elaborates the first
+    /// alternative with `elabCommand` and would try the next one only on an `unsupportedSyntax`
+    /// exception, but `elabCommand` logs every exception (`withLogging`, `Elab/Util.lean`,
+    /// lines 274-276), so the first alternative is the only one ever elaborated, also when it
+    /// has no elaborator or throws `unsupportedSyntax` (fixture
+    /// `tests/fixtures/with_weak_namespace_choice.lean`: Lean's answer is the first
+    /// alternative's or an error, never the second's).
     fn elab_command(&mut self, stx: &Syntax) {
         let Syntax::Node(node) = stx else { return };
         let k = kinds();
         let kind = &node.kind;
-        if *kind == k.namespace {
+        if kind == crate::syntax::kinds::choice() {
+            if let Some(first) = node.args.first() {
+                self.elab_command(first);
+            }
+        } else if *kind == k.namespace {
             let header = stx.get_arg(1).get_id().clone();
             if !header.is_anonymous() {
                 self.add_scopes(&header, true);
@@ -469,7 +501,9 @@ impl ContextTracker {
             self.elab_command(stx.get_arg(0));
             self.elab_command(stx.get_arg(2));
             self.elab_end(None);
-        } else if *kind == k.with_weak_namespace {
+        } else if *kind == k.with_weak_namespace || *kind == k.with_weak_namespace_mathlib {
+            // Both parsers read `"with_weak_namespace " ident command`: the identifier is
+            // argument 1, the command argument 2 (fixture `with_weak_namespace_choice`).
             let ns = stx.get_arg(1).get_id().clone();
             self.with_weak_namespace(&ns, stx.get_arg(2));
         } else if *kind == k.scoped_ns {
@@ -614,7 +648,9 @@ impl ContextTracker {
         self.pop_scopes(end_size);
     }
 
-    /// `withWeakNamespace ns cmd`.
+    /// `withWeakNamespace ns cmd` (the toolchain's, `Elab/Command/WithWeakNamespace.lean`,
+    /// lines 26-31, and Mathlib's, `Mathlib/Util/WithWeakNamespace.lean`, lines 36-41, are the
+    /// same function; `resolveNamespaceRelative` and Mathlib's `resolveNamespace` likewise).
     fn with_weak_namespace(&mut self, ns: &Name, cmd: &Syntax) {
         let old = self.curr_namespace().clone();
         let ns = resolve_namespace_relative(&old, ns);

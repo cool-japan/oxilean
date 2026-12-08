@@ -130,6 +130,55 @@ pub mod pinned {
     pub const REGISTRATION_AMBIGUOUS: u64 = 0;
     /// L4: records no command registers.
     pub const UNREGISTERED: u64 = 0;
+    /// The reported counts of the pass that are deterministic, pinned (W9 instrument, I4) from
+    /// the last W8 run (`w8f-leftovers`, `context-gates.summary.json`), listed before the first
+    /// W9 measurement: files driven and with commands; echo with one atom changed, identical;
+    /// ns/open equal and excepted (generated namespaces); effects equal and excepted; commands
+    /// gold did not elaborate with a predicted change; choice nodes, antiquotation choices,
+    /// choices below an `open … in`, excepted choices; unresolved gold entries; commands whose
+    /// snapshot changed; mean tokens per snapshot; file constants (L3); activations checked;
+    /// excepted activation differences; in-file scoped records; inner `open … in` commands;
+    /// `open … in` activations and excepted disagreements; prefix re-drive cuts.
+    pub mod reported {
+        pub const FILES: u64 = 9_308;
+        pub const FILES_WITH_COMMANDS: u64 = 9_265;
+        pub const ECHO_ONE_IDENTICAL: u64 = 433_973;
+        pub const NS_OPEN_EQUAL: u64 = 443_177;
+        pub const NS_OPEN_GENERATED_NAMESPACE: u64 = 61;
+        pub const EFFECTS_EQUAL: u64 = 112_612;
+        pub const EFFECTS_EXCEPTED: u64 = 2;
+        pub const UNELABORATED_WITH_CHANGE: u64 = 0;
+        pub const VERSO_DOC_COMMENT: u64 = 89_181;
+        pub const VERSO_DOC_COMMENT_PLAIN: u64 = 27;
+        pub const VERSO_MODULE_DOC: u64 = 13_706;
+        pub const CHOICE_NODES: u64 = 9_930;
+        pub const CHOICE_ANTIQUOT: u64 = 145;
+        pub const CHOICE_OPEN_IN: u64 = 294;
+        pub const CHOICE_EXCEPTED: u64 = 0;
+        pub const UNRESOLVED_ENTRIES: u64 = 0;
+        pub const SNAPSHOT_RECOMPUTED: u64 = 24_674;
+        pub const MEAN_TOKENS: u64 = 729;
+        pub const OWN_CONSTS: u64 = 513;
+        pub const ACTIVATIONS_CHECKED: u64 = 41_135;
+        pub const ACTIVATIONS_EXCEPTED: u64 = 0;
+        pub const IN_FILE_RECORDS: u64 = 717;
+        pub const OPEN_IN_INNER: u64 = 2_714;
+        pub const OPEN_IN_ACTIVATIONS: u64 = 27_020;
+        pub const OPEN_IN_EXCEPTED: u64 = 0;
+        pub const PREFIX_CUTS: u64 = 18_354;
+    }
+}
+
+/// The pin of one parser's outcome count (the self-tests: stand-in not implemented and echo
+/// identical on every command; echo with one atom changed identical on the others, different
+/// on one command per file with commands); every other outcome is pinned to zero.
+fn outcome_pin(parser: &str, outcome: Outcome) -> u64 {
+    match (parser, outcome.name()) {
+        ("stand-in", "not implemented") | ("echo", "identical") => pinned::COMMANDS,
+        ("echo-one-atom", "identical") => pinned::reported::ECHO_ONE_IDENTICAL,
+        ("echo-one-atom", "different") => pinned::ECHO_ONE_FILES,
+        _ => 0,
+    }
 }
 
 /// The counts of one pass.
@@ -189,6 +238,9 @@ pub struct Counts {
     pub open_in_agree: u64,
     pub open_in_disagree: u64,
     pub open_in_excepted: u64,
+    pub open_in_ref_agree: u64,
+    pub open_in_ref_disagree: u64,
+    pub open_in_ref_entries: u64,
     pub header_micros: u64,
 }
 
@@ -197,10 +249,15 @@ pub fn report(gate: &mut Gate, causes: &Causes, n: &Counts, prefix_cuts: bool, s
     use check::*;
     // The classes: pinned origins and sizes (R2).
     pin_classes(gate, &causes.origins, &causes.counts);
-    gate.report("files driven", n.files);
-    gate.report("commands driven", n.commands);
+    use pinned::reported as rp;
+    gate.pin("files driven", rp::FILES, n.files);
+    gate.pin("commands driven", pinned::COMMANDS, n.commands);
     for ((parser, outcome), count) in &n.outcomes {
-        gate.report(&format!("{parser}: {}", outcome.name()), *count);
+        gate.pin(
+            &format!("{parser}: {}", outcome.name()),
+            outcome_pin(parser, *outcome),
+            *count,
+        );
     }
     let count = |p: &str, o: Outcome| n.outcomes.get(&(p, o)).copied().unwrap_or(0);
     gate.expect(
@@ -219,66 +276,115 @@ pub fn report(gate: &mut Gate, causes: &Causes, n: &Counts, prefix_cuts: bool, s
         pinned::ECHO_ONE_FILES,
         n.echo_one_atom_files_one_difference,
     );
-    gate.report("files with at least one command", n.files_with_commands);
+    gate.pin(
+        "files with at least one command",
+        rp::FILES_WITH_COMMANDS,
+        n.files_with_commands,
+    );
     gate.expect(START, pinned::COMMANDS, n.start_derived_equal);
-    gate.report("ns/open equal", n.ns_open_equal);
+    gate.pin("ns/open equal", rp::NS_OPEN_EQUAL, n.ns_open_equal);
     for (class, c) in &n.ns_open_excepted {
-        gate.report(&format!("ns/open different, excepted: {class}"), *c);
+        let pin = if *class == "generated-namespace" {
+            rp::NS_OPEN_GENERATED_NAMESPACE
+        } else {
+            0
+        };
+        gate.pin(&format!("ns/open different, excepted: {class}"), pin, *c);
     }
     gate.expect(NS_OPEN, 0, n.ns_open_different);
-    gate.report("effects equal (elaborated commands)", n.effects_equal);
-    gate.report("effects different, excepted", n.effects_excepted);
+    gate.pin(
+        "effects equal (elaborated commands)",
+        rp::EFFECTS_EQUAL,
+        n.effects_equal,
+    );
+    gate.pin(
+        "effects different, excepted",
+        rp::EFFECTS_EXCEPTED,
+        n.effects_excepted,
+    );
     gate.expect(EFFECTS, 0, n.effects_different);
-    gate.report(
+    gate.pin(
         "commands gold did not elaborate for which the tracker predicts a change",
+        rp::UNELABORATED_WITH_CHANGE,
         n.unelaborated_with_change,
     );
     let (mut verso_ok, mut verso_bad) = (0, 0);
     for (what, (ok, bad)) in &n.verso {
-        gate.report(&format!("verso {what} predicted"), *ok);
-        gate.report(&format!("verso {what} wrong"), *bad);
+        let pin = match what.as_str() {
+            "docComment" => rp::VERSO_DOC_COMMENT,
+            "docComment(plain)" => rp::VERSO_DOC_COMMENT_PLAIN,
+            "moduleDoc" => rp::VERSO_MODULE_DOC,
+            _ => 0,
+        };
+        gate.pin(&format!("verso {what} predicted"), pin, *ok);
+        gate.pin(&format!("verso {what} wrong"), 0, *bad);
         verso_ok += ok;
         verso_bad += bad;
     }
     gate.expect(VERSO, pinned::VERSO, verso_ok);
     gate.expect(VERSO_WRONG, 0, verso_bad);
-    gate.report("choice nodes", n.choice_nodes);
-    gate.report("antiquotation choices (not predicted)", n.choice_antiquot);
-    gate.report("choices below an open … in", n.choice_open_in);
+    gate.pin("choice nodes", rp::CHOICE_NODES, n.choice_nodes);
+    gate.pin(
+        "antiquotation choices (not predicted)",
+        rp::CHOICE_ANTIQUOT,
+        n.choice_antiquot,
+    );
+    gate.pin(
+        "choices below an open … in",
+        rp::CHOICE_OPEN_IN,
+        n.choice_open_in,
+    );
     gate.expect(CHOICES, pinned::CHOICES, n.choice_predicted);
     gate.expect(CHOICES_WRONG, 0, n.choice_different);
-    gate.report("choices predicted wrongly, excepted", n.choice_excepted);
+    gate.pin(
+        "choices predicted wrongly, excepted",
+        rp::CHOICE_EXCEPTED,
+        n.choice_excepted,
+    );
     gate.expect(CHOICES_UNMATCHED, 0, n.choice_unmatched);
-    gate.report("gold entries no record resolves", n.unresolved_entries);
+    gate.pin(
+        "gold entries no record resolves",
+        rp::UNRESOLVED_ENTRIES,
+        n.unresolved_entries,
+    );
     // L1: what the parser receives.
     gate.expect(SNAPSHOT_TOKENS, pinned::COMMANDS, n.snapshot_tokens_equal);
     gate.expect(SNAPSHOT_KINDS, pinned::COMMANDS, n.snapshot_kinds_equal);
-    gate.report(
+    gate.pin(
         "of these, commands at which a side changed (compared afresh; the others hold the result of the command before, both sides unchanged)",
+        rp::SNAPSHOT_RECOMPUTED,
         n.snapshot_tokens_recomputed,
     );
     gate.expect(EMPTY_TOKEN_TABLE, 0, n.empty_token_tables);
-    gate.report(
+    gate.pin(
         "tokens in the snapshots' token tables, mean per command",
+        rp::MEAN_TOKENS,
         n.token_table_sizes.checked_div(n.commands).unwrap_or(0),
     );
     gate.expect(FILING_FAILURES, 0, n.filing_failures);
     gate.expect(ALIAS_FAILURES, 0, n.alias_failures);
     gate.expect(ACTIVATION_FAILURES, 0, n.activation_failures);
-    gate.report(
+    gate.pin(
         "file constants entered into the constant table (summed over the files, L3)",
+        rp::OWN_CONSTS,
         n.own_consts_known,
     );
-    gate.report(
+    gate.pin(
         "tracker activations checked against gold's entries",
+        rp::ACTIVATIONS_CHECKED,
         n.activations_checked,
     );
     gate.expect(MISSED, 0, n.activations_missed);
     gate.expect(WRONG, 0, n.activations_wrong);
-    gate.report("activation differences, excepted", n.activations_excepted);
+    gate.pin(
+        "activation differences, excepted",
+        rp::ACTIVATIONS_EXCEPTED,
+        n.activations_excepted,
+    );
     // L4: the file's own scoped entries.
-    gate.report(
+    gate.pin(
         "in-file scoped records of the driven files",
+        rp::IN_FILE_RECORDS,
         n.in_file_records,
     );
     gate.expect(REGISTERED, pinned::REGISTERED, n.in_file_registered);
@@ -308,21 +414,44 @@ pub fn report(gate: &mut Gate, causes: &Causes, n: &Counts, prefix_cuts: bool, s
         pinned::OPEN_DECL_COMMANDS,
         n.open_in_commands,
     );
-    gate.report(
+    gate.pin(
         "of these, commands other than `open` (inner open … in)",
+        rp::OPEN_IN_INNER,
         n.open_in_inner,
     );
     gate.expect(OPEN_ELAB, pinned::OPEN_ELAB, n.open_elab_activating);
-    gate.report("open … in: namespaces activated", n.open_in_activations);
+    gate.pin(
+        "open … in: namespaces activated",
+        rp::OPEN_IN_ACTIVATIONS,
+        n.open_in_activations,
+    );
     gate.expect(OPEN_IN_AGREE, pinned::OPEN_DECL_COMMANDS, n.open_in_agree);
     gate.expect(OPEN_IN_DISAGREE, 0, n.open_in_disagree);
-    gate.report("open … in: disagreements excepted", n.open_in_excepted);
+    gate.pin(
+        "open … in: disagreements excepted",
+        rp::OPEN_IN_EXCEPTED,
+        n.open_in_excepted,
+    );
+    {
+        use super::reference::{check as r, pinned as rp};
+        gate.expect(
+            r::OPEN_IN_REF_AGREE,
+            pinned::OPEN_DECL_COMMANDS,
+            n.open_in_ref_agree,
+        );
+        gate.expect(r::OPEN_IN_REF_DISAGREE, 0, n.open_in_ref_disagree);
+        gate.expect(
+            r::OPEN_IN_REF_ENTRIES,
+            rp::OPEN_IN_ENTRIES,
+            n.open_in_ref_entries,
+        );
+    }
     gate.expect(REMOVAL_CHECKS, pinned::COMMANDS, n.removal_checks);
     gate.expect(REMOVAL_IDENTICAL, pinned::COMMANDS, n.removal_identical);
     gate.expect(REMOVAL_READS, 0, n.removal_future_reads);
     if prefix_cuts {
-        gate.report("prefix re-drive cuts", n.prefix_cuts);
-        gate.expect(PREFIX_IDENTICAL, n.prefix_cuts, n.prefix_identical);
+        gate.pin("prefix re-drive cuts", rp::PREFIX_CUTS, n.prefix_cuts);
+        gate.expect(PREFIX_IDENTICAL, rp::PREFIX_CUTS, n.prefix_identical);
     }
     gate.report(
         "microseconds per file for the header state (StateSource::new)",

@@ -340,6 +340,27 @@ fn gold_names_against_lean() {
     assert_eq!(kinds_checked, kinds.len());
     assert_eq!(idents_checked, idents.len());
     assert_eq!(problem_count, 0, "disagreements with Lean");
+    // The counts of the report, pinned (W9 instrument 2, K1; from the W9 instrument's I7 run,
+    // `canon_lean_report.txt`): the distinct kinds and identifier texts of the gold dump, and
+    // the identifier texts Lean's `identFn` does not read completely, which are the three
+    // texts the reader reports doubtful (the super- and subscript identifiers ᵐ ⁿ ₙ).
+    assert_eq!(kinds.len(), 3_465, "distinct kinds of the gold dump");
+    assert_eq!(
+        idents.len(),
+        431_756,
+        "distinct identifier texts of the gold dump"
+    );
+    let not_ok: Vec<&str> = output
+        .lines()
+        .filter(|l| !l.starts_with("K\t") && !l.contains("\tok\t"))
+        .filter_map(|l| l.split('\t').nth(1))
+        .collect();
+    assert_eq!(idents_not_ok, 3);
+    assert_eq!(
+        not_ok,
+        ["e1b590", "e281bf", "e28299"],
+        "texts identFn does not read completely"
+    );
 }
 
 fn walk(stx: &Syntax, kinds_out: &mut Vec<String>, idents: &mut Vec<String>) {

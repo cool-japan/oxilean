@@ -13,7 +13,8 @@
 //! 3. **choice order** and 4. **Verso**, as before the rework;
 //! 5. **removal**: every command prepared a second time on a fork with the records from the
 //!    command on removed — identical digest, no removed record read — plus the two-cut prefix
-//!    re-drive as cross-check;
+//!    re-drive as cross-check (from a clone of the file's state before its first command; the
+//!    header state itself is proved by the header cache's own gate, I5);
 //! 6. **derived start**: the start position the driver derives equals gold's `range[0]`;
 //! 7. **comparison**: the stand-in through `CommandParser::parse_command` (every command not
 //!    implemented) and the two self-tests (echo: every command identical; echo with one atom
@@ -25,13 +26,20 @@
 //! 9. **open … in**: for every command with an open declaration (an `open` command or an
 //!    inner `open … in`), the parse-time activations through
 //!    `ParserEnv::activate_scoped` agree with the direct ones (namespaces and token tables).
-//!    Both routes build the entries through the same builder and `env::activate`, so this
-//!    checks the route through the environment view, not the information of the activated
-//!    entries (gold records no parse-time activation; W8 leftovers check, F1);
+//!    Both routes build the entries through the same builder and `env::activate`; the
+//!    **independent reference** (W9 instrument, I1, [`super::reference::open_in_reference`])
+//!    computes, without the builder, the scoped index or `activate`, the entries the
+//!    activations add from the dump's raw scoped records (stored tokens, category,
+//!    declaration, in Lean's activation order) and requires the direct route's added entries
+//!    and both token tables to equal it;
 //! 10. **snapshot against gold** (W8 leftovers, L1): the token table and the kind sets of the
 //!     snapshot the parser receives equal gold's state for every command, and no token table is
 //!     empty; every entry is filed with the information the compiler computes from its record,
-//!     and filing, alias and activation failures are counted (pinned 0).
+//!     and filing, alias and activation failures are counted (pinned 0);
+//! 11. **records** (W9 instrument, I3, [`super::reference::RecordCheck`]): every record the
+//!     builder hands out (header, per command, on activation) and every alias, compared with
+//!     Lean's stored record: tokens in order, first tokens, and the filing (Lean's
+//!     `addLeadingParser` / `addTrailingParser` keys) where the state first files it.
 //!
 //! Every expectation has a name in [`super::report::check`]; a planted fault ([`fault`])
 //! asserts exactly which of them it breaks.
@@ -44,14 +52,19 @@ use super::context::{
 };
 use super::dump::DumpRoot;
 use super::reader::{corpus_files, GoldFile, SetCache};
+use super::reference::{
+    compare_open_in, imported_scoped, in_file_scoped, open_in_added, open_in_reference, token_set,
+    RecordCheck,
+};
 pub use super::report::{report, Counts};
 use super::scoped::{opened_namespaces, parse_time_opened_namespaces};
+pub use super::side::GoldSide;
 use super::source::{module_pos, ConstPlant, FileConsts};
 use super::table::{write_list, Gate, Table};
 use oxilean_syntax::api::CommandParser;
 use oxilean_syntax::env::{
     activate, resolve_namespace, ActivationError, ContextTracker, EntrySpec, EntryTier,
-    OrderedState, ParserBuilder, Placed, ScopedIndex,
+    OrderedState, ParserBuilder, Placed, ScopedIndex, ScopedItem,
 };
 use oxilean_syntax::name::Name;
 use oxilean_syntax::parser::{EnvRef, OpenDecl, ParserModuleContext};
@@ -187,6 +200,13 @@ pub type TrackerPlant = oxilean_syntax::env::TrackerFault;
 #[cfg(not(feature = "instrument-faults"))]
 pub type TrackerPlant = std::convert::Infallible;
 
+/// The ordered state's planted fault (the feature `instrument-faults` only).
+#[cfg(feature = "instrument-faults")]
+pub type StatePlant = oxilean_syntax::env::StateFault;
+/// Without the feature there is no state fault.
+#[cfg(not(feature = "instrument-faults"))]
+pub type StatePlant = std::convert::Infallible;
+
 /// The planted faults of one pass.
 #[derive(Clone, Copy, Debug)]
 pub struct Plant {
@@ -200,6 +220,11 @@ pub struct Plant {
     pub info: InfoPlant,
     /// A defect of the constant table (L3).
     pub consts: ConstPlant,
+    /// FAULT (I1): one entry an `open … in` activation would add is dropped from the scoped
+    /// index of one command's snapshot (both routes of the check see the same index).
+    pub drop_activated: bool,
+    /// A defect of the ordered state (I2), set after the header state is built.
+    pub state: Option<StatePlant>,
 }
 
 impl Plant {
@@ -210,6 +235,8 @@ impl Plant {
         inflate_class: false,
         info: InfoPlant::None,
         consts: ConstPlant::None,
+        drop_activated: false,
+        state: None,
     };
 }
 
@@ -235,7 +262,13 @@ pub fn driver_state<'d>(
         plant.info,
         sets,
     );
-    DriverState::new(tracker, source, &records.header)
+    #[allow(unused_mut)]
+    let mut st = DriverState::new(tracker, source, &records.header);
+    #[cfg(feature = "instrument-faults")]
+    if let Some(f) = plant.state {
+        st.source.state = std::mem::take(&mut st.source.state).with_fault(f);
+    }
+    st
 }
 
 /// The tracker of a file with the planted fault.
@@ -430,16 +463,17 @@ pub fn write_causes(s: &Setup) -> Gate {
         }
     }
     let mut gate = Gate::start(&s.out, "context-causes");
-    gate.report("files", files);
-    gate.report("commands", commands);
+    gate.pin("files", 9_332, files);
+    gate.pin("commands", 443_238, commands);
     for (name, rule, excuses) in CLASSES {
         let entries: Vec<String> = lists[name].iter().cloned().collect();
         let path = write_list(&s.out, &format!("cause-{name}"), &entries);
         gate.exceptions(&path, entries.len(), &format!("{rule}; excuses: {excuses}"));
-        gate.report(&format!("cause {name}"), entries.len() as u64);
+        let (cause_pin, origin_pin) = cause_pins(name);
+        gate.pin(&format!("cause {name}"), cause_pin, entries.len() as u64);
         let o: Vec<String> = origins[name].iter().cloned().collect();
         write_list(&s.out, &format!("origin-{name}"), &o);
-        gate.report(&format!("origins {name}"), o.len() as u64);
+        gate.pin(&format!("origins {name}"), origin_pin, o.len() as u64);
     }
     let origin_lists: BTreeMap<&'static str, Vec<String>> = origins
         .iter()
@@ -589,16 +623,18 @@ fn chain_next(prev: u64, digest: u64) -> u64 {
 }
 
 /// The prefix re-drive of the cross-check: the file driven from the start with every record
-/// from `k` on removed; the digest chain up to `k`.
+/// from `k` on removed; the digest chain up to `k`. It starts from a clone of the file's state
+/// before its first command (`initial`, which reads the header and the file's dumps only, never
+/// a record; I5: the header state is not rebuilt for each cut, the proof gate of the header
+/// cache compares served and scratch states).
 fn prefix_chain(
     s: &Setup,
     records: &FileRecords,
-    order: &oxilean_syntax::module::ModuleOrder,
-    sets: &mut SetCache,
+    initial: &DriverState<'_>,
     plant: &Plant,
     k: usize,
 ) -> Vec<u64> {
-    let mut st = driver_state(&s.data, &s.dump, records, order, sets, plant);
+    let mut st = initial.clone();
     let input = s.data.input(&records.key);
     let view = records.cut(k);
     let mut chain = Vec::new();
@@ -612,6 +648,29 @@ fn prefix_chain(
     chain
 }
 
+/// What the `open … in` check of one command saw.
+pub struct OpenInSeen {
+    /// The namespaces resolved, in order.
+    pub resolved: Vec<Name>,
+    /// Whether the two routes agree (namespaces and token tables).
+    pub agree: bool,
+    /// The state of the direct route after the activations.
+    pub direct: OrderedState,
+    /// The token table through `ParserEnv::activate_scoped`.
+    pub through_tokens: BTreeSet<String>,
+}
+
+/// The namespaces the open declarations of `tree` activate at parse time, resolved in the
+/// command's context (`openSimple` and `openScoped` only).
+fn parse_time_resolved(tree: &Syntax, context: &ParserModuleContext) -> Vec<Name> {
+    let (env, ns, open_decls) = (&context.env, &context.curr_namespace, &context.open_decls);
+    let mut ids = Vec::new();
+    parse_time_opened_namespaces(tree, &mut ids);
+    ids.iter()
+        .flat_map(|id| resolve_namespace(&|x| env.is_namespace(x), ns, open_decls, id))
+        .collect()
+}
+
 /// The open-in activation check of one command (R10 (2)): the inner open declarations
 /// resolved in the command's context, activated one after the other directly on the state and
 /// through `ParserEnv::activate_scoped` of the snapshot; namespaces and token tables compared.
@@ -623,23 +682,17 @@ fn open_in_check(
     scoped: &ScopedIndex,
     builder: &dyn ParserBuilder,
     failures: &mut u64,
-) -> Option<(u64, bool)> {
+) -> Option<OpenInSeen> {
     if !contains_open_decl(tree) {
         return None;
     }
-    let (env, ns, open_decls) = (&context.env, &context.curr_namespace, &context.open_decls);
     // Only `openSimple` and `openScoped` activate at parse time; the other forms activate
     // nothing, and the comparison then holds the snapshot's own tables. (An `open` command
     // itself is compared too: its namespaces through both paths.)
-    let mut ids = Vec::new();
-    parse_time_opened_namespaces(tree, &mut ids);
-    let resolved: Vec<Name> = ids
-        .iter()
-        .flat_map(|id| resolve_namespace(&|x| env.is_namespace(x), ns, open_decls, id))
-        .collect();
+    let resolved = parse_time_resolved(tree, context);
     let mut st = state.clone();
     st.set_active_scopes(active.iter().cloned().collect());
-    let mut chain: EnvRef = env.clone();
+    let mut chain: EnvRef = context.env.clone();
     let mut seq = 0u32;
     let mut agree = true;
     for ns in &resolved {
@@ -665,8 +718,48 @@ fn open_in_check(
             seq += 1;
         }
     }
-    agree &= chain.token_table().values() == st.token_table().values();
-    Some((resolved.len() as u64, agree))
+    let through_tokens = token_set(&chain.token_table());
+    agree &= through_tokens == token_set(&st.token_table());
+    Some(OpenInSeen {
+        resolved,
+        agree,
+        direct: st,
+        through_tokens,
+    })
+}
+
+/// The planted fault of the `open … in` reference: the scoped index without the first parser
+/// entry that activating `resolved` (in order, over `state` with `active` activated) would add;
+/// `None` when the activations add nothing.
+fn index_without_first_added(
+    scoped: &ScopedIndex,
+    state: &OrderedState,
+    active: &[Name],
+    resolved: &[Name],
+) -> Option<ScopedIndex> {
+    let victim = resolved
+        .iter()
+        .filter(|ns| !active.contains(ns))
+        .find_map(|ns| {
+            scoped
+                .entries(ns)
+                .iter()
+                .position(|p| {
+                    matches!(&p.item, ScopedItem::Parser(spec)
+                    if !state.contains(&spec.cat, &spec.decl))
+                })
+                .map(|i| (ns.clone(), i))
+        })?;
+    let mut out = ScopedIndex::new();
+    for ns in scoped.namespaces() {
+        for (i, p) in scoped.entries(ns).iter().enumerate() {
+            if *ns == victim.0 && i == victim.1 {
+                continue;
+            }
+            out.add_in_file(ns.clone(), p.clone());
+        }
+    }
+    Some(out)
 }
 
 /// Whether a tree holds an open declaration (any of the five forms).
@@ -677,6 +770,18 @@ fn contains_open_decl(stx: &Syntax) -> bool {
 /// One pass over the gold dump with the planted faults given; `prefix_cuts` adds the two-cut
 /// prefix re-drive.
 pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate, Counts) {
+    measure_with(s, name, plant, prefix_cuts, None)
+}
+
+/// [`measure`] with the engine's run hooked in (phase 3b, [`super::engine`]): every command is
+/// also parsed by the engine from the snapshot of step 7, and every header.
+pub fn measure_with(
+    s: &Setup,
+    name: &str,
+    plant: Plant,
+    prefix_cuts: bool,
+    mut engine: Option<&mut super::engine::EngineRun>,
+) -> (Gate, Counts) {
     let causes = Causes::read(&s.out, plant.inflate_class);
     let started = Instant::now();
     let mut gate = Gate::start(&s.out, name);
@@ -729,6 +834,8 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
     index(&s.dump.mathlib.parsers, false, &mut env_index);
     let mut sets = SetCache::new(&s.gold_root, 16);
     let mut n = Counts::default();
+    let mut records_check = RecordCheck::new(&s.dump);
+    let mut drop_done = false;
     for path in corpus_files(&s.gold_root) {
         let file_started = Instant::now();
         let records = FileRecords::load(GoldFile::open(&s.gold_root, &path));
@@ -743,14 +850,49 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
         let order = s.data.order(&records.header);
         let header_started = Instant::now();
         let mut st = driver_state(&s.data, &s.dump, &records, &order, &mut sets, &plant);
-        n.header_micros += u64::try_from(header_started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        let driver_micros = u64::try_from(header_started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        n.header_micros += driver_micros;
+        let initial = if prefix_cuts { Some(st.clone()) } else { None };
         let mut kinds = env_index.clone();
         if let Some(local) = &st.source.fd.borrow().local {
             index(&local.parsers, true, &mut kinds);
         }
         n.alias_failures += st.source.builder.alias_failures.len() as u64;
+        // I3: the records of the header's entries and the aliases of the file's environment.
+        let main_module =
+            Name::from_display(&records.header.module).unwrap_or_else(|_| Name::anonymous());
+        check_records(&mut records_check, s, &mut st.source, &key, &mut gate);
+        records_check.aliases(&st.source.builder, &key, &mut gate);
+        let lines: Vec<(usize, usize)> = (0..records.len())
+            .map(|j| (records.oracle(j).line, records.oracle(j).end_line))
+            .collect();
+        let own_scoped: Vec<&super::dump::RawParser> = s
+            .dump
+            .core
+            .parsers
+            .iter()
+            .chain(s.dump.mathlib.parsers.iter())
+            .filter(|r| r.scope == "scoped" && r.reg_module == main_module)
+            .collect();
+        let mut reference_scoped = None;
         let mut gold_side = GoldSide::new(&records, &mut sets);
         let input = s.data.input(&key);
+        if let Some(run) = engine.as_deref_mut() {
+            let msgs: Vec<&str> = records
+                .header
+                .header_errors
+                .iter()
+                .filter(|e| e.phase == "parse")
+                .map(|e| e.msg.as_str())
+                .collect();
+            run.header(
+                &key,
+                &input,
+                &records.header.header_tree,
+                &msgs,
+                driver_micros,
+            );
+        }
         let echo = EchoParser::load(&s.gold_root, &path, false);
         let echo_one = EchoParser::load(&s.gold_root, &path, true);
         let parsers: [(&'static str, &dyn CommandParser); 3] = [
@@ -768,10 +910,20 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
             // 5. removal: the fork, prepared with the records from k on removed.
             let mut fork = st.clone();
             let cut = records.cut(k);
+            let fork_started = Instant::now();
             let fork_digest = prepare_planted(&mut fork, &cut, k, &input, plant.driver).digest();
+            let fork_micros = u64::try_from(fork_started.elapsed().as_micros()).unwrap_or(u64::MAX);
             let future = cut.future_reads();
             drop(fork);
+            let prepare_started = Instant::now();
             let p = prepare_planted(&mut st, &view, k, &input, plant.driver);
+            let prepare_micros =
+                u64::try_from(prepare_started.elapsed().as_micros()).unwrap_or(u64::MAX);
+            if let Some(run) = engine.as_deref_mut() {
+                run.fork(fork_micros);
+            }
+            // I3: the records command k's entries were filed with, where the state files them.
+            check_records(&mut records_check, s, &mut st.source, &key, &mut gate);
             let digest = p.digest();
             // L1 (a), (b): what the parser receives against gold's state before command k.
             gold_side.step(view.pre(k));
@@ -814,6 +966,9 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
                     one_atom_differences += 1;
                 }
                 cells.push(outcome.name().to_owned());
+            }
+            if let Some(run) = engine.as_deref_mut() {
+                run.command(&key, k, &input, &p.context, &p.state, o, prepare_micros);
             }
             cells.push(if removal_same { "same" } else { "DIFFERENT" }.to_owned());
             cells.push(if start_equal { "equal" } else { "DIFFERENT" }.to_owned());
@@ -858,7 +1013,13 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
             let state_k = st.source.state.clone();
             let scoped_k = st.source.scoped.clone();
             let builder_k = st.source.builder.clone();
+            let effects_started = Instant::now();
             let (tree, effects) = finish_from(&mut st, &view, p);
+            if let Some(run) = engine.as_deref_mut() {
+                run.finish_command(
+                    u64::try_from(effects_started.elapsed().as_micros()).unwrap_or(u64::MAX),
+                );
+            }
             // 1. ns / open. Gold writes the root namespace as "".
             let ours_ns = if ns.is_anonymous() {
                 String::new()
@@ -969,16 +1130,66 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
                     ]);
                 }
             }
-            // 9. open … in, every command with an open declaration.
-            if let Some((count, agree)) = open_in_check(
+            // 9. open … in, every command with an open declaration (planted: one entry an
+            // activation would add dropped from this command's index, once in the pass).
+            let (mut context_open, mut scoped_open) = (context_k.clone(), scoped_k.clone());
+            if plant.drop_activated && !drop_done && contains_open_decl(&tree) {
+                let resolved = parse_time_resolved(&tree, &context_k);
+                if let Some(index) =
+                    index_without_first_added(&scoped_k, &state_k, &active, &resolved)
+                {
+                    let index = std::sync::Arc::new(index);
+                    context_open.env =
+                        st.source
+                            .snapshot_with_scoped(&st.tracker, &active, index.clone());
+                    scoped_open = index;
+                    drop_done = true;
+                }
+            }
+            if let Some(seen) = open_in_check(
                 &tree,
-                &context_k,
+                &context_open,
                 &state_k,
                 &active,
-                &scoped_k,
+                &scoped_open,
                 &*builder_k,
                 &mut n.activation_failures,
             ) {
+                let (count, agree) = (seen.resolved.len() as u64, seen.agree);
+                // I1: the reference from the dump's raw scoped records.
+                let (imported, in_file) = reference_scoped.get_or_insert_with(|| {
+                    let fd = st.source.fd.borrow();
+                    let in_file = in_file_scoped(fd.local.as_ref(), &own_scoped, &key, &lines)
+                        .into_iter()
+                        .map(|(ns, l)| {
+                            let l: Vec<(usize, super::dump::RawParser)> =
+                                l.into_iter().map(|(j, r)| (j, r.clone())).collect();
+                            (ns, l)
+                        })
+                        .collect::<HashMap<_, _>>();
+                    (imported_scoped(&s.dump, &order, &main_module), in_file)
+                });
+                let in_file_refs: HashMap<Name, Vec<(usize, &super::dump::RawParser)>> = in_file
+                    .iter()
+                    .map(|(ns, l)| (ns.clone(), l.iter().map(|(j, r)| (*j, r)).collect()))
+                    .collect();
+                let mut before = state_k.clone();
+                before.set_active_scopes(active.iter().cloned().collect());
+                let reference =
+                    open_in_reference(&before, &active, &seen.resolved, imported, &in_file_refs, k);
+                n.open_in_ref_entries += reference.added.len() as u64;
+                match compare_open_in(
+                    &reference,
+                    &open_in_added(&seen.direct),
+                    &token_set(&seen.direct.token_table()),
+                    &seen.through_tokens,
+                ) {
+                    Ok(()) => n.open_in_ref_agree += 1,
+                    Err(why) => {
+                        n.open_in_ref_disagree += 1;
+                        gate.sample(format!("{key} cmd {k}: open … in reference: {why}"));
+                    }
+                }
                 n.open_in_commands += 1;
                 if o.kind != "Lean.Parser.Command.open" {
                     n.open_in_inner += 1;
@@ -1027,7 +1238,9 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
                         module: p.module,
                         index: p.index,
                     };
-                    let build = |spec: &EntrySpec| builder_k.entry_parser(spec);
+                    // The record's parser itself, not `entry_parser`: the planted fault
+                    // `ActivationAbsent` belongs to the `open … in` check (I1) only.
+                    let build = |spec: &EntrySpec| builder_k.parser(&spec.cat, &spec.decl);
                     match activate(&mut st2, &scoped_k, ns, &build, &tier) {
                         Ok(Some(_)) => seq += 1,
                         Ok(None) => {}
@@ -1060,6 +1273,7 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
                 }
             }
         }
+        check_records(&mut records_check, s, &mut st.source, &key, &mut gate);
         if one_atom_differences == 1 {
             n.echo_one_atom_files_one_difference += 1;
         } else if !records.is_empty() {
@@ -1081,7 +1295,7 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
             .load(std::sync::atomic::Ordering::Relaxed);
         // 5'. the prefix cross-check: two cuts.
         let mut prefix = String::from("-");
-        if prefix_cuts && !chain.is_empty() {
+        if let Some(initial) = initial.as_ref().filter(|_| !chain.is_empty()) {
             let len = chain.len();
             let mut at = vec![usize::try_from(hash_of(&key, 1) % len as u64).unwrap_or(0)];
             if !scope_cmds.is_empty() {
@@ -1090,7 +1304,7 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
             }
             let mut results = Vec::new();
             for k in at {
-                let cut_chain = prefix_chain(s, &records, &order, &mut sets, &plant, k);
+                let cut_chain = prefix_chain(s, &records, initial, &plant, k);
                 n.prefix_cuts += 1;
                 let same = cut_chain.len() == k + 1 && cut_chain[..] == chain[..=k];
                 if same {
@@ -1120,8 +1334,40 @@ pub fn measure(s: &Setup, name: &str, plant: Plant, prefix_cuts: bool) -> (Gate,
         ]);
     }
     write_list(&s.out, &format!("{name}-unregistered"), &n.unregistered);
+    records_check.finish(&mut gate);
     report(&mut gate, &causes, &n, prefix_cuts, started);
+    if let Some(run) = engine {
+        run.report(&mut gate);
+    }
     (gate, n)
+}
+
+/// The pinned sizes of a cause list and of its origins (W9 instrument, I4; from the last W8
+/// run, `w8f-leftovers`, before the first W9 measurement).
+fn cause_pins(name: &str) -> (u64, u64) {
+    match name {
+        "generated-namespace" => (62, 1),
+        "module-outside-dump" => (2, 2),
+        "open-in-without-file-dump" => (0, 0),
+        "import-failed" => (24, 24),
+        _ => (0, 0),
+    }
+}
+
+/// I3: the records the file's builder handed out and the first filings since the last call,
+/// compared with the dump's raw records.
+fn check_records(
+    check: &mut RecordCheck,
+    s: &Setup,
+    source: &mut StateSource<'_>,
+    key: &str,
+    gate: &mut Gate,
+) {
+    let handed = source.builder.take_handed();
+    let filings = source.take_filings();
+    let fd = source.fd.borrow();
+    check.records(&s.dump, &fd, key, &handed, gate);
+    check.filings(&s.dump, &fd, key, &filings, gate);
 }
 
 /// The open-declaration entries the origin command of a generated-namespace span added (gold's
@@ -1155,120 +1401,4 @@ fn origin_added(records: &FileRecords, causes: &Causes, key: &str, k: usize) -> 
 pub fn fault(s: &Setup, name: &str, plant: Plant, breaks: &[&str]) -> Vec<String> {
     let (gate, _) = measure(s, name, plant, false);
     gate.assert_caught(breaks)
-}
-
-/// Gold's state before each command (comparison side): the token set (`_tokensets` with
-/// `tok_add` / `tok_del`), every category's kinds (`_allkindsets` with `akind_*`, `cat_*`), the
-/// `term` kinds (`_kindsets` with `kind_*`), as `tests/gold_state.rs` keeps them; compared
-/// with the snapshot the parser receives (L1 a, b).
-pub struct GoldSide {
-    tokens: BTreeSet<String>,
-    all: BTreeSet<String>,
-    term: BTreeSet<String>,
-    changed: bool,
-    previous: Option<(EnvRef, bool, bool)>,
-}
-
-impl GoldSide {
-    /// Gold's state after the header.
-    pub fn new(records: &FileRecords, sets: &mut SetCache) -> GoldSide {
-        let h = &records.header;
-        let set = |sets: &mut SetCache, dir: &'static str, hash: &str| -> BTreeSet<String> {
-            sets.get(dir, hash).iter().cloned().collect()
-        };
-        GoldSide {
-            tokens: set(sets, "_tokensets", &h.tokenset),
-            all: set(sets, "_allkindsets", &h.allkindset),
-            term: set(sets, "_kindsets", &h.kindset),
-            changed: true,
-            previous: None,
-        }
-    }
-
-    /// Applies record `pre`'s deltas.
-    pub fn step(&mut self, pre: &super::reader::PreCommand) {
-        for t in &pre.tok_del {
-            self.changed |= self.tokens.remove(t);
-        }
-        for t in &pre.tok_add {
-            self.changed |= self.tokens.insert(t.clone());
-        }
-        for e in &pre.akind_del {
-            self.changed |= self.all.remove(e);
-        }
-        for e in &pre.akind_add {
-            self.changed |= self.all.insert(e.clone());
-        }
-        for e in &pre.kind_del {
-            self.changed |= self.term.remove(e);
-        }
-        for e in &pre.kind_add {
-            self.changed |= self.term.insert(e.clone());
-        }
-        // A category removed or added changes which entries are filed where.
-        self.changed |= !pre.cat_add.is_empty() || !pre.cat_del.is_empty();
-    }
-
-    /// Compares the snapshot `env` with gold's state. When neither side changed since the
-    /// command before (gold: no delta; the snapshot: the same token table and the same category
-    /// tables, compared by identity while the previous snapshot is held), the result of the
-    /// command before stands; otherwise both are compared in full.
-    pub fn compare(&mut self, env: &EnvRef, n: &mut Counts, gate: &mut Gate, key: &str, k: usize) {
-        let table = env.token_table();
-        n.token_table_sizes += table.len() as u64;
-        if table.is_empty() {
-            n.empty_token_tables += 1;
-        }
-        let same_env = self.previous.as_ref().is_some_and(|(prev, _, _)| {
-            prev.token_table().ptr_eq(&table) && {
-                let names = env.category_names();
-                names == prev.category_names()
-                    && names
-                        .iter()
-                        .all(|c| match (prev.category(c), env.category(c)) {
-                            (Some(a), Some(b)) => std::ptr::eq(a, b),
-                            _ => false,
-                        })
-            }
-        });
-        let (tokens_equal, kinds_equal) = match &self.previous {
-            Some((_, t, kd)) if same_env && !self.changed => (*t, *kd),
-            _ => {
-                n.snapshot_tokens_recomputed += 1;
-                let ours: BTreeSet<String> = table.values().iter().map(|t| t.to_string()).collect();
-                let tokens_equal = ours == self.tokens;
-                if !tokens_equal {
-                    let extra: Vec<&String> = ours.difference(&self.tokens).take(3).collect();
-                    let missing: Vec<&String> = self.tokens.difference(&ours).take(3).collect();
-                    gate.sample(format!(
-                        "{key} cmd {k}: snapshot tokens: extra {extra:?}, missing {missing:?}"
-                    ));
-                }
-                let mut all: BTreeSet<String> = BTreeSet::new();
-                let mut term: BTreeSet<String> = BTreeSet::new();
-                let term_name = Name::mk_simple("term");
-                for c in env.category_names() {
-                    if let Some(cat) = env.category(&c) {
-                        for kind in cat.kinds.iter() {
-                            all.insert(format!("{c}:{kind}"));
-                            if c == term_name {
-                                term.insert(kind.to_string());
-                            }
-                        }
-                    }
-                }
-                let kinds_equal = all == self.all && term == self.term;
-                if !kinds_equal {
-                    gate.sample(format!(
-                        "{key} cmd {k}: snapshot kind sets differ from gold's"
-                    ));
-                }
-                (tokens_equal, kinds_equal)
-            }
-        };
-        n.snapshot_tokens_equal += u64::from(tokens_equal);
-        n.snapshot_kinds_equal += u64::from(kinds_equal);
-        self.changed = false;
-        self.previous = Some((env.clone(), tokens_equal, kinds_equal));
-    }
 }

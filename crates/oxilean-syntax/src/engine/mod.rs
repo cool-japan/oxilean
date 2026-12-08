@@ -1,49 +1,121 @@
-//! The parser engine: the port of the primitives of `Lean/Parser/Basic.lean` and of the category
-//! machinery of `Lean/Parser/Extension.lean`.
+//! **The parser engine**: the port of the primitives of `Lean/Parser/Basic.lean` (phase 3a), of
+//! the category machinery of `Lean/Parser/Extension.lean` and the command and module parser of
+//! `Lean/Parser/Module.lean` (phase 3b), of the category antiquotation and the parsers
+//! inside quotations (phase 3c), and of the parser named on the syntax stack, `withFn` and
+//! `adaptCacheableContext` (phase 3d).
 //!
-//! # What belongs here (track `engine`)
+//! # What is here
 //!
-//! * **The primitives**: every constant that builds a parser from an information and a function
-//!   (the 81 rows of `primitives.tsv`): sequence and choice (`andthen`, `orelse`, `atomic`,
-//!   `lookahead`, `notFollowedBy`), repetition (`many`, `many1`, `sepBy`, `sepBy1`, `optional`),
-//!   nodes (`node`, `trailingNode`, `leadingNode`, `group`), the checks (`checkPrec`,
-//!   `checkLhsPrec`, `setLhsPrec`, `checkColGe`, `checkColGt`, `checkColEq`, `checkLineEq`,
-//!   `checkStackTop`, `checkTailWs`, …), the context changers (`withPosition`,
-//!   `withoutPosition`, `withForbidden`, `withoutForbidden`, `incQuotDepth`, `decQuotDepth`,
-//!   `suppressInsideQuot`, `withCache`, `withResetCache`), errors and recovery (`errorAtSavedPos`,
-//!   `setExpected`, `recover`), and the symbol parsers on top of the token reader.
-//! * **Categories**: `categoryParser`, the first-token index and the identifier behaviours
-//!   (`indexed`, `peekToken`), `leadingParser`, `trailingLoop`, `prattParser`, **longest match**
-//!   with priorities and `choice` nodes (`longestMatchFn`, `runLongestMatchParser`), and the
-//!   order of candidates.
-//! * **Antiquotations and quotations**: `mkAntiquot`, `withAntiquot`, `tokenWithAntiquot`,
-//!   splices and suffix splices, `parserOfStack`, `evalInsideQuot`.
-//! * **Environment-dependent parsers**: `withOpen`, `withOpenDecl`, `withSetOption` (they change
-//!   the uncacheable part of the context).
-//! * The **engine algebra**: the implementation of [`crate::grammar::ParserAlgebra`] with
-//!   `Parser =` [`crate::parser::Parser`], which pairs each native name's function with the
-//!   information computed by the information algebra.
+//! One module per responsibility, each primitive in one place, in Lean's order and with Lean's
+//! names in snake case:
 //!
-//! Rules of the engine study implemented here: **E0-E47**, except what the tracks `token`
-//! (E0-E5, E18) and `native` (E34, E38, E45) implement.
+//! | module | Lean | rules |
+//! |---|---|---|
+//! | [`sequence`] | `checkStackTopFn`, `andthenFn`, `nodeFn`, `trailingNodeFn`, `errorFn`, `errorAtSavedPosFn`, `checkPrecFn`, `checkLhsPrecFn`, `setLhsPrecFn`, `withResultOfFn`, `many1Unbox` | E6-E8, E21, E36, E37, E43, E46 |
+//! | [`choice`] | `mergeOrElseErrors`, `orelseFnCore` (error merging, antiquotation choice), `atomicFn`, `lookaheadFn`, `notFollowedByFn`, `tokenAntiquotFn`, `tokenWithAntiquot`, `withAntiquotFn`, `withAntiquotSuffixSpliceFn` | E9-E12, E16 |
+//! | [`repetition`] | `optionalFn`, `manyAux`, `manyFn`, `many1Fn`, `sepByFnAux`, `sepByFn`, `sepBy1Fn`, `pushNone`, `skip` | E13-E15, E17 |
+//! | [`checks`] | `checkColEqFn`, `checkColGeFn`, `checkColGtFn`, `checkLineEqFn` | E19 |
+//! | [`context`] | `dbgTraceStateFn` (its trace printed with Lean's syntax formatter, [`crate::format`]), `addQuotDepth`, `suppressInsideQuot`, `withPosition`, `withPositionAfterLinebreak`, `withoutPosition`, `withForbidden`, `mergeForbiddenTks`, `withForbiddens`, `withoutForbidden`, `setExpectedFn` | E18-E20, E40, E42, E44 |
+//! | [`recovery`] | `RecoveryContext`, `recoverFn`, `Command.skipUntil` | E17, E30 |
+//! | [`tokens`] | the token primitives on top of [`crate::token`] (`symbolNoAntiquot`, `rawCh`, `hygieneInfoFn`, `checkNoImmediateColon`, `eoiFn`, …) | E0-E5, E18, E20 |
+//! | [`functions`] | the function values of `native` leaves (`Syntax → Bool`, `Syntax → Syntax`, `Char → Bool`) | |
+//! | [`gaps`] | the not-implemented outcome, the depth guard, `categoryParser`'s shape | decisions (a), (b) |
+//! | [`category`] (3b) | `indexed`, `runLongestMatchParser`, `longestMatchStep`, `longestMatchFn`, `leadingParserAux`, `leadingParser`, `trailingLoop`, `prattParser`, `categoryParserFnImpl` (with the category antiquotation of [`quotation`] tried first at a `$`, `withAntiquotFn … acceptLhs`) | E-g, E-h |
+//! | [`quotation`] (3c) | `mkCategoryAntiquotParser` (evaluated from its `def` record), `evalParserConst`, `evalInsideQuot`, the `evalInsideQuot` wrapper of `addBuiltinParser` | E-l, E-m |
+//! | [`toolchain`] (W9 fixes GK-1, GK-2) | the parsers of the toolchain's `def` records a primitive or a hand-written parser function applies (`mkAntiquot`, `antiquotExpr`, `mkCategoryAntiquotParser`), asked for from the environment at run time and evaluated from the records | |
+//! | [`stack_parser`] (3d) | `parserOfStackFn`, `parserOfStack` (the dynamic quotation `` `(p| …) ``: the identifier on the stack resolved by `resolveParserName` and run) | E-q |
+//! | [`fnmap`] (3d) | `withFn`, `adaptCacheableContext`, the ports of the toolchain's `ParserFn → ParserFn` constants a grammar can pass to `withFn` (the others of real Lean's list: the named gap of the constant, phase 3e) | E-q |
+//! | [`scopes`] (3b) | `withNamespaces`, `withOpenDeclFnCore`, `withOpenFn`, `withOpenDeclFn`, `withSetOptionValueFnCore`, `withSetOptionFn`, `withSetOptionValueFn` (the token table is replaced, the token cache is not reset) | E-i |
+//! | [`frontend`] (3b) | [`EngineFrontend`]: `parseHeader`, `parseCommand` with its recovery loop, `mkErrorMessage`, `runParserCategory`, `ParserState.toErrorMsg` | E-j |
+//! | [`core_env`] (3b) | the toolchain environment (every parser of `import Lean, Lake` in Lean's order, scoped registrations, constants, namespaces) and the engine's compiler over it | |
+//! | [`algebra`] | [`EngineAlgebra`]: [`crate::grammar::ParserAlgebra`] with `Parser =` [`crate::parser::Parser`] | |
+//! | [`table`] | the 81 primitives with what the engine does with each and the step that owns the rest (76 implemented, 2 not implemented, 3 omitted) | E-k |
+//! | [`faults`] | planted faults (unit tests and the feature `instrument-faults` only) | |
 //!
-//! # Types this track must use
+//! The token reader (`tokenFn` with the token cache and the forbidden check, `peekToken`,
+//! `satisfyFn`, `takeWhile*`, `strAux`, `chFn`, `rawFn`, `pickNonNone`, the whitespace checks,
+//! the literal and identifier readers) is [`crate::token`]; the state, the context and the
+//! parser cache are [`crate::parser`] (with `keepTop`, `keepNewError`, `keepPrevError`,
+//! `keepLatest`, `replaceLongest` and the debug check of `withCacheFn`). The plain documentation
+//! comments (`commentBody`, `docCommentOpen`, `ifVerso`, `ifVersoModuleDocs`,
+//! `withoutVersoSyntax`) are [`crate::native::comment`]; the Verso body is a named gap of 3e.
+//! After phase 3d the table's open rows are the two primitives of 3e
+//! (`Command.versoCommentBody`, `interpolatedStrNoAntiquot`); with the hand-written parsers of
+//! `opaque.tsv` (3e) they are the only gaps left.
 //!
-//! * [`crate::parser::Parser`] with [`crate::parser::ParserInfo`]: **each primitive is built in
-//!   one place**, as one function returning a `Parser`; its information comes from the helpers
-//!   of [`crate::parser::ParserInfo`] (`andthen`, `orelse`, `node`, `optional`, …).
-//! * [`crate::parser::ParserFn`], [`crate::parser::ParserContext`] (read-only; changed through
-//!   [`crate::parser::adapt_cacheable_context_fn`] and
-//!   [`crate::parser::adapt_uncacheable_context_fn`] only) and [`crate::parser::ParserState`]
-//!   with its methods (`mk_node`, `mk_trailing_node`, the `mk_…error…` family, `restore`,
-//!   `merge_errors`).
-//! * [`crate::parser::with_cache_fn`] for the parser cache (rule E26).
-//! * [`crate::parser::ParserEnv`] for **every** access to the environment: categories and their
-//!   tables ([`crate::parser::ParserCategory`], lists newest first), parser constants, aliases,
-//!   namespaces, activation of scoped entries. The engine never sees how the environment is
-//!   stored.
-//! * [`crate::syntax::Syntax`] and [`crate::syntax::SyntaxStack`]; the antiquotation predicates
-//!   of [`crate::syntax::Syntax`].
+//! The gates of phase 3b: `tests/engine_oracle.rs` (255 cases against real Lean, 301 since
+//! phase 3d),
+//! `tests/engine_frontend.rs` (headers and commands with recovery against real Lean),
+//! `tests/study_engine.rs` (every header, command and category probe of the study fixtures,
+//! 0 differences outside the gaps listed before the run), `tests/engine_faults.rs` (planted
+//! faults), and over the gold dump the pass `context_engine` of `tests/gold_context.rs`
+//! (443,238 commands: 417,599 identical since phase 3d, 0 different, the rest named gaps of
+//! phase 3e).
+//! Phase 3c adds `tests/engine_quotations.rs` (107 cases against real Lean in `term`,
+//! `command`, `tactic` and a category of the program's own: antiquotations, splices, quotations,
+//! `evalInsideQuot`, the caches), its planted faults in `tests/engine_faults.rs`, and the cache
+//! passes of `tests/gold_context.rs` (parser cache off, token cache off, both off, each compared
+//! row by row with the run with caches on; and three planted cache faults). Phase 3d adds the
+//! oracle cases of `parserOfStack`, `withFn`, `adaptCacheableContext` and of what
+//! `dbgTraceState` prints (46 cases), their planted faults, `tests/engine_fn_types.rs` (the
+//! function values against real Lean's list of the toolchain's constants), and over the gold
+//! dump the gates "no gap outside phase 3e" and the timing gate (mean per command, slowest
+//! command) of `context_engine`.
+//!
+//! # How a grammar becomes parsers
+//!
+//! The compiler of [`crate::grammar`] is generic in the algebra. With [`EngineAlgebra`] every
+//! native constant gets its **information** from [`crate::grammar::native_info`] (written once,
+//! shared with the information algebra) and its **function** from [`algebra::native_fn`]. The
+//! `def` records of the dump (`leadingNode`, `symbol`, `ident`, `sepBy`, `nodeWithAntiquot`,
+//! `mkAntiquot`, …) are trees over the primitives and need no code here.
+//!
+//! # Decision (a): recursion depth
+//!
+//! **Lean has no depth limit of its own.** Measured with the pinned toolchain (files and outputs
+//! in the work directory of phase 3a): `parseCommand` on `#check (…(1)…)` parses 128,000 nested
+//! parentheses under `lean --run`, and the frontend (`lean file.lean`) parses 200,000 (only
+//! the elaborator stops, with "maximum recursion depth has been reached"). Lean's limit is its
+//! stack and memory.
+//!
+//! The engine recurses on the Rust stack, so it cannot match that on a default thread stack
+//! (2 MiB on the test platforms, 1 MiB on `wasm32`). The choice is **both**:
+//!
+//! * an **explicit depth limit with its own outcome**: category parsers run behind
+//!   [`gaps::depth_guard_fn`]; at [`crate::parser::ParserState::max_depth`] nesting levels the
+//!   run records [`crate::parser::EngineGap::DepthLimit`] (counted by name, never as a parse
+//!   result) instead of overflowing the stack. The default,
+//!   [`crate::parser::DEFAULT_MAX_DEPTH`] = 160, fits a default thread stack with the stack use
+//!   per level measured by `tests/engine_depth.rs` on the real chain of one level (phase 3b:
+//!   the category parser of the toolchain environment with its Pratt loop and longest match,
+//!   six shapes of nesting): at most 5,956 bytes per level in a debug build and 3,597 in a
+//!   release build (a 2 MiB stack holds 352 and 583 levels), so 160 levels use 45 % and 27 % of
+//!   it; the test requires at most half. Twice the default nesting on a 2 MiB thread ends with
+//!   the named gap, not a crash (also tested). (Phase 3a measured 2,720 / 2,128 bytes on the
+//!   chain of 3a primitives alone and had the default at 256; the real chain costs more.)
+//! * a **bigger thread stack where there is one to give**: a driver that runs the engine on a
+//!   thread with a stack of `n` bytes may raise `max_depth` in proportion (the measured bytes
+//!   per level are printed by the depth test), and a caller with a smaller stack (1 MiB on
+//!   `wasm32`) lowers it in proportion. The library itself never spawns threads (it also runs
+//!   on `wasm32`).
+//!
+//! [`crate::engine::EngineFrontend::with_max_depth`] sets the limit of every run of a
+//! frontend; [`crate::parser::ParserState::deepest`] and
+//! [`crate::api::CommandOutput::deepest`] report the nesting a run reached.
+//!
+//! # Decision (b): "not implemented" is an outcome with a name
+//!
+//! A native the engine does not implement compiles to [`gaps::not_implemented_fn`]. When a run
+//! reaches it, the state records [`crate::parser::EngineGap::NotImplemented`] with the
+//! constant's name in [`crate::parser::ParserState::gap`] and fails like an error (one
+//! `missing`, an error that says "not implemented: name") so that control unwinds. It never
+//! panics. The gap is **sticky**: no backtracking clears it (`restore`, `orelse`, `atomic`,
+//! `optional`, `many`, recovery), so a run that touched an unimplemented primitive is counted as
+//! not implemented even when an alternative succeeded afterwards (the conservative count).
+//! Callers look at the gap first: the module loop reports it in
+//! [`crate::api::CommandOutput::gap`], the comparison of the gold gates classifies such a
+//! command as `Outcome::NotImplemented` and counts it by the gap's name
+//! ([`crate::parser::EngineGap::name`]), apart from parse results and parse failures.
 //!
 //! # Points of Lean's behaviour that are easy to lose
 //!
@@ -51,6 +123,38 @@
 //!   recovered errors are those the previous candidate left (review-modes F2).
 //! * The token table is a value of the context. `open … in` replaces it together with the
 //!   environment view; the token cache is not reset by that.
-//! * Errors of alternatives merge by [`crate::parser::ParserState::merge_errors`]; the order of
-//!   merging is visible in messages.
-//! * A parser that fails leaves at least one syntax on the stack (`missing`).
+//! * Errors of alternatives merge by [`crate::parser::ParserState::merge_errors`] and
+//!   [`choice::merge_or_else_errors`]; the order of merging is visible in messages.
+//! * A parser that fails leaves at least one syntax on the stack (`missing`); `node` wraps also
+//!   on failure.
+//! * `recover'` keeps only the position and the stack of the handler's run: its caches and
+//!   `lhsPrec` are dropped, also on success.
+
+pub mod algebra;
+pub mod category;
+pub mod checks;
+pub mod choice;
+pub mod context;
+pub mod core_env;
+pub mod faults;
+pub mod fnmap;
+pub mod frontend;
+pub mod functions;
+pub mod gaps;
+pub mod quotation;
+pub mod recovery;
+pub mod repetition;
+pub mod scopes;
+pub mod sequence;
+pub mod stack_parser;
+pub mod table;
+pub mod tokens;
+pub mod toolchain;
+
+#[cfg(test)]
+mod tests;
+
+pub use algebra::{native_fn, EngineAlgebra};
+pub use frontend::EngineFrontend;
+pub use recovery::RecoveryContext;
+pub use table::{primitive_status, PrimitiveStatus, Step, PRIMITIVES};

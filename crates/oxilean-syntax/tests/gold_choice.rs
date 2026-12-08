@@ -311,12 +311,13 @@ fn run(how: InFileOrder, name: &str) -> (Gate, Counts) {
                 .unwrap_or_default();
         }
     }
-    gate.report("choice nodes", counts.nodes);
-    gate.report(
+    gate.pin("choice nodes", 9_930, counts.nodes);
+    gate.pin(
         "antiquotation choices (orelse branch order, not predicted)",
+        145,
         counts.antiquot,
     );
-    gate.report("choices below an open … in", counts.open_in);
+    gate.pin("choices below an open … in", 294, counts.open_in);
     gate.expect("choices predicted", 9_785, counts.predicted);
     gate.expect("choices predicted wrongly", 0, counts.differ);
     gate.expect(

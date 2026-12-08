@@ -11,21 +11,35 @@
 //! * `ident` with forbidden tokens (`ident_fn` under `adapt_cacheable_context_fn`): g02 lines 28, 66;
 //! * the information of `identEq` and `withFn` (`grammar::native_info`): g02 lines 31, 59; x03 W1.
 //!
+//! * the engine's primitives of phase 3a (`tests/engine/expr.rs`, compiled by the engine
+//!   algebra): `<|>` (g02 30, x03 I6), `>>` (x03 I10, g02 49, 61), `setLhsPrec` (g02 44, 45,
+//!   x03 L1), `checkPrec` (g02 64-65, x03 A3-A4), `checkColGt` / `checkColGe` with a saved
+//!   position (g02 67-68, x03 A5-A6). Their behaviour is also covered, with full states, by
+//!   the engine oracles (`tests/engine_oracle.rs`).
+//!
+//! * phase 3d (`the_class_d_lines_of_phase_3d`): the stacks are printed as the harnesses print
+//!   them, with Lean's syntax formatter (`formatStx`, `oxilean_syntax::format`): `ident` with
+//!   antiquotations (x03 I9, A1, A2, the latter two through `adaptCacheableContext`),
+//!   `leadingNode` / `trailingNode` (g02 46-47, x03 L2-L3), `withFn` (g02 60, x03 W2-W3), and
+//!   the recovery of `declId` through `Command.skipUntil` in the command category of the
+//!   toolchain environment (g02 53-56, x03 S1-S6). Planted faults
+//!   (`fault_class_d_lines_of_phase_3d`, feature `instrument-faults`): `withFn` dropping its
+//!   function breaks g02 60 and x03 W3, the formatter ignoring the width the 10 states with line
+//!   breaks, each exactly.
+//!
 //! Waiting, case by case (the phase of the plan that brings the function):
 //!
-//! * phase 3, the engine's combinators: `<|>` (g02 30, x03 I6), `>>` (x03 I10, g02 49), `ident`
-//!   with antiquotations (x03 I9, A1, A2), `setLhsPrec` and `leadingNode` / `trailingNode`
-//!   (g02 44-47, x03 L1-L3), `withFn atomicFn` / `lookaheadFn` (g02 60-61, x03 W2-W3),
-//!   `checkPrec` (g02 64-65, x03 A3-A4), `checkColGt` / `checkColGe` with a saved position
-//!   (g02 67-68, x03 A5-A6), `runParserCategory` through a `syntax` rule (g02 36);
-//! * phase 3 with the command grammar: the recovery of `declId` through `Command.skipUntil`
-//!   (`categoryParser command`, g02 53-56, x03 S1-S6);
+//! * phase 3b, `runParserCategory` through a `syntax` rule (g02 36);
 //! * phase 4, the command side: the generated kind names of `syntax`/`macro_rules` (x03 C7).
 
 mod common;
+#[path = "engine/mod.rs"]
+mod engine;
 #[path = "study/mod.rs"]
 mod study;
 
+use oxilean_syntax::engine::fnmap::{adapt_cacheable_context, with_fn_fn};
+use oxilean_syntax::format::syntax_to_string;
 use oxilean_syntax::grammar::{embedded, native_info, Value};
 use oxilean_syntax::name::Name;
 use oxilean_syntax::parser::{
@@ -55,29 +69,26 @@ enum Harness {
     X03,
 }
 
+/// A stack element as the harnesses print it: `toString (stx.formatStx none false)`, Lean's
+/// syntax formatter at width 120 (phase 3d; before it the nodes were not printed).
 fn show_stx(stx: &Syntax) -> String {
-    match stx {
-        Syntax::Missing => "<missing>".to_owned(),
-        Syntax::Ident(i) => format!("`{}", i.val),
-        Syntax::Atom(a) => format!("{:?}", a.val.to_string()),
-        Syntax::Node(_) => panic!("no node is expected from these cases: {stx:?}"),
-    }
+    syntax_to_string(stx)
 }
 
 /// Runs `p` on `input` as the harnesses do and prints the state in their format.
 fn run(h: Harness, p: &ParserFn, input: &str) -> String {
+    run_in(h, p, input, ParserModuleContext::new(Arc::new(EmptyEnv)))
+}
+
+/// [`run`] in the module context `module` (phase 3d: the toolchain environment for the lines
+/// that reach a category, as the harnesses' `{ env, options := {} }`).
+fn run_in(h: Harness, p: &ParserFn, input: &str, module: ParserModuleContext) -> String {
     let mut s = ParserState::new(input, BytePos::ZERO);
     let file = match h {
         Harness::G02 => "<input>",
         Harness::X03 => "<v>",
     };
-    run_parser_fn(
-        p,
-        InputContext::new(input, file),
-        ParserModuleContext::new(Arc::new(EmptyEnv)),
-        table(),
-        &mut s,
-    );
+    run_parser_fn(p, InputContext::new(input, file), module, table(), &mut s);
     let err = match (&s.error_msg, h) {
         (None, _) => "OK".to_owned(),
         (Some(e), Harness::G02) => format!("ERROR «{e}»"),
@@ -116,13 +127,24 @@ fn message(id: &str, line: usize) -> String {
 
 /// Checks a `«input» => state` message (g02) or `TAG «input» => state` (x03).
 fn check(h: Harness, id: &str, line: usize, p: &ParserFn, input: &str) {
+    check_with(id, line, input, run(h, p, input));
+}
+
+/// [`check`] in the toolchain environment of the engine oracles (phase 3d).
+fn check_in_toolchain(h: Harness, id: &str, line: usize, p: &ParserFn, input: &str) {
+    let module = ParserModuleContext::new(Arc::new(engine::oracle::env().env.clone()));
+    check_with(id, line, input, run_in(h, p, input, module));
+}
+
+/// The state `ours` against the message of `id` at `line` for `input`.
+fn check_with(id: &str, line: usize, input: &str, ours: String) {
     let want = message(id, line);
     let (head, state) = want.split_once(" => ").expect("a `=>` in the message");
     assert!(
         head.ends_with(&format!("«{input}»")),
         "{id}:{line}: input {head:?}"
     );
-    assert_eq!(run(h, p, input), state, "{id}:{line} «{input}»");
+    assert_eq!(ours, state, "{id}:{line} «{input}»");
 }
 
 fn ident_eq(name: &str) -> ParserFn {
@@ -280,4 +302,345 @@ fn the_information_of_ident_eq_and_with_fn() {
         )
     );
     assert_eq!(with_fn(&seq).tokens(), seq.tokens());
+}
+
+/// A parser of the engine (phase 3a), written in the case language of the engine oracles
+/// (`tests/engine/expr.rs`) and compiled from the toolchain grammar by the engine algebra.
+fn engine_parser(text: &str) -> ParserFn {
+    let expr = engine::expr::parse(text).unwrap_or_else(|e| panic!("{text}: {e}"));
+    engine::expr::eval(engine::oracle::compiler(), &expr)
+        .unwrap_or_else(|e| panic!("{text}: {e}"))
+        .into_parser()
+        .unwrap_or_else(|e| panic!("{text}: {e}"))
+        .func
+}
+
+fn prec(n: u32, p: ParserFn) -> ParserFn {
+    with_cacheable(
+        move |c| CacheableParserContext {
+            prec: n,
+            ..c.clone()
+        },
+        p,
+    )
+}
+
+fn saved(n: Option<usize>, p: ParserFn) -> ParserFn {
+    with_cacheable(
+        move |c| CacheableParserContext {
+            saved_pos: n.map(BytePos::new),
+            ..c.clone()
+        },
+        p,
+    )
+}
+
+/// The cases of class D the engine of phase 3a reaches whose stacks hold no node (the harnesses
+/// print nodes with Lean's syntax formatter): `<|>`, `>>`, `setLhsPrec` (also on a pending
+/// error), `checkPrec`, `checkColGt` / `checkColGe` with a saved position.
+#[test]
+fn the_engine_primitives_of_class_d() {
+    let g = Harness::G02;
+    let x = Harness::X03;
+    let paren_col_gt = "(andthen (symbol \"(\") (andthen (checkColGt \"checkColGt\") ident))";
+    let paren_col_ge = "(andthen (symbol \"(\") (andthen (checkColGe \"checkColGe\") ident))";
+    check(
+        g,
+        "g02_primitives",
+        30,
+        &engine_parser("(orelse (identEq `foo) (identEq `bar))"),
+        "bar",
+    );
+    check(
+        g,
+        "g02_primitives",
+        44,
+        &engine_parser("(setLhsPrec 77)"),
+        "(",
+    );
+    check(
+        g,
+        "g02_primitives",
+        49,
+        &engine_parser("(andthen (symbol \")\") (setLhsPrec 55))"),
+        "(",
+    );
+    check(
+        g,
+        "g02_primitives",
+        61,
+        &engine_parser("(andthen (symbol \"(\") (symbol \")\"))"),
+        "( ]",
+    );
+    check(
+        g,
+        "g02_primitives",
+        64,
+        &prec(100, engine_parser("(checkPrec 50)")),
+        "(",
+    );
+    check(
+        g,
+        "g02_primitives",
+        65,
+        &prec(10, engine_parser("(checkPrec 50)")),
+        "(",
+    );
+    check(
+        g,
+        "g02_primitives",
+        67,
+        &saved(Some(0), engine_parser(paren_col_gt)),
+        "(\nfoo",
+    );
+    check(
+        g,
+        "g02_primitives",
+        68,
+        &saved(None, engine_parser(paren_col_gt)),
+        "(\nfoo",
+    );
+    check(
+        x,
+        "x03_primitives",
+        21,
+        &engine_parser("(orelse (identEq `foo) ident)"),
+        "bar",
+    );
+    check(
+        x,
+        "x03_primitives",
+        25,
+        &engine_parser("(andthen (identEq `foo) (identEq `foo))"),
+        "foo foo",
+    );
+    check(
+        x,
+        "x03_primitives",
+        28,
+        &engine_parser("(andthen (setLhsPrec 5) (setLhsPrec 9))"),
+        "x",
+    );
+    check(
+        x,
+        "x03_primitives",
+        48,
+        &prec(51, engine_parser("(checkPrec 51)")),
+        "x",
+    );
+    check(
+        x,
+        "x03_primitives",
+        49,
+        &prec(52, engine_parser("(checkPrec 51)")),
+        "x",
+    );
+    check(
+        x,
+        "x03_primitives",
+        50,
+        &saved(Some(1), engine_parser(paren_col_ge)),
+        "(\nfoo",
+    );
+    check(
+        x,
+        "x03_primitives",
+        51,
+        &saved(Some(0), engine_parser(paren_col_ge)),
+        "(\nfoo",
+    );
+}
+
+/// g02 line 45: `setLhsPrecFn 77` on a state with a pending error leaves `lhsPrec` alone.
+#[test]
+fn set_lhs_prec_on_a_pending_error() {
+    let want = message("g02_primitives", 45);
+    let (_, state) = want.split_once(" => ").expect("a `=>` in the message");
+    let p = engine_parser("(setLhsPrec 77)");
+    let mut s = ParserState::new("(", BytePos::ZERO);
+    s.mk_unexpected_error("pending error", Vec::new(), true);
+    run_parser_fn(
+        &p,
+        InputContext::new("(", "<input>"),
+        ParserModuleContext::new(Arc::new(EmptyEnv)),
+        table(),
+        &mut s,
+    );
+    let stack: Vec<String> = s.stx_stack.as_slice().iter().map(show_stx).collect();
+    let err = s
+        .error_msg
+        .as_ref()
+        .map_or_else(|| "OK".to_owned(), |e| format!("ERROR «{e}»"));
+    assert_eq!(
+        format!(
+            "{err} pos={} lhsPrec={} recovered={} stack=[{}]",
+            s.pos.byte_idx(),
+            s.lhs_prec,
+            s.recovered_errors.len(),
+            stack.join(", ")
+        ),
+        state
+    );
+}
+
+/// A parser of the engine as a whole parser (information and function), in the case language.
+fn engine_parser_full(text: &str) -> oxilean_syntax::parser::Parser {
+    let expr = engine::expr::parse(text).unwrap_or_else(|e| panic!("{text}: {e}"));
+    engine::expr::eval(engine::oracle::compiler(), &expr)
+        .unwrap_or_else(|e| panic!("{text}: {e}"))
+        .into_parser()
+        .unwrap_or_else(|e| panic!("{text}: {e}"))
+}
+
+/// One line of class D: the harness, the fixture, the line of its message, the parser, the input.
+type Line = (Harness, &'static str, usize, ParserFn, &'static str);
+
+/// Phase 3d: the lines of class D whose stacks hold nodes (printed with Lean's formatter),
+/// `withFn` and `adaptCacheableContext`, and the recovery of `declId` in the command category
+/// (the lines of [`the_class_d_lines_of_phase_3d`] and of its planted faults).
+fn class_d_lines_of_phase_3d() -> Vec<Line> {
+    let g = Harness::G02;
+    let x = Harness::X03;
+    let mut lines: Vec<Line> = Vec::new();
+    // `leadingNode` / `trailingNode`.
+    let lead = engine_parser("(leadingNode `k 33 (symbol \"(\"))");
+    lines.push((g, "g02_primitives", 46, lead.clone(), "("));
+    lines.push((g, "g02_primitives", 47, lead, ")"));
+    lines.push((
+        x,
+        "x03_primitives",
+        29,
+        engine_parser("(trailingNode `k 40 0 (symbol \"+\"))"),
+        "+",
+    ));
+    lines.push((
+        x,
+        "x03_primitives",
+        30,
+        engine_parser("(andthen (leadingNode `k 12 (symbol \"(\")) (setLhsPrec 3))"),
+        "(",
+    ));
+    // `withFn`: a toolchain function (g02 60, x03 W3) and the identity `fun f => f` (x03 W2,
+    // a lambda of the file: the engine's combinator with the same function written in Rust).
+    lines.push((
+        g,
+        "g02_primitives",
+        60,
+        engine_parser("(withFn atomicFn (andthen (symbol \"(\") (symbol \")\")))"),
+        "( ]",
+    ));
+    let seq = engine_parser("(andthen (symbol \"(\") (symbol \")\"))");
+    lines.push((x, "x03_primitives", 42, with_fn_fn(|f| f, seq), "( ]"));
+    lines.push((
+        x,
+        "x03_primitives",
+        43,
+        engine_parser("(withFn lookaheadFn (symbol \"(\"))"),
+        "(",
+    ));
+    // `ident` with an antiquotation: under `incQuotDepth`, and under `adaptCacheableContext`
+    // with the quotation depth 1 and 0 (the depth is not read, rule E31).
+    lines.push((
+        x,
+        "x03_primitives",
+        24,
+        engine_parser("(incQuotDepth ident)"),
+        "$x",
+    ));
+    for (line, depth) in [(46, 1), (47, 0)] {
+        let p = adapt_cacheable_context(
+            move |c: &CacheableParserContext| CacheableParserContext {
+                quot_depth: depth,
+                ..c.clone()
+            },
+            engine_parser_full("ident"),
+        );
+        lines.push((x, "x03_primitives", line, p.func, "$x"));
+    }
+    // The recovery of `declId` (`Command.skipUntil`) in the command category.
+    let command = engine_parser("(categoryParser `command 0)");
+    for (line, input) in [
+        (53, "def 1x : Nat := 1"),
+        (54, "def a(b : Nat) := 1"),
+        (55, "def foo.{u, 1v, w} : Nat := 1"),
+        (56, "def := 1"),
+    ] {
+        lines.push((g, "g02_primitives", line, command.clone(), input));
+    }
+    for (line, input) in [
+        (33, "def 1x(y : Nat) : Nat := y"),
+        (34, "theorem 2t : True := trivial"),
+        (35, "def foo.{u, 1v} : Nat := 1"),
+        (36, "def foo.{1v w} : Nat := 1"),
+        (37, "opaque 1o : Nat"),
+        (38, "def 1x{y : Nat} : Nat := y"),
+    ] {
+        lines.push((x, "x03_primitives", line, command.clone(), input));
+    }
+    lines
+}
+
+/// Phase 3d: every line of [`class_d_lines_of_phase_3d`] prints Lean's state.
+#[test]
+fn the_class_d_lines_of_phase_3d() {
+    let lines = class_d_lines_of_phase_3d();
+    assert_eq!(lines.len(), 20, "the class-D lines of phase 3d");
+    for (h, id, line, p, input) in &lines {
+        check_in_toolchain(*h, id, *line, p, input);
+    }
+}
+
+/// Whether the state of `p` on `input` in the toolchain environment is the one of the message
+/// of `id` at `line` (the comparison of [`check_in_toolchain`] without the assertion).
+#[cfg(feature = "instrument-faults")]
+fn agrees_in_toolchain(h: Harness, id: &str, line: usize, p: &ParserFn, input: &str) -> bool {
+    let module = ParserModuleContext::new(Arc::new(engine::oracle::env().env.clone()));
+    let ours = run_in(h, p, input, module);
+    message(id, line)
+        .split_once(" => ")
+        .is_some_and(|(_, state)| state == ours)
+}
+
+/// Planted faults of the lines of phase 3d (feature `instrument-faults`): each breaks exactly
+/// the lines listed (written before the first run from the stored states), every other line
+/// holds. `WithFnDropsResult`: `withFn atomicFn` (g02 60) and `withFn lookaheadFn` (x03 W3,
+/// line 43) run their parser unchanged; the identity (x03 W2) and the quotation depth of x03 A1
+/// and A2 (not read) hold. `FormatIgnoresWidth`: the 10 states whose stacks Lean breaks at width
+/// 120 (g02 53-56, x03 S1-S6).
+#[cfg(feature = "instrument-faults")]
+#[test]
+fn fault_class_d_lines_of_phase_3d() {
+    use oxilean_syntax::engine::faults::{with_fault, EngineFault};
+    let lines = class_d_lines_of_phase_3d();
+    let expected: [(EngineFault, &[(&str, usize)]); 2] = [
+        (
+            EngineFault::WithFnDropsResult,
+            &[("g02_primitives", 60), ("x03_primitives", 43)],
+        ),
+        (
+            EngineFault::FormatIgnoresWidth,
+            &[
+                ("g02_primitives", 53),
+                ("g02_primitives", 54),
+                ("g02_primitives", 55),
+                ("g02_primitives", 56),
+                ("x03_primitives", 33),
+                ("x03_primitives", 34),
+                ("x03_primitives", 35),
+                ("x03_primitives", 36),
+                ("x03_primitives", 37),
+                ("x03_primitives", 38),
+            ],
+        ),
+    ];
+    for (fault, want) in expected {
+        let broken: Vec<(&str, usize)> = with_fault(fault, || {
+            lines
+                .iter()
+                .filter(|(h, id, line, p, input)| !agrees_in_toolchain(*h, id, *line, p, input))
+                .map(|(_, id, line, _, _)| (*id, *line))
+                .collect()
+        });
+        assert_eq!(broken, want, "{fault:?}: the lines it breaks");
+    }
 }

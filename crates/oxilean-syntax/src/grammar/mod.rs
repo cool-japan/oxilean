@@ -42,14 +42,16 @@
 //! | file | content | since |
 //! |---|---|---|
 //! | `<env>.jsonl` | one [`HeaderRecord`], then [`CategoryRecord`]s, [`RootRecord`]s, [`ParserRecord`]s, [`DefRecord`]s | v1 |
+//! | `checks/ptyped-<env>.tsv` | every constant whose type is a parser or description type or a function type ending in one (`grammardump ptyped`, columns `name module result arity class reason type`); each is a constructor, a primitive or has a record (W9; checked by `tests/dump_v2.rs`); not input to a loader | **v2 (W9)** |
 //! | `<env>.aliases.jsonl` | [`AliasRecord`]s | v1 |
 //! | `<env>.consts.jsonl` | [`ConstRecord`]s: every parser-typed constant with its module | **v2** |
 //! | `<env>.namespaces.jsonl` | [`NamespacesRecord`]s: the registered namespaces per module | **v2** |
 //! | `<env>.mappings.jsonl` | [`MappingRecord`]s: character mappings as data | **v2** |
 //! | `<env>.modules.txt` | the modules of the environment, one per line, **in import order** (the order in which Lean replays their entries) | v1 |
 //! | `<env>.tokens.txt` | the token table after import, one token per line, sorted | v1 |
-//! | `<env>.tokens.tsv` | the same with the module that adds each token ([`TOKENS_COLUMNS`]): v2 writes `builtin` for every token of the builtin token table, otherwise the first module (in import order) with a global token entry for it; scoped token entries are not listed (each is a token of a scoped parser entry of the same module and namespace, checked by `grammardump stokens`) | v1 |
+//! | `<env>.tokens.tsv` | the same with the module that adds each token ([`TOKENS_COLUMNS`]): v2 writes `builtin` for every token of the builtin token table, otherwise the first module (in import order) with a global token entry for it, and `builtin` again for a token without such an entry (`GD/Env.lean`, `tokModule`; the shipped `core` dump has none: its `builtin` tokens are exactly `core.builtin-tokens.txt`); scoped token entries are not listed (each is a token of a scoped parser entry of the same module and namespace, checked by `grammardump stokens`) | v1 |
 //! | `<env>.defs.txt` | the names of the `def` records of `<env>.jsonl` | v1 |
+//! | `core.builtin-tokens.txt` | the token table `Lean.Parser.parseHeader` starts from, `getTokenTable (← mkEmptyEnvironment)` (the builtin token table), one token per line, sorted (`grammardump builtintokens`, no import; shipped, [`embedded::builtin_tokens`]) | **v2 (W9 instrument 2)** |
 //! | `local/<path>.jsonl` | per-file dump of the source file `<path>.lean`: one [`HeaderRecord`], then the records of what the file itself registers (in format 2 also its `const` and `namespaces` records when made in full mode) | v1 |
 //! | `primitives.tsv`, `opaque.tsv`, `categories.tsv` | summaries ([`PRIMITIVES_COLUMNS`], [`OPAQUE_COLUMNS`], [`CATEGORIES_COLUMNS`]), written by `grammardump summaries` from the records; not input to a loader | v1 (v2: no `kind` column in `primitives.tsv`) |
 //!
@@ -148,6 +150,7 @@ pub mod filing;
 mod info_algebra;
 mod loader;
 pub mod natives;
+mod natives_toml;
 mod records;
 mod tree;
 
@@ -157,13 +160,15 @@ mod tests;
 pub use compile::{
     AliasDef, CompileError, ConstDef, ConstSource, FnValue, GrammarCompiler, ParserAlgebra, Value,
 };
-pub use compiler::{Compiler, CompilerParts, DESCR_CONSTS};
+pub use compiler::{Compiler, CompilerParts, OwnsConst, DESCR_CONSTS};
 pub use filing::{add_parser, filing, Filing};
 pub use info_algebra::{InfoAlgebra, ParserSummary};
 pub use loader::{Grammar, GrammarLayer, LayerKind, ParserEntry, ParserKey};
 pub use natives::{
-    native_function, native_info, native_spec, HasInfo, NativeFunction, NativeOrigin, NativeParam,
-    NativeSpec, ParamKind, NATIVES, NATIVE_FUNCTIONS, OMITTED_PRIMITIVES,
+    is_record_lambda, native_function, native_info, native_spec, parser_fn_map_function,
+    parser_fn_map_unported, HasInfo, NativeFunction, NativeOrigin, NativeParam, NativeSpec,
+    ParamKind, NATIVES, NATIVE_FUNCTIONS, OMITTED_PRIMITIVES, PARSER_FN_MAPS,
+    PARSER_FN_MAPS_UNPORTED,
 };
 pub use records::{
     AliasRecord, CategoryRecord, ConstRecord, DefBody, DefRecord, DumpFallbacks, DumpRunError,

@@ -116,7 +116,7 @@ fn module_order_equals_lean() {
             first_diff,
         ]);
     }
-    gate.report("files", files);
+    gate.pin("files", 45, files);
     gate.expect("files whose module order equals Lean's", files, equal);
     gate.finish();
 }

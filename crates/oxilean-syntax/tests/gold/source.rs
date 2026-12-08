@@ -33,12 +33,13 @@
 //! one gold names later came in through an activation and is checked like an imported one; one
 //! gold names **before** its registering command would refute the rule (counted).
 
-use super::builder::{CompiledParsers, InfoPlant};
+use super::builder::{CompiledParsers, InfoPlant, RecordOrigin};
 use super::dump::{spec_of, DumpRoot, FileDump, RawParser, Resolution, Source};
+use super::headers::{BuiltHeader, HeaderCache, HeaderEntry, HeaderMode};
 use super::reader::{split_entry, GoldHeader, PreCommand, SetCache};
 use oxilean_syntax::env::{
-    ActiveParser, ConstTable, ContextTracker, Declarations, EntryScope, EntryTier, OrderedState,
-    ParserConstInfo, Placed, ScopedIndex, ScopedItem, StateEnv,
+    ActiveParser, CategoryDecl, ConstTable, ContextTracker, Declarations, EntryScope, EntryTier,
+    OrderedState, ParserConstInfo, Placed, ScopedIndex, ScopedItem, StateEnv,
 };
 use oxilean_syntax::grammar::Record;
 use oxilean_syntax::module::ModuleOrder;
@@ -264,6 +265,11 @@ pub struct StateSource<'d> {
     pub last_check: ActivationCheck,
     /// The scoped activations of the snapshots that failed to build a parser (R18).
     pub activation_failures: Arc<std::sync::atomic::AtomicU64>,
+    /// Entries filed since the last [`StateSource::take_filings`] whose record had not been
+    /// looked up in a state's tables yet (I3).
+    new_filings: Vec<(RecordOrigin, Name, Name)>,
+    /// The file's own records already looked up (I3).
+    file_filed: Arc<std::collections::HashSet<(Name, Name)>>,
 }
 
 impl<'d> StateSource<'d> {
@@ -368,31 +374,133 @@ impl<'d> StateSource<'d> {
             filing_failures: 0,
             last_check: ActivationCheck::default(),
             activation_failures: Arc::default(),
+            new_filings: Vec::new(),
+            file_filed: Arc::default(),
         };
-        for cat in &header.categories {
-            src.add_category(cat);
-        }
-        for entry in sets.get("_allkindsets", &header.allkindset).iter() {
-            src.insert_header(entry);
-        }
+        // The header state (I5): from the pass's cache of header states when one with the same
+        // categories and entries in the same order was built, re-stamped with this file's times.
+        let categories: Vec<(Name, CategoryDecl)> = header
+            .categories
+            .iter()
+            .map(|cat| src.category_decl(cat))
+            .collect();
+        let entries: Vec<HeaderEntry> = sets
+            .get("_allkindsets", &header.allkindset)
+            .iter()
+            .filter_map(|entry| src.resolve_header(entry))
+            .collect();
+        let mut cache = std::mem::replace(&mut sets.headers, HeaderCache::new(HeaderMode::Off, 0));
+        let built = cache.serve(
+            &categories,
+            &entries,
+            (&header.allkindset, &header.tokenset),
+            &mut || {
+                let mut fresh = src.clone();
+                for (name, decl) in &categories {
+                    fresh.state.add_category(name.clone(), decl.clone());
+                }
+                for e in &entries {
+                    fresh.file_entry(e.tier, &e.cat, &e.decl, e.leading, e.prio);
+                }
+                src.new_filings.append(&mut fresh.new_filings);
+                BuiltHeader {
+                    state: fresh.state,
+                    filing_failures: fresh.filing_failures,
+                }
+            },
+        );
+        sets.headers = cache;
+        src.state = built.state;
+        src.filing_failures += built.filing_failures;
         src
     }
 
-    /// The gold key of the file.
-    pub fn key(&self) -> &str {
-        &self.key
+    /// The digest of what the header build gives the file (I5, the proof gate of the header
+    /// cache): the entries in order (time, category, declaration, leading, priority, and the
+    /// information: first tokens, collected tokens, kinds), the token table and counts, the
+    /// kinds, the categories with their declarations and table lists, the active scopes, the
+    /// scoped index (namespaces, places, items), the filing failures and the constants (every
+    /// constant of `env` looked up in the table, and the file's own).
+    pub fn header_digest(&self, env: &[(Name, ParserConstInfo)]) -> u64 {
+        let mut h = DefaultHasher::new();
+        let st = &self.state;
+        for (tier, a) in st.entries() {
+            (format!("{tier:?}"), &a.cat, &a.decl, a.leading, a.prio).hash(&mut h);
+            let info = &a.parser.info;
+            format!("{:?}", info.first_tokens).hash(&mut h);
+            for t in info.tokens() {
+                t.to_string().hash(&mut h);
+            }
+            let mut kinds: Vec<String> = info.kinds().iter().map(|k| k.to_string()).collect();
+            kinds.sort();
+            kinds.hash(&mut h);
+        }
+        st.token_table().values().hash(&mut h);
+        st.token_counts().hash(&mut h);
+        let mut kinds: Vec<(String, u32)> = st
+            .kind_counts()
+            .iter()
+            .map(|(k, n)| (k.to_string(), *n))
+            .collect();
+        kinds.sort();
+        kinds.hash(&mut h);
+        for (name, decl) in st.categories() {
+            (name, format!("{decl:?}")).hash(&mut h);
+        }
+        for (name, cat) in st.tables() {
+            name.hash(&mut h);
+            let t = &cat.tables;
+            let names = |l: &[oxilean_syntax::parser::TableEntry]| -> Vec<String> {
+                l.iter().map(|e| e.decl_name.to_string()).collect()
+            };
+            let mut lists: Vec<(String, Vec<String>)> = Vec::new();
+            for (k, l) in t.leading_table.iter() {
+                lists.push((format!("L{k}"), names(l)));
+            }
+            for (k, l) in t.trailing_table.iter() {
+                lists.push((format!("T{k}"), names(l)));
+            }
+            lists.sort();
+            lists.hash(&mut h);
+            names(&t.leading_parsers).hash(&mut h);
+            names(&t.trailing_parsers).hash(&mut h);
+            let mut kinds: Vec<String> = cat.kinds.iter().map(|k| k.to_string()).collect();
+            kinds.sort();
+            kinds.hash(&mut h);
+        }
+        st.active_scopes().hash(&mut h);
+        for ns in self.scoped.namespaces() {
+            ns.hash(&mut h);
+            for p in self.scoped.entries(ns) {
+                (p.module, p.index, format!("{:?}", p.item)).hash(&mut h);
+            }
+        }
+        self.filing_failures.hash(&mut h);
+        self.unresolved.hash(&mut h);
+        for (name, _) in env {
+            (name, self.consts.get(name).map(|i| format!("{i:?}"))).hash(&mut h);
+        }
+        for (name, info) in self.own_consts.iter() {
+            (name, format!("{info:?}")).hash(&mut h);
+        }
+        h.finish()
     }
 
-    /// Adds a gold category with its declaration from the dump (`addParserCategory`; every
-    /// category gold names has a record, gate 2).
-    fn add_category(&mut self, cat: &str) {
+    /// The declaration of a gold category from the dump (`addParserCategory`; every category
+    /// gold names has a record, gate 2).
+    fn category_decl(&self, cat: &str) -> (Name, CategoryDecl) {
         let name = Name::from_display(cat).expect("a category");
         let decl = self
             .fd
             .borrow()
             .category_decl(&name)
             .unwrap_or_else(|| panic!("category {cat} has no record in the dump"));
-        self.state.add_category(name, decl);
+        (name, decl)
+    }
+
+    /// The gold key of the file.
+    pub fn key(&self) -> &str {
+        &self.key
     }
 
     /// The position of a module in the file's order (unknown modules after every known one).
@@ -404,30 +512,64 @@ impl<'d> StateSource<'d> {
     /// and the entry is not filed.
     fn file_entry(&mut self, tier: EntryTier, cat: &Name, decl: &Name, leading: bool, prio: u32) {
         match self.builder.parser(cat, decl) {
-            Ok(parser) => self
-                .state
-                .insert(
-                    tier,
-                    ActiveParser {
-                        cat: cat.clone(),
-                        decl: decl.clone(),
-                        leading,
-                        prio,
-                        parser,
-                    },
-                )
-                .unwrap_or_else(|e| panic!("{}: {e}", self.key)),
+            Ok(parser) => {
+                self.state
+                    .insert(
+                        tier,
+                        ActiveParser {
+                            cat: cat.clone(),
+                            decl: decl.clone(),
+                            leading,
+                            prio,
+                            parser,
+                        },
+                    )
+                    .unwrap_or_else(|e| panic!("{}: {e}", self.key));
+                if let Some(origin) = self.builder.origin(cat, decl) {
+                    let looked_up = match origin {
+                        RecordOrigin::File => {
+                            self.file_filed.contains(&(cat.clone(), decl.clone()))
+                        }
+                        o => self.builder.base().was_filed(o, cat, decl),
+                    };
+                    if !looked_up {
+                        self.new_filings.push((origin, cat.clone(), decl.clone()));
+                    }
+                }
+            }
             Err(_) => self.filing_failures += 1,
         }
     }
 
-    fn insert_header(&mut self, entry: &str) {
+    /// The first filings since the last call (each record once per pass, a file's own once per
+    /// file), looked up in the current state's tables: (origin, category, declaration, where
+    /// the tables hold it). Called by the measuring path only, so that a fork's filings (the
+    /// removal check's) mark nothing.
+    pub fn take_filings(&mut self) -> Vec<(RecordOrigin, Name, Name, Option<String>)> {
+        let pending = std::mem::take(&mut self.new_filings);
+        let mut out = Vec::new();
+        for (origin, cat, decl) in pending {
+            let first = match origin {
+                RecordOrigin::File => {
+                    Arc::make_mut(&mut self.file_filed).insert((cat.clone(), decl.clone()))
+                }
+                o => self.builder.base().first_filing(o, &cat, &decl),
+            };
+            if first {
+                let at = super::reference::filed_in_state(&self.state, &cat, &decl);
+                out.push((origin, cat, decl, at));
+            }
+        }
+        out
+    }
+
+    fn resolve_header(&mut self, entry: &str) -> Option<HeaderEntry> {
         let (cat, decl) = split_entry(entry);
         let cat = Name::from_display(cat).expect("a category");
         let decl = Name::from_display(decl).expect("a name");
         let Some(r) = self.fd.borrow_mut().resolve(&cat, &decl, Resolution::Decl) else {
             self.unresolved += 1;
-            return;
+            return None;
         };
         let spec = r.spec.as_ref().expect("a registration");
         let reg_index = spec.reg_index.unwrap_or(0);
@@ -447,7 +589,15 @@ impl<'d> StateSource<'d> {
                 reg_index,
             }
         };
-        self.file_entry(tier, &cat, &decl, spec.leading, spec.prio);
+        let origin = self.builder.origin(&cat, &decl);
+        Some(HeaderEntry {
+            tier,
+            cat,
+            decl,
+            leading: spec.leading,
+            prio: spec.prio,
+            origin,
+        })
     }
 
     /// After command `k` (lines `line ..= end_line`) was answered: every in-file scoped entry
@@ -560,7 +710,8 @@ impl<'d> StateSource<'d> {
             (2u8, cat).hash(&mut h);
         }
         for cat in &pre.cat_add {
-            self.add_category(cat);
+            let (name, decl) = self.category_decl(cat);
+            self.state.add_category(name, decl);
             (3u8, cat).hash(&mut h);
         }
         for entry in &pre.akind_add {
@@ -623,6 +774,28 @@ impl<'d> StateSource<'d> {
         check.wrong = pending.iter().filter(|ns| !added_ns.contains(ns)).count() as u64;
         self.last_check = check;
         h.finish()
+    }
+
+    /// A snapshot over the current state whose scoped index is `scoped` and whose activated
+    /// namespaces are `active` (the planted fault of the `open … in` reference only).
+    pub fn snapshot_with_scoped(
+        &self,
+        tracker: &ContextTracker,
+        active: &[Name],
+        scoped: Arc<ScopedIndex>,
+    ) -> EnvRef {
+        let mut state = self.state.clone();
+        state.set_active_scopes(active.iter().cloned().collect());
+        let mut env = StateEnv::new(
+            state,
+            scoped,
+            tracker.namespaces().clone(),
+            self.consts.clone(),
+            self.main_module.clone(),
+            self.builder.clone(),
+        );
+        env.decls = Some(tracker.declarations().clone());
+        Arc::new(env.with_activation_failures(self.activation_failures.clone()))
     }
 
     /// The environment snapshot over the current state with the tracker's namespaces and

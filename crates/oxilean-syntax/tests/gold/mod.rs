@@ -11,6 +11,9 @@
 //! * [`builder`]: the parsers of the driver's entries, information compiled from their records.
 //! * [`source`]: the driver's environment (ordered state, constants, in-file registrations).
 //! * [`report`]: the names and pins of the expectations of the task-2.2 gates.
+//! * [`reference`]: the independent references of the information the driver files (each
+//!   record's tokens, first tokens and filing against the dump's raw record; the entries an
+//!   `open … in` activates against the dump's scoped records; W9 instrument, I1 and I3).
 //! * [`table`]: result tables (one row per file, one summary per gate) in `OXILEAN_SYNTAX_OUT`.
 //! * [`scoped`]: the scoped tokens an `open` inside a command activates (gold's state does not
 //!   reflect `… in` opens); gold's `open` strings for the library's `resolve_namespace`.
@@ -19,7 +22,10 @@
 //!   command, the environment snapshot, the stand-in parser, the Verso reading).
 //! * [`gates`]: the gates of task 2.2 (cause lists, the measuring pass, planted faults);
 //!   [`dynquot`]: the dynamic-quotation gate.
+//! * [`headers`]: the header states of a pass, cached by what determines them (I5).
 //! * [`sources`]: the corpus sources (`MATHLIB4_ROOT`) as Lean parses them (`crlfToLf`).
+//! * [`timing`]: the snapshot timing pass with the comparison of the incremental state against
+//!   the state rebuilt from its entries.
 //!
 //! # Adding a gate
 //!
@@ -38,13 +44,19 @@ pub mod choice;
 pub mod context;
 pub mod dump;
 pub mod dynquot;
+pub mod engine;
 pub mod gates;
+pub mod headers;
+pub mod positions;
 pub mod reader;
+pub mod reference;
 pub mod report;
 pub mod scoped;
+pub mod side;
 pub mod source;
 pub mod sources;
 pub mod table;
+pub mod timing;
 
 use oxilean_syntax::module::Import;
 use oxilean_syntax::name::Name;

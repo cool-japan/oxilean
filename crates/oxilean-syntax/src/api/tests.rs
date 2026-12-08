@@ -23,6 +23,8 @@ impl CommandParser for Lines {
             syntax: header,
             state: ModuleParserState::default(),
             messages: Vec::new(),
+            gap: None,
+            deepest: 0,
         }
     }
 
@@ -37,6 +39,8 @@ impl CommandParser for Lines {
                 syntax: mk_eoi(state.pos),
                 state: *state,
                 messages: Vec::new(),
+                gap: None,
+                deepest: 0,
             };
         }
         let (line, next) = line_at(input, state.pos);
@@ -67,6 +71,8 @@ impl CommandParser for Lines {
             syntax,
             state,
             messages,
+            gap: None,
+            deepest: 0,
         }
     }
 }

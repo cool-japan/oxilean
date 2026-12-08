@@ -13,6 +13,20 @@ pub fn is_whitespace(c: char) -> bool {
     c == ' ' || c == '\t' || c == '\r' || c == '\n'
 }
 
+/// `String.trimAscii` (`Init/Data/String/TakeDrop.lean`): the string without leading and
+/// trailing [`is_whitespace`] characters (**not** form feed, unlike Rust's `str::trim_ascii`).
+/// The one port of it in the crate (the W9 gatekeeper's fix GK-12): the token functions, the
+/// information of the combinators, the grammar compiler and the command side all use it.
+pub fn trim_ascii(s: &str) -> &str {
+    s.trim_matches(is_whitespace)
+}
+
+/// `String.trimAsciiEnd` (`Init/Data/String/Slice/Pattern.lean`, line 715): drops
+/// [`is_whitespace`] characters at the end.
+pub fn trim_ascii_end(s: &str) -> &str {
+    s.trim_end_matches(is_whitespace)
+}
+
 /// `Char.isDigit`: `0`-`9`.
 pub fn is_digit(c: char) -> bool {
     c.is_ascii_digit()

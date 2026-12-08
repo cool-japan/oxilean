@@ -104,8 +104,11 @@ fn the_native_table_covers_the_dump() {
     }
     assert!(problems.is_empty(), "{problems:#?}");
     assert_eq!(prims.rows.len(), 81);
-    assert_eq!(opaque.rows.len(), 13);
-    assert_eq!(NATIVES.len(), 78 + 13);
+    // 13 until W9; 77 since the dump has a `def` record for every parser-typed constant (64
+    // hand-written parsers of the Verso, HTML and TOML grammars that no registered parser
+    // reaches).
+    assert_eq!(opaque.rows.len(), 77);
+    assert_eq!(NATIVES.len(), 78 + 77);
     assert!(NATIVE_FUNCTIONS
         .iter()
         .all(|f| native_function(f.id).is_some()));

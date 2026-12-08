@@ -20,7 +20,7 @@
 
 use crate::filemap::{FileMap, Position};
 use crate::name::Name;
-use crate::parser::{InputContext, ParserModuleContext};
+use crate::parser::{EngineGap, InputContext, ParserModuleContext};
 use crate::syntax::{BytePos, SourceInfo, Syntax, SyntaxNodeKind};
 use std::fmt;
 use std::sync::OnceLock;
@@ -138,6 +138,14 @@ pub struct CommandOutput {
     pub state: ModuleParserState,
     /// The messages of this command, in the order Lean reports them.
     pub messages: Vec<Message>,
+    /// **Not Lean's**: where the engine left Lean's behaviour while parsing this command (a
+    /// primitive it does not implement, by name, or its depth limit; decisions (a) and (b) of
+    /// [`crate::engine`]). A command with a gap is not a parse result: comparisons count it as
+    /// not implemented, by [`EngineGap::name`].
+    pub gap: Option<EngineGap>,
+    /// **Not Lean's**: the deepest nesting of category parsers the runs for this command
+    /// reached ([`crate::parser::ParserState::deepest`]); 0 for a parser that does not count.
+    pub deepest: usize,
 }
 
 /// **The parser, one command at a time** (`Lean.Parser.parseHeader`, `Lean.Parser.parseCommand`).

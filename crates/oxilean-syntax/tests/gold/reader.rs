@@ -302,6 +302,8 @@ pub struct SetCache {
     cached: VecDeque<CachedSet>,
     /// Sets read from disk.
     pub reads: usize,
+    /// The header states of the pass (W9 instrument, I5), keyed by what determines them.
+    pub headers: super::headers::HeaderCache,
 }
 
 impl SetCache {
@@ -312,6 +314,10 @@ impl SetCache {
             capacity,
             cached: VecDeque::new(),
             reads: 0,
+            headers: super::headers::HeaderCache::new(
+                super::headers::HeaderMode::Keyed,
+                super::headers::HEADER_CACHE_CAPACITY,
+            ),
         }
     }
 

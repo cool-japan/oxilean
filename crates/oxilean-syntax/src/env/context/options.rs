@@ -5,8 +5,8 @@
 use super::{ContextTracker, ElabIssue};
 use crate::name::Name;
 use crate::parser::{DataValue, Options};
-use crate::syntax::{kinds, Syntax};
-use crate::token::classes::is_whitespace;
+use crate::syntax::lit::{is_nat_lit, is_str_lit};
+use crate::syntax::Syntax;
 use std::sync::OnceLock;
 
 /// The name of the option `doc.verso`.
@@ -41,79 +41,15 @@ pub fn module_doc_is_verso(options: &Options) -> bool {
     }
 }
 
-/// `Syntax.isNatLit?`: the value of a `num` literal node (decimal, `0x`, `0b`, `0o`).
-fn nat_lit(stx: &Syntax) -> Option<u64> {
-    let text = stx.is_lit(kinds::num_lit())?;
-    let (digits, radix) = if let Some(r) = text.strip_prefix("0x").or(text.strip_prefix("0X")) {
-        (r, 16)
-    } else if let Some(r) = text.strip_prefix("0b").or(text.strip_prefix("0B")) {
-        (r, 2)
-    } else if let Some(r) = text.strip_prefix("0o").or(text.strip_prefix("0O")) {
-        (r, 8)
-    } else {
-        (text, 10)
-    };
-    u64::from_str_radix(digits, radix).ok()
-}
-
-/// `Syntax.isStrLit?`: the value of a `str` literal node (`decodeStrLit`: the escapes `\\`,
-/// `\"`, `\'`, `\n`, `\t`, `\r`, `\xHH`, `\u{H…}` and the string gap `\` whitespace).
-fn str_lit(stx: &Syntax) -> Option<String> {
-    let text = stx.is_lit(kinds::str_lit())?;
-    let inner = text.strip_prefix('"')?.strip_suffix('"')?;
-    let mut out = String::new();
-    let mut chars = inner.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next()? {
-            '\\' => out.push('\\'),
-            '"' => out.push('"'),
-            '\'' => out.push('\''),
-            'n' => out.push('\n'),
-            't' => out.push('\t'),
-            'r' => out.push('\r'),
-            'x' => {
-                let hex: String = [chars.next()?, chars.next()?].iter().collect();
-                out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
-            }
-            'u' => {
-                if chars.next()? != '{' {
-                    return None;
-                }
-                let mut hex = String::new();
-                loop {
-                    match chars.next()? {
-                        '}' => break,
-                        h => hex.push(h),
-                    }
-                }
-                out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
-            }
-            // `decodeStringGap`: a gap starts with a whitespace character and skips every
-            // following one, with `Char.isWhitespace` (space, tab, CR, LF: a no-break space
-            // ends the gap and stays in the value).
-            w if is_whitespace(w) => {
-                while chars.peek().copied().is_some_and(is_whitespace) {
-                    chars.next();
-                }
-            }
-            _ => return None,
-        }
-    }
-    Some(out)
-}
-
-/// `optionValueToDataValue?` (parse time, `set_option … in` of every level): a string literal
-/// is a String, a numeral a Nat, the atom `true`/`false` a Bool; anything else `None` (the
-/// option is left unchanged while parsing).
+/// `optionValueToDataValue?` (`Parser/Extension.lean`, lines 724-729; parse time, `set_option …
+/// in` of every level): a string literal is a String (`isStrLit?`), a numeral a Nat
+/// (`isNatLit?`), the atom `true`/`false` a Bool; anything else `None` (the option is left
+/// unchanged while parsing). The decoders are [`crate::syntax::lit`]'s.
 pub fn option_value_to_data_value(val: &Syntax) -> Option<DataValue> {
-    if let Some(s) = str_lit(val) {
+    if let Some(s) = is_str_lit(val) {
         return Some(DataValue::OfString(s));
     }
-    if let Some(n) = nat_lit(val) {
+    if let Some(n) = is_nat_lit(val) {
         return Some(DataValue::OfNat(n));
     }
     match val {
@@ -147,9 +83,9 @@ impl ContextTracker {
         if name.is_anonymous() {
             return;
         }
-        let value = if let Some(s) = str_lit(val) {
+        let value = if let Some(s) = is_str_lit(val) {
             Some(DataValue::OfString(s))
-        } else if let Some(n) = nat_lit(val) {
+        } else if let Some(n) = is_nat_lit(val) {
             Some(DataValue::OfNat(n))
         } else {
             match val {

@@ -325,7 +325,10 @@ pub fn initial_options(key: &str, mode: &str) -> Options {
     if super::reader::is_mathlib_key(key) {
         o = b(&o, "pp.unicode.fun", true);
         o = b(&o, "autoImplicit", false);
-        o = o.set(Name::dotted("maxSynthPendingDepth"), DataValue::OfNat(3));
+        o = o.set(
+            Name::dotted("maxSynthPendingDepth"),
+            DataValue::OfNat(oxilean_syntax::syntax::lit::Nat::from(3)),
+        );
     } else if key.starts_with("Cli/") {
         o = b(&o, "experimental.module", true);
     }
@@ -743,6 +746,8 @@ impl CommandParser for StandIn {
             syntax: Syntax::Missing,
             state: ModuleParserState::default(),
             messages: Vec::new(),
+            gap: None,
+            deepest: 0,
         }
     }
 
@@ -756,6 +761,8 @@ impl CommandParser for StandIn {
             syntax: Syntax::Missing,
             state: *state,
             messages: Vec::new(),
+            gap: None,
+            deepest: 0,
         }
     }
 }
@@ -838,6 +845,8 @@ impl CommandParser for EchoParser {
                 leading_start_pos: None,
             },
             messages: Vec::new(),
+            gap: None,
+            deepest: 0,
         }
     }
 }
@@ -867,8 +876,22 @@ impl Outcome {
     }
 }
 
-/// Classifies a parser's output for command `k` against gold's record (comparison side).
+/// The name a not-implemented outcome is counted by (decision (b) of the engine): the gap's
+/// name ([`oxilean_syntax::parser::EngineGap::name`]), or `stand-in` for an output that has no
+/// gap but answers nothing (the stand-in parser).
+pub fn not_implemented_name(out: &CommandOutput) -> String {
+    out.gap
+        .as_ref()
+        .map_or_else(|| "stand-in".to_owned(), |gap| gap.name())
+}
+
+/// Classifies a parser's output for command `k` against gold's record (comparison side). An
+/// output with an engine gap is not implemented, whatever its tree (decision (b) of the
+/// engine); so is an output without tree, message or progress.
 pub fn classify(out: &CommandOutput, before: &ModuleParserState, oracle: &Oracle) -> Outcome {
+    if out.gap.is_some() {
+        return Outcome::NotImplemented;
+    }
     if matches!(out.syntax, Syntax::Missing)
         && out.messages.is_empty()
         && out.state.pos == before.pos

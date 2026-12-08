@@ -22,6 +22,13 @@ never freed, so a process that loops over files grows by a few GB per file):
       outside the v2 vocabulary (an `expr` leaf would remain): the files are written, but are not
       a valid v2 dump.
 
+  grammardump ptyped --import M1,M2 --out FILE.tsv --prims primitives.txt
+                     [--exclude-modules LOWER.modules.txt]
+      every parser-typed constant of the environment (type `Parser`, `TrailingParser`,
+      `ParserDescr`, `TrailingParserDescr`, or a function type ending in one of them), found
+      independently of the dump's walk, with the dump's classification (`GD/PTyped.lean`); the
+      check that the dump has a record (or a native-table entry) for each.
+
   grammardump order  --import M1,M2 --out FILE.tsv --dump DIR/<env>.jsonl [--variant V]
       check (a) of the v2 work: whether (tier, module order, reg_index) of the dump's parser
       records reproduces the order of the entries in Lean's real category tables. V (negative
@@ -49,6 +56,19 @@ never freed, so a process that loops over files grows by a few GB per file):
       replaces declarations by placeholders, so its constants and namespaces are not Lean's); use
       `--mode full` when they are needed.
 
+  grammardump builtintokens --out FILE
+      the token table `Lean.Parser.parseHeader` starts from: `getTokenTable` of
+      `mkEmptyEnvironment`, which is the builtin token table (the tokens of every builtin parser of
+      the toolchain, registered by the module initializers), sorted, one per line. No module is
+      imported (`--import` is not read); `parseHeader` adds the tokens of `Module.header` to it
+      (`Module.updateTokens`). Shipped as `data/core.builtin-tokens.txt` of the crate.
+
+  grammardump signatures --import M1,M2 --out FILE.jsonl --prims primitives.txt [--exclude-modules L]
+      the binders of every constant whose type ends in `Parser` / `TrailingParser`: binder info,
+      whether a parameter is a parser or a proof, its printed type, its `optParam` default walked
+      in the vocabulary of the walk (earlier parameters as `param` leaves), its `autoParam` tactic
+      (GD.Signatures). Shipped as `data/core.signatures.jsonl` of the crate (`--import Lean,Lake`).
+
   grammardump summaries --out ROOT --prims primitives.txt
       the summary tables `primitives.tsv`, `opaque.tsv`, `categories.tsv` of the dump root ROOT,
       computed from its records (`core.*`, `mathlib.*`, `local/**`; no environment is imported).
@@ -63,6 +83,8 @@ import GD.File
 import GD.Check
 import GD.Summaries
 import GD.Decls
+import GD.PTyped
+import GD.Signatures
 open Lean GD
 
 structure Args where
@@ -134,9 +156,12 @@ def main (argv : List String) : IO UInt32 := do
   | "decls" =>
     dumpDecls { imports := a.imports, out := a.out, tag := a.tag,
                 excludeModules := a.exclMods.map (·), command := " ".intercalate argv }
+  | "ptyped" => listParserTyped a.imports a.out a.prims (a.exclMods.map (·))
+  | "signatures" => dumpSignatures a.imports a.out a.prims (a.exclMods.map (·))
   | "order" => orderCheck a.imports a.dump a.out (a.variant.getD "reg_index")
   | "stokens" => scopedTokensCheck a.imports a.out
   | "summaries" => Summaries.writeSummaries a.out a.prims
+  | "builtintokens" => dumpBuiltinTokens a.out; return 0
   | "file" =>
     -- one file per process (memory rule of 2026-11-30): an imported environment is never freed,
     -- so a process that loops over files grows by a few GB per file

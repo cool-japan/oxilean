@@ -14,17 +14,8 @@ use crate::name::Name;
 use crate::parser::{FirstTokens, KindSet, ParserInfo};
 use std::sync::Arc;
 
-/// Lean's `Char.isWhitespace`: the characters `String.trimAscii` removes (space, tab, carriage
-/// return, line feed; **not** form feed, unlike Rust's `str::trim_ascii`).
-pub fn is_lean_whitespace(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\r' | '\n')
-}
-
-/// `String.trimAscii`: the string without leading and trailing [`is_lean_whitespace`]
-/// characters.
-pub fn trim_ascii(s: &str) -> &str {
-    s.trim_matches(is_lean_whitespace)
-}
+/// `String.trimAscii` ([`crate::token::classes::trim_ascii`], its one port in the crate).
+pub use crate::token::classes::trim_ascii;
 
 /// `{}`: the default information (nothing collected, first tokens `unknown`).
 pub fn default_info() -> ParserInfo {

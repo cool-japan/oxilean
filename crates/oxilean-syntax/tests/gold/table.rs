@@ -72,7 +72,14 @@ pub struct Check {
     pub expected: Option<u64>,
     /// The measured number.
     pub measured: u64,
+    /// A reported count pinned by [`Gate::pin`] (W9 instrument, I4): a deterministic number the
+    /// pass reports that must not move unnoticed.
+    pub pin: bool,
 }
+
+/// The one name under which a planted fault's verdict ([`Gate::assert_caught`]) collects the
+/// pinned reported counts ([`Gate::pin`]) it moves.
+pub const PINS_MOVED: &str = "reported counts different from their pins";
 
 /// The summary of one gate.
 pub struct Gate {
@@ -105,15 +112,30 @@ impl Gate {
             what: what.to_owned(),
             expected: Some(expected),
             measured,
+            pin: false,
         });
     }
 
-    /// Records a quantity that is reported only.
+    /// Records a reported count that is deterministic and pinned (W9 instrument, I4): it fails
+    /// the gate when it moves like an expectation, and a planted fault's verdict names every
+    /// moved pin together as [`PINS_MOVED`].
+    pub fn pin(&mut self, what: &str, pinned: u64, measured: u64) {
+        self.checks.push(Check {
+            what: what.to_owned(),
+            expected: Some(pinned),
+            measured,
+            pin: true,
+        });
+    }
+
+    /// Records a quantity that is reported only (timings and other numbers that are not
+    /// deterministic; every deterministic one is pinned with [`Gate::pin`]).
     pub fn report(&mut self, what: &str, measured: u64) {
         self.checks.push(Check {
             what: what.to_owned(),
             expected: None,
             measured,
+            pin: false,
         });
     }
 
@@ -147,14 +169,26 @@ impl Gate {
     }
 
     /// **A planted fault's verdict** (W8 leftovers, L6): the checks that failed must be exactly
-    /// `expected` (by their text, see [`Gate::expect`]); every other expectation holds. Writes
+    /// `expected` (by their text, see [`Gate::expect`]; the moved pins of [`Gate::pin`] as the
+    /// one name [`PINS_MOVED`]); every other expectation holds. Writes
     /// the failed checks to `<dir>/<name>.caught.txt`, then the summary ([`Gate::finish`]
     /// without its assertion), and panics with both lists when they differ. A fault test that
     /// passes is evidence that the fault broke what it should and nothing else, not merely
     /// that something failed.
     pub fn assert_caught(self, expected: &[&str]) -> Vec<String> {
-        let mut failed: Vec<String> = self.failed().iter().map(|c| c.what.clone()).collect();
+        let mut failed: Vec<String> = self
+            .failed()
+            .iter()
+            .map(|c| {
+                if c.pin {
+                    PINS_MOVED.to_owned()
+                } else {
+                    c.what.clone()
+                }
+            })
+            .collect();
         failed.sort();
+        failed.dedup();
         let lines: Vec<String> = self
             .failed()
             .iter()
@@ -202,6 +236,7 @@ impl Gate {
                     "expected": c.expected,
                     "measured": c.measured,
                     "passed": c.expected.is_none_or(|e| e == c.measured),
+                    "pin": c.pin,
                 })
             })
             .collect();

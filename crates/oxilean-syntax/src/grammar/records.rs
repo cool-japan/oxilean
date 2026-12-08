@@ -256,6 +256,11 @@ pub struct DumpStats {
     /// opaque list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unlisted_lean_parser_fn_users: Option<Vec<Name>>,
+    /// Environment dump (W9): the parser-typed constants of the environment that no parser,
+    /// root, alias or description constant reaches, each given a `def` record after the reached
+    /// ones (primitives counted, though a primitive gets no record). 215 for `core`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreached_parser_consts: Option<u32>,
     /// Per-file dump: the number of commands of the file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commands: Option<u32>,
@@ -541,8 +546,15 @@ pub struct ParamRecord {
     pub ty: String,
 }
 
-/// `def`: a named definition reached from some parser. Each definition is written once: by the
-/// first dump (in the order core, mathlib, per-file) that reaches it.
+/// `def`: a named definition reached from some parser, or (W9) any other constant of the dumped
+/// environment whose type is `Parser`, `TrailingParser`, `ParserDescr` or
+/// `TrailingParserDescr`, or a function type ending in one of them, so that every constant
+/// `evalParserConst` could be asked for has a record (`Lean.Parser.Term.matchAltExpr`, a
+/// definition no registered parser uses, is one; the constructors of `ParserDescr` and the
+/// primitives are the vocabulary and get none). The definitions reached from parsers come first,
+/// in the order they are reached; the others follow, by module order and then name, and their
+/// number is `stats.unreached_parser_consts`. Each definition is written once: by the first dump
+/// (in the order core, mathlib, per-file) that reaches it.
 ///
 /// `form` says what the record holds:
 ///

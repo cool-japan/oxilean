@@ -4,6 +4,7 @@ use super::*;
 use crate::canon::read_tree;
 use crate::env::names::Declarations;
 use crate::parser::DataValue;
+use crate::syntax::lit::Nat;
 use std::collections::HashSet;
 
 fn tree(text: &str) -> Syntax {
@@ -19,6 +20,10 @@ mod lean_out {
     pub const R7_OPEN: &str = include_str!("../../../tests/fixtures/r7_open.out");
     pub const R7_OPEN2: &str = include_str!("../../../tests/fixtures/r7_open2.out");
     pub const R16_SCOPES: &str = include_str!("../../../tests/fixtures/r16_scopes.out");
+    pub const WITH_WEAK_NAMESPACE_CHOICE: &str =
+        include_str!("../../../tests/fixtures/with_weak_namespace_choice.out");
+    pub const OPEN_IN_ELAB_TOKENS: &str =
+        include_str!("../../../tests/fixtures/open_in_elab_tokens.out");
 }
 
 /// The line `opens=[…]` of the fixtures' `#ctx` for the tracker's open declarations
@@ -29,10 +34,22 @@ fn opens_line(t: &ContextTracker) -> String {
     format!("opens=[{}]", strings.join(", "))
 }
 
-/// `out` holds a line that contains `needle` (the fixtures' `#ctx` lines may carry more fields
-/// before it).
-fn lean_printed(out: &str, needle: &str) -> bool {
-    out.lines().any(|l| l.contains(needle))
+/// `out` holds the whole line `line` (W9 instrument, I4: whole lines, never a substring, so
+/// that a field Lean prints before or after the compared part cannot differ unseen).
+fn lean_printed(out: &str, line: &str) -> bool {
+    out.lines().any(|l| l == line)
+}
+
+/// The `#ctx` line of `r5_open_root.lean` for the tracker's state: the current namespace, the
+/// depth, the open declarations (newest first) and whether the root is a namespace.
+fn ctx_line(t: &ContextTracker) -> String {
+    format!(
+        "ns={} depth={} {} anon_is_ns={}",
+        t.curr_namespace(),
+        t.depth(),
+        opens_line(t),
+        t.is_namespace(&Name::anonymous())
+    )
 }
 
 fn tracker(namespaces: &[&str]) -> ContextTracker {
@@ -209,7 +226,7 @@ fn options_follow_scopes() {
     assert!(fx.changed.options);
     assert_eq!(
         t.options().get(&Name::dotted("maxHeartbeats")),
-        Some(&DataValue::OfNat(400_000))
+        Some(&DataValue::OfNat(Nat::from(400_000)))
     );
     // Setting the same value again changes nothing.
     let fx = t.elaborate(&tree(&set_option("maxHeartbeats", "(num \"400000\")")));
@@ -424,10 +441,10 @@ fn verso_option_readers() {
     let module_off = on.set(verso_module_name().clone(), DataValue::OfBool(false));
     assert!(!module_doc_is_verso(&module_off));
     // A non-Bool value reads as false.
-    let nat = opts.set(verso_name().clone(), DataValue::OfNat(1));
+    let nat = opts.set(verso_name().clone(), DataValue::OfNat(Nat::from(1)));
     assert!(!doc_comment_is_verso(&nat));
     let in_value = option_value_to_data_value(&tree("(num \"0x10\")"));
-    assert_eq!(in_value, Some(DataValue::OfNat(16)));
+    assert_eq!(in_value, Some(DataValue::OfNat(Nat::from(16))));
     let s = option_value_to_data_value(&tree("(str \"\\\"a\\\\nb\\\"\")"));
     assert_eq!(s, Some(DataValue::OfString("a\nb".to_owned())));
 }
@@ -454,6 +471,164 @@ fn scoped_ns_notation3() {
     assert!(!u.is_namespace(&Name::dotted("Topology")));
 }
 
+/// Real Lean (`tests/fixtures/with_weak_namespace_choice.lean`, W9 instrument 2, K2): the
+/// toolchain's `with_weak_namespace` (`Lean.Parser.Command.withWeakNamespace`) and the same text
+/// read by a second parser with Mathlib's elaborator (`Lean.Elab.Command.commandWith_weak_namespace__`,
+/// a `choice` with Mathlib's alternative first) register the namespace, `_root_`-aware and
+/// relative to the current one, and leave the current namespace as it was; of a command
+/// `choice` only the first alternative is elaborated (a first alternative without an
+/// elaborator: nothing happens, the second is not tried).
+#[test]
+fn with_weak_namespace_and_command_choice_replay_real_lean() {
+    let out = lean_out::WITH_WEAK_NAMESPACE_CHOICE;
+    let wwn = |kind: &str, ns: &str| {
+        format!("({kind} \"with_weak_namespace\" {ns} («command#ctx» \"#ctx\"))")
+    };
+    let lean_kind = "Lean.Parser.Command.withWeakNamespace";
+    let mathlib_kind = "Lean.Elab.Command.commandWith_weak_namespace__";
+    let ctx = |t: &ContextTracker| {
+        format!(
+            "ns={} depth={} {}",
+            t.curr_namespace(),
+            t.depth(),
+            opens_line(t)
+        )
+    };
+    let isns = |t: &ContextTracker, n: &str| {
+        format!("isNamespace {n} = {}", t.is_namespace(&Name::dotted(n)))
+    };
+    let mut t = tracker(&[""]);
+    let fx = t.elaborate(&tree(&wwn(lean_kind, "A.B")));
+    assert!(fx.registered.contains(&Name::dotted("A.B")));
+    assert!(lean_printed(out, &ctx(&t)), "{}", ctx(&t));
+    assert!(lean_printed(out, &isns(&t, "A.B")), "{}", isns(&t, "A.B"));
+    t.elaborate(&namespace("N"));
+    t.elaborate(&tree(&wwn(lean_kind, "_root_.R")));
+    t.elaborate(&tree(&wwn(lean_kind, "S")));
+    assert_eq!(t.curr_namespace(), &Name::dotted("N"));
+    t.elaborate(&end(Some("N")));
+    for n in ["R", "N.S"] {
+        assert!(lean_printed(out, &isns(&t, n)), "{}", isns(&t, n));
+    }
+    // Two parsers of the same text: Mathlib's alternative first, elaborated.
+    let choice = format!(
+        "(choice {} {})",
+        wwn(mathlib_kind, "C"),
+        wwn(lean_kind, "C")
+    );
+    t.elaborate(&tree(&choice));
+    assert!(lean_printed(out, &ctx(&t)), "{}", ctx(&t));
+    assert!(lean_printed(out, &isns(&t, "C")), "{}", isns(&t, "C"));
+    // A first alternative without an elaborator: the others are not tried.
+    let choice = format!(
+        "(choice {} {} {})",
+        wwn("wwnX", "D"),
+        wwn(mathlib_kind, "D"),
+        wwn(lean_kind, "D")
+    );
+    let fx = t.elaborate(&tree(&choice));
+    assert!(fx.registered.is_empty());
+    assert!(lean_printed(out, &ctx(&t)), "{}", ctx(&t));
+    assert!(lean_printed(out, &isns(&t, "D")), "{}", isns(&t, "D"));
+}
+
+/// Real Lean (`tests/fixtures/open_in_elab_tokens.lean`, W9 instrument 2, K5; the class-C
+/// probes of `t04_scoping`, messages 21, 39, 41): the namespaces an `open … in` activates for
+/// the command under `in` (`elabOpenDecl`) decide whether a scoped token is in the table that
+/// command is elaborated with. `open N`, `open scoped N` and `open N hiding x` activate `N`;
+/// `open N (x)` and `open N renaming x → y` do not; inside `namespace S3`, where `S3.S1` is a
+/// namespace, `open S1` activates `S3.S1` and not `S1` (`resolveNamespace` takes at most one
+/// namespace from the scope search), `open _root_.S1` activates `S1`. Each `TOKEN` line of
+/// Lean's output is rebuilt from the tracker's activations (persistent and transient).
+#[test]
+fn open_in_activations_replay_real_lean() {
+    let mismatched = replay_open_in_elab_tokens(tracker_with(&["S1", "S3", "S3.S1"], &["S1.foo"]));
+    assert!(mismatched.is_empty(), "{mismatched:?}");
+    // Every `TOKEN` line of Lean's output is one of the rebuilt lines.
+    let tokens = lean_out::OPEN_IN_ELAB_TOKENS
+        .lines()
+        .filter(|l| l.starts_with("TOKEN "))
+        .count();
+    assert_eq!(tokens, 10);
+}
+
+/// FAULT (feature `instrument-faults`): with `open N hiding …` activating nothing at
+/// elaboration (the parse-time rule), exactly the probe `c4` disagrees with real Lean.
+#[cfg(feature = "instrument-faults")]
+#[test]
+fn open_in_activations_fault_hiding_activates_nothing() {
+    let t = tracker_with(&["S1", "S3", "S3.S1"], &["S1.foo"])
+        .with_fault(TrackerFault::HidingActivatesNothing);
+    assert_eq!(replay_open_in_elab_tokens(t), ["c4"]);
+}
+
+/// Replays `open_in_elab_tokens.lean` with `t` and returns the probes whose rebuilt `TOKEN`
+/// line real Lean did not print (whole lines).
+fn replay_open_in_elab_tokens(mut t: ContextTracker) -> Vec<&'static str> {
+    let out = lean_out::OPEN_IN_ELAB_TOKENS;
+    // The fixture's scoped tokens and the namespace whose scoped entry each is.
+    let home = |token: &str| match token {
+        "scs1" => Name::dotted("S1"),
+        _ => Name::dotted("S3.S1"),
+    };
+    let tok = |label: &str, token: &str| {
+        format!("(«command#tok__» \"#tok\" {label} (str \"\\\"{token}\\\"\"))")
+    };
+    let mut mismatched = Vec::new();
+    let mut probe =
+        |t: &mut ContextTracker, decl: Option<&str>, label: &'static str, token: &str| {
+            let command = match decl {
+                Some(decl) => format!(
+                    "(Lean.Parser.Command.in (Lean.Parser.Command.open \"open\" {decl}) \"in\" {})",
+                    tok(label, token)
+                ),
+                None => tok(label, token),
+            };
+            let fx = t.elaborate(&tree(&command));
+            assert!(fx.issues.is_empty(), "{label}: {:?}", fx.issues);
+            let active = fx
+                .activations
+                .iter()
+                .chain(&fx.transient_activations)
+                .any(|a| a.ns == home(token));
+            let line = format!(
+                "TOKEN {label} {token} {}",
+                if active { "yes" } else { "no" }
+            );
+            if !lean_printed(out, &line) {
+                mismatched.push(label);
+            }
+        };
+    let simple = "(Lean.Parser.Command.openSimple [S1])";
+    let cases: [(Option<&str>, &'static str, &str); 6] = [
+        (None, "c0", "scs1"),
+        (Some(simple), "c1", "scs1"),
+        (Some("(Lean.Parser.Command.openScoped \"scoped\" [S1])"), "c2", "scs1"),
+        (Some("(Lean.Parser.Command.openOnly S1 \"(\" [foo] \")\")"), "c3", "scs1"),
+        (Some("(Lean.Parser.Command.openHiding S1 \"hiding\" [foo])"), "c4", "scs1"),
+        (
+            Some("(Lean.Parser.Command.openRenaming S1 \"renaming\" [(Lean.Parser.Command.openRenamingItem foo \"→\" foo')])"),
+            "c5",
+            "scs1",
+        ),
+    ];
+    for (decl, label, token) in cases {
+        probe(&mut t, decl, label, token);
+    }
+    t.elaborate(&namespace("S3"));
+    probe(&mut t, Some(simple), "c6", "s3s1");
+    probe(&mut t, Some(simple), "c7", "scs1");
+    probe(
+        &mut t,
+        Some("(Lean.Parser.Command.openSimple [_root_.S1])"),
+        "c8",
+        "scs1",
+    );
+    t.elaborate(&end(Some("S3")));
+    probe(&mut t, None, "c9", "scs1");
+    mismatched
+}
+
 /// Real Lean (`tests/fixtures/r5_open_root.lean`): the anonymous namespace is a namespace
 /// after import, `open _root_` adds it to the open declarations, `open _root_ in` too, and
 /// `open _root_.A` opens `A`.
@@ -465,10 +640,11 @@ fn open_root_replays_real_lean() {
     let fx = t.elaborate(&root);
     assert!(fx.issues.is_empty(), "{:?}", fx.issues);
     assert_eq!(t.open_strings(), ["[anonymous]"]);
-    assert!(lean_printed(
-        lean_out::R5_OPEN_ROOT,
-        &format!("depth=1 {}", opens_line(&t))
-    ));
+    assert_eq!(
+        ctx_line(&t),
+        "ns=[anonymous] depth=1 opens=[[anonymous]] anon_is_ns=true"
+    );
+    assert!(lean_printed(lean_out::R5_OPEN_ROOT, &ctx_line(&t)));
     t.elaborate(&section(None));
     let open_in = tree(
         "(Lean.Parser.Command.in (Lean.Parser.Command.open \"open\" (Lean.Parser.Command.openSimple [_root_])) \"in\" (Lean.Parser.Command.eoi \"\"))",
@@ -480,11 +656,7 @@ fn open_root_replays_real_lean() {
     assert!(fx.issues.is_empty(), "{:?}", fx.issues);
     // `open_strings` is oldest first; Lean prints `[A, [anonymous]]` (newest first).
     assert_eq!(t.open_strings(), ["[anonymous]", "A"]);
-    assert!(lean_printed(
-        lean_out::R5_OPEN_ROOT,
-        &format!("depth=1 {}", opens_line(&t))
-    ));
-    assert!(lean_printed(lean_out::R5_OPEN_ROOT, "anon_is_ns=true"));
+    assert!(lean_printed(lean_out::R5_OPEN_ROOT, &ctx_line(&t)));
 }
 
 /// Real Lean (`tests/fixtures/r7_open.lean`): `open A (x)` after `export B (x)` in `A`
@@ -552,7 +724,10 @@ fn open_declaration_errors_replay_real_lean() {
         fx.issues,
         vec![ElabIssue::UnknownConstant(Name::dotted("D.C.z"))]
     );
-    assert!(lean_printed(lean_out::R7_OPEN, "Unknown constant `D.C.z`"));
+    assert!(lean_printed(
+        lean_out::R7_OPEN,
+        "r7_open.lean:37:8: error(lean.unknownIdentifier): Unknown constant `D.C.z`"
+    ));
     assert!(t.open_strings().is_empty());
     t.elaborate(&end(None));
     t.elaborate(&end(Some("D")));
@@ -564,7 +739,10 @@ fn open_declaration_errors_replay_real_lean() {
         fx.issues,
         vec![ElabIssue::UnknownConstant(Name::dotted("C.w"))]
     );
-    assert!(lean_printed(lean_out::R7_OPEN, "Unknown constant `C.w`"));
+    assert!(lean_printed(
+        lean_out::R7_OPEN,
+        "r7_open.lean:43:14: error(lean.unknownIdentifier): Unknown constant `C.w`"
+    ));
     assert!(t.open_strings().is_empty());
     let fx = t.elaborate(&open_tree(
         "(Lean.Parser.Command.openHiding C \"hiding\" [z])",
@@ -589,7 +767,7 @@ fn open_declaration_errors_replay_real_lean() {
     );
     assert!(lean_printed(
         lean_out::R7_OPEN2,
-        "ambiguous identifier `x`, possible interpretations: [C.x, E.C.x]"
+        "r7_open2.lean:25:8: error: ambiguous identifier `x`, possible interpretations: [C.x, E.C.x]"
     ));
     assert_eq!(t.open_strings(), ["E"]);
     assert!(lean_printed(lean_out::R7_OPEN2, &opens_line(&t)));

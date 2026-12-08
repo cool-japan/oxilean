@@ -7,7 +7,7 @@
 //! (`withAntiquot`, `mkAntiquot`) are parsers of the engine and are not here.
 
 use super::basic::take_while_fn;
-use super::classes::{is_digit, is_whitespace};
+use super::classes::is_digit;
 use super::literal::{hex_number_fn, mk_node_token};
 use super::reader::{raw_ident_fn, token_fn};
 use crate::name::Name;
@@ -15,10 +15,8 @@ use crate::parser::{Parser, ParserContext, ParserFn, ParserInfo, ParserState};
 use crate::syntax::{kinds, BytePos, SourceInfo, Syntax, SyntaxNodeKind, SyntaxStack};
 use std::sync::Arc;
 
-/// `String.trimAscii`: without leading and trailing whitespace (`Char.isWhitespace`).
-pub fn trim_ascii(sym: &str) -> &str {
-    sym.trim_matches(is_whitespace)
-}
+/// `String.trimAscii`, re-exported from [`super::classes`] (its one port).
+pub use super::classes::trim_ascii;
 
 /// `satisfySymbolFn p expected`: one token, accepted if it is an **atom** whose text satisfies
 /// `p`. Otherwise the error has the token as unexpected token and `expected`, the token is
@@ -353,7 +351,7 @@ pub fn check_no_ws_before_fn(error_msg: &str) -> ParserFn {
 pub fn check_linebreak_before_fn(error_msg: &str) -> ParserFn {
     let error_msg = error_msg.to_owned();
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
-        let prev = s.stx_stack.back().cloned().unwrap_or_default();
+        let prev = s.stack_back();
         if !check_tail_linebreak(&prev, c.input.input_string()) {
             s.mk_error(&error_msg);
         }

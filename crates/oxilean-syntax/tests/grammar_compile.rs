@@ -526,10 +526,17 @@ fn expr_native_mapping_and_expr_leaves() {
         f.expr(r#"{"t":"native","id":"Lean.Parser.Term.isIdent","type":"Lean.Syntax → Bool"}"#),
         Ok(Value::NativeFn(_))
     ));
+    // Since the W9 gatekeeper's fix GK-11 a record lambda `<owner>#<k>` is a leaf the
+    // algebras accept (the engine runs it as the named gap of the lambda when no port exists);
+    // an unknown constant stays unknown.
+    assert!(matches!(
+        f.expr(r#"{"t":"native","id":"X#0","type":"Char → Bool"}"#),
+        Ok(Value::NativeFn(_))
+    ));
     assert_eq!(
-        f.expr(r#"{"t":"native","id":"X#0","type":"Char → Bool"}"#)
+        f.expr(r#"{"t":"native","id":"X.unknown","type":"Char → Bool"}"#)
             .expect_err("unknown"),
-        CompileError::UnknownNative("X#0".to_owned())
+        CompileError::UnknownNative("X.unknown".to_owned())
     );
     assert!(matches!(
         f.expr(r#"{"t":"mapping","name":"M.sup"}"#),

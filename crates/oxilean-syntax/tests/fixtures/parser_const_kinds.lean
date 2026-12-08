@@ -1,6 +1,7 @@
 -- The node kinds (`ParserInfo.collectKinds`) of the toolchain's parser-typed constants that
--- the grammar dump holds no definition of and that a `dynamicQuot` of the gold dump names
--- (the dynamic-quotation gate, `tests/gold/dynquot.rs`). Output: name TAB kinds (sorted).
+-- a `dynamicQuot` of the gold dump names and that the grammar dump held no definition of
+-- before W9. Since W9 the dump defines them and `tests/parser_info_lean.rs` checks the compiled
+-- kinds against this output. Output: name TAB kinds (sorted).
 import Lean
 open Lean Parser
 

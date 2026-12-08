@@ -5,6 +5,7 @@
 //! loader: if a parser line still carries one of the computed fields, the run is reported as
 //! **BYPASSED** (gate 4: a computation could have copied them).
 
+use oxilean_syntax::engine::EngineAlgebra;
 use oxilean_syntax::grammar::{
     Compiler, FirstTokensRecord, Grammar, GrammarLayer, InfoAlgebra, LayerKind, ParserEntry,
     ParserSummary,
@@ -12,6 +13,7 @@ use oxilean_syntax::grammar::{
 use oxilean_syntax::name::Name;
 use oxilean_syntax::parser::{FirstTokens, ParserInfo};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -84,6 +86,56 @@ pub fn compute(
         .compile_tree(&entry.tree)
         .map(|info| Values::of(&info))
         .map_err(|e| e.to_string())
+}
+
+/// The compiler of the engine (phase 3a): the same grammar, the engine algebra.
+pub type EngineCompiler = Compiler<EngineAlgebra, Arc<Grammar>>;
+
+thread_local! {
+    /// The engine compiler of the grammar measured last (one per grammar, as the information
+    /// compiler of [`measure`]).
+    static ENGINE: RefCell<Option<EngineCompiler>> = const { RefCell::new(None) };
+}
+
+/// The engine compiler of `grammar` (made when the grammar changes).
+fn engine_compiler(grammar: &Arc<Grammar>) -> EngineCompiler {
+    ENGINE.with(|cell| {
+        let mut cell = cell.borrow_mut();
+        match cell.as_ref() {
+            Some(compiler) if Arc::ptr_eq(compiler.source(), grammar) => compiler.clone(),
+            _ => {
+                let compiler = Compiler::new(EngineAlgebra, grammar.clone());
+                *cell = Some(compiler.clone());
+                compiler
+            }
+        }
+    })
+}
+
+/// The computation of gate G-b of phase 3a: compile the record's tree with the **engine**
+/// algebra (whose parsers carry the information the engine computes alongside its functions)
+/// and, independently, with the information algebra; the two must agree on every record
+/// (otherwise the record is reported as a disagreement), and the gate compares the engine's
+/// values with the stored ones.
+pub fn compute_engine(
+    compiler: &InfoCompiler,
+    entry: &ParserEntry,
+    line: &Value,
+) -> Result<Values, String> {
+    let engine = engine_compiler(compiler.source());
+    let ours = engine
+        .compile_tree(&entry.tree)
+        .map(|parser| Values::of(&parser.info))
+        .map_err(|e| e.to_string())?;
+    let info = compute(compiler, entry, line)?;
+    if ours.same(&info) {
+        Ok(ours)
+    } else {
+        Err(format!(
+            "the engine algebra and the information algebra disagree: {}",
+            describe(&info, &ours)
+        ))
+    }
 }
 
 /// Removes the computed fields from every parser line.

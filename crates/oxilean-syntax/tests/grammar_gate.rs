@@ -13,13 +13,20 @@
 //! * `the_description_compiler_constants_are_in_the_dump`: the constants
 //!   `compileParserDescrCore` applies ([`DESCR_CONSTS`]) are those the dump read from Lean, and
 //!   each one is defined by the grammar;
-//! * gate 4: a computation that copies stored values is reported as bypassed.
+//! * gate 4: a computation that copies stored values is reported as bypassed;
+//! * `gate_core_engine`, `gate_mathlib_engine`, `gate_local_engine` (gate G-b of phase 3a): the
+//!   same three gates with the records compiled by the engine algebra
+//!   ([`oxilean_syntax::engine::EngineAlgebra`], the algebra whose parsers run), each record
+//!   also compiled by the information algebra; a record where the two disagree is a
+//!   difference (`tests/engine_faults.rs` plants one: `fault_info_own_optional`).
 //!
 //! Results go to `OXILEAN_SYNTAX_OUT` when it is set.
 
 mod grammar;
 
-use grammar::harness::{compute, measure, no_strip, strip, Group, Report, Values, TABLE_HEADER};
+use grammar::harness::{
+    compute, compute_engine, measure, no_strip, strip, Compute, Group, Report, Values, TABLE_HEADER,
+};
 use grammar::{env_layer, env_texts, jsonl_files_below, mathlib_root, read, root, write_out};
 use oxilean_syntax::grammar::{
     embedded, native_spec, Compiler, ConstDef, ConstSource, Grammar, GrammarCompiler, InfoAlgebra,
@@ -84,6 +91,16 @@ const LOCAL_PARSERS: usize = 1_431;
 /// never skips.
 #[test]
 fn gate_core() {
+    run_core("gate-core", &compute);
+}
+
+/// Gate G-b of phase 3a on the toolchain: the same records through the engine algebra.
+#[test]
+fn gate_core_engine() {
+    run_core("gate-core-engine", &compute_engine);
+}
+
+fn run_core(table: &str, computation: Compute<'_>) {
     let (core, side) = match root() {
         Some(root) => env_texts(&root, "core"),
         None => {
@@ -108,9 +125,9 @@ fn gate_core() {
             extra: &side,
         },
         &strip,
-        &compute,
+        computation,
     );
-    finish("gate-core", std::slice::from_ref(&report));
+    finish(table, std::slice::from_ref(&report));
     assert_eq!(
         report.records, CORE_PARSERS,
         "core parser records (core.READY)"
@@ -122,6 +139,17 @@ fn gate_core() {
 #[test]
 #[ignore = "reads the Mathlib dump (OXILEAN_GRAMMAR_ROOT)"]
 fn gate_mathlib() {
+    run_mathlib("gate-mathlib", &compute);
+}
+
+/// Gate G-b of phase 3a on Mathlib: the same records through the engine algebra.
+#[test]
+#[ignore = "reads the Mathlib dump (OXILEAN_GRAMMAR_ROOT)"]
+fn gate_mathlib_engine() {
+    run_mathlib("gate-mathlib-engine", &compute_engine);
+}
+
+fn run_mathlib(table: &str, computation: Compute<'_>) {
     let root = mathlib_root();
     let core = env_layer(&root, "core", LayerKind::Core);
     let (mathlib, side) = env_texts(&root, "mathlib");
@@ -134,9 +162,9 @@ fn gate_mathlib() {
             extra: &side,
         },
         &strip,
-        &compute,
+        computation,
     );
-    finish("gate-mathlib", std::slice::from_ref(&report));
+    finish(table, std::slice::from_ref(&report));
     assert_eq!(
         report.records, MATHLIB_PARSERS,
         "Mathlib parser records (mathlib.READY)"
@@ -148,6 +176,17 @@ fn gate_mathlib() {
 #[test]
 #[ignore = "reads every per-file dump (OXILEAN_GRAMMAR_ROOT)"]
 fn gate_local() {
+    run_local("gate-local", &compute);
+}
+
+/// Gate G-b of phase 3a on the per-file dumps: the same records through the engine algebra.
+#[test]
+#[ignore = "reads every per-file dump (OXILEAN_GRAMMAR_ROOT)"]
+fn gate_local_engine() {
+    run_local("gate-local-engine", &compute_engine);
+}
+
+fn run_local(table: &str, computation: Compute<'_>) {
     let root = mathlib_root();
     let lower = [
         env_layer(&root, "core", LayerKind::Core),
@@ -175,7 +214,7 @@ fn gate_local() {
                 extra: "",
             },
             &strip,
-            &compute,
+            computation,
         );
         total.records += report.records;
         total.equal += report.equal;
@@ -192,7 +231,7 @@ fn gate_local() {
                 .map(|d| format!("{}\t{d}", report.group)),
         );
     }
-    finish("gate-local", std::slice::from_ref(&total));
+    finish(table, std::slice::from_ref(&total));
     assert_eq!(
         (files.len(), total.records),
         (LOCAL_FILES, LOCAL_PARSERS),

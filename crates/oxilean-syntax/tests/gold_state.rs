@@ -409,10 +409,38 @@ fn write_unresolved(out: &Path, name: &str, pass: &Pass) {
     write_list(out, &format!("{name}.unresolved"), &lines);
 }
 
-fn report_common(gate: &mut Gate, pass: &Pass) {
-    gate.report("files", pass.files);
-    gate.report("files with import_failed (no commands)", pass.import_failed);
-    gate.report("commands", pass.commands);
+/// The pinned reported counts of a resolution pass (W9 instrument, I4): files, files whose
+/// import failed, commands, and the resolutions by source; from the last runs before the first
+/// W9 measurement (format 1: `w8f-leftovers`; format 2: the data step, `w9-data-work`).
+struct StatePins {
+    files: u64,
+    import_failed: u64,
+    commands: u64,
+    sources: [(&'static str, u64); 3],
+}
+
+const V1_PINS: StatePins = StatePins {
+    files: 9308,
+    import_failed: 24,
+    commands: 443238,
+    sources: [("Core", 9_890_033), ("File", 934), ("Mathlib", 5261017)],
+};
+
+const V2_PINS: StatePins = StatePins {
+    files: 9308,
+    import_failed: 24,
+    commands: 443238,
+    sources: [("Core", 9890058), ("File", 946), ("Mathlib", 5261000)],
+};
+
+fn report_common(gate: &mut Gate, pass: &Pass, pins: &StatePins) {
+    gate.pin("files", pins.files, pass.files);
+    gate.pin(
+        "files with import_failed (no commands)",
+        pins.import_failed,
+        pass.import_failed,
+    );
+    gate.pin("commands", pins.commands, pass.commands);
     gate.expect("commands whose token table differs", 0, pass.differ);
     gate.expect("deletions of inactive entries", 0, pass.bad_deletes);
     gate.expect(
@@ -426,7 +454,12 @@ fn report_common(gate: &mut Gate, pass: &Pass) {
         pass.unknown_categories.len() as u64,
     );
     for (source, n) in &pass.sources {
-        gate.report(&format!("resolutions from {source}"), *n);
+        let pin = pins
+            .sources
+            .iter()
+            .find(|(s, _)| *s == source.as_str())
+            .map_or(0, |(_, p)| *p);
+        gate.pin(&format!("resolutions from {source}"), pin, *n);
     }
     for c in &pass.unknown_categories {
         gate.sample(format!("category without record: {c}"));
@@ -448,7 +481,7 @@ fn gate_v1() {
     let mut gate = Gate::start(&out, "gate1-v1-resolution-tokens");
     let pass = run_pass(&dump, &gold_root, Resolution::Decl, &out, "gate1-v1-files");
     write_unresolved(&out, "gate1-v1", &pass);
-    report_common(&mut gate, &pass);
+    report_common(&mut gate, &pass, &V1_PINS);
     gate.expect(
         "commands with every active kind resolved and equal tokens",
         443_083,
@@ -474,7 +507,7 @@ fn gate_v1() {
 }
 
 fn gate_v2_checks(gate: &mut Gate, pass: &Pass) {
-    report_common(gate, pass);
+    report_common(gate, pass, &V2_PINS);
     gate.expect(
         "commands with every active kind resolved and equal tokens",
         443_238,
@@ -570,6 +603,7 @@ fn fault_by_kind() {
             "header pairs with equal kinds (all categories and term)",
             "unresolved kinds",
             "commands with an unresolved active kind",
+            gold::table::PINS_MOVED,
         ],
     );
 }
@@ -585,6 +619,7 @@ fn fault_private_defs() {
             "unresolved kinds",
             "commands with an unresolved active kind",
             "active entries resolved without a registration",
+            gold::table::PINS_MOVED,
         ],
     );
 }

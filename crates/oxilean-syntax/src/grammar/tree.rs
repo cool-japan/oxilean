@@ -415,6 +415,24 @@ pub enum ExprTree {
         /// The string.
         arg: Box<ExprTree>,
     },
+    /// **v2 (W9).** `Name.toString arg escape` (Lean's `Name.toString`, `Init/Data/ToString/Name.lean`):
+    /// the text of a name-valued tree, escaped with `«»` when `escape` (a Boolean-valued tree) is
+    /// true. The one occurrence is `kind.toString` in `Lean.Parser.mkCategoryAntiquotParser`.
+    #[serde(rename = "nameToString")]
+    NameToString {
+        /// The name.
+        arg: Box<ExprTree>,
+        /// Whether to escape.
+        escape: Box<ExprTree>,
+    },
+    /// **v2 (W9).** A list of strings whose elements are string-valued trees (`[name]`,
+    /// `[s!"'{openSym}'"]`), for lists that depend on parameters; a closed list is a
+    /// [`ExprTree::Strs`] literal.
+    #[serde(rename = "strList")]
+    StrList {
+        /// The elements in order.
+        args: Vec<ExprTree>,
+    },
     /// **v2.** A character mapping given as data: the `mapping` record of this name (the
     /// superscript and subscript tables of `Mathlib.Util.Superscript`).
     #[serde(rename = "mapping")]
@@ -442,6 +460,12 @@ pub enum ExprTree {
         /// The Lean text of the value (for the person who writes the native function).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pp: Option<String>,
+        /// **W9.** The parameters (`param`) and bound variables (`var`) the value closes over
+        /// (`fun x => x.isOfKind kind` uses the parameter `kind`), parameters by index, then
+        /// variables by name; empty for a closed value. The native function receives their
+        /// values ([`crate::grammar::Value::NativeClosure`]).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        uses: Vec<ExprTree>,
     },
     /// **v1 only.** Data that did not reduce to a literal, as pretty-printed text. A v2 file has
     /// none: each of the 34 occurrences of v1 becomes `int`, `char`, `strs`, `nameAppend`,

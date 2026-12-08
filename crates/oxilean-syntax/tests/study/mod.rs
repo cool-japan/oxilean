@@ -10,12 +10,12 @@
 //!   sets/tokens/<hash>.txt     token tables after the header (gold's `_tokensets/`)
 //!   sets/kinds/<hash>.txt      "<category>:<kind>" sets after the header (gold's `_allkindsets/`)
 //!   <id>/<id>.lean             the input: the bytes real Lean read, under the name it read them
-//!   <id>/gold.jsonl            classes A, A', B: goldparse's records (format of the gold dump,
+//!   <id>/gold.jsonl            classes A, A', B, C: goldparse's records (format of the gold dump,
 //!                              `OXILEAN_GOLD_ROOT/_FORMAT.txt`), `stats.seconds` removed
-//!   <id>/grammar.jsonl         classes A, A', B: the per-file grammar dump of format 2 (what the file
+//!   <id>/grammar.jsonl         classes A, A', B, C: the per-file grammar dump of format 2 (what the file
 //!                              itself registers; module `grammar`)
-//!   <id>/messages.jsonl        classes B, D: `lean --json <id>.lean`, verbatim
-//!   <id>/probes.jsonl          class B: one record per message (and per frontdump doc line), see [`Probe`]
+//!   <id>/messages.jsonl        classes B, C, D: `lean --json <id>.lean`, verbatim
+//!   <id>/probes.jsonl          classes B, C: one record per message (and per frontdump doc line), see [`Probe`]
 //!   g01_options/frontdump.*    the driver `frontdump.lean` and its output for `g01_options.lean`
 //! ```
 //!
@@ -64,6 +64,10 @@ pub enum Class {
     B,
     /// Direct calls of Lean's parser functions (ported by hand).
     D,
+    /// Gold format and probes like B, but the answers need Mathlib or a package (Qq): corpus
+    /// side only (`OXILEAN_STUDY_MATHLIB_ROOT`, `tests/study_mathlib.rs`), the states resolve
+    /// with Mathlib's layer of the grammar dump.
+    C,
 }
 
 /// One row of `MANIFEST.tsv`.
@@ -111,8 +115,8 @@ pub fn manifest() -> Vec<Row> {
 }
 
 /// Reads `MANIFEST.tsv` of a fixture directory of this layout (lines starting with `#` are
-/// documentation). The corpus-side fixtures of class C are meant to use the same layout and
-/// this loader with their own directory.
+/// documentation). The corpus-side fixtures of class C use the same layout and this loader with
+/// their own directory (`tests/study_mathlib.rs`).
 pub fn manifest_in(base: &Path) -> Vec<Row> {
     let text = read(&base.join("MANIFEST.tsv"));
     let mut lines = text.lines().filter(|l| !l.starts_with('#'));
@@ -133,6 +137,7 @@ pub fn manifest_in(base: &Path) -> Vec<Row> {
                     "A'" => Class::APrime,
                     "B" => Class::B,
                     "D" => Class::D,
+                    "C" => Class::C,
                     other => panic!("unknown class {other:?}"),
                 },
                 group: f[2].to_owned(),
@@ -260,8 +265,13 @@ pub struct Probe {
     pub token: Option<String>,
     pub present: Option<bool>,
     pub doc_kind: Option<String>,
+    /// `doc`: the first 60 characters of the comment's `Syntax.reprint`, a newline written `⏎`.
+    pub text: Option<String>,
     pub verso: Option<bool>,
     pub severity: Option<String>,
+    /// Class C: a `parse` or `token` probe of a command `open … in #eval …` (what the `open`
+    /// activates is not recorded by gold; reported apart, phase 5).
+    pub under_in: Option<bool>,
 }
 
 /// One test file with everything stored for it.

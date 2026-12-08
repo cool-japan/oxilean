@@ -14,6 +14,24 @@
 //! `ParserEnv::activate_scoped`. `context_snapshot_timing` times the per-command snapshot work
 //! and checks the incremental tables against `build_tables` on states with entries.
 //!
+//! `context_engine` (phase 3b, G-h, G-j) is the same pass with the engine hooked in
+//! ([`gold::engine`]): every header and every command is also parsed by
+//! [`oxilean_syntax::engine::EngineFrontend`] from the snapshot the driver prepared, on a thread
+//! with a big stack (the depth limit raised in proportion, decision (a) of the engine), and
+//! gated (W9 instrument 2, K1): 443,238 commands, none different, none with an error where Lean
+//! has none, no end position different, 9,308 headers identical are expectations; since phase
+//! 3d also no command at a gap outside phase 3e (the class read from the dump's `opaque.tsv`,
+//! its size an expectation) and the timing gate of the plan (a mean of at most 1,500
+//! microseconds per command, setup, headers, preparation, parse and effects together, and no
+//! command over 2 seconds; the parts are reported, the 20 slowest commands written to
+//! `context-engine-engine-slowest.tsv`); the 417,599 identical commands (phase 3d), the commands
+//! of every gap by name, the nesting depths and the 557 constants the base compiler evaluates
+//! are pinned (`context-engine-engine-commands.tsv` has every command); every W8 gate of the pass
+//! must still hold. With the feature `instrument-faults`, `context_engine_fault` runs it once
+//! with the engine fault named by `OXILEAN_ENGINE_FAULT` (G-i on the corpus) and asserts the
+//! expectations it breaks by name ([`engine_fault_caught`]); `fault_parser_of_stack_gap` and
+//! `fault_slow_engine` are the planted faults of the two gates of phase 3d.
+//!
 //! Every gate fails when a variable it needs is missing. Run the passes one at a time
 //! (`--exact <name>`).
 //!
@@ -33,22 +51,20 @@
 //!   leftovers L1);
 //! * `fault_info_drop_one_token`: one token removed from one record's information;
 //! * `fault_dynamic_quotations`: the enclosing `open … in` ignored, the file's constants known
-//!   from the start, an empty constant table (the driver before L3).
+//!   from the start, an empty constant table (the driver before L3), no definition of
+//!   `Lean.Parser.Term.matchAltExpr` (the grammar dump before W9).
 
 mod gold;
 
 use gold::builder::InfoPlant;
-use gold::context::{doc_comments, finish_from, prepare_planted, DriverFault, FileRecords};
+use gold::context::{doc_comments, DriverFault, FileRecords};
 use gold::dynquot::DynQuotFault;
-use gold::gates::{candidates, driver_state, fault, measure, setup, write_causes, Plant};
-use gold::reader::{corpus_files, GoldFile, SetCache};
+use gold::gates::{candidates, fault, measure, measure_with, setup, write_causes, Plant};
+use gold::reader::{GoldFile, SetCache};
 use gold::report::check;
-use gold::scoped::parse_time_opened_namespaces;
-use gold::table::Gate;
 use oxilean_syntax::env::resolve_namespace;
 use oxilean_syntax::name::Name;
-use oxilean_syntax::parser::{OpenDecl, ParserCategory, TableEntry};
-use std::time::{Duration, Instant};
+use oxilean_syntax::parser::OpenDecl;
 
 #[test]
 #[ignore = "reads the gold dump, the grammar dump v2 and the module graph; writes the cause lists"]
@@ -62,6 +78,438 @@ fn context_causes() {
 fn context_gates() {
     let s = setup();
     measure(&s, "context-gates", Plant::NONE, true).0.finish();
+}
+
+/// The stack of the thread of the engine pass, and the depth limit it allows: the release
+/// build's worst stack use per category level measured by `tests/engine_depth.rs` is 3,597
+/// bytes (debug 5,956); the limit leaves a factor of four.
+const ENGINE_STACK: usize = 1 << 30;
+const ENGINE_MAX_DEPTH: usize = ENGINE_STACK / (4 * 6_000);
+
+/// The constants the base compiler of the toolchain layer evaluates in the pass (pinned; 546 in
+/// the merged W9a run, 547 since phase 3c: the `def` record `mkCategoryAntiquotParser` that the
+/// category antiquotation evaluates, `engine::quotation`; 557 since phase 3d: the toolchain
+/// parser constants that only dynamic quotations name, evaluated by `parserOfStack`'s
+/// `evalParserConst`; the names are written to `<pass>-base-constants.list`).
+const BASE_CONSTANTS: u64 = 557;
+
+/// What each engine fault breaks in the engine pass over gold, by name (W9 instrument 2, K1;
+/// the counts of the 3b runs, `w9-3b-work/out/w8d-context/context-engine-fault-*`):
+///
+/// * `LongestMatchFirstOnTie` (the first of equally long candidates instead of a choice node):
+///   5,738 commands different, every one a tree difference; no end position moves.
+/// * `IndexWrongIdentBehavior` (identifiers indexed under the exchanged behaviour): 173,810
+///   different (136,992 with an error where Lean has none, 36,818 trees), 137,038 end positions
+///   different, and commands move between gaps.
+/// * `TrailingIgnoresLhsPrec` (a trailing candidate starts with `lhsPrec = maxPrec`, so
+///   `checkLhsPrec` never refuses a left-hand side): 39 commands different (38 trees, 1 with an
+///   error where Lean has none), 32 end positions different. Phase 3b expected more than 10,000;
+///   the grammar says why it is 39. The fault removes only `checkLhsPrec`'s refusal; `checkPrec`
+///   (the context's precedence against the trailing parser's own) still refuses. A trailing
+///   parser `T` reaches a left-hand side `L` in an outer loop only after every inner loop (the
+///   loops of `L`'s last argument, which run at that argument's precedence) did not take it;
+///   when `checkPrec` refused it there, `T`'s precedence is below the argument's, and for the
+///   `infixl`/`infixr`/`infix` notations (`lhs:p op rhs:p+1`, `lhs:p+1 op rhs:p`,
+///   `lhs:p+1 op rhs:p+1`) the only refusal `checkLhsPrec` adds in the outer loop is an
+///   operator `T` of `L`'s own level that needs `lhsPrec = level + 1` (a non-associative or
+///   right-associative operator after one of the same level): `a ≤ b = c`,
+///   `a || b <||> c`. Lean refuses those, so valid source has them only where an open-ended
+///   argument (a `fun` body, the argument of `<|`) ends in such an operator and the operator
+///   is then taken by an enclosing loop whose left-hand side has a higher `lhsPrec` (`fun` is
+///   `leading_parser:maxPrec`, `do` `:argPrec`): 5 commands (`Mathlib/Lean/Name.lean` 3 and 8
+///   and `Mathlib/Tactic/Find.lean` 10, `(do … pure <| a || b) <||> c`;
+///   `Mathlib/Data/Finset/NatAntidiagonal.lean` 22 and 24, `(fun a ↦ a.fst ≤ k) = …`). The
+///   other refusal is application (`app` is `trailing_parser:leadPrec:maxPrec`): after a
+///   left-hand side built by a `leadPrec` parser whose last part ended without taking the next
+///   token, chiefly a `by` block (`byTactic` is `leading_parser:leadPrec`), Lean refuses to
+///   apply it to what follows; with the fault it does when the next token can start an argument
+///   at a column `checkColGt` accepts: in Mathlib the next `_ ≤ …` step of a `calc` indented
+///   deeper than its first step (32 commands) and the next `fun` argument after an argument
+///   `fun _ _ => by simp …` (2: `Mathlib/RingTheory/MvPolynomial/Expand.lean` 6,
+///   `Mathlib/RingTheory/TensorProduct/Basic.lean` 178): the other 34 commands, each with
+///   gold's `byTactic` node where the first difference is. Every other left-hand side
+///   either has `lhsPrec ≥` the operator's requirement or was already refused by `checkPrec`,
+///   which the fault leaves alone; that is why the count is small.
+fn engine_fault_caught(fault: &str) -> Vec<&'static str> {
+    use gold::engine::checks;
+    use gold::table::PINS_MOVED;
+    match fault {
+        // Phase 3c (G-n), written before the first run. The quotation depth is read by
+        // `evalInsideQuot`, which changes nothing without the bootstrapping option (no file of
+        // the corpus sets it), and by the native Html content parser (`Lean/Data/Html/
+        // Syntax.lean:518`, a gap until phase 3e): a key without it can change no command
+        // today, so the pass must hold (the brief's "> 0 commands" is impossible by Lean's
+        // source; the unit oracle `q-cache-key-depth` catches the fault). Once Html is
+        // implemented this expectation may have to change.
+        "ParserCacheKeyWithoutQuotDepth" => vec![],
+        // Amended after the first run (w9-3c, 2026-12-02): the prediction written before it
+        // ("a category parsed twice at one position, once inside a `withForbidden` region and
+        // once outside, answers the other's result": rows different, different, tree, end
+        // different, pins moved) did not occur: the first run changed no command (0 rows
+        // different from the run with caches on, every pin held). The regions of the
+        // toolchain (`termBeforeDo`, `unless`, the `for`/`while` declarations, the definition
+        // signatures with `given`/`requires`/`ensures`/`throws`, `derivingClass` with `for`)
+        // never meet a parse of the same parser at the same position outside them with another
+        // result in the dump. The quotation oracle `q-cache-key-forbidden` catches the fault.
+        "ParserCacheKeyWithoutForbidden" => vec![],
+        // Written before its first complete run (the only earlier one was stopped before it
+        // printed a number): no command changes. `context_engine_token_cache_off` keeps every
+        // row: with the token cache off every token is read again and the forbidden atoms
+        // (`mkTokenAndFixPos`) and identifiers (`identFn`) are refused there, so no command of
+        // the dump takes a forbidden token from the cache, and a hit that checks the forbidden
+        // atom refuses nothing. The oracle `bypass-atom` (`engine_prims.out`) catches the fault.
+        "TokenCacheChecksForbidden" => vec![],
+        // The key without the precedence (0 for every call): a category parsed at one position
+        // under two precedences answers the second call with the first call's result. Amended
+        // after the first run (w9-3c, 2026-12-02): the prediction also named "error where Lean
+        // has none" and "end position: different" (a longer or shorter result taken at an
+        // argument or an operand); measured, the fault changes 33 commands
+        // ([`FAULT_ROWS_DIFFERENT`]), each only inside its tree with Lean's end and no error:
+        // the two calls meet where two candidates of a longest match both parse the same
+        // operand at different precedences, so the difference shows in a `choice` node (28
+        // commands, 26 of them in `Mathlib/Analysis/SpecialFunctions/Elliptic/Weierstrass.lean`)
+        // or in the node of a notation whose alternatives do (`Vector3`'s `::`, the set-builder
+        // notation, `ᘁ`).
+        "ParserCacheKeyWithoutPrec" => vec![
+            checks::BASELINE_DIFFERENT,
+            checks::DIFFERENT,
+            checks::TREE,
+            PINS_MOVED,
+        ],
+        // Phase 3d (E-r), written before the first run: `parserOfStack` a named gap again, as
+        // before 3d: the commands with a dynamic quotation stop at it (the gap outside phase
+        // 3e), and the pins move (that gap's 0, the identical commands, the commands of the
+        // gaps the quoted bodies reach, the constants the base compiler evaluates).
+        "ParserOfStackGap" => vec![checks::GAP_OUTSIDE_3E, PINS_MOVED],
+        // Phase 3d (E-s), written before the first run: 1.6 ms more for every command and 2.1 s
+        // more for the first: the mean passes 1,500 microseconds and one command 2 seconds;
+        // nothing else changes (no pin is a time).
+        "SlowEngine" => vec![checks::TIMING_MEAN, checks::TIMING_OVER_2S],
+        // GK-8 (the W9 gatekeeper). Written before the first run: the leading substring of
+        // every token over the token. No parser reads it, so every tree, message, end and pin
+        // stays; the rule `leading` breaks in every checked command. (The first fault of GK-8,
+        // every trailing substring one byte short, changes trees too, because the parsers read
+        // the trailing substring; it is kept as `TrailingSpanShort`, and this one isolates the
+        // position rules.)
+        "LeadingSpanOverToken" => vec![checks::POSITIONS],
+        // GK-8, the gatekeeper's wording (a moved trailing span): every trailing substring one
+        // byte short. Written from its first measured run (w9c-fixes, 2026-12-06, logged; the
+        // prediction before it, "only the position rules", was wrong): the parsers read the
+        // trailing substring, so 274,498 commands differ (263,596 with an error where Lean has
+        // none, 10,902 in the tree), 273,688 ends move, 155,257 commands break a position rule,
+        // and the pins move.
+        "TrailingSpanShort" => vec![
+            checks::DIFFERENT,
+            checks::ERROR_WHERE_NONE,
+            checks::TREE,
+            checks::END_DIFFERENT,
+            checks::POSITIONS,
+            PINS_MOVED,
+        ],
+        "LongestMatchFirstOnTie" => vec![checks::DIFFERENT, checks::TREE, PINS_MOVED],
+        "TrailingIgnoresLhsPrec" | "IndexWrongIdentBehavior" => vec![
+            checks::DIFFERENT,
+            checks::ERROR_WHERE_NONE,
+            checks::TREE,
+            checks::END_DIFFERENT,
+            PINS_MOVED,
+        ],
+        other => panic!("OXILEAN_ENGINE_FAULT: unknown engine fault {other}"),
+    }
+}
+
+/// The engine faults and switches of phase 3c (G-n) whose pass is compared row by row with the
+/// run with caches on (`context-engine-engine-commands.tsv`, written by `context_engine` in the
+/// same output directory, which must run first).
+const CACHE_PASSES: [&str; 7] = [
+    "NoParserCache",
+    "NoTokenCache",
+    "NoCaches",
+    "ParserCacheKeyWithoutQuotDepth",
+    "ParserCacheKeyWithoutForbidden",
+    "TokenCacheChecksForbidden",
+    "ParserCacheKeyWithoutPrec",
+];
+
+/// The cache switches of G-n: not defects. With either cache (or both) off every command must
+/// give the row it gives with both on (written before the first run: Lean's caches are a pure
+/// optimisation of the parses the corpus makes; the two behaviours of a cache hit that a
+/// re-parse does not have, recovered errors not reported again and the forbidden-token bypass of
+/// the token cache, are expected to occur in no corpus command).
+const CACHE_SWITCHES: [&str; 3] = ["NoParserCache", "NoTokenCache", "NoCaches"];
+
+/// The planted cache faults whose pass must change rows, with the number of rows that differ
+/// from the run with caches on: an expectation of the pass besides [`engine_fault_caught`]
+/// (pinned at the first run of each, 2026-12-02; the brief's other three cache faults change no
+/// row and have the expectation 0 of the gate itself).
+const FAULT_ROWS_DIFFERENT: [(&str, u64); 1] = [("ParserCacheKeyWithoutPrec", 33)];
+
+/// The cache switches that turn the parser cache off: their depth decades are pinned to
+/// [`gold::engine::pinned::DEPTH_DECADES_PARSER_CACHE_OFF`] (amended after their first run:
+/// 846 commands nest deeper without the hits, none of them changes its row).
+const PARSER_CACHE_OFF: [&str; 2] = ["NoParserCache", "NoCaches"];
+
+/// The engine pass (see the module documentation), `fault` switched on in its thread: the
+/// gate holds, or with a fault exactly [`engine_fault_caught`] fails. A cache switch of
+/// [`CACHE_SWITCHES`] must leave the gate holding, with every row equal to the run with caches
+/// on; a fault of [`CACHE_PASSES`] that [`engine_fault_caught`] expects to break nothing must
+/// too.
+fn engine_pass(name: &'static str, fault: Option<&'static str>) {
+    let handle = std::thread::Builder::new()
+        .stack_size(ENGINE_STACK)
+        .spawn(move || {
+            // Phase 3d (E-s): the setup is a part of the timing gate (amortized over the
+            // commands).
+            let setup_started = std::time::Instant::now();
+            let s = setup();
+            let base = s
+                .dump
+                .base_parsers()
+                .expect("the engine pass needs a format-2 dump (OXILEAN_GRAMMAR_ROOT)");
+            let frontend = oxilean_syntax::engine::EngineFrontend::from_compiler(
+                base.compiler(),
+                &oxilean_syntax::grammar::embedded::builtin_tokens(),
+            )
+            .expect("the module header compiles")
+            .with_max_depth(ENGINE_MAX_DEPTH);
+            let mut run = gold::engine::EngineRun::new(frontend, &s.out, name, &s.dump.root);
+            run.set_setup_micros(
+                u64::try_from(setup_started.elapsed().as_micros()).unwrap_or(u64::MAX),
+            );
+            if let Some(f) = fault.filter(|f| CACHE_PASSES.contains(f)) {
+                let baseline = s.out.join("context-engine-engine-commands.tsv");
+                run = run.with_baseline(&s.out, name, &baseline);
+                eprintln!("{name}: {f} compared with {}", baseline.display());
+            }
+            if fault.is_some_and(|f| PARSER_CACHE_OFF.contains(&f)) {
+                // Rule amended after the first run (w9-3c): without the parser cache the
+                // engine descends where a hit would have answered, so its depth decades are
+                // pinned to their own measured values; the rows must still equal the baseline.
+                run = run.with_depth_pins(&gold::engine::pinned::DEPTH_DECADES_PARSER_CACHE_OFF);
+            }
+            if fault.is_some_and(|f| CACHE_SWITCHES.contains(&f)) {
+                // Rule amended at the merge of the two W9 tracks (2026-12-06), before the first
+                // run of the merged tree: the timing gate of phase 3d (E-s) is about the engine
+                // as it ships, with Lean's two caches on. With a cache switched off the engine
+                // repeats parses that neither Lean nor the shipped crate repeats; the full run
+                // of phase 3d measured `CongrTheorems.lean#22` at 1.26-1.29 s with the parser
+                // cache off and 1.98 s with both caches off (16 ms under the limit of 2 s), so
+                // the expectation would decide by the load of the machine. These three passes
+                // keep their own expectation (every row equal to the run with caches on) and
+                // write their times as notes; `context_engine` and every planted fault keep
+                // the timing expectations.
+                run = run.without_timing_expectations();
+            }
+            let mut pass = move || {
+                let (mut gate, _) = measure_with(&s, name, Plant::NONE, false, Some(&mut run));
+                gate.pin(
+                    "base compiler: constants evaluated",
+                    BASE_CONSTANTS,
+                    u64::try_from(base.evaluated_count()).unwrap_or(u64::MAX),
+                );
+                // Phase 3d: the names, so that a moved pin can be explained by name (a diff of
+                // two passes' lists).
+                let list = s.out.join(format!("{name}-base-constants.list"));
+                let mut text = base.evaluated_names().join("\n");
+                text.push('\n');
+                std::fs::write(&list, text).unwrap_or_else(|e| panic!("{}: {e}", list.display()));
+                if let Some((f, rows)) =
+                    FAULT_ROWS_DIFFERENT.iter().find(|(f, _)| fault == Some(*f))
+                {
+                    gate.expect(
+                        &format!("{f}: rows different from the run with caches on (pinned)"),
+                        *rows,
+                        run.baseline_different,
+                    );
+                }
+                match fault {
+                    Some(f) if CACHE_SWITCHES.contains(&f) => {
+                        gate.note(format!("engine cache switch: {f}"));
+                        gate.finish();
+                    }
+                    Some(f) => {
+                        gate.note(format!("engine fault: {f}"));
+                        let caught = engine_fault_caught(f);
+                        if caught.is_empty() {
+                            gate.note(format!("{f}: expected to change no command"));
+                            gate.finish();
+                        } else {
+                            gate.assert_caught(&caught);
+                        }
+                    }
+                    None => gate.finish(),
+                }
+            };
+            match fault {
+                None => pass(),
+                Some(f) => with_engine_fault(f, pass),
+            }
+        })
+        .unwrap_or_else(|e| panic!("spawn: {e}"));
+    if handle.join().is_err() {
+        panic!("{name}: the engine pass failed (see above)");
+    }
+}
+
+#[cfg(feature = "instrument-faults")]
+fn with_engine_fault(name: &str, body: impl FnOnce()) {
+    use oxilean_syntax::engine::faults::{with_fault, EngineFault};
+    let fault = match name {
+        "LongestMatchFirstOnTie" => EngineFault::LongestMatchFirstOnTie,
+        "TrailingIgnoresLhsPrec" => EngineFault::TrailingIgnoresLhsPrec,
+        "IndexWrongIdentBehavior" => EngineFault::IndexWrongIdentBehavior,
+        "NoParserCache" => EngineFault::NoParserCache,
+        "NoTokenCache" => EngineFault::NoTokenCache,
+        "NoCaches" => EngineFault::NoCaches,
+        "ParserCacheKeyWithoutQuotDepth" => EngineFault::ParserCacheKeyWithoutQuotDepth,
+        "ParserCacheKeyWithoutForbidden" => EngineFault::ParserCacheKeyWithoutForbidden,
+        "TokenCacheChecksForbidden" => EngineFault::TokenCacheChecksForbidden,
+        "ParserCacheKeyWithoutPrec" => EngineFault::ParserCacheKeyWithoutPrec,
+        "ParserOfStackGap" => EngineFault::ParserOfStackGap,
+        "SlowEngine" => EngineFault::SlowEngine,
+        "LeadingSpanOverToken" => EngineFault::LeadingSpanOverToken,
+        "TrailingSpanShort" => EngineFault::TrailingSpanShort,
+        other => panic!("OXILEAN_ENGINE_FAULT: unknown engine fault {other}"),
+    };
+    with_fault(fault, body);
+}
+
+#[cfg(not(feature = "instrument-faults"))]
+fn with_engine_fault(name: &str, _body: impl FnOnce()) {
+    panic!("engine fault {name}: needs the feature instrument-faults");
+}
+
+#[test]
+#[ignore = "reads the gold dump, the grammar dump v2, the module graph and the cause lists; parses every command with the engine"]
+fn context_engine() {
+    engine_pass("context-engine", None);
+}
+
+/// Phase 3d, E-r, planted fault: `parserOfStack` a named gap again (the gate "no gap outside
+/// phase 3e" and the pins must catch it).
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "a planted engine fault over the whole gold dump"]
+fn fault_parser_of_stack_gap() {
+    engine_pass(
+        "context-engine-fault-ParserOfStackGap",
+        Some("ParserOfStackGap"),
+    );
+}
+
+/// Phase 3d, E-s, planted fault: a slow engine (the timing gate's two thresholds must catch
+/// it).
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "a planted engine fault over the whole gold dump"]
+fn fault_slow_engine() {
+    engine_pass("context-engine-fault-SlowEngine", Some("SlowEngine"));
+}
+
+/// GK-8 (the W9 gatekeeper), planted fault: the leading substring of every token over the
+/// token (the position rules of the engine pass must catch it; nothing else may change).
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "a planted engine fault over the whole gold dump"]
+fn fault_leading_span_over_token() {
+    engine_pass(
+        "context-engine-fault-LeadingSpanOverToken",
+        Some("LeadingSpanOverToken"),
+    );
+}
+
+/// GK-8 (the W9 gatekeeper), planted fault: every trailing substring one byte short (caught by
+/// the position rules and, since the parsers read the trailing, by the tree comparison).
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "a planted engine fault over the whole gold dump"]
+fn fault_trailing_span_short() {
+    engine_pass(
+        "context-engine-fault-TrailingSpanShort",
+        Some("TrailingSpanShort"),
+    );
+}
+
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "as context_engine, with the engine fault OXILEAN_ENGINE_FAULT switched on"]
+fn context_engine_fault() {
+    let fault = std::env::var("OXILEAN_ENGINE_FAULT")
+        .unwrap_or_else(|_| panic!("OXILEAN_ENGINE_FAULT names the engine fault"));
+    let name: &'static str = Box::leak(format!("context-engine-fault-{fault}").into_boxed_str());
+    let fault: &'static str = Box::leak(fault.into_boxed_str());
+    engine_pass(name, Some(fault));
+}
+
+/// Phase 3c, G-n: `context_engine` with the parser cache off (never answered from, never
+/// stored into; `withCacheFn` otherwise unchanged): every row equal to the run with caches on.
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "as context_engine with the parser cache off; compared with the context_engine run"]
+fn context_engine_parser_cache_off() {
+    engine_pass("context-engine-NoParserCache", Some("NoParserCache"));
+}
+
+/// Phase 3c, G-n: `context_engine` with the token cache off.
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "as context_engine with the token cache off; compared with the context_engine run"]
+fn context_engine_token_cache_off() {
+    engine_pass("context-engine-NoTokenCache", Some("NoTokenCache"));
+}
+
+/// Phase 3c, G-n: `context_engine` with both caches off.
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "as context_engine with both caches off; compared with the context_engine run"]
+fn context_engine_caches_off() {
+    engine_pass("context-engine-NoCaches", Some("NoCaches"));
+}
+
+/// Phase 3c, G-n, planted fault: the parser-cache key without the quotation depth.
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "a planted cache fault over the whole gold dump"]
+fn fault_cache_key_without_quot_depth() {
+    engine_pass(
+        "context-engine-fault-ParserCacheKeyWithoutQuotDepth",
+        Some("ParserCacheKeyWithoutQuotDepth"),
+    );
+}
+
+/// Phase 3c, G-n, planted fault: the parser-cache key without the forbidden tokens.
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "a planted cache fault over the whole gold dump"]
+fn fault_cache_key_without_forbidden() {
+    engine_pass(
+        "context-engine-fault-ParserCacheKeyWithoutForbidden",
+        Some("ParserCacheKeyWithoutForbidden"),
+    );
+}
+
+/// Phase 3c, G-n, planted fault: a token from the token cache checked against the forbidden
+/// tokens (Lean's `tokenFn` does not check a cached token).
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "a planted cache fault over the whole gold dump"]
+fn fault_token_cache_checks_forbidden() {
+    engine_pass(
+        "context-engine-fault-TokenCacheChecksForbidden",
+        Some("TokenCacheChecksForbidden"),
+    );
+}
+
+/// Phase 3c, G-n, planted fault: the parser-cache key without the precedence. The fault of the
+/// cache gate that the dump exercises: its rows must differ from the run with caches on.
+#[cfg(feature = "instrument-faults")]
+#[test]
+#[ignore = "a planted cache fault over the whole gold dump"]
+fn fault_cache_key_without_prec() {
+    engine_pass(
+        "context-engine-fault-ParserCacheKeyWithoutPrec",
+        Some("ParserCacheKeyWithoutPrec"),
+    );
 }
 
 /// R10 (1): every `dynamicQuot` node's identifier resolved by `resolve_parser_name` of the
@@ -78,13 +526,15 @@ fn gate_dynamic_quotations() {
 #[test]
 #[ignore = "planted faults of the dynamic-quotation gate over the gold dump"]
 fn fault_dynamic_quotations() {
-    use gold::dynquot::check::{AGREE, DISAGREE, IN_FILE_CONSTS, UNRESOLVED};
+    use gold::dynquot::check::{
+        AGREE, ALIAS, DISAGREE, IN_FILE_CONSTS, NO_DEFINITION, PARSER, UNRESOLVED,
+    };
     let s = setup();
-    let faults: [(&str, DynQuotFault, &[&str]); 3] = [
+    let faults: [(&str, DynQuotFault, &[&str]); 4] = [
         (
             "fault-dynquot-outer-opens-only",
             DynQuotFault::OuterOpensOnly,
-            &[UNRESOLVED, AGREE],
+            &[UNRESOLVED, AGREE, PARSER],
         ),
         (
             "fault-dynquot-own-constants-from-start",
@@ -94,7 +544,12 @@ fn fault_dynamic_quotations() {
         (
             "fault-dynquot-empty-const-table",
             DynQuotFault::EmptyConstTable,
-            &[UNRESOLVED, AGREE, DISAGREE, IN_FILE_CONSTS],
+            &[UNRESOLVED, AGREE, DISAGREE, IN_FILE_CONSTS, PARSER, ALIAS],
+        ),
+        (
+            "fault-dynquot-no-matchaltexpr-definition",
+            DynQuotFault::NoMatchAltExprDefinition,
+            &[PARSER, NO_DEFINITION, AGREE, DISAGREE],
         ),
     ];
     for (name, fault, breaks) in faults {
@@ -113,10 +568,14 @@ fn fault_reads_tree_under_test() {
             driver: DriverFault::ReadTreeUnderTest,
             ..Plant::NONE
         },
+        // W9 instrument: the tree under test also moves the pinned reported counts and the
+        // entries the `open … in` activations add (the reference itself still agrees).
         &[
             check::NS_OPEN,
             check::REMOVAL_IDENTICAL,
             check::REMOVAL_READS,
+            gold::reference::check::OPEN_IN_REF_ENTRIES,
+            gold::table::PINS_MOVED,
         ],
     );
 }
@@ -168,8 +627,9 @@ fn fault_class_inflation() {
 }
 
 /// L1: entries filed without information (the instrument before W8 leftovers): every token
-/// table is empty, so the token comparison and the non-empty assertion fail; kinds, choices and
-/// the `open … in` agreement do not depend on the information and hold.
+/// table is empty, so the token comparison and the non-empty assertion fail; the per-record
+/// comparisons of I3 and the `open … in` reference of I1 fail too; kinds, choices and the
+/// agreement of the two `open … in` routes do not depend on the information and hold.
 #[test]
 #[ignore = "a planted fault over the whole gold dump"]
 fn fault_info_absent() {
@@ -181,7 +641,19 @@ fn fault_info_absent() {
             info: InfoPlant::Absent,
             ..Plant::NONE
         },
-        &[check::SNAPSHOT_TOKENS, check::EMPTY_TOKEN_TABLE],
+        // W9 instrument: every record's information differs from its stored record (I3), the
+        // `open … in` entries from the reference (I1), and the mean token count moves.
+        &[
+            check::SNAPSHOT_TOKENS,
+            check::EMPTY_TOKEN_TABLE,
+            gold::reference::check::RECORD_TOKENS,
+            gold::reference::check::RECORD_FIRST,
+            gold::reference::check::RECORD_FILING,
+            gold::reference::check::RECORD_FILED,
+            gold::reference::check::OPEN_IN_REF_AGREE,
+            gold::reference::check::OPEN_IN_REF_DISAGREE,
+            gold::table::PINS_MOVED,
+        ],
     );
 }
 
@@ -202,191 +674,129 @@ fn fault_info_drop_one_token() {
             info: InfoPlant::DropOneToken,
             ..Plant::NONE
         },
-        &[check::SNAPSHOT_TOKENS],
+        // W9 instrument: the record's tokens differ from its stored list (I3); the mean token
+        // count moves.
+        &[
+            check::SNAPSHOT_TOKENS,
+            gold::reference::check::RECORD_TOKENS,
+            gold::table::PINS_MOVED,
+        ],
     );
 }
 
-/// The lists of a category's tables, by token (sorted), for comparing two tables.
-fn table_lists(c: &ParserCategory) -> Vec<(String, Vec<String>)> {
-    let names = |l: &[TableEntry]| l.iter().map(|e| e.decl_name.to_string()).collect();
-    let t = &c.tables;
-    let mut out: Vec<(String, Vec<String>)> = Vec::new();
-    for (k, l) in t.leading_table.iter() {
-        out.push((format!("L{k}"), names(l)));
-    }
-    for (k, l) in t.trailing_table.iter() {
-        out.push((format!("T{k}"), names(l)));
-    }
-    out.sort();
-    out.push(("L*".to_owned(), names(&t.leading_parsers)));
-    out.push(("T*".to_owned(), names(&t.trailing_parsers)));
-    out
+/// I5: the header states the pass's cache serves equal the scratch builds, for every file.
+#[test]
+#[ignore = "builds every file's header state twice over the whole gold dump"]
+fn header_cache_proof() {
+    let s = setup();
+    gold::headers::proof_pass(&s, "header-cache-proof", gold::headers::HeaderMode::Keyed).finish();
 }
 
-/// The pins of `context_snapshot_timing` (L1 c): the comparison points (every 50th command and
-/// the last of each file) and the totals over them of the token-table sizes and of the entries
-/// in indexed and unindexed lists, from the first run with compiled information (W8 leftovers;
-/// the progress log has the run).
-mod timing_pins {
-    /// Comparison points.
-    pub const COMPARED: u64 = 23_067;
-    /// Tokens in the token tables, summed over the comparison points.
-    pub const TOKENS: u64 = 16_614_263;
-    /// Entries in indexed lists (`leading_table`, `trailing_table`), summed.
-    pub const INDEXED: u64 = 51_380_258;
-    /// Entries in unindexed lists (`leading_parsers`, `trailing_parsers`), summed.
-    pub const UNINDEXED: u64 = 412_666;
+/// I5's planted fault: header states keyed by gold's header pair alone and served without the
+/// file's own times. The digests differ (and the cache's counts move).
+#[test]
+#[ignore = "a planted fault of the header cache over the whole gold dump"]
+fn fault_header_cache_by_pair() {
+    let s = setup();
+    gold::headers::proof_pass(
+        &s,
+        "fault-header-cache-by-pair",
+        gold::headers::HeaderMode::ByPair,
+    )
+    .assert_caught(&[gold::headers::proof::DIFFERENT, gold::table::PINS_MOVED]);
+}
+
+/// I3 (W8 leftovers check, F4): a token another `builtin` record also carries removed from one
+/// record's information (the rule of `BaseParsers::shared_token`). Gold's token set is a union
+/// and holds; the per-record comparison with the dump's stored tokens fails.
+#[test]
+#[ignore = "a planted fault over the whole gold dump"]
+fn fault_info_drop_shared_token() {
+    let s = setup();
+    let planted = gold::builder::BaseParsers::shared_token(&s.dump);
+    eprintln!("fault-info-drop-shared-token: {planted:?}");
+    assert!(
+        planted.is_some(),
+        "the rule of shared_token finds no record"
+    );
+    fault(
+        &s,
+        "fault-info-drop-shared-token",
+        Plant {
+            info: InfoPlant::DropSharedToken,
+            ..Plant::NONE
+        },
+        &[gold::reference::check::RECORD_TOKENS],
+    );
+}
+
+/// I3 (F4): a token of another `builtin` record added to one record's information (the rule of
+/// `BaseParsers::added_token`): gold's union holds, the per-record comparison fails.
+#[test]
+#[ignore = "a planted fault over the whole gold dump"]
+fn fault_info_add_existing_token() {
+    let s = setup();
+    let planted = gold::builder::BaseParsers::added_token(&s.dump);
+    eprintln!("fault-info-add-existing-token: {planted:?}");
+    assert!(planted.is_some(), "the rule of added_token finds no record");
+    fault(
+        &s,
+        "fault-info-add-existing-token",
+        Plant {
+            info: InfoPlant::AddExistingToken,
+            ..Plant::NONE
+        },
+        &[gold::reference::check::RECORD_TOKENS],
+    );
+}
+
+/// I1 (W8 leftovers check, F1): the entries activations add are built without information.
+/// Both routes of the `open … in` check share the builder and agree; the reference from the
+/// dump's scoped records does not.
+#[test]
+#[ignore = "a planted fault over the whole gold dump"]
+fn fault_activation_absent() {
+    let s = setup();
+    fault(
+        &s,
+        "fault-activation-absent",
+        Plant {
+            info: InfoPlant::ActivationAbsent,
+            ..Plant::NONE
+        },
+        &[
+            gold::reference::check::OPEN_IN_REF_AGREE,
+            gold::reference::check::OPEN_IN_REF_DISAGREE,
+        ],
+    );
+}
+
+/// I1: one entry an activation would add dropped from one command's scoped index (the first
+/// command of the pass whose `open … in` adds an entry). Both routes see the same index and
+/// agree; the reference does not, at exactly that command.
+#[test]
+#[ignore = "a planted fault over the whole gold dump"]
+fn fault_drop_activated_entry() {
+    let s = setup();
+    fault(
+        &s,
+        "fault-drop-activated-entry",
+        Plant {
+            drop_activated: true,
+            ..Plant::NONE
+        },
+        &[
+            gold::reference::check::OPEN_IN_REF_AGREE,
+            gold::reference::check::OPEN_IN_REF_DISAGREE,
+        ],
+    );
 }
 
 #[test]
 #[ignore = "reads the gold dump, the grammar dump v2 and the module graph; times the snapshots"]
 fn context_snapshot_timing() {
-    let pass_started = Instant::now();
     let s = setup();
-    let mut gate = Gate::start(&s.out, "context-snapshot-timing");
-    let mut sets = SetCache::new(&s.gold_root, 16);
-    let cats = [
-        Name::mk_simple("term"),
-        Name::mk_simple("command"),
-        Name::mk_simple("tactic"),
-    ];
-    let (mut commands, mut compared, mut differing, mut activations) = (0u64, 0u64, 0u64, 0u64);
-    let (mut tokens, mut indexed, mut unindexed, mut empty) = (0u64, 0u64, 0u64, 0u64);
-    let (mut header_spent, mut files) = (Duration::ZERO, 0u64);
-    let mut spent = Duration::ZERO;
-    for path in corpus_files(&s.gold_root) {
-        let records = FileRecords::load(GoldFile::open(&s.gold_root, &path));
-        if records.header.import_failed {
-            continue;
-        }
-        let order = s.data.order(&records.header);
-        let header_started = Instant::now();
-        let mut st = driver_state(&s.data, &s.dump, &records, &order, &mut sets, &Plant::NONE);
-        header_spent += header_started.elapsed();
-        files += 1;
-        let input = s.data.input(&records.key);
-        let view = records.view();
-        for k in 0..records.len() {
-            let started = Instant::now();
-            let p = prepare_planted(&mut st, &view, k, &input, DriverFault::None);
-            let env = p.context.env.clone();
-            for c in &cats {
-                std::hint::black_box(env.category(c).map(|c| c.kinds.len()));
-            }
-            std::hint::black_box(env.token_table());
-            let tree = gold::context::read_tree_text(&records.key, k, &records.oracle(k).tree);
-            let mut ids = Vec::new();
-            parse_time_opened_namespaces(&tree, &mut ids);
-            let mut chain = env.clone();
-            for id in &ids {
-                for ns in resolve_namespace(
-                    &|x| env.is_namespace(x),
-                    &p.context.curr_namespace,
-                    &p.context.open_decls,
-                    id,
-                ) {
-                    activations += 1;
-                    if let Some(next) = chain.activate_scoped(&ns) {
-                        chain = next;
-                    }
-                }
-            }
-            std::hint::black_box(chain.token_table());
-            spent += started.elapsed();
-            commands += 1;
-            if env.token_table().is_empty() {
-                empty += 1;
-            }
-            if k % 50 == 0 || k + 1 == records.len() {
-                compared += 1;
-                let state = &st.source.state;
-                tokens += state.token_table().len() as u64;
-                for c in state.tables().values() {
-                    let t = &c.tables;
-                    indexed += t
-                        .leading_table
-                        .iter()
-                        .chain(t.trailing_table.iter())
-                        .map(|(_, l)| l.len() as u64)
-                        .sum::<u64>();
-                    unindexed += (t.leading_parsers.len() + t.trailing_parsers.len()) as u64;
-                }
-                let rebuilt = state.build_tables();
-                let same = rebuilt.len() == state.tables().len()
-                    && rebuilt.iter().all(|(n, c)| {
-                        state.tables().get(n).is_some_and(|inc| {
-                            inc.kinds == c.kinds && table_lists(inc) == table_lists(c)
-                        })
-                    })
-                    && state.token_table().values() == state.build_token_table().values();
-                if !same {
-                    differing += 1;
-                    gate.sample(format!(
-                        "{} cmd {k}: incremental tables differ from build_tables",
-                        records.key
-                    ));
-                }
-            }
-            finish_from(&mut st, &view, p);
-        }
-    }
-    let per_command = u64::try_from(spent.as_micros())
-        .unwrap_or(u64::MAX)
-        .checked_div(commands)
-        .unwrap_or(0);
-    gate.report("commands", commands);
-    gate.report("open … in namespaces activated", activations);
-    gate.report(
-        "microseconds per command (snapshot, categories, token table, open … in)",
-        per_command,
-    );
-    gate.expect(
-        "at most 150 microseconds per command",
-        1,
-        u64::from(per_command <= 150),
-    );
-    gate.expect(check::EMPTY_TOKEN_TABLE, 0, empty);
-    gate.expect(
-        "commands compared with build_tables and a rebuilt token table (every 50th and the last of a file)",
-        timing_pins::COMPARED,
-        compared,
-    );
-    gate.expect(
-        "tokens in the token tables, summed over the comparison points",
-        timing_pins::TOKENS,
-        tokens,
-    );
-    gate.expect(
-        "entries in indexed lists, summed over the comparison points",
-        timing_pins::INDEXED,
-        indexed,
-    );
-    gate.expect(
-        "entries in unindexed lists, summed over the comparison points",
-        timing_pins::UNINDEXED,
-        unindexed,
-    );
-    gate.expect(
-        "incremental tables or token table different from the rebuilt ones",
-        0,
-        differing,
-    );
-    gate.report(
-        "microseconds per file for the header state (StateSource::new, with the tracker)",
-        u64::try_from(header_spent.as_micros())
-            .unwrap_or(u64::MAX)
-            .checked_div(files)
-            .unwrap_or(0),
-    );
-    gate.report("files", files);
-    gate.report("seconds (whole pass)", pass_started.elapsed().as_secs());
-    gate.note(format!(
-        "machine: {} {}, {} logical CPUs",
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        std::thread::available_parallelism().map_or(0, |n| n.get())
-    ));
-    gate.finish();
+    gold::timing::snapshot_timing(&s, "context-snapshot-timing", Plant::NONE).finish();
 }
 
 #[test]

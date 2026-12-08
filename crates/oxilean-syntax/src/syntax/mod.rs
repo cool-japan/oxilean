@@ -31,12 +31,13 @@
 //! Ported here (each item names its Lean definition): construction (`mkNode`, `mkNullNode`,
 //! `mkAtom`, `mkLit`, …), kinds and pseudo-kinds, arguments, first and last position, head and
 //! tail information and their setters, trailing whitespace, antiquotation recognisers, `reprint`,
-//! `updateLeading`, the two equalities, and the syntax stack ([`SyntaxStack`]). The decoding of
-//! literal values (`isNatLit?`, `isStrLit?`, …) is not a tree operation of the parser; it belongs
-//! to the code that needs the values ([`crate::native`] for `set_option … in`, the elaborator for
-//! the rest). The canonical text form is [`crate::canon`].
+//! `updateLeading`, the two equalities, the syntax stack ([`SyntaxStack`]), and the decoders of
+//! literal values ([`lit`]: `isNatLit?`, `isStrLit?`, `decodeStrLit`, … ported once for every
+//! user: the options of the context tracker, the syntax commands; W9 instrument 2, K3). The
+//! canonical text form is [`crate::canon`].
 
 mod info;
+pub mod lit;
 mod ops;
 mod stack;
 
@@ -78,6 +79,23 @@ pub struct SyntaxNode {
     pub kind: SyntaxNodeKind,
     /// The children.
     pub args: Vec<Syntax>,
+}
+
+/// Dropping a node does not recurse (the W9 gatekeeper's fix GK-4): the children of every node
+/// this drop owns alone are moved to a work list first, so a tree as deep as a long
+/// left-associated chain is freed in a loop. A child another tree still shares keeps its
+/// children (only its count goes down).
+impl Drop for SyntaxNode {
+    fn drop(&mut self) {
+        let mut todo: Vec<Syntax> = std::mem::take(&mut self.args);
+        while let Some(stx) = todo.pop() {
+            if let Syntax::Node(mut node) = stx {
+                if let Some(owned) = Arc::get_mut(&mut node) {
+                    todo.append(&mut owned.args);
+                }
+            }
+        }
+    }
 }
 
 /// The fields of `Syntax.atom`.

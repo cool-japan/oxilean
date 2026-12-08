@@ -140,8 +140,8 @@ pub enum DataValue {
     OfBool(bool),
     /// `ofName`.
     OfName(Name),
-    /// `ofNat`. (Lean's naturals are unbounded; option values that do not fit are not expected.)
-    OfNat(u64),
+    /// `ofNat`: a natural number of any size, as Lean's.
+    OfNat(crate::syntax::lit::Nat),
     /// `ofInt`.
     OfInt(i64),
     /// `ofSyntax`.
@@ -310,18 +310,26 @@ impl fmt::Debug for ParserModuleContext {
     }
 }
 
-/// `Lean.Parser.CacheableParserContext`: the part of the context that is part of the key of the
-/// parser cache. A cached result may be reused only under an equal value of this structure;
-/// everything else in the context is "uncacheable" and empties the cache when it changes.
+/// `Lean.Parser.CacheableParserContext` (`Lean/Parser/Types.lean:180-186`): the part of the
+/// context that is part of the key of the parser cache. A cached result may be reused only under
+/// an equal value of this structure; everything else in the context is "uncacheable" and empties
+/// the cache when it changes.
 #[derive(Clone, Debug)]
 pub struct CacheableParserContext {
     /// `prec`: the precedence of the surrounding category parser call; trailing parsers and
     /// `checkPrec` compare against it.
     pub prec: Prec,
-    /// `quotDepth`: the nesting depth of syntax quotations (antiquotations are parsed only
-    /// inside quotations).
+    /// `quotDepth` ("used for bootstrapping only"): the nesting depth of syntax quotations,
+    /// raised by `incQuotDepth` (the builtin quotation parsers; not the quotation parser that
+    /// `declare_syntax_cat` generates, which has none) and lowered by `decQuotDepth` (in
+    /// `antiquotNestedExpr`). Antiquotations are parsed at **every** depth, also at 0
+    /// (`mkAntiquot` and `withAntiquotFn` do not read it); the toolchain's readers are
+    /// `evalInsideQuot` ([`crate::engine::quotation`]) and the native Html content parser of
+    /// `Lean/Data/Html/Syntax.lean` (not implemented here, phase 3e).
     pub quot_depth: usize,
-    /// `suppressInsideQuot`: antiquotation parsing switched off although inside a quotation.
+    /// `suppressInsideQuot`: set by `suppressInsideQuot` at depth 0 (`macro`, `elab`,
+    /// `macro_rules`, `elab_rules`); it switches off `evalInsideQuot` inside the quotations that
+    /// follow, nothing else (antiquotations are parsed as usual).
     pub suppress_inside_quot: bool,
     /// `savedPos?`: the position saved by `withPosition`, read by `checkColGe` and friends.
     pub saved_pos: Option<BytePos>,
@@ -423,9 +431,10 @@ impl ParserContext {
         ParserContext { core }
     }
 
-    /// The context with its cacheable part mapped. Crate-private: the public way is
+    /// The context with its cacheable part mapped. Crate-private (the engine maps it with values
+    /// read from the state, `withPosition`): the public way is
     /// [`crate::parser::adapt_cacheable_context_fn`].
-    pub(super) fn map_cacheable(
+    pub(crate) fn map_cacheable(
         &self,
         f: &dyn Fn(&CacheableParserContext) -> CacheableParserContext,
     ) -> ParserContext {

@@ -1,0 +1,15 @@
+choiceKind choice
+nullKind null
+groupKind group
+identKind ident
+strLitKind str
+charLitKind char
+numLitKind num
+hexnumKind hexnum
+scientificLitKind scientific
+nameLitKind name
+fieldIdxKind fieldIdx
+hygieneInfoKind hygieneInfo
+interpolatedStrLitKind interpolatedStrLitKind
+interpolatedStrKind interpolatedStrKind
+Syntax.missing.getKind missing

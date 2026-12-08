@@ -22,7 +22,8 @@
 //! * **Scope commands**: `namespace`, `section`, `end`, `open` in all its forms, `set_option`,
 //!   and the `in` combinator. Commands that change nothing the parser reads (`universe`,
 //!   `variable`, declarations without syntax attributes) have no effect here, except that a
-//!   declaration registers its name prefixes as namespaces.
+//!   declaration registers its name prefixes as namespaces and a parser-typed definition its
+//!   value for the commands that name it ([`pdef`]).
 //!
 //! Rules of the command study implemented here: **C1-C57**. The operations on the state are
 //! those of [`crate::env`]; this module decides *which* operation a command means.
@@ -40,3 +41,445 @@
 //!
 //! Nothing here may be keyed on the name of a particular notation of Mathlib: the commands are
 //! recognised by their node kinds, which are part of Lean's grammar.
+//!
+//! # State of the track (tasks 4.1 to 4.5)
+//!
+//! Task 4.1: the frame ([`outcome`], [`mod@env`], [`Registry`]), `syntax`
+//! ([`syntax_cmd::elab_syntax`]), syntax abbreviations ([`syntax_cmd::elab_syntax_abbrev`]),
+//! `declare_syntax_cat` ([`category::elab_declare_syntax_cat`]), `toParserDescr`
+//! ([`descr::to_parser_descr`]), kind names ([`names`]), precedences and priorities
+//! ([`prec`]) and the core `stx` macros ([`stx_macros`]).
+//!
+//! Task 4.2: `macro`, `elab`, `binder_predicate` ([`macro_cmd`], with `expandMacroArg` in
+//! [`macro_arg`] and the macro expansion of the arguments in [`macro_expand`]), `notation` and
+//! the mixfix commands ([`notation`]), `macro_rules` and `elab_rules` (no parser effect); each
+//! builds the tree of the `syntax` command Lean's elaborator quotes ([`quote`]) and elaborates it
+//! with [`syntax_cmd::elab_syntax`] ([`Registry::notation_commands`],
+//! [`Registry::all_commands`]).
+//!
+//! Task 4.3: Mathlib's `notation3` ([`notation3`]), and the commands that carry another one
+//! ([`wrap`]): `scoped[NS]` (its eight `macro_rules`), `with_weak_namespace` (the toolchain's
+//! and Mathlib's kind), `… in` and a `choice` of commands (its first alternative), each
+//! handing the carried command, in the scope Lean elaborates it in ([`scope`]), to the registry's
+//! handler of its kind ([`Registry::wrapped_commands`], [`Registry::all_with_wrapped`]).
+//!
+//! Task 4.4: the commands that generate syntax-defining commands. The attribute-registering
+//! macros of core `register_simp_attr`, `register_grind_attr`, `register_label_attr`
+//! ([`generated`]) build the `syntax … : attr` commands they expand to; Mathlib's
+//! `name_poly_vars` and `name_power_vars` ([`name_vars`]) build one `local notation3`
+//! ([`notation3::notation3_command`]) per variable and elaborate it with
+//! [`notation3::elab_notation3`]; `unsuppress_compilation … in` ([`wrap`]) hands its command to
+//! the registry's handler in the scope it stands in (no section). Several commands elaborated
+//! one after the other, each in the environment the previous ones left, are
+//! [`layer::elaborate_in_sequence`] over a [`layer::LayerEnv`]. `with_weak_namespace` followed by
+//! `… in` computes the scope of the prefixes with the weak namespace
+//! ([`env::ScopeStep`], [`scope::tracker_scope_steps`]). A name written `_root_.x` in `syntax
+//! (name := …)` is the declaration `x` and the kind `<namespace>._root_.x` (checked against real
+//! Lean, `tests/fixtures/command/generated_cases.lean`).
+//!
+//! Task 4.5: parser-typed definitions, the parser attributes and `register_parser_alias`
+//! ([`pdef`]). A definition of type `Parser` or `TrailingParser` is evaluated from its source
+//! term to the record the grammar dump writes for it (the walked value, or `opaque` with the
+//! reason), and becomes a constant of the file the later commands refer to (this is what made
+//! the 19 commands of task 4.1 naming such a constant measurable: 16 `syntax`, 3 syntax
+//! abbreviations). A `@[…_parser]` attribute is applied as
+//! `ParserAttribute.add` does (the attribute kind, the priority after macro expansion, the check
+//! of `mkParserOfConstant`, one error handler per attribute); `initialize
+//! register_parser_alias` gives an alias to the importers only, never to the declaring file.
+//!
+//! Gates: `tests/command_study.rs` (run by default: the 150 commands of task 4.1 and the 82 of
+//! task 4.2 in the study fixtures, every field equal to Lean's), `tests/command_macro_lean.rs`
+//! (run by default: 54 cases of task 4.2 recorded from real Lean), `tests/command_kinds.rs` (the
+//! 36 keyed node kinds exist in the shipped grammar), `tests/command_gate.rs` (corpus,
+//! `#[ignore]`: the 460 commands of task 4.1 in gold, all equal to Lean's records and table
+//! deltas in every field) and `tests/command_notation_gate.rs` (corpus, `#[ignore]`:
+//! the 1839 top-level commands of task 4.2 in gold, all equal in every field),
+//! `tests/command_in_scope_lean.rs` (run by default: what survives `… in`, and the scope its
+//! prefixes give, recorded from real Lean) and `tests/command_wrapped_gate.rs` (corpus,
+//! `#[ignore]`: the 552 commands of task 4.3 in gold, all equal in every field),
+//! `tests/command_generated_lean.rs` (run by default: 22 cases of task 4.4 recorded from real
+//! Lean, the layer of sub-commands, `unsuppress_compilation … in`) and
+//! `tests/command_generated_gate.rs` (corpus, `#[ignore]`: the 36 commands of task 4.4 in gold,
+//! all equal in every field), `tests/command_parser_lean.rs` (run by default: 33 cases of task
+//! 4.5 recorded from real Lean: priorities, attribute kinds, what `mkParserOfConstant`
+//! rejects, `withCache`, aliases; one case, a parser attribute on a `ParserDescr`-typed
+//! definition, is not implemented: such a description is not evaluated from source),
+//! `tests/command_parser_gate.rs` (corpus, `#[ignore]`: the 46 commands of task 4.5 in gold,
+//! all equal in every field, the 33 `def` records and 2 `alias` records field by field, every
+//! declaration of gold classified: the 44 parser-typed constants found, none undecided) and
+//! `tests/command_all_gate.rs` (corpus, `#[ignore]`: every census command of tasks 4.1-4.5 in
+//! one pass with every handler, per task and in total: 2,933 commands, all equal in every
+//! field).
+
+pub mod category;
+pub mod descr;
+pub mod env;
+pub mod generated;
+pub mod layer;
+pub mod lit;
+pub mod macro_arg;
+pub mod macro_cmd;
+pub mod macro_expand;
+pub mod name_vars;
+pub mod names;
+pub mod notation;
+pub mod notation3;
+pub mod outcome;
+pub mod pdef;
+pub mod prec;
+pub mod quote;
+pub mod scope;
+pub mod stx_macros;
+pub mod syntax_cmd;
+pub mod wrap;
+
+pub use env::{CommandEnv, ModuleContextEnv};
+
+/// A planted defect of the handlers (the fault tests of the command gate; feature
+/// `instrument-faults` only).
+#[cfg(feature = "instrument-faults")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommandFault {
+    /// FAULT: the precedence of the left-recursive first item (`lhsPrec`) is dropped (0).
+    DropLeftRecPrec,
+    /// FAULT: the kind of a `syntax` command is built without the current namespace.
+    KindWithoutNamespace,
+    /// FAULT: the first token inside an `optional(…)` part is omitted.
+    DropOptionalToken,
+    /// FAULT (task 4.2): the arguments of `macro`, `elab`, `binder_predicate` are not
+    /// macro-expanded before their shape is looked at (`expandMacroArg`).
+    SkipMacroArgExpansion,
+    /// FAULT (task 4.2): the mixfix commands use `prec` where Lean uses `prec + 1`.
+    MixfixWithoutIncrement,
+    /// FAULT (task 4.3): `scoped[NS]` resolves NS relative to the current namespace (without
+    /// the `_root_` of `rootNamespace ++ ns`).
+    ScopedNsRelative,
+    /// FAULT (task 4.3): the `(...)` item of `notation3` does not trim the previous string.
+    Notation3NoTrim,
+    /// FAULT (task 4.3): the `extBinders` identifier of `notation3` loses its preresolution.
+    DropPreresolution,
+    /// FAULT (task 4.3): the command after `… in` is elaborated in the outer scope (the
+    /// prefixes ignored).
+    InPrefixIgnored,
+    /// FAULT (task 4.4): the simproc attribute of `register_simp_attr` keeps the name of the
+    /// simp attribute (`simpAttrNameToSimprocAttrName` is not applied).
+    SimprocNameUnderived,
+    /// FAULT (task 4.4): the identifiers of the expansion of `register_simp_attr` and
+    /// `register_grind_attr` lose the parser constants Lean resolved for them in the macro's
+    /// namespace.
+    DropMacroPreresolution,
+    /// FAULT (task 4.4): the sub-commands of `name_poly_vars` (and of the other commands that
+    /// elaborate several) are elaborated without the effects of the earlier ones.
+    SubCommandsWithoutLayer,
+    /// FAULT (task 4.4): `unsuppress_compilation … in` elaborates its command inside a
+    /// section (its `local` registrations are gone when the section ends).
+    UnsuppressInSection,
+    /// FAULT (task 4.5): `leading_parser` without its `withAntiquot` wrapper (and so without
+    /// the antiquotation it adds).
+    PdefDropAntiquot,
+    /// FAULT (task 4.5): the priority of a parser attribute (`@[term_parser 500]`) is dropped
+    /// (the default 1000).
+    PdefPrioDropped,
+    /// FAULT (task 4.5): `register_parser_alias` takes effect in the declaring file.
+    AliasInDeclaringFile,
+}
+
+/// Whether the environment carries the planted fault `f`.
+#[cfg(feature = "instrument-faults")]
+pub(crate) fn has_fault(env: &dyn CommandEnv, f: CommandFault) -> bool {
+    env.fault() == Some(f)
+}
+pub use outcome::{
+    AttrKind, CategoryRegistration, CommandEffect, ConstValue, DeclaredConst, HandlerError,
+    NotImplemented, Outcome, ParserRegistration,
+};
+
+use crate::name::Name;
+use crate::syntax::Syntax;
+use std::collections::HashMap;
+
+/// A command handler: the tree of the command and the environment before it, to the outcome.
+pub type Handler = fn(&dyn CommandEnv, &Syntax) -> Outcome;
+
+/// A handler of a command that carries another one (`… in`, `scoped[NS]`,
+/// `with_weak_namespace`): it hands the carried command to the registry's handler of its kind;
+/// `None` when the registry has none.
+pub type WrapperHandler = fn(&Registry, &dyn CommandEnv, &Syntax) -> Option<Outcome>;
+
+/// The command a wrapper carries, found in the wrapper's tree (`None`: it carries none, as
+/// `unsuppress_compilation` without `in`).
+pub type Carried = for<'s> fn(&'s Syntax) -> Option<&'s Syntax>;
+
+#[derive(Clone, Copy)]
+enum Entry {
+    Leaf(Handler),
+    /// The handler and the place of the carried command (`wrap::carried_command`).
+    Wrapper(WrapperHandler, Carried),
+}
+
+/// **The registry of command handlers**, by node kind of the command.
+///
+/// A command whose kind has no handler is not looked at here ([`Registry::handle`] gives
+/// `None`); the caller decides whether that kind has a parser effect at all.
+#[derive(Clone, Default)]
+pub struct Registry {
+    by_kind: HashMap<Name, (Entry, &'static str)>,
+}
+
+impl std::fmt::Debug for Registry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut kinds: Vec<String> = self.by_kind.keys().map(Name::to_string).collect();
+        kinds.sort();
+        f.debug_struct("Registry").field("kinds", &kinds).finish()
+    }
+}
+
+impl Registry {
+    /// An empty registry.
+    pub fn new() -> Registry {
+        Registry::default()
+    }
+
+    /// The handlers of task 4.1: `syntax`, the syntax abbreviation, `declare_syntax_cat`.
+    pub fn syntax_commands() -> Registry {
+        let mut r = Registry::new();
+        r.register(
+            syntax_cmd::syntax_kind().clone(),
+            syntax_cmd::elab_syntax,
+            "4.1",
+        );
+        r.register(
+            syntax_cmd::syntax_abbrev_kind().clone(),
+            syntax_cmd::elab_syntax_abbrev,
+            "4.1",
+        );
+        r.register(
+            category::syntax_cat_kind(),
+            category::elab_declare_syntax_cat,
+            "4.1",
+        );
+        r
+    }
+
+    /// The handlers of task 4.2: `macro`, `elab`, `notation`, the mixfix commands,
+    /// `binder_predicate`, and `macro_rules` / `elab_rules` (no parser effect).
+    pub fn notation_commands() -> Registry {
+        let mut r = Registry::new();
+        r.register(
+            macro_cmd::macro_kind().clone(),
+            macro_cmd::elab_macro,
+            "4.2",
+        );
+        r.register(macro_cmd::elab_kind().clone(), macro_cmd::elab_elab, "4.2");
+        r.register(
+            macro_cmd::binder_predicate_kind().clone(),
+            macro_cmd::elab_binder_predicate,
+            "4.2",
+        );
+        r.register(
+            macro_cmd::macro_rules_kind().clone(),
+            macro_cmd::elab_rules_no_parser_effect,
+            "4.2",
+        );
+        r.register(
+            macro_cmd::elab_rules_kind().clone(),
+            macro_cmd::elab_rules_no_parser_effect,
+            "4.2",
+        );
+        r.register(
+            notation::notation_kind().clone(),
+            notation::elab_notation,
+            "4.2",
+        );
+        r.register(
+            notation::mixfix_kind().clone(),
+            notation::elab_mixfix,
+            "4.2",
+        );
+        r
+    }
+
+    /// The handlers of task 4.3: `notation3`, and the wrappers `… in`, `scoped[NS]`,
+    /// `with_weak_namespace` (the toolchain's and Mathlib's kind) and a `choice` of commands
+    /// (its first alternative, W9 instrument 2).
+    pub fn wrapped_commands() -> Registry {
+        let mut r = Registry::new();
+        r.register(
+            notation3::notation3_kind().clone(),
+            notation3::elab_notation3,
+            "4.3",
+        );
+        r.register_wrapper(wrap::in_kind().clone(), wrap::elab_in, "4.3");
+        r.register_wrapper(wrap::scoped_ns_kind().clone(), wrap::elab_scoped_ns, "4.3");
+        r.register_wrapper(
+            wrap::with_weak_namespace_kind().clone(),
+            wrap::elab_with_weak_namespace,
+            "4.3",
+        );
+        r.register_wrapper(
+            wrap::with_weak_namespace_lean_kind().clone(),
+            wrap::elab_with_weak_namespace,
+            "4.3",
+        );
+        r.register_wrapper(
+            crate::syntax::kinds::choice().clone(),
+            wrap::elab_choice,
+            "4.3",
+        );
+        r
+    }
+
+    /// The handlers of task 4.4: `register_simp_attr`, `register_grind_attr`,
+    /// `register_label_attr`, `name_poly_vars`, `name_power_vars`, and the wrapper
+    /// `unsuppress_compilation … in`.
+    pub fn generated_commands() -> Registry {
+        let mut r = Registry::new();
+        r.register(
+            generated::register_simp_attr_kind().clone(),
+            generated::elab_register_simp_attr,
+            "4.4",
+        );
+        r.register(
+            generated::register_grind_attr_kind().clone(),
+            generated::elab_register_grind_attr,
+            "4.4",
+        );
+        r.register(
+            generated::register_label_attr_kind().clone(),
+            generated::elab_register_label_attr,
+            "4.4",
+        );
+        r.register(
+            name_vars::name_poly_vars_kind().clone(),
+            name_vars::elab_name_poly_vars,
+            "4.4",
+        );
+        r.register(
+            name_vars::name_power_vars_kind().clone(),
+            name_vars::elab_name_power_vars,
+            "4.4",
+        );
+        r.register_wrapper(
+            wrap::unsuppress_compilation_kind().clone(),
+            wrap::elab_unsuppress_compilation,
+            "4.4",
+        );
+        r
+    }
+
+    /// The handlers of task 4.5: declarations (`def`, `abbrev`, `structure`, … with the
+    /// parser-typed definitions, scalar constants and parser attributes among them,
+    /// [`pdef::decl`]) and `initialize` (`register_parser_alias`, [`pdef::alias`]).
+    pub fn parser_commands() -> Registry {
+        let mut r = Registry::new();
+        r.register(
+            pdef::decl::declaration_kind().clone(),
+            pdef::decl::elab_declaration,
+            "4.5",
+        );
+        r.register(
+            pdef::decl::initialize_kind().clone(),
+            pdef::alias::elab_initialize,
+            "4.5",
+        );
+        r
+    }
+
+    /// Every handler of tasks 4.1 to 4.5: [`Registry::all_with_generated`] and
+    /// [`Registry::parser_commands`].
+    pub fn all_with_parser() -> Registry {
+        let mut r = Registry::all_with_generated();
+        r.extend(Registry::parser_commands());
+        r
+    }
+
+    /// Every handler of tasks 4.1 to 4.4: [`Registry::all_with_wrapped`] and
+    /// [`Registry::generated_commands`].
+    pub fn all_with_generated() -> Registry {
+        let mut r = Registry::all_with_wrapped();
+        r.extend(Registry::generated_commands());
+        r
+    }
+
+    /// Every handler of tasks 4.1 and 4.2: [`Registry::syntax_commands`] and
+    /// [`Registry::notation_commands`].
+    pub fn all_commands() -> Registry {
+        let mut r = Registry::syntax_commands();
+        r.extend(Registry::notation_commands());
+        r
+    }
+
+    /// Every handler of tasks 4.1, 4.2 and 4.3: [`Registry::all_commands`] and
+    /// [`Registry::wrapped_commands`].
+    pub fn all_with_wrapped() -> Registry {
+        let mut r = Registry::all_commands();
+        r.extend(Registry::wrapped_commands());
+        r
+    }
+
+    /// Adds (or replaces) the handlers of another registry.
+    pub fn extend(&mut self, other: Registry) {
+        self.by_kind.extend(other.by_kind);
+    }
+
+    /// Registers (or replaces) the handler of a kind, with the task that owns it.
+    pub fn register(&mut self, kind: Name, handler: Handler, owner: &'static str) {
+        self.by_kind.insert(kind, (Entry::Leaf(handler), owner));
+    }
+
+    /// Registers (or replaces) the handler of a command kind that carries another command (at
+    /// the place `wrap::carried_command` names for the kind; a kind without one is not
+    /// registered).
+    pub fn register_wrapper(&mut self, kind: Name, handler: WrapperHandler, owner: &'static str) {
+        if let Some(carried) = wrap::carried_command(&kind) {
+            self.by_kind
+                .insert(kind, (Entry::Wrapper(handler, carried), owner));
+        }
+    }
+
+    /// The owner of a kind's handler.
+    pub fn owner(&self, kind: &Name) -> Option<&'static str> {
+        self.by_kind.get(kind).map(|(_, owner)| *owner)
+    }
+
+    /// Whether the kind's handler is a wrapper.
+    pub fn is_wrapper(&self, kind: &Name) -> bool {
+        matches!(self.by_kind.get(kind), Some((Entry::Wrapper(..), _)))
+    }
+
+    /// The command a chain of wrappers carries (the command itself when its kind has no
+    /// wrapper handler).
+    pub fn innermost<'s>(&self, stx: &'s Syntax) -> &'s Syntax {
+        let mut cur = stx;
+        while let Some((Entry::Wrapper(_, carried), _)) = self.by_kind.get(&cur.get_kind()) {
+            match carried(cur) {
+                Some(next) => cur = next,
+                None => break,
+            }
+        }
+        cur
+    }
+
+    /// Whether the innermost command ([`Registry::innermost`]) has a handler of its own.
+    pub fn handles(&self, stx: &Syntax) -> bool {
+        matches!(
+            self.by_kind.get(&self.innermost(stx).get_kind()),
+            Some((Entry::Leaf(_), _))
+        )
+    }
+
+    /// Runs the handler of the command's kind.
+    pub fn handle(&self, env: &dyn CommandEnv, stx: &Syntax) -> Option<Outcome> {
+        match self.by_kind.get(&stx.get_kind())? {
+            (Entry::Leaf(handler), _) => Some(handler(env, stx)),
+            (Entry::Wrapper(handler, _), _) => handler(self, env, stx),
+        }
+    }
+
+    /// The kinds with a handler, sorted.
+    pub fn kinds(&self) -> Vec<Name> {
+        let mut v: Vec<Name> = self.by_kind.keys().cloned().collect();
+        v.sort();
+        v
+    }
+}

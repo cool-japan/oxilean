@@ -97,7 +97,9 @@ pub use names::{resolve_global_name, ConstTable, Declarations, ModuleNamespaces,
 pub use scoped::{
     activate, Activation, ActivationError, EntrySpec, Placed, ScopedIndex, ScopedItem,
 };
-pub use state::{ActiveParser, CategoryDecl, EntryKey, OrderedState, StateError};
+#[cfg(feature = "instrument-faults")]
+pub use state::StateFault;
+pub use state::{ActiveParser, CategoryDecl, EntryKey, OrderedState, RetierError, StateError};
 pub use view::{mk_private_name, ParserBuilder, StateEnv};
 
 use crate::name::Name;

@@ -305,6 +305,24 @@ def isFunctionType (ty : Expr) : MetaM Bool := do
   | .forallE .. => return true
   | _ => return false
 
+/-- The `uses` of a node in a canonical order: `param` nodes by index, then `var` nodes by name. -/
+def sortUses (xs : Array Json) : Array Json :=
+  let key (j : Json) : String :=
+    match (j.getObjValAs? String "t").toOption with
+    | some "param" => "0:" ++ toString ((j.getObjValAs? Nat "i").toOption.getD 0 + 1000000)
+    | _ => "1:" ++ ((j.getObjVal? "name").toOption.map (·.compress) |>.getD "")
+  xs.qsort fun a b => key a < key b
+
+/-- W9: whether a type produces a parser after its binders, also through reducible
+abbreviations of function types (`Lake.Toml.ParserMapFn := Parser → Parser`). `resultIsParser`
+is the syntactic test the classification uses; this one decides only how an *argument* is walked
+(a value of such a type is a parser function, walked as a parser, not a `native` leaf). -/
+def resultIsParserReducible (ty : Expr) : MetaM Bool := do
+  if ← resultIsParser ty then return true
+  try
+    forallTelescopeReducing ty fun _ b => do return isParserTy (← whnfR b)
+  catch _ => return false
+
 mutual
 /-- A data value that depends on parameters, in the v2 vocabulary: `param`, `name`/`str`/`bool`
 literals, `nameAppend`, `strAppend`, `trimAscii` and `if` (with `on`). `none` when the term has
@@ -332,6 +350,30 @@ partial def dataTree (e : Expr) : WalkM (Option Json) := do
   if c == ``String.trimAscii && args.size == 1 then
     let some a ← dataTree args[0]! | return none
     return some (Json.mkObj [("t", jstr "trimAscii"), ("arg", a)])
+  -- W9: `Name.toString n escape` (`kind.toString` in `mkCategoryAntiquotParser`)
+  if c == ``Name.toString && args.size == 2 then
+    let some a ← dataTree args[0]! | return none
+    let some esc ← dataTree args[1]! | return none
+    return some (Json.mkObj [("t", jstr "nameToString"), ("arg", a), ("escape", esc)])
+  -- W9: `toString s` for `s : String` is `s` (`instance : ToString String := ⟨fun s => s⟩`);
+  -- string interpolation `s!"'{x}'"` elaborates to `toString "'" ++ toString x ++ toString "'"`
+  if c == ``ToString.toString && args.size == 3 && args[0]!.isConstOf ``String &&
+      args[1]!.isConstOf ``instToStringString then
+    return ← dataTree args[2]!
+  -- W9: a list of strings with parameter-dependent elements (`[name]`, `[s!"'{openSym}'"]`)
+  if c == ``List.cons && args.size == 3 && args[0]!.isConstOf ``String then
+    let some hd ← dataTree args[1]! | return none
+    let tlE := args[2]!.cleanupAnnotations
+    if !tlE.hasFVar && !tlE.hasLooseBVars then
+      -- a closed tail (`[]`, `["a", "b"]`): its strings as literals
+      let some vs ← evalStrs tlE | return none
+      let lits := vs.map fun v => Json.mkObj [("t", jstr "str"), ("v", jstr v)]
+      return some (Json.mkObj [("t", jstr "strList"), ("args", Json.arr (#[hd] ++ lits))])
+    let some tl ← dataTree tlE | return none
+    match (tl.getObjValAs? String "t").toOption, tl.getObjVal? "args" with
+    | some "strList", .ok (.arr xs) =>
+      return some (Json.mkObj [("t", jstr "strList"), ("args", Json.arr (#[hd] ++ xs))])
+    | _, _ => return none
   if (c == ``ite || c == ``cond) && args.size ≥ 4 then
     let n := args.size
     let cnd := args[1]!
@@ -411,8 +453,13 @@ def litNode (a ty : Expr) : WalkM Json := do
       | .const n _ => toString n
       | _ => "#"   -- `<record>#<k>`, numbered by `assignNativeIds` once the record is complete
     noteLeaf "native" s!"{← ppE a}"
-    return Json.mkObj [("t", jstr "native"), ("id", jstr id), ("type", jstr (← ppE ty)),
+    -- W9: a function that closes over parameters or bound variables of the definition
+    -- (`fun x => x.isOfKind kind`) lists them in `uses` (parameters by index, then variables by
+    -- name): the native function receives their values
+    let uses := sortUses (← fvarsIn a)
+    let base := [("t", jstr "native"), ("id", jstr id), ("type", jstr (← ppE ty)),
       ("pp", jstr (← ppE a))]
+    return Json.mkObj (if uses.isEmpty then base else base ++ [("uses", Json.arr uses)])
   if a.hasLooseBVars then return ← fallback "expr"
   if !(← fvarsIn a).isEmpty then
     match ← dataTree a with
@@ -666,7 +713,7 @@ partial def walk (e : Expr) (fuel : Nat := 600) : WalkM Json := do
       return Json.mkObj [("t", jstr "expr"), ("pp", jstr (← ppE e)), ("why", jstr "non-constant head")]
 
 partial def walkArg (a ty : Expr) (fuel : Nat) : WalkM Json := do
-  if ← resultIsParser ty then walk a fuel else litNode a ty
+  if ← resultIsParserReducible ty then walk a fuel else litNode a ty
 
 /-- The arguments of an application; v2: proofs (arguments whose type is a proposition, such as
 the `Nodup` argument of `withForbiddens`) are omitted. -/
@@ -759,7 +806,7 @@ def walkBody (c : Name) : WalkM (Json × Array Json) := do
     let ps ← xs.mapIdxM fun i x => do
       let d ← x.fvarId!.getDecl
       let ty := d.type.cleanupAnnotations
-      let isP ← resultIsParser ty
+      let isP ← resultIsParserReducible ty
       return Json.mkObj [("i", toJson i), ("name", jname d.userName), ("type", jstr (← ppE ty)),
         ("parser", toJson isP)]
     let body ← withVars xs (fun i n => Json.mkObj [("t", jstr "param"), ("i", toJson i), ("name", jname n)])

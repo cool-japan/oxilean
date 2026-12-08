@@ -10,10 +10,11 @@ use super::names::{resolve_global_name, ConstTable, Declarations, NamespaceSet};
 use super::scoped::{activate, EntrySpec, Placed, ScopedIndex};
 use super::state::OrderedState;
 use super::EntryTier;
+use crate::engine::toolchain::ToolchainApp;
 use crate::name::Name;
 use crate::parser::{
     AliasEntry, EnvRef, OpenDecl, Parser, ParserCategory, ParserConst, ParserConstError, ParserEnv,
-    ParserResolution,
+    ParserFn, ParserResolution,
 };
 use crate::syntax::{Preresolved, Syntax};
 use crate::token::TokenTable;
@@ -28,6 +29,14 @@ pub trait ParserBuilder: Send + Sync {
     fn alias(&self, alias: &Name) -> Option<&AliasEntry<Parser>>;
     /// `evalParserConst`: the parser a constant denotes.
     fn eval_parser_const(&self, decl_name: &Name) -> Result<ParserConst, ParserConstError>;
+    /// The parser of a toolchain definition applied to arguments
+    /// ([`ParserEnv::toolchain_parser`]). The default is the named gap of the definition (a
+    /// builder that cannot evaluate the toolchain's definitions); a builder with a compiler over
+    /// the toolchain grammar evaluates the `def` record
+    /// ([`crate::engine::toolchain::ToolchainParsers`]).
+    fn toolchain_parser(&self, app: &ToolchainApp) -> ParserFn {
+        crate::engine::toolchain::toolchain_gap_fn(app)
+    }
 }
 
 /// The environment of the parser at one point of a file: the ordered state, the scoped index,
@@ -190,6 +199,10 @@ impl ParserEnv for StateEnv {
             return Err(ParserConstError::Unknown(decl_name.clone()));
         }
         self.builder.eval_parser_const(decl_name)
+    }
+
+    fn toolchain_parser(&self, app: &ToolchainApp) -> ParserFn {
+        self.builder.toolchain_parser(app)
     }
 
     /// `resolveParserNameCore`, with the global step over the parser-typed constants of the

@@ -1,0 +1,17 @@
+TOKEN c0 scs1 no
+TOKEN c1 scs1 yes
+TOKEN c2 scs1 yes
+TOKEN c3 scs1 no
+TOKEN c4 scs1 yes
+TOKEN c5 scs1 no
+open_in_elab_tokens.lean:34:5: warning: Ambiguous namespace `S1`: it is interpreted as `_root_.S3.S1` because this `open` occurs inside `namespace S3`, while `_root_.S1` is silently not opened. Specify the namespace unambiguously, e.g. `_root_.S3.S1`. The warning can sometimes also be addressed by moving the `open` outside of the surrounding `namespace`.
+
+Note: This linter can be disabled with `set_option linter.ambiguousOpen false`
+TOKEN c6 s3s1 yes
+open_in_elab_tokens.lean:35:5: warning: Ambiguous namespace `S1`: it is interpreted as `_root_.S3.S1` because this `open` occurs inside `namespace S3`, while `_root_.S1` is silently not opened. Specify the namespace unambiguously, e.g. `_root_.S3.S1`. The warning can sometimes also be addressed by moving the `open` outside of the surrounding `namespace`.
+
+Note: This linter can be disabled with `set_option linter.ambiguousOpen false`
+TOKEN c7 scs1 no
+TOKEN c8 scs1 yes
+TOKEN c9 scs1 no
+open_in_elab_tokens exit 0

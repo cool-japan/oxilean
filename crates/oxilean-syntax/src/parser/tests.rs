@@ -518,8 +518,11 @@ fn token_map_and_options() {
     let set = options.set(verso.clone(), DataValue::OfBool(true));
     assert!(set.get_bool(&verso, false) && !options.get_bool(&verso, false));
     assert!(
-        set.set(verso.clone(), DataValue::OfNat(1))
-            .get_bool(&verso, true),
+        set.set(
+            verso.clone(),
+            DataValue::OfNat(crate::syntax::lit::Nat::from(1))
+        )
+        .get_bool(&verso, true),
         "not a Boolean: the default"
     );
     assert_eq!(set.get(&verso), Some(&DataValue::OfBool(true)));

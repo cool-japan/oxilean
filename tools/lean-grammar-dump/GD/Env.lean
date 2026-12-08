@@ -13,6 +13,17 @@ def writeLines (path : System.FilePath) (lines : Array String) : IO Unit := do
   IO.FS.writeFile tmp ("\n".intercalate lines.toList ++ (if lines.isEmpty then "" else "\n"))
   IO.FS.rename tmp path
 
+/--
+`grammardump builtintokens`: the token table `Lean.Parser.parseHeader` (`Lean/Parser/Module.lean`)
+starts from, `getTokenTable (← mkEmptyEnvironment)`. The parser extension's initial state
+(`ParserExtension.mkInitial`, `Lean/Parser/Extension.lean`) is `builtinTokenTable`: the tokens of
+every builtin parser the module initializers of this process registered. Sorted, one per line.
+-/
+def dumpBuiltinTokens (out : System.FilePath) : IO Unit := do
+  let env ← mkEmptyEnvironment
+  let tokens := (Lean.Parser.getTokenTable env).values.qsort (· < ·)
+  writeLines out tokens
+
 def readNameSet (path : Option System.FilePath) : IO NameSet := do
   let some p := path | return {}
   let ls ← IO.FS.lines p
@@ -459,21 +470,42 @@ def dumpEnv (cfg : EnvCfg) : IO UInt32 := do
     let mut defNames : Array String := #[]
     let mut ndef := 0
     let mut skippedLower : Array String := #[]
-    while i < st.queue.size do
-      let c := st.queue[i]!
-      i := i + 1
-      if topSet.contains c || exclDefs.contains c then continue
-      -- v2: no record of an excluded (lower-environment) module is written; a name the lower
-      -- environment does not have is reported
-      if excluded (moduleOf env c) then
-        skippedLower := skippedLower.push (toString c)
-        continue
-      let (j?, st') ← ((defRecord c opts).run {}).run st
-      st := st'
-      if let some j := j? then
-        lines := lines.push j.compress
-        defNames := defNames.push (toString c)
-        ndef := ndef + 1
+    let mut unreached : Nat := 0
+    -- phase 0: what the parsers, descriptions, aliases and roots reach (discovery order);
+    -- phase 1 (W9): every other parser-typed constant of the environment's own modules, so that
+    -- each constant `evalParserConst` or a quotation can name has a definition (e.g.
+    -- `Lean.Parser.Term.matchAltExpr := matchAlt`, registered nowhere and reached by no parser).
+    -- They are appended after phase 0 has drained, sorted by (module position, name), so the
+    -- records of phase 0 keep their order and content; what they reach follows them.
+    for phase in [0, 1] do
+      if phase == 1 then
+        let mut extra : Array (Nat × String × Name) := #[]
+        for (c, ci) in env.constants.toList do
+          if ci.isTheorem || ci.isCtor then continue
+          unless isParserTy (← forallTelescope ci.type fun _ b => pure b) do continue
+          let some m := moduleOf env c | continue
+          if exclMods.contains m then continue
+          if topSet.contains c || st.enqueued.contains c || exclDefs.contains c then continue
+          extra := extra.push (modPos.getD m 0, toString c, c)
+        extra := extra.qsort fun (a, n, _) (b, n', _) => a < b || (a == b && n < n')
+        unreached := extra.size
+        for (_, _, c) in extra do
+          st := { st with enqueued := st.enqueued.insert c, queue := st.queue.push c }
+      while i < st.queue.size do
+        let c := st.queue[i]!
+        i := i + 1
+        if topSet.contains c || exclDefs.contains c then continue
+        -- v2: no record of an excluded (lower-environment) module is written; a name the lower
+        -- environment does not have is reported
+        if excluded (moduleOf env c) then
+          skippedLower := skippedLower.push (toString c)
+          continue
+        let (j?, st') ← ((defRecord c opts).run {}).run st
+        st := st'
+        if let some j := j? then
+          lines := lines.push j.compress
+          defNames := defNames.push (toString c)
+          ndef := ndef + 1
     -- categories
     let mut catLines : Array String := #[]
     let mut uncovered : Array Json := #[]
@@ -570,6 +602,7 @@ def dumpEnv (cfg : EnvCfg) : IO UInt32 := do
     let modLines := modNames.map toString
     let fb := Json.mkObj [("count", toJson st.fallbacks), ("samples", toJson st.fallbackSamples)]
     let stats := Json.mkObj [("parsers", toJson nrec), ("defs", toJson ndef),
+      ("unreached_parser_consts", toJson unreached),
       ("uncovered_kinds", Json.arr uncovered), ("fallbacks", fb),
       ("unlisted_lean_parser_fn_users", toJson (unlistedLeanParser st)),
       ("descr_consts", Json.arr (descrConsts.map jname))]

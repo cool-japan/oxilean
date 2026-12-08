@@ -1,0 +1,1 @@
+{"file":"w9c_h09_comment_header.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"w9c_h09_comment_header","rerun_reasons":[],"stats":{"commands":2,"defs":0,"errors":[{"line":6,"msg":"invalid 'import' command, it must be used in the beginning of the file","phase":"elab"}],"parsers":0},"type":"header"}

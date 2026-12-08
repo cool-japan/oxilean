@@ -34,3 +34,7 @@ workspace = true
 [[test]]
 name = "gold_faults"
 required-features = ["instrument-faults"]
+
+[[test]]
+name = "engine_faults"
+required-features = ["instrument-faults"]

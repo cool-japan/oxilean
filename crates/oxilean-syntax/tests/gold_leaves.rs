@@ -42,6 +42,8 @@
 
 #[path = "study/readback.rs"]
 mod readback;
+#[path = "study/script.rs"]
+mod script;
 
 mod gold;
 
@@ -53,75 +55,10 @@ use gold::table::{write_list, Gate, Table};
 use oxilean_syntax::env::resolve_namespace;
 use oxilean_syntax::module::{header_imports, import_modules, Import, ImportLine, OLeanLevel};
 use oxilean_syntax::name::Name;
-use oxilean_syntax::syntax::Syntax;
 use readback::{token_table, RawKinds, Source};
+use script::{below_script, script_kinds, Below};
 use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
-
-/// The node kinds produced by parsers that parse a mapped copy of the source: the `name`
-/// arguments of the `def` records whose body applies something to a `mapping` argument.
-fn script_kinds(dump_texts: &[&str]) -> BTreeSet<Name> {
-    fn walk(v: &serde_json::Value, out: &mut BTreeSet<Name>) {
-        match v {
-            serde_json::Value::Object(map) => {
-                if let Some(serde_json::Value::Array(args)) = map.get("args") {
-                    let mapped = args
-                        .iter()
-                        .any(|a| a.get("t").and_then(|t| t.as_str()) == Some("mapping"));
-                    if mapped {
-                        for a in args {
-                            if a.get("t").and_then(|t| t.as_str()) == Some("name") {
-                                if let Some(kind) = a.get("v").and_then(|k| k.as_str()) {
-                                    out.insert(Name::from_display(kind).expect("a kind name"));
-                                }
-                            }
-                        }
-                    }
-                }
-                map.values().for_each(|x| walk(x, out));
-            }
-            serde_json::Value::Array(l) => l.iter().for_each(|x| walk(x, out)),
-            _ => {}
-        }
-    }
-    let mut out = BTreeSet::new();
-    for text in dump_texts {
-        for line in text.lines().filter(|l| l.contains("\"mapping\"")) {
-            let v: serde_json::Value = serde_json::from_str(line).expect("a dump record");
-            if v.get("type").and_then(|t| t.as_str()) == Some("def") {
-                if let Some(body) = v.get("body") {
-                    walk(body, &mut out);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// What lies below the script nodes of a tree: non-empty atoms, identifiers whose raw text is
-/// not their value's text.
-#[derive(Default)]
-struct Below {
-    atoms: usize,
-    idents: usize,
-}
-
-fn below_script(stx: &Syntax, kinds: &BTreeSet<Name>, inside: bool, out: &mut Below) {
-    match stx {
-        Syntax::Node(n) => {
-            // An antiquotation (`mkAntiquot`: kind `<k>.antiquot`, …) is read from the source by
-            // the antiquotation parser, not from the mapped copy.
-            let antiquot = n.kind.last_str() == Some("antiquot");
-            let inside = !antiquot && (inside || kinds.contains(&n.kind));
-            n.args
-                .iter()
-                .for_each(|a| below_script(a, kinds, inside, out));
-        }
-        Syntax::Atom(a) if inside && !a.val.is_empty() => out.atoms += 1,
-        Syntax::Ident(i) if inside && *i.raw_val != *i.val.to_string() => out.idents += 1,
-        _ => {}
-    }
-}
 
 /// The imports of a gold header (`HeaderSyntax.imports`).
 fn file_imports(header: &gold::reader::GoldHeader) -> Vec<Import> {
@@ -194,6 +131,28 @@ fn file_raw_kinds(
     kinds
 }
 
+/// The script node kinds of the dump (the kinds a mapping-applying definition passes).
+const SCRIPT_KINDS: [&str; 2] = ["Mathlib.Tactic.subscript", "Mathlib.Tactic.superscript"];
+
+/// The raw node kinds of rule R2d (`opaque.tsv`), as `Name`'s display writes them.
+const RAW_KINDS: [&str; 9] = [
+    "Lean.Html.Syntax.«html%»",
+    "Mathlib.CrossRef.dlmfTag",
+    "Mathlib.CrossRef.lmfdbTag",
+    "Mathlib.CrossRef.oeisTag",
+    "Mathlib.CrossRef.pibaseTag",
+    "Mathlib.CrossRef.stacksTag",
+    "Mathlib.CrossRef.wikidataTag",
+    "ProofWidgets.Jsx.proofWidgetsJsxChild_",
+    "ProofWidgets.«jsx%»",
+];
+
+/// The names of `got` not listed plus the listed names not in `got`.
+fn listed_difference(got: &BTreeSet<String>, listed: &[&str]) -> u64 {
+    let listed: BTreeSet<String> = listed.iter().map(|n| (*n).to_owned()).collect();
+    got.symmetric_difference(&listed).count() as u64
+}
+
 #[test]
 #[ignore = "reads the gold dump, the grammar dump and the Mathlib sources"]
 fn gate_leaves() {
@@ -207,10 +166,17 @@ fn gate_leaves() {
     let read = |name: &str| std::fs::read_to_string(dump.root.join(name)).unwrap_or_default();
     let (core_text, mathlib_text) = (read("core.jsonl"), read("mathlib.jsonl"));
     let kinds = script_kinds(&[&core_text, &mathlib_text]);
-    gate.report("script node kinds (from the dump)", kinds.len() as u64);
+    gate.pin("script node kinds (from the dump)", 2, kinds.len() as u64);
     for k in &kinds {
         gate.note(format!("script node kind: {k}"));
     }
+    // The kinds by name (W9 instrument 2, K1; the notes of the I7 run).
+    let names: BTreeSet<String> = kinds.iter().map(|k| k.to_string()).collect();
+    gate.expect(
+        "script node kinds other than Mathlib.Tactic.subscript and Mathlib.Tactic.superscript",
+        0,
+        listed_difference(&names, &SCRIPT_KINDS),
+    );
     let kind_texts: Vec<String> = kinds.iter().map(|k| k.to_string()).collect();
     let started = Instant::now();
     let mut listed: BTreeSet<(String, usize)> = BTreeSet::new();
@@ -261,8 +227,9 @@ fn gate_leaves() {
         script_idents.len() as u64,
     );
     gate.expect("script identifiers", 149, ident_occurrences);
-    gate.report(
+    gate.pin(
         "overlap of the two sets of commands",
+        20,
         listed.intersection(&script_idents).count() as u64,
     );
     gate.note(format!(
@@ -271,16 +238,24 @@ fn gate_leaves() {
     ));
 
     let (raw, reachers) = raw_kinds(&dump);
-    gate.report(
+    gate.pin(
         "raw node kinds (R2d, from opaque.tsv)",
+        9,
         raw.raw.len() as u64,
     );
     for k in &raw.raw {
         gate.note(format!("raw node kind (R2d): {k}"));
     }
+    let names: BTreeSet<String> = raw.raw.iter().map(|k| k.to_string()).collect();
+    gate.expect(
+        "raw node kinds other than the listed nine",
+        0,
+        listed_difference(&names, &RAW_KINDS),
+    );
     let env_scoped = ScopedTokens::of_environment(&dump);
-    gate.report(
+    gate.pin(
         "namespaces with scoped tokens",
+        270,
         env_scoped.by_ns.len() as u64,
     );
 
@@ -468,30 +443,47 @@ fn gate_leaves() {
             source.carriage_returns.to_string(),
         ]);
     }
-    gate.report("files", files);
+    gate.pin("files", 9_308, files);
     write_list(&out, "gate3-open-not-namespace", &open_missing_rows);
-    gate.report(
+    gate.pin(
         "distinct (file, simple open declaration) checked",
+        20_805,
         open_checked,
     );
     for (k, v) in &open_missing {
-        gate.report(
+        let pin = OPEN_NOT_NAMESPACE_PINS
+            .iter()
+            .find(|(class, _)| *class == k.as_str())
+            .map_or(0, |(_, n)| *n);
+        gate.pin(
             &format!("open declarations not a namespace of the file's set: {k}"),
+            pin,
             *v,
         );
     }
-    gate.report("commands", commands);
+    gate.pin(
+        "classes of open declarations not a namespace of the file's set",
+        OPEN_NOT_NAMESPACE_PINS.len() as u64,
+        open_missing.len() as u64,
+    );
+    gate.pin("commands", 443_238, commands);
     gate.expect("commands not listed that align", 443_090, aligned);
     gate.expect("commands not listed with a failure", 0, failed);
-    gate.report(
+    gate.pin(
         "of the failures, commands with an `open … in` (no leniency since R13)",
+        0,
         open_in_cmds,
     );
-    gate.report("listed commands that align anyway", listed_aligned);
+    gate.pin("listed commands that align anyway", 0, listed_aligned);
     write_list(&out, "gate3-listed-but-aligned", &listed_ok);
-    gate.report("commands with an open declaration inside", open_cmds);
-    gate.report(
+    gate.pin(
+        "commands with an open declaration inside",
+        16_173,
+        open_cmds,
+    );
+    gate.pin(
         "commands read with tokens an inner open activates",
+        8_781,
         open_extended,
     );
     gate.expect(
@@ -499,24 +491,34 @@ fn gate_leaves() {
         2_308,
         total.raw_text as u64,
     );
-    gate.report("listed commands that do not align", listed_failed);
-    gate.report("leaves", total.leaves as u64);
-    gate.report("leaves read by the token reader", total.by_token as u64);
-    gate.report("leaves read after a dot (R3)", total.after_dot as u64);
-    gate.report(
+    gate.pin("listed commands that do not align", 148, listed_failed);
+    gate.pin("leaves", 18_932_148, total.leaves as u64);
+    gate.pin(
+        "leaves read by the token reader",
+        17_624_821,
+        total.by_token as u64,
+    );
+    gate.pin(
+        "leaves read after a dot (R3)",
+        227_619,
+        total.after_dot as u64,
+    );
+    gate.pin(
         "leaves matched by text (R2, R2b, R2c)",
+        165_422,
         total.by_text as u64,
     );
-    gate.report("verso regions (R2a)", total.verso_bodies as u64);
-    gate.report("zero-width leaves (R1)", total.zero_width as u64);
-    gate.report("choice nodes (R4)", total.choices as u64);
-    gate.report(
+    gate.pin("verso regions (R2a)", 25_660, total.verso_bodies as u64);
+    gate.pin("zero-width leaves (R1)", 761_024, total.zero_width as u64);
+    gate.pin("choice nodes (R4)", 9_930, total.choices as u64);
+    gate.pin(
         "commands stopped at the parse error (R5a)",
+        0,
         total.stopped_at_error as u64,
     );
-    gate.report("leaves after a missing (R5)", total.after_missing as u64);
-    gate.report("files whose source has a carriage return", cr_files);
-    gate.report("carriage returns in those files", cr_count);
+    gate.pin("leaves after a missing (R5)", 0, total.after_missing as u64);
+    gate.pin("files whose source has a carriage return", 0, cr_files);
+    gate.pin("carriage returns in those files", 0, cr_count);
     gate.expect("commands ending beyond the source text", 0, beyond_end);
     gate.finish();
 }
@@ -533,3 +535,23 @@ fn script_kinds_come_from_mapping_defs() {
         vec![Name::dotted("A.kind")]
     );
 }
+
+/// The open declarations that name no namespace of the file's set, by class (W9 instrument, I4:
+/// the reported counts pinned from the data step's run, `w9-data-work`, before the first W9
+/// measurement).
+const OPEN_NOT_NAMESPACE_PINS: [(&str, u64); 14] = [
+    ("full/file-declaration:abbrev", 1),
+    ("full/file-declaration:class", 6),
+    ("full/file-declaration:inductive", 1),
+    ("full/own-module-entry", 3),
+    ("scoped/file-declaration-prefix:def", 1),
+    ("scoped/file-declaration-prefix:instance", 1),
+    ("scoped/file-declaration-prefix:lemma", 2),
+    ("scoped/file-declaration-prefix:theorem", 1),
+    ("scoped/file-declaration:class", 17),
+    ("scoped/file-declaration:def", 1),
+    ("scoped/file-declaration:inductive", 26),
+    ("scoped/file-declaration:structure", 2),
+    ("scoped/outside-the-dump", 1),
+    ("scoped/own-module-entry", 41),
+];

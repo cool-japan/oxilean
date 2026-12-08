@@ -54,8 +54,8 @@ We enforce a strict boundary:
 OxiLean is also a **memory-safe, high-performance Interactive Theorem Prover (ITP)** written entirely in Rust with zero C/Fortran dependencies. Inspired by Lean 4, it brings formal verification to the Rust ecosystem with:
 
 - **Zero-dependency kernel** -- Trusted Computing Base with zero external crate dependencies
-- **1.43M+ lines of Rust** across 6,388 source files and 19 crates
-- **34,751 tests passing** -- comprehensive test suite with zero warnings (89 ignored)
+- **1.46M+ lines of Rust** across 6,492 source files and 19 crates
+- **34,872 tests passing** -- comprehensive test suite with zero warnings (118 ignored)
 - **WASM support** -- Runs in the browser with no server required; on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean) ([usage](#wasm--npm))
 - **Tactic framework** -- intro, apply, simp, ring, omega, and more. The decision procedures (omega, linarith, polyrith) rebuild a proof term from their certificate and have the kernel check it; a goal they cannot certify falls back to `sorry`
 - **Interactive REPL** -- Theorem proving from the command line
@@ -429,13 +429,13 @@ cargo formal check
 | Crate | SLOC | Tests | Description |
 |-------|-----:|------:|-------------|
 | `oxilean-kernel` | 139,656 | 3,848 | Trusted Computing Base -- type checking core (zero external deps, `#![forbid(unsafe_code)]`) |
-| `oxilean-export` | 10,670 | 147 | lean4export NDJSON v3.1.0 reader, record store, writer + replay (TCB, zero external deps) |
-| `oxilean-verify` | 4,547 | 71 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
-| `oxilean-library` | 13,041 | 39 | Lean 4.37's `Init` as dumped by real Lean: cross-checked, replayed through the kernel and cached per module under a SHA-256 pin, with a loader that follows Lean's header processing |
+| `oxilean-export` | 10,670 | 148 | lean4export NDJSON v3.1.0 reader, record store, writer + replay (TCB, zero external deps) |
+| `oxilean-verify` | 4,547 | 76 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
+| `oxilean-library` | 13,041 | 40 | Lean 4.37's `Init` as dumped by real Lean: cross-checked, replayed through the kernel and cached per module under a SHA-256 pin, with a loader that follows Lean's header processing |
 | `oxilean-verify-wasm` | 387 | 4 | "Kernel in a Tab" WASM bindings (~165 KB gzip) |
 | `oxilean-meta` | 163,140 | 5,426 | Metavar-aware WHNF, unification, type class synthesis, tactics |
 | `oxilean-parse` | 77,188 | 2,501 | Concrete syntax to abstract syntax parser |
-| `oxilean-syntax` | 29,864 | 244 | Port of Lean 4's parser engine, run on grammar data taken from real Lean (in progress: foundations and tests, the engine itself is not written yet; no other crate uses it) |
+| `oxilean-syntax` | 60,085 | 393 | Port of Lean 4's parser engine, run on grammar data taken from real Lean (in progress: of the 443,238 commands of Mathlib and its packages, 417,599 parse to the tree real Lean builds and none differs; the other 25,639 stop at hand-written parsers that are not ported yet; no other crate uses it) |
 | `oxilean-elab` | 102,672 | 3,504 | Surface syntax to kernel terms elaborator |
 | `oxilean-cli` | 73,722 | 2,210 | Command-line interface with REPL |
 | `oxilean-std` | 442,730 | 7,977 | Standard library (mathematics, logic, data structures) |
@@ -448,8 +448,8 @@ cargo formal check
 | `oxilean-wasm` | 1,931 | 61 | WebAssembly bindings (browser support) |
 | `oxilean` (umbrella) | 22 | 0 | Facade crate re-exporting the workspace |
 | workspace `tests/` | — | 1,359 | Root integration suites (incl. Mathlib compat harness) |
-| doc tests (`cargo test --doc`) | — | 106 | Doctests across the workspace (74 run + 32 ignored) |
-| **Total** | **1,439,193** | **34,840** | **19 crates, 6,388 Rust files** (34,751 run + 89 ignored) |
+| doc tests (`cargo test --doc`) | — | 107 | Doctests across the workspace (75 run + 32 ignored) |
+| **Total** | **1,469,414** | **34,990** | **19 crates, 6,492 Rust files** (34,872 run + 118 ignored) |
 
 > Fun fact: The COCOMO cost estimate for this codebase is **$53M+**.
 
@@ -781,7 +781,7 @@ From JavaScript or TypeScript, without a Rust toolchain: `npm install @cooljapan
 ### Running Tests
 
 ```bash
-# All tests (34,751 tests; 89 ignored)
+# All tests (34,872 tests; 118 ignored)
 cargo test --workspace
 
 # With cargo-nextest (recommended; about 140 s on an Apple M3)

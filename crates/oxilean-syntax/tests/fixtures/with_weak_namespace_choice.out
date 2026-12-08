@@ -1,0 +1,30 @@
+kind Lean.Parser.Command.withWeakNamespace alternatives [] args [with_weak_namespace, ident, «command#ctx»]
+ns=A.B depth=1 opens=[]
+ns=[anonymous] depth=1 opens=[]
+isNamespace A.B = true
+ns=R depth=2 opens=[]
+ns=N.S depth=2 opens=[]
+isNamespace R = true
+isNamespace N.S = true
+kind choice alternatives [Lean.Elab.Command.commandWith_weak_namespace__,
+ Lean.Parser.Command.withWeakNamespace] args [Lean.Elab.Command.commandWith_weak_namespace__,
+ Lean.Parser.Command.withWeakNamespace]
+ns=C depth=1 opens=[]
+ns=[anonymous] depth=1 opens=[]
+isNamespace C = true
+kind choice alternatives [wwnX,
+ Lean.Elab.Command.commandWith_weak_namespace__,
+ Lean.Parser.Command.withWeakNamespace] args [wwnX,
+ Lean.Elab.Command.commandWith_weak_namespace__,
+ Lean.Parser.Command.withWeakNamespace]
+with_weak_namespace_choice.lean:44:0: error: elaboration function for `wwnX` has not been implemented
+ns=[anonymous] depth=1 opens=[]
+isNamespace D = false
+kind choice alternatives [cB, cA] args [cB, cA]
+with_weak_namespace_choice.lean:53:0: error: elaboration function for `cB` has not been implemented
+kind choice alternatives [cF, cE] args [cF, cE]
+F z
+kind choice alternatives [cD, cC] args [cD, cC]
+with_weak_namespace_choice.lean:71:0: error: unexpected syntax
+  #cd y
+with_weak_namespace_choice exit 1

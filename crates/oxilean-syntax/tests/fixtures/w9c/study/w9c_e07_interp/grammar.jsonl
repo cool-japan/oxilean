@@ -1,0 +1,1 @@
+{"file":"w9c_e07_interp.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"w9c_e07_interp","rerun_reasons":[],"stats":{"commands":8,"defs":0,"errors":[{"line":5,"msg":"Unknown identifier `m!`","phase":"elab"},{"line":6,"msg":"unexpected token; expected command","phase":"parse"}],"parsers":0},"type":"header"}

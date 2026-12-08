@@ -82,7 +82,8 @@ echo ""
 
 # Tier definitions (dependency order)
 # Tier 1: no internal deps
-TIER1_CRATES=(oxilean-kernel)
+# oxilean-syntax: the port of Lean's parser engine; depends on no other workspace crate
+TIER1_CRATES=(oxilean-kernel oxilean-syntax)
 # Tier 2: depend only on Tier 1
 TIER2_CRATES=(oxilean-parse oxilean-meta oxilean-std oxilean-codegen oxilean-runtime)
 # Tier 2b (TCB): export reader depends on kernel only

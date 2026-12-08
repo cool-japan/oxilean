@@ -212,7 +212,9 @@ impl ParserAlgebra for InfoAlgebra {
                 ParserInfo::andthen(args[0].as_parser()?, args[1].as_parser()?)
             }
             "Lean.Parser.orelse" => ParserInfo::orelse(args[0].as_parser()?, args[1].as_parser()?),
-            "Lean.Parser.symbolNoAntiquot" => ParserInfo::symbol(args[0].as_str()?.trim_ascii()),
+            "Lean.Parser.symbolNoAntiquot" => {
+                ParserInfo::symbol(crate::token::classes::trim_ascii(args[0].as_str()?))
+            }
             _ => args[0].as_parser()?.clone(),
         };
         Ok(Value::Parser(info))

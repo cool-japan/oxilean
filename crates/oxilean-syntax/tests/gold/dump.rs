@@ -190,6 +190,12 @@ impl RawLayer {
         layer
     }
 
+    /// The record of (`cat`, `decl`) of this file (the first of the key), read without the
+    /// loader.
+    pub fn find_decl(&self, cat: &Name, decl: &Name) -> Option<&RawParser> {
+        self.find(cat, decl, false)
+    }
+
     fn find(&self, cat: &Name, name: &Name, by_kind: bool) -> Option<&RawParser> {
         let index = if by_kind {
             &self.by_kind

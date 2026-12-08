@@ -4,9 +4,10 @@
 //! toolchain without file access.
 //!
 //! [`core_layer`] reads them through the same loader as a dump on disk ([`GrammarLayer`]);
-//! [`core_grammar`] puts that layer into a [`Grammar`]. The texts themselves are [`FILES`]
-//! (and the constants named there), for a reader that wants the side files too (module order,
-//! namespaces, tokens).
+//! [`core_grammar`] puts that layer into a [`Grammar`]; [`builtin_tokens`] is the token table
+//! the module header is parsed with. The texts themselves are [`FILES`] (and the constants
+//! named there), for a reader that wants the side files too (module order, namespaces,
+//! tokens).
 //!
 //! ```
 //! use oxilean_syntax::grammar::{embedded, Compiler, InfoAlgebra};
@@ -45,17 +46,30 @@ pub const CORE_TOKENS: &str = include_str!("../../data/core.tokens.txt");
 pub const CORE_TOKENS_TSV: &str = include_str!("../../data/core.tokens.tsv");
 /// `data/core.defs.txt`: the names of the `def` records.
 pub const CORE_DEFS: &str = include_str!("../../data/core.defs.txt");
+/// `data/core.builtin-tokens.txt`: the token table `Lean.Parser.parseHeader` starts from
+/// (`getTokenTable (← mkEmptyEnvironment)`, the builtin token table), sorted, one per line;
+/// dumped by `tools/lean-grammar-dump` (`grammardump builtintokens`).
+pub const CORE_BUILTIN_TOKENS: &str = include_str!("../../data/core.builtin-tokens.txt");
+
+/// `data/core.signatures.jsonl`: the parameters of every `Parser`/`TrailingParser`-valued
+/// constant (binder, parser or proof, printed type, the `optParam` default walked as a tree, the
+/// `autoParam` tactic) and the value of every scalar definition (`Nat`, `String`, `Name`,
+/// `Bool`); dumped by `tools/lean-grammar-dump` (`grammardump signatures`). What the evaluator
+/// of parser-typed definitions ([`crate::command`], task 4.5) fills omitted arguments from.
+pub const CORE_SIGNATURES: &str = include_str!("../../data/core.signatures.jsonl");
 
 /// Every shipped file: (name in `data/`, text), in the order of the checksums of
 /// [`MANIFEST`].
-pub const FILES: [(&str, &str); 9] = [
+pub const FILES: [(&str, &str); 11] = [
     ("core.aliases.jsonl", CORE_ALIASES),
+    ("core.builtin-tokens.txt", CORE_BUILTIN_TOKENS),
     ("core.consts.jsonl", CORE_CONSTS),
     ("core.defs.txt", CORE_DEFS),
     ("core.jsonl", CORE_JSONL),
     ("core.mappings.jsonl", CORE_MAPPINGS),
     ("core.modules.txt", CORE_MODULES),
     ("core.namespaces.jsonl", CORE_NAMESPACES),
+    ("core.signatures.jsonl", CORE_SIGNATURES),
     ("core.tokens.tsv", CORE_TOKENS_TSV),
     ("core.tokens.txt", CORE_TOKENS),
 ];
@@ -77,4 +91,19 @@ pub fn core_grammar() -> Result<Grammar, RecordError> {
     let mut grammar = Grammar::new();
     grammar.push(core_layer()?);
     Ok(grammar)
+}
+
+/// The **builtin token table** of the toolchain, the table `Lean.Parser.parseHeader`
+/// (`Lean/Parser/Module.lean`) starts from: `getTokenTable (← mkEmptyEnvironment)`, whose
+/// parser extension state is `ParserExtension.mkInitial`'s, i.e. `builtinTokenTable` (the tokens
+/// of the parsers registered by Lean's own initialisation). `parseHeader` extends it by the
+/// header's tokens (`Module.updateTokens`). Read from [`CORE_BUILTIN_TOKENS`], the table dumped
+/// from the toolchain (W9 instrument 2, K4; before, the tokens `core.tokens.tsv` attributes to
+/// `builtin` were taken for it: the same 242 tokens, `tests/grammar_embedded.rs`).
+pub fn builtin_tokens() -> crate::token::TokenTable {
+    let mut table = crate::token::TokenTable::new();
+    for token in CORE_BUILTIN_TOKENS.lines() {
+        table.insert(token);
+    }
+    table
 }

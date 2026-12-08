@@ -23,6 +23,14 @@
 #   ./run.sh order --import Lean,Lake --dump OUT/core.jsonl --out CHECK/order.tsv
 #   ./run.sh stokens --import Lean,Lake --out CHECK/stokens.tsv
 #   ./run.sh summaries --out ROOT --prims primitives.txt   # primitives.tsv, opaque.tsv, categories.tsv
+#   ./run.sh builtintokens --out OUT/core.builtin-tokens.txt
+#       the token table Lean.Parser.parseHeader starts from (getTokenTable of mkEmptyEnvironment)
+#   ./run.sh ptyped --import Lean,Lake --out ROOT/checks/ptyped-core.tsv --prims primitives.txt [--exclude-modules L]
+#       every parser-typed constant (result Parser/TrailingParser/ParserDescr/TrailingParserDescr)
+#       with its class; tests/dump_v2.rs requires a record, a primitive or a constructor for each
+#   ./run.sh signatures --import Lean,Lake --out OUT/core.signatures.jsonl --prims primitives.txt
+#       the binders of every Parser/TrailingParser-valued constant, with optParam defaults walked
+#       as data and autoParam tactics (GD/Signatures.lean); shipped as data/core.signatures.jsonl
 #   ./run.sh file --src DIR --out OUT/local --prims primitives.txt [--no-mathlib-options] REL.lean
 #   ./run.sh batch LIST OUT_DIR LOG [file-mode args…]
 #       one process per line of LIST (`<src dir>\t<rel path>[\t<extra args…>]`), skipping files
@@ -87,7 +95,7 @@ case "${1:-}" in
     printf 'ALLDONE\n' >> "$log"
     ;;
   "")
-    sed -n '2,34p' "$0"; exit 64
+    sed -n '2,40p' "$0"; exit 64
     ;;
   *)
     [ -x "$bin" ] || { echo "build first: $bin" >&2; exit 2; }

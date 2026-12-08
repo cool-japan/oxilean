@@ -44,6 +44,11 @@ allow = [
     "ISC",
     "Unicode-3.0",
     "Zlib",
+    # File-level copyleft: a dependency under it is used unmodified (imbl / imbl-sized-chunks, the persistent
+    # map of oxilean-library's layered environment). Allowed by the user's decision of 2026-12-08.
+    "MPL-2.0",
+    # Public-domain dedication (tiny-keccak, of oxilean-codegen). Allowed by the user's decision of 2026-12-08.
+    "CC0-1.0",
 ]
 confidence-threshold = 0.8
 

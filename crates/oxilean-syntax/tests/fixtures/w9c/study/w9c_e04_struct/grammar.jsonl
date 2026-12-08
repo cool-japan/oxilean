@@ -1,0 +1,2 @@
+{"file":"w9c_e04_struct.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"w9c_e04_struct","rerun_reasons":[],"stats":{"commands":46,"defs":0,"errors":[{"line":45,"msg":"Function expected at\n  x1✝\nbut this term has type\n  P\n\nNote: Expected a function because this term is being applied to the argument\n  x2✝","phase":"elab"}],"parsers":0},"type":"header"}
+{"module":"w9c_e04_struct","names":["Q.mk","instReprP","P.mk","Q","P"],"type":"namespaces"}

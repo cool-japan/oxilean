@@ -27,8 +27,19 @@ pub fn token_info(
     stop: BytePos,
     trailing_stop: BytePos,
 ) -> SourceInfo {
-    let leading = c.input.substring(start, start);
-    let trailing = c.input.substring(stop, trailing_stop);
+    let leading = if crate::engine::faults::active(
+        crate::engine::faults::EngineFault::LeadingSpanOverToken,
+    ) {
+        c.input.substring(start, stop)
+    } else {
+        c.input.substring(start, start)
+    };
+    let mut trailing = c.input.substring(stop, trailing_stop);
+    if crate::engine::faults::active(crate::engine::faults::EngineFault::TrailingSpanShort)
+        && !trailing.is_empty()
+    {
+        trailing.stop = BytePos::new(trailing.stop.byte_idx() - 1);
+    }
     if super::faults::active(super::faults::Fault::TrailingAsLeading) {
         return SourceInfo::Original {
             leading: trailing,

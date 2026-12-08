@@ -51,8 +51,15 @@ pub enum Value<P> {
     /// A native function value, by its identifier (`native`); the native code that receives it
     /// knows what to do with the identifier.
     NativeFn(Arc<str>),
+    /// A native function value that closes over values of the definition it occurs in (a
+    /// `native` leaf with `uses`): its identifier and the values of the `uses`, in order.
+    NativeClosure(Arc<str>, Arc<[Value<P>]>),
     /// A function (`lam`; a partially applied definition).
     Fn(FnValue<P>),
+    /// A `Lean.Parser.RecoveryContext` (position and stack size before a failing parser): the
+    /// argument the engine applies the handler of `recover'` to when it runs. No tree of the
+    /// dump denotes one.
+    Recovery(crate::engine::RecoveryContext),
 }
 
 impl<P> Value<P> {
@@ -70,8 +77,9 @@ impl<P> Value<P> {
             Value::OptStr(_) => "optional string",
             Value::OptNat(_) => "optional natural number",
             Value::Mapping(_) => "character mapping",
-            Value::NativeFn(_) => "native function",
+            Value::NativeFn(_) | Value::NativeClosure(..) => "native function",
             Value::Fn(_) => "function",
+            Value::Recovery(_) => "recovery context",
         }
     }
 
@@ -144,6 +152,8 @@ impl<P> fmt::Debug for Value<P> {
             Value::OptStr(v) => write!(f, "OptStr({v:?})"),
             Value::OptNat(v) => write!(f, "OptNat({v:?})"),
             Value::NativeFn(id) => write!(f, "NativeFn({id})"),
+            Value::NativeClosure(id, values) => write!(f, "NativeClosure({id}, {values:?})"),
+            Value::Recovery(r) => write!(f, "Recovery({r:?})"),
             Value::Mapping(m) => write!(f, "Mapping({})", m.name),
             Value::Parser(_) | Value::Fn(_) => f.write_str(self.kind_name()),
         }
@@ -320,7 +330,7 @@ pub trait ParserAlgebra {
     ) -> Result<Value<Self::Parser>, CompileError>;
 
     /// Whether the native function value `id` of a `native` leaf exists. The compiler turns the
-    /// leaf into [`Value::NativeFn`] after this check, so that a missing native function is
+    /// leaf into [`Value::NativeFn`] (or [`Value::NativeClosure`]) after this check, so that a missing native function is
     /// found when a grammar is loaded and not when a parser runs.
     fn has_native_fn(&self, id: &str) -> bool;
 }

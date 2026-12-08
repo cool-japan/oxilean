@@ -8,7 +8,10 @@
 //! the one place where it is written; the engine's algebra reuses the same table.
 
 use super::compile::{CompileError, ParserAlgebra, Value};
-use super::natives::{native_function, native_info, native_spec, NativeSpec};
+use super::natives::{
+    native_function, native_info, native_spec, parser_fn_map_function, parser_fn_map_unported,
+    NativeSpec,
+};
 use crate::name::Name;
 use crate::parser::{FirstTokens, ParserInfo};
 use crate::token::Token;
@@ -34,6 +37,9 @@ impl ParserAlgebra for InfoAlgebra {
 
     fn has_native_fn(&self, id: &str) -> bool {
         native_function(id).is_some()
+            || parser_fn_map_function(id).is_some()
+            || parser_fn_map_unported(id).is_some()
+            || super::natives::is_record_lambda(id)
     }
 }
 

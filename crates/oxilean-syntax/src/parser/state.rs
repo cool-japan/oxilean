@@ -128,6 +128,66 @@ pub struct ParserState {
     /// parts. They accumulate over a command (also across candidates of a longest match,
     /// review-modes F2) and become messages.
     pub recovered_errors: Vec<RecoveredError>,
+    /// **Not part of Lean's state**: where this run left what Lean does (decision (b) of
+    /// [`crate::engine`]). The first [`EngineGap`] met is kept for the whole run: no
+    /// backtracking (`restore`, `orelse`, `atomic`, `optional`, `many`, …) clears it, so a run
+    /// that touched a primitive the engine does not implement is never counted as a parse
+    /// result, even when an alternative succeeded afterwards.
+    pub gap: Option<EngineGap>,
+    /// **Not part of Lean's state**: what Lean prints on standard error and continues after: the
+    /// messages of `panic!` on the paths where Lean prints a panic and goes on with a default
+    /// value (for example `withCacheFn` when the parser did not push exactly one syntax) and the
+    /// lines of `dbgTraceState`. The port continues the same way and records the text here, so
+    /// a test can see it; nothing is printed.
+    pub lean_stderr: Vec<String>,
+    /// **Not part of Lean's state**: the current nesting depth of category parsers (decision
+    /// (a) of [`crate::engine`]; Lean has no limit and only its stack bounds it).
+    pub depth: usize,
+    /// **Not part of Lean's state**: the depth at which the engine stops with
+    /// [`EngineGap::DepthLimit`] instead of overflowing the Rust stack
+    /// ([`DEFAULT_MAX_DEPTH`] unless a driver with a bigger thread stack raises it).
+    pub max_depth: usize,
+    /// **Not part of Lean's state**: when `Some`, every category level entered records its
+    /// depth and the address of a local of the depth guard's frame, so that a caller can
+    /// measure the stack one level uses (`tests/engine_depth.rs`). `None` by default.
+    pub depth_marks: Option<Vec<(usize, usize)>>,
+    /// **Not part of Lean's state**: the deepest nesting of category parsers reached so far.
+    pub deepest: usize,
+}
+
+/// The line Lean prints on standard error when `SyntaxStack.back` finds no accessible
+/// element (`panic!` in `Lean/Parser/Types.lean`, with the location the toolchain prints).
+pub const STACK_BACK_PANIC: &str =
+    "PANIC at Lean.Parser.SyntaxStack.back Lean.Parser.Types:315:4: \
+     SyntaxStack.back: element is inaccessible";
+
+/// The default of [`ParserState::max_depth`]: the category nesting the engine allows on the
+/// stack Rust gives a thread by default (2 MiB on the platforms of this crate's tests).
+/// Measured by `tests/engine_depth.rs` on the real chain of one level (phase 3b: the category
+/// parser of the toolchain environment, Pratt loop and longest match included), over six shapes
+/// of nesting: at most 5,956 bytes per level in a debug build and 3,597 in a release build, so
+/// 160 levels use under half of a 2 MiB stack in either; see decision (a) of [`crate::engine`].
+pub const DEFAULT_MAX_DEPTH: usize = 160;
+
+/// A run of the engine that left what Lean does (decisions (a) and (b) of [`crate::engine`]).
+/// Gates count these **by name**, apart from parse results and parse failures.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum EngineGap {
+    /// A primitive or hand-written parser whose function the engine does not have yet: its
+    /// name (`Lean.Parser.categoryParser`, …).
+    NotImplemented(Name),
+    /// The nesting of category parsers reached [`ParserState::max_depth`].
+    DepthLimit(usize),
+}
+
+impl EngineGap {
+    /// The name gates count by: the primitive's name, or `depth limit`.
+    pub fn name(&self) -> String {
+        match self {
+            EngineGap::NotImplemented(name) => name.to_string(),
+            EngineGap::DepthLimit(_) => "depth limit".to_owned(),
+        }
+    }
 }
 
 impl ParserState {
@@ -141,7 +201,80 @@ impl ParserState {
             cache: ParserCache::for_input(input),
             error_msg: None,
             recovered_errors: Vec::new(),
+            gap: None,
+            lean_stderr: Vec::new(),
+            depth: 0,
+            max_depth: DEFAULT_MAX_DEPTH,
+            depth_marks: None,
+            deepest: 0,
         }
+    }
+
+    /// Records that the run left Lean's behaviour (the first gap is kept) and fails the way an
+    /// error does, so that control unwinds: the error says which gap it is and one `missing` is
+    /// pushed. The error is never shown as a parse result: callers look at [`ParserState::gap`]
+    /// first.
+    pub fn mark_gap(&mut self, gap: EngineGap) {
+        let text = match &gap {
+            EngineGap::NotImplemented(name) => format!("not implemented: {name}"),
+            EngineGap::DepthLimit(depth) => format!("nesting depth limit {depth} reached"),
+        };
+        if self.gap.is_none() {
+            self.gap = Some(gap);
+        }
+        self.mk_unexpected_error(&text, Vec::new(), true);
+    }
+
+    /// `s.stxStack.back`: the top of the stack. When no element is accessible Lean panics
+    /// ("SyntaxStack.back: element is inaccessible") and continues with `missing`; so does
+    /// this, recording the message in [`ParserState::lean_stderr`].
+    pub fn stack_back(&mut self) -> Syntax {
+        match self.stx_stack.back() {
+            Some(stx) => stx.clone(),
+            None => {
+                self.lean_eprint(STACK_BACK_PANIC.to_owned());
+                Syntax::Missing
+            }
+        }
+    }
+
+    /// Records a text Lean prints on standard error and continues after (see
+    /// [`ParserState::lean_stderr`]).
+    pub fn lean_eprint(&mut self, msg: String) {
+        self.lean_stderr.push(msg);
+    }
+
+    /// `keepNewError`: keep only the top of the stack above `old_stack_size` (Lean's `keepTop`),
+    /// with the current error.
+    pub fn keep_new_error(&mut self, old_stack_size: usize) {
+        keep_top(&mut self.stx_stack, old_stack_size);
+    }
+
+    /// `keepPrevError`: back to an earlier result: the stack shrunk to `old_stack_size`, the
+    /// position `old_stop_pos`, the error `old_error` and `old_lhs_prec`.
+    pub fn keep_prev_error(
+        &mut self,
+        old_stack_size: usize,
+        old_stop_pos: BytePos,
+        old_error: Option<ParserError>,
+        old_lhs_prec: Prec,
+    ) {
+        self.stx_stack.shrink(old_stack_size);
+        self.lhs_prec = old_lhs_prec;
+        self.pos = old_stop_pos;
+        self.error_msg = old_error;
+    }
+
+    /// `keepLatest`: keep only the top of the stack above `start_stack_size` and clear the
+    /// error.
+    pub fn keep_latest(&mut self, start_stack_size: usize) {
+        keep_top(&mut self.stx_stack, start_stack_size);
+        self.error_msg = None;
+    }
+
+    /// `replaceLongest` (= [`ParserState::keep_latest`]).
+    pub fn replace_longest(&mut self, start_stack_size: usize) {
+        self.keep_latest(start_stack_size);
     }
 
     /// `hasError`.
@@ -340,4 +473,12 @@ impl ParserState {
             self.error_msg = Some(merged);
         }
     }
+}
+
+/// `ParserState.keepTop`: the stack shrunk to `start_stack_size` with its old top pushed again.
+/// On an empty stack Lean's `back` is `missing` (a panic-free default), and so it is here.
+pub fn keep_top(stack: &mut SyntaxStack, start_stack_size: usize) {
+    let node = stack.back().cloned().unwrap_or_default();
+    stack.shrink(start_stack_size);
+    stack.push(node);
 }

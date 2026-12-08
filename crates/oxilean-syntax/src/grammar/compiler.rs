@@ -4,7 +4,10 @@
 //! It evaluates both tree vocabularies of the dump: descriptions ("c" trees,
 //! `compileParserDescrCore`) and walked expressions ("t" trees). Constants are evaluated on
 //! demand and **once** per compiler (a table of results; a constant that is met again while it
-//! is being evaluated is a [`CompileError::Cycle`]). Applications with fewer arguments than a
+//! is being evaluated is a [`CompileError::Cycle`]). One thread evaluates at a time (a
+//! re-entrant evaluation lock): a thread that needs a constant another thread is evaluating
+//! waits for its result instead of taking it for a cycle; found results are read without the
+//! lock. Applications with fewer arguments than a
 //! function takes give a [`Value::Fn`] (partial application); with more, the result is applied
 //! to the rest.
 //!
@@ -23,7 +26,8 @@ use super::compile::{
 use super::tree::{DescrTree, ExprTree};
 use crate::name::Name;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::thread::ThreadId;
 
 /// The constants `compileParserDescrCore` maps the nodes of a description to.
 mod descr_consts {
@@ -69,6 +73,73 @@ struct Inner<A: ParserAlgebra, S> {
     algebra: A,
     source: S,
     consts: Mutex<HashMap<Name, Slot<A::Parser>>>,
+    evaluation: EvalLock,
+    base: Option<Layered<A, S>>,
+}
+
+/// Which constants a layered compiler evaluates itself: `true` for those its own layer defines.
+pub type OwnsConst = Arc<dyn Fn(&Name) -> bool + Send + Sync>;
+
+/// The compiler below a layered one, and the constants the layered one keeps.
+struct Layered<A: ParserAlgebra, S> {
+    below: Compiler<A, S>,
+    owns: OwnsConst,
+}
+
+/// The re-entrant lock held while constants are evaluated: its owner and how deeply it holds
+/// the lock. Without it, two threads evaluating constants of one compiler at once would see
+/// each other's [`Slot::Evaluating`] as a cycle and store that error for good.
+#[derive(Default)]
+struct EvalLock {
+    owner: Mutex<Option<(ThreadId, usize)>>,
+    free: Condvar,
+}
+
+/// The evaluation lock, held: released when dropped.
+struct EvalGuard<'a> {
+    lock: &'a EvalLock,
+}
+
+impl EvalLock {
+    fn state(&self) -> MutexGuard<'_, Option<(ThreadId, usize)>> {
+        // Every write is a single assignment, so a poisoned lock is consistent.
+        self.owner.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Takes the lock for this thread (again, if it holds it already).
+    fn acquire(&self) -> EvalGuard<'_> {
+        let me = std::thread::current().id();
+        let mut owner = self.state();
+        loop {
+            match *owner {
+                None => {
+                    *owner = Some((me, 1));
+                    break;
+                }
+                Some((id, depth)) if id == me => {
+                    *owner = Some((id, depth + 1));
+                    break;
+                }
+                Some(_) => {
+                    owner = self.free.wait(owner).unwrap_or_else(|p| p.into_inner());
+                }
+            }
+        }
+        EvalGuard { lock: self }
+    }
+}
+
+impl Drop for EvalGuard<'_> {
+    fn drop(&mut self) {
+        let mut owner = self.lock.state();
+        *owner = match *owner {
+            Some((id, depth)) if depth > 1 => Some((id, depth - 1)),
+            _ => None,
+        };
+        if owner.is_none() {
+            self.lock.free.notify_all();
+        }
+    }
 }
 
 /// The variables in scope while a tree is evaluated: the arguments of the definition (the
@@ -121,8 +192,36 @@ where
                 algebra,
                 source,
                 consts: Mutex::new(HashMap::new()),
+                evaluation: EvalLock::default(),
+                base: None,
             }),
         }
+    }
+
+    /// A **layered compiler**: the constants for which `owns` answers `true` (those the top
+    /// layer of `source` defines) are evaluated by this compiler over `source`; every other
+    /// constant is the value `below` has for it (evaluated once there, shared by every compiler
+    /// layered on it). A constant `below` does not know is evaluated here (an `opaque` stub of
+    /// the top layer then answers as it would without layering).
+    ///
+    /// `below` must be a compiler over the lower layers of `source`: the constants of a lower
+    /// layer cannot refer to those of a higher one (Lean's constants are defined before they
+    /// are used and never redefined), so the value of a lower constant is the same in both.
+    pub fn layered(algebra: A, source: S, below: Compiler<A, S>, owns: OwnsConst) -> Self {
+        Compiler {
+            inner: Arc::new(Inner {
+                algebra,
+                source,
+                consts: Mutex::new(HashMap::new()),
+                evaluation: EvalLock::default(),
+                base: Some(Layered { below, owns }),
+            }),
+        }
+    }
+
+    /// The compiler below a layered one.
+    pub fn below(&self) -> Option<&Compiler<A, S>> {
+        self.inner.base.as_ref().map(|l| &l.below)
     }
 
     /// The algebra.
@@ -135,9 +234,18 @@ where
         &self.inner.source
     }
 
-    /// The number of constants evaluated so far (successfully or not).
+    /// The number of constants evaluated so far (successfully or not) by this compiler (for a
+    /// layered compiler: not counting those of the compiler below).
     pub fn evaluated_count(&self) -> usize {
         self.inner.table().len()
+    }
+
+    /// The names of the constants evaluated so far by this compiler (as
+    /// [`Compiler::evaluated_count`] counts them), sorted by their text.
+    pub fn evaluated_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.inner.table().keys().map(Name::to_string).collect();
+        names.sort();
+        names
     }
 
     /// Compiles the tree of a `parser` record or of a `def` record of form `descr`, whichever
@@ -165,6 +273,20 @@ where
     }
 
     fn eval_const(self: &Arc<Self>, name: &Name) -> Result<Value<A::Parser>, CompileError> {
+        if let Some(layered) = &self.base {
+            if !(layered.owns)(name) {
+                match layered.below.inner.eval_const(name) {
+                    Err(CompileError::UnknownConstant(_)) | Err(CompileError::Unavailable(_)) => {}
+                    found => return found,
+                }
+            }
+        }
+        if let Some(Slot::Done(result)) = self.table().get(name) {
+            return result.clone();
+        }
+        // Only the holder of the evaluation lock evaluates, so a slot that is `Evaluating`
+        // below is this thread's own: a cycle.
+        let _evaluating = self.evaluation.acquire();
         {
             let mut table = self.table();
             match table.get(name) {
@@ -498,17 +620,35 @@ where
                 let value = self.eval(arg, scope)?;
                 Ok(str_value(trim_ascii(value.as_str()?)))
             }
+            ExprTree::NameToString { arg, escape } => {
+                let name = self.eval(arg, scope)?;
+                let escape = self.eval(escape, scope)?.as_bool()?;
+                Ok(str_value(&name.as_name()?.to_string_with(escape)))
+            }
+            ExprTree::StrList { args } => {
+                let mut items: Vec<Arc<str>> = Vec::with_capacity(args.len());
+                for arg in args {
+                    items.push(Arc::from(self.eval(arg, scope)?.as_str()?));
+                }
+                Ok(Value::Strs(items.into()))
+            }
             ExprTree::Mapping { name } => self
                 .source
                 .mapping(name)
                 .map(Value::Mapping)
                 .ok_or_else(|| CompileError::UnknownMapping(name.clone())),
-            ExprTree::Native { id, .. } => {
-                if self.algebra.has_native_fn(id) {
-                    Ok(Value::NativeFn(Arc::from(id.as_str())))
-                } else {
-                    Err(CompileError::UnknownNative(id.clone()))
+            ExprTree::Native { id, uses, .. } => {
+                if !self.algebra.has_native_fn(id) {
+                    return Err(CompileError::UnknownNative(id.clone()));
                 }
+                if uses.is_empty() {
+                    return Ok(Value::NativeFn(Arc::from(id.as_str())));
+                }
+                let mut values = Vec::with_capacity(uses.len());
+                for used in uses {
+                    values.push(self.eval(used, scope)?);
+                }
+                Ok(Value::NativeClosure(Arc::from(id.as_str()), values.into()))
             }
             ExprTree::Expr { pp, ty, .. } => Err(CompileError::UnevaluatedExpr {
                 pp: pp.clone(),

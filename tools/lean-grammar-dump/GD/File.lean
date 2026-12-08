@@ -546,13 +546,29 @@ def processFile (cfg : FCfg) (prims : NameSet) (rel : String) (mode : String) : 
     let mut ws := walkSt
     let mut i := 0
     let mut acc := #[]
-    while i < ws.queue.size do
-      let c := ws.queue[i]!
-      i := i + 1
-      if lower.contains c then continue
-      let (j?, ws') ← ((defRecord c opts (mainModule := some mainModule)).run {}).run ws
-      ws := ws'
-      if let some j := j? then acc := acc.push j.compress
+    -- phase 0: what the file's parsers reach; phase 1 (W9, full mode only, as the `const`
+    -- records below): every other parser-typed constant the file declares (an unregistered
+    -- `syntax … := …` abbreviation, a `def p : Parser := …`), sorted by name, appended after
+    -- phase 0 so that its records keep their order
+    for phase in [0, 1] do
+      if phase == 1 && mode == "full" then
+        let mut extra : Array Name := #[]
+        for (c, ci) in st.env.constants.map₂.toList do
+          if ci.isTheorem || ci.isCtor then continue
+          let b ← Meta.forallTelescope ci.type fun _ b => pure b
+          unless isParserTy b || isDescrTy b.cleanupAnnotations do continue
+          if recorded.contains c || ws.enqueued.contains c || lower.contains c then continue
+          extra := extra.push c
+        extra := extra.qsort (fun a b => toString a < toString b)
+        for c in extra do
+          ws := { ws with enqueued := ws.enqueued.insert c, queue := ws.queue.push c }
+      while i < ws.queue.size do
+        let c := ws.queue[i]!
+        i := i + 1
+        if lower.contains c then continue
+        let (j?, ws') ← ((defRecord c opts (mainModule := some mainModule)).run {}).run ws
+        ws := ws'
+        if let some j := j? then acc := acc.push j.compress
     return (acc, ws)
   defLines := dl
   -- v2: the parser-typed constants the file declares, and the namespaces it registers

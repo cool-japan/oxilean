@@ -17,6 +17,7 @@ use super::ident::{ident_fn_aux, name_lit_aux};
 use super::literal::{
     char_lit_fn_aux, is_raw_str_lit_start, number_fn_aux, raw_str_lit_fn_aux, str_lit_fn_aux,
 };
+use crate::engine::faults::{active as engine_fault, EngineFault};
 use crate::name::Name;
 use crate::parser::{ParserContext, ParserState, TokenCacheEntry};
 use crate::syntax::{BytePos, Syntax};
@@ -76,7 +77,10 @@ fn update_token_cache(start_pos: BytePos, s: &mut ParserState) {
 /// Whether the token cache answers at `pos`: it holds a token that starts there (`tkc.startPos
 /// == i`).
 fn cache_hit(start: BytePos, stop: BytePos, pos: BytePos) -> bool {
-    if active(Fault::NoTokenCache) {
+    if active(Fault::NoTokenCache)
+        || engine_fault(EngineFault::NoTokenCache)
+        || engine_fault(EngineFault::NoCaches)
+    {
         return false;
     }
     start == pos || (active(Fault::CacheRange) && start < pos && pos < stop)
@@ -95,7 +99,9 @@ pub fn token_fn(expected: &[String], c: &ParserContext, s: &mut ParserState) {
     if cache_hit(tkc.start_pos, tkc.stop_pos, i) {
         let token = tkc.token.clone();
         let stop_pos = tkc.stop_pos;
-        if active(Fault::CacheChecksForbidden) {
+        if active(Fault::CacheChecksForbidden)
+            || engine_fault(EngineFault::TokenCacheChecksForbidden)
+        {
             if let Syntax::Atom(atom) = &token {
                 if c.cacheable.forbidden_tks.iter().any(|f| **f == *atom.val) {
                     s.mk_error_at("forbidden token", i, None);

@@ -340,6 +340,9 @@ fn core_and_mathlib_keys_are_distinct() {
     );
     assert_eq!((core_keys.len(), mathlib_keys.len()), (1217, 1821));
     assert_eq!(core_keys.intersection(&mathlib_keys).count(), 0);
+    // Pinned (W9 instrument 2, K1; measured 2026-12-02 on dump v2): 16 Mathlib records whose
+    // kind differs from the declaration, none without kind.
+    assert_eq!(kind_counts(&mathlib), (16, 0));
     let defs_in_both = core
         .defs()
         .filter(|d| mathlib.def(&d.name).is_some())
@@ -394,6 +397,15 @@ fn per_file_keys_are_distinct_and_stubs_resolve_below() {
     );
     write_out("loader-local-stubs.tsv", &summary);
     assert!(records > 0, "no per-file record");
+    // Pinned (W9 instrument 2, K1; as `gate_local` of `tests/grammar_gate.rs`, and measured
+    // 2026-12-02 on dump v2): 475 per-file dumps with 1,431 parser records; dump v2 has no
+    // tree-less stub (no definition with an error or of the form `opaque`).
+    assert_eq!(
+        (files.len(), records),
+        (475, 1_431),
+        "per-file dumps and records"
+    );
+    assert_eq!(stubs, 0, "tree-less stubs");
     assert_eq!(duplicates, 0);
     assert!(
         resolved

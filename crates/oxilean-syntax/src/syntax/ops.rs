@@ -13,16 +13,18 @@ use std::sync::OnceLock;
 impl Syntax {
     /// `Syntax.getHeadInfo?`: the first source information from the front: that of an atom or
     /// identifier, that of a node if it has any, otherwise that of the first child that has one.
+    ///
+    /// Iterative (through the private walk `Syntax::search`): a left-associated chain is as deep as it is long.
     pub fn get_head_info_opt(&self) -> Option<SourceInfo> {
-        match self {
-            Syntax::Atom(atom) => Some(atom.info),
-            Syntax::Ident(ident) => Some(ident.info),
+        self.search(false, |stx| match stx {
+            Syntax::Atom(atom) => Step::Found(atom.info),
+            Syntax::Ident(ident) => Step::Found(ident.info),
             Syntax::Node(node) => match node.info {
-                SourceInfo::None => node.args.iter().find_map(Syntax::get_head_info_opt),
-                info => Some(info),
+                SourceInfo::None => Step::Descend,
+                info => Step::Found(info),
             },
-            Syntax::Missing => None,
-        }
+            Syntax::Missing => Step::Skip,
+        })
     }
 
     /// `Syntax.getHeadInfo`: [`Syntax::get_head_info_opt`] or [`SourceInfo::None`].
@@ -32,15 +34,15 @@ impl Syntax {
 
     /// `Syntax.getTailInfo?`: the first source information from the back.
     pub fn get_tail_info_opt(&self) -> Option<SourceInfo> {
-        match self {
-            Syntax::Atom(atom) => Some(atom.info),
-            Syntax::Ident(ident) => Some(ident.info),
+        self.search(true, |stx| match stx {
+            Syntax::Atom(atom) => Step::Found(atom.info),
+            Syntax::Ident(ident) => Step::Found(ident.info),
             Syntax::Node(node) => match node.info {
-                SourceInfo::None => node.args.iter().rev().find_map(Syntax::get_tail_info_opt),
-                info => Some(info),
+                SourceInfo::None => Step::Descend,
+                info => Step::Found(info),
             },
-            Syntax::Missing => None,
-        }
+            Syntax::Missing => Step::Skip,
+        })
     }
 
     /// `Syntax.getTailInfo`: [`Syntax::get_tail_info_opt`] or [`SourceInfo::None`].
@@ -60,23 +62,19 @@ impl Syntax {
     /// searched through its children from the back, whereas `get_pos` stops at a node that has
     /// information of its own.
     pub fn get_tail_pos(&self, canonical_only: bool) -> Option<BytePos> {
-        let info = match self {
-            Syntax::Atom(atom) => atom.info,
-            Syntax::Ident(ident) => ident.info,
-            Syntax::Node(node) => node.info,
-            Syntax::Missing => return None,
-        };
-        if let Some(pos) = info.get_tail_pos(canonical_only) {
-            return Some(pos);
-        }
-        match self {
-            Syntax::Node(node) => node
-                .args
-                .iter()
-                .rev()
-                .find_map(|arg| arg.get_tail_pos(canonical_only)),
-            _ => None,
-        }
+        self.search(true, |stx| {
+            let info = match stx {
+                Syntax::Atom(atom) => atom.info,
+                Syntax::Ident(ident) => ident.info,
+                Syntax::Node(node) => node.info,
+                Syntax::Missing => return Step::Skip,
+            };
+            match (info.get_tail_pos(canonical_only), stx) {
+                (Some(pos), _) => Step::Found(pos),
+                (None, Syntax::Node(_)) => Step::Descend,
+                (None, _) => Step::Skip,
+            }
+        })
     }
 
     /// `Syntax.getRange?`: start and end position, when both exist.
@@ -133,28 +131,10 @@ impl Syntax {
     }
 
     /// `Syntax.setTailInfoAux`: `None` when the syntax has no atom or identifier to carry it.
+    /// (`updateLast`: the last child, from the back, that accepts the information; iterative,
+    /// [`Syntax::replace_first_leaf`].)
     fn set_tail_info_aux(&self, info: SourceInfo) -> Option<Syntax> {
-        match self {
-            Syntax::Atom(atom) => Some(Syntax::atom(info, &atom.val)),
-            Syntax::Ident(ident) => Some(Syntax::ident(
-                info,
-                &ident.raw_val,
-                ident.val.clone(),
-                ident.preresolved.clone(),
-            )),
-            Syntax::Node(node) => {
-                // `updateLast`: the last child, from the back, that accepts the information.
-                for i in (0..node.args.len()).rev() {
-                    if let Some(new_arg) = node.args[i].set_tail_info_aux(info) {
-                        let mut args = node.args.clone();
-                        args[i] = new_arg;
-                        return Some(Syntax::node(node.info, node.kind.clone(), args));
-                    }
-                }
-                None
-            }
-            Syntax::Missing => None,
-        }
+        self.replace_first_leaf(true, |leaf| leaf.with_info(info))
     }
 
     /// `Syntax.setTailInfo info`: replaces the information of the last atom or identifier. The
@@ -165,29 +145,10 @@ impl Syntax {
         self.set_tail_info_aux(info).unwrap_or_else(|| self.clone())
     }
 
-    /// `Syntax.setHeadInfoAux`.
+    /// `Syntax.setHeadInfoAux` (`updateFirst`: the first child that accepts the information;
+    /// iterative, [`Syntax::replace_first_leaf`]).
     fn set_head_info_aux(&self, info: SourceInfo) -> Option<Syntax> {
-        match self {
-            Syntax::Atom(atom) => Some(Syntax::atom(info, &atom.val)),
-            Syntax::Ident(ident) => Some(Syntax::ident(
-                info,
-                &ident.raw_val,
-                ident.val.clone(),
-                ident.preresolved.clone(),
-            )),
-            Syntax::Node(node) => {
-                // `updateFirst`: the first child that accepts the information.
-                for i in 0..node.args.len() {
-                    if let Some(new_arg) = node.args[i].set_head_info_aux(info) {
-                        let mut args = node.args.clone();
-                        args[i] = new_arg;
-                        return Some(Syntax::node(node.info, node.kind.clone(), args));
-                    }
-                }
-                None
-            }
-            Syntax::Missing => None,
-        }
+        self.replace_first_leaf(false, |leaf| leaf.with_info(info))
     }
 
     /// `Syntax.setHeadInfo info`: replaces the information of the first atom or identifier.
@@ -216,8 +177,21 @@ impl Syntax {
 
     /// `Syntax.updateTrailing trailing`: sets the trailing whitespace of the last leaf, always
     /// descending into the **last** child (a tree whose last leaf is not original is unchanged).
+    ///
+    /// Iterative: the chain of last children is walked down, then rebuilt from the bottom.
     pub fn update_trailing(&self, trailing: Span) -> Syntax {
-        match self {
+        let mut path: Vec<&super::SyntaxNode> = Vec::new();
+        let mut cur = self;
+        while let Syntax::Node(node) = cur {
+            match node.args.last() {
+                Some(last) => {
+                    path.push(node);
+                    cur = last;
+                }
+                None => break,
+            }
+        }
+        let mut built = match cur {
             Syntax::Atom(atom) => Syntax::atom(atom.info.update_trailing(trailing), &atom.val),
             Syntax::Ident(ident) => Syntax::ident(
                 ident.info.update_trailing(trailing),
@@ -225,31 +199,36 @@ impl Syntax {
                 ident.val.clone(),
                 ident.preresolved.clone(),
             ),
-            Syntax::Node(node) => match node.args.last() {
-                None => self.clone(),
-                Some(last) => {
-                    let mut args = node.args.clone();
-                    let i = args.len() - 1;
-                    args[i] = last.update_trailing(trailing);
-                    Syntax::node(node.info, node.kind.clone(), args)
-                }
-            },
+            Syntax::Node(_) => cur.clone(),
             Syntax::Missing => Syntax::Missing,
+        };
+        while let Some(node) = path.pop() {
+            let mut args = node.args.clone();
+            let i = args.len() - 1;
+            args[i] = built;
+            built = Syntax::node(node.info, node.kind.clone(), args);
         }
+        built
     }
 
     /// `Syntax.getHead?`: the first atom or identifier that has a position, or the first node
     /// that has information of its own.
     pub fn get_head(&self) -> Option<&Syntax> {
-        match self {
-            Syntax::Atom(atom) => atom.info.get_pos(false).map(|_| self),
-            Syntax::Ident(ident) => ident.info.get_pos(false).map(|_| self),
-            Syntax::Node(node) => match node.info {
-                SourceInfo::None => node.args.iter().find_map(Syntax::get_head),
-                _ => Some(self),
+        self.search(false, |stx| match stx {
+            Syntax::Atom(atom) => match atom.info.get_pos(false) {
+                Some(_) => Step::Found(stx),
+                None => Step::Skip,
             },
-            Syntax::Missing => None,
-        }
+            Syntax::Ident(ident) => match ident.info.get_pos(false) {
+                Some(_) => Step::Found(stx),
+                None => Step::Skip,
+            },
+            Syntax::Node(node) => match node.info {
+                SourceInfo::None => Step::Descend,
+                _ => Step::Found(stx),
+            },
+            Syntax::Missing => Step::Skip,
+        })
     }
 
     /// `Syntax.copyHeadTailInfoFrom target source`: `self` with the head and tail information of
@@ -261,41 +240,60 @@ impl Syntax {
 
     /// `Syntax.structEq`, Lean's `==` on syntax: equal shape, kinds, atom texts, identifier raw
     /// texts, names and preresolved bindings; **source information is ignored**.
+    ///
+    /// Iterative (a stack of pairs still to compare).
     pub fn struct_eq(&self, other: &Syntax) -> bool {
-        match (self, other) {
-            (Syntax::Missing, Syntax::Missing) => true,
-            (Syntax::Node(a), Syntax::Node(b)) => {
-                a.kind == b.kind
-                    && a.args.len() == b.args.len()
-                    && a.args.iter().zip(&b.args).all(|(x, y)| x.struct_eq(y))
+        let mut todo = vec![(self, other)];
+        while let Some(pair) = todo.pop() {
+            let same = match pair {
+                (Syntax::Missing, Syntax::Missing) => true,
+                (Syntax::Node(a), Syntax::Node(b)) => {
+                    let same = a.kind == b.kind && a.args.len() == b.args.len();
+                    if same {
+                        todo.extend(a.args.iter().zip(&b.args));
+                    }
+                    same
+                }
+                (Syntax::Atom(a), Syntax::Atom(b)) => a.val == b.val,
+                (Syntax::Ident(a), Syntax::Ident(b)) => {
+                    a.raw_val == b.raw_val && a.val == b.val && a.preresolved == b.preresolved
+                }
+                _ => false,
+            };
+            if !same {
+                return false;
             }
-            (Syntax::Atom(a), Syntax::Atom(b)) => a.val == b.val,
-            (Syntax::Ident(a), Syntax::Ident(b)) => {
-                a.raw_val == b.raw_val && a.val == b.val && a.preresolved == b.preresolved
-            }
-            _ => false,
         }
+        true
     }
 
     /// `Syntax.eqWithInfo`: [`Syntax::struct_eq`] and equal source information everywhere.
     pub fn eq_with_info(&self, other: &Syntax) -> bool {
-        match (self, other) {
-            (Syntax::Missing, Syntax::Missing) => true,
-            (Syntax::Node(a), Syntax::Node(b)) => {
-                a.info == b.info
-                    && a.kind == b.kind
-                    && a.args.len() == b.args.len()
-                    && a.args.iter().zip(&b.args).all(|(x, y)| x.eq_with_info(y))
+        let mut todo = vec![(self, other)];
+        while let Some(pair) = todo.pop() {
+            let same = match pair {
+                (Syntax::Missing, Syntax::Missing) => true,
+                (Syntax::Node(a), Syntax::Node(b)) => {
+                    let same = a.info == b.info && a.kind == b.kind && a.args.len() == b.args.len();
+                    if same {
+                        todo.extend(a.args.iter().zip(&b.args));
+                    }
+                    same
+                }
+                (Syntax::Atom(a), Syntax::Atom(b)) => a.info == b.info && a.val == b.val,
+                (Syntax::Ident(a), Syntax::Ident(b)) => {
+                    a.info == b.info
+                        && a.raw_val == b.raw_val
+                        && a.val == b.val
+                        && a.preresolved == b.preresolved
+                }
+                _ => false,
+            };
+            if !same {
+                return false;
             }
-            (Syntax::Atom(a), Syntax::Atom(b)) => a.info == b.info && a.val == b.val,
-            (Syntax::Ident(a), Syntax::Ident(b)) => {
-                a.info == b.info
-                    && a.raw_val == b.raw_val
-                    && a.val == b.val
-                    && a.preresolved == b.preresolved
-            }
-            _ => false,
         }
+        true
     }
 
     /// `Syntax.topDown`: every node and leaf, parents before children, left to right. With
@@ -394,34 +392,23 @@ impl Syntax {
             *last_stop = trail_stop;
             Some(new_info)
         }
-        fn go(stx: &Syntax, last_stop: &mut BytePos, source: &str) -> Syntax {
-            match stx {
-                Syntax::Atom(atom) => match fix(atom.info, last_stop, source) {
-                    Some(info) => Syntax::atom(info, &atom.val),
-                    None => stx.clone(),
-                },
-                Syntax::Ident(ident) => match fix(ident.info, last_stop, source) {
-                    Some(info) => Syntax::ident(
-                        info,
-                        &ident.raw_val,
-                        ident.val.clone(),
-                        ident.preresolved.clone(),
-                    ),
-                    None => stx.clone(),
-                },
-                Syntax::Node(node) => {
-                    let args = node
-                        .args
-                        .iter()
-                        .map(|arg| go(arg, last_stop, source))
-                        .collect();
-                    Syntax::node(node.info, node.kind.clone(), args)
-                }
-                Syntax::Missing => Syntax::Missing,
-            }
-        }
         let mut last_stop = BytePos::ZERO;
-        go(self, &mut last_stop, source)
+        self.rebuild_leaves(&mut |leaf| match leaf {
+            Syntax::Atom(atom) => match fix(atom.info, &mut last_stop, source) {
+                Some(info) => Syntax::atom(info, &atom.val),
+                None => leaf.clone(),
+            },
+            Syntax::Ident(ident) => match fix(ident.info, &mut last_stop, source) {
+                Some(info) => Syntax::ident(
+                    info,
+                    &ident.raw_val,
+                    ident.val.clone(),
+                    ident.preresolved.clone(),
+                ),
+                None => leaf.clone(),
+            },
+            Syntax::Node(_) | Syntax::Missing => leaf.clone(),
+        })
     }
 
     /// `Syntax.isAntiquot`: a node whose kind ends in the component `antiquot`.
@@ -576,5 +563,153 @@ impl<'a> Iterator for TopDown<'a> {
             }
         }
         Some(stx)
+    }
+}
+
+/// What [`Syntax::search`] does with a tree it visits.
+pub(crate) enum Step<T> {
+    /// The answer.
+    Found(T),
+    /// Not here, and not below.
+    Skip,
+    /// Not here; look at the children.
+    Descend,
+}
+
+/// The walks of this module without recursion (the W9 gatekeeper's fix GK-4): a tree from the
+/// parser can be as deep as a left-associated chain is long (Lean's `trailingLoop` is a loop, the
+/// tree it builds is not), deeper than a thread's stack allows a recursive walk.
+impl Syntax {
+    /// Pre-order search, children from the front (or from the back): the first `Found` of `f`.
+    pub(crate) fn search<'a, T>(
+        &'a self,
+        from_back: bool,
+        mut f: impl FnMut(&'a Syntax) -> Step<T>,
+    ) -> Option<T> {
+        let mut stack = vec![self];
+        while let Some(stx) = stack.pop() {
+            match f(stx) {
+                Step::Found(t) => return Some(t),
+                Step::Skip => {}
+                Step::Descend => {
+                    if let Syntax::Node(node) = stx {
+                        if from_back {
+                            stack.extend(node.args.iter());
+                        } else {
+                            stack.extend(node.args.iter().rev());
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// An atom or identifier with other source information (any other syntax unchanged).
+    fn with_info(&self, info: SourceInfo) -> Syntax {
+        match self {
+            Syntax::Atom(atom) => Syntax::atom(info, &atom.val),
+            Syntax::Ident(ident) => Syntax::ident(
+                info,
+                &ident.raw_val,
+                ident.val.clone(),
+                ident.preresolved.clone(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    /// The tree with its first atom or identifier (from the front, or from the back) replaced by
+    /// `f` of it, every node on the way rebuilt; `None` when there is none (Lean's
+    /// `updateFirst` / `updateLast` with `setHeadInfoAux` / `setTailInfoAux`).
+    fn replace_first_leaf(
+        &self,
+        from_back: bool,
+        f: impl FnOnce(&Syntax) -> Syntax,
+    ) -> Option<Syntax> {
+        // Arena of visited trees: (tree, parent entry, index in the parent's children).
+        let mut arena: Vec<(&Syntax, usize, usize)> = vec![(self, usize::MAX, 0)];
+        let mut stack = vec![0usize];
+        let mut found = None;
+        while let Some(e) = stack.pop() {
+            let stx = arena[e].0;
+            match stx {
+                Syntax::Atom(_) | Syntax::Ident(_) => {
+                    found = Some(e);
+                    break;
+                }
+                Syntax::Node(node) => {
+                    let n = node.args.len();
+                    let order: Box<dyn Iterator<Item = usize>> = if from_back {
+                        Box::new(0..n)
+                    } else {
+                        Box::new((0..n).rev())
+                    };
+                    for i in order {
+                        arena.push((&node.args[i], e, i));
+                        stack.push(arena.len() - 1);
+                    }
+                }
+                Syntax::Missing => {}
+            }
+        }
+        let mut e = found?;
+        let mut built = f(arena[e].0);
+        while arena[e].1 != usize::MAX {
+            let (_, parent, i) = arena[e];
+            if let Syntax::Node(node) = arena[parent].0 {
+                let mut args = node.args.clone();
+                args[i] = built;
+                built = Syntax::node(node.info, node.kind.clone(), args);
+            }
+            e = parent;
+        }
+        Some(built)
+    }
+
+    /// The tree rebuilt with every atom, identifier and `missing` replaced by `f` of it, in
+    /// source order (post-order with an explicit stack).
+    fn rebuild_leaves(&self, f: &mut dyn FnMut(&Syntax) -> Syntax) -> Syntax {
+        struct Frame<'a> {
+            node: &'a super::SyntaxNode,
+            next: usize,
+            args: Vec<Syntax>,
+        }
+        let Syntax::Node(root) = self else {
+            return f(self);
+        };
+        let mut stack = vec![Frame {
+            node: root,
+            next: 0,
+            args: Vec::with_capacity(root.args.len()),
+        }];
+        loop {
+            let Some(top) = stack.last_mut() else {
+                return Syntax::Missing;
+            };
+            if let Some(child) = top.node.args.get(top.next) {
+                top.next += 1;
+                match child {
+                    Syntax::Node(node) => stack.push(Frame {
+                        node,
+                        next: 0,
+                        args: Vec::with_capacity(node.args.len()),
+                    }),
+                    leaf => {
+                        let r = f(leaf);
+                        top.args.push(r);
+                    }
+                }
+            } else {
+                let Some(frame) = stack.pop() else {
+                    return Syntax::Missing;
+                };
+                let built = Syntax::node(frame.node.info, frame.node.kind.clone(), frame.args);
+                match stack.last_mut() {
+                    Some(parent) => parent.args.push(built),
+                    None => return built,
+                }
+            }
+        }
     }
 }
