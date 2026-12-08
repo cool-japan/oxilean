@@ -1,0 +1,1 @@
+{"file":"w9c_e17_unterm_string.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"w9c_e17_unterm_string","rerun_reasons":[],"stats":{"commands":4,"defs":0,"errors":[{"line":3,"msg":"unterminated string literal","phase":"parse"}],"parsers":0},"type":"header"}

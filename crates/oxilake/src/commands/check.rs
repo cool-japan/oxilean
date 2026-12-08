@@ -4,10 +4,10 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use oxilean_elab::{elaborate_decl as elab_pending, DeclElabError, PendingDecl};
-use oxilean_kernel::{check_declaration, Declaration, Environment, KernelError, ReducibilityHint};
-use oxilean_parse::{Lexer, Parser};
-use oxilean_std::register_omega_helper;
+use oxilean_elab::frontend::{
+    self, CheckBlocker, DeclStatus, DiagnosticCause, EnvSetup, FrontendOptions,
+};
+use oxilean_kernel::Environment;
 
 use crate::manifest::OxilakeManifest;
 
@@ -30,6 +30,16 @@ pub enum CheckError {
         decl: String,
         msg: String,
     },
+    /// The parser rejected the source.
+    Parse { file: PathBuf, msg: String },
+    /// A declaration whose tactic proof ran to the end but was not checked by the kernel
+    /// (OxiLean's tactics build no proof terms yet), or that uses a constant whose proof was
+    /// not checked.
+    Unverified {
+        file: PathBuf,
+        decl: String,
+        msg: String,
+    },
 }
 
 impl fmt::Display for CheckError {
@@ -46,6 +56,18 @@ impl fmt::Display for CheckError {
             }
             CheckError::Type { file, decl, msg } => {
                 write!(f, "Type error in {} ({}): {}", file.display(), decl, msg)
+            }
+            CheckError::Parse { file, msg } => {
+                write!(f, "Parse error in {}: {}", file.display(), msg)
+            }
+            CheckError::Unverified { file, decl, msg } => {
+                write!(
+                    f,
+                    "Unverified proof in {} ({}): {}",
+                    file.display(),
+                    decl,
+                    msg
+                )
             }
         }
     }
@@ -70,12 +92,7 @@ pub fn run(manifest_path: &Path, verbose: bool) -> Result<()> {
     let pkg_root = manifest_path.parent().unwrap_or_else(|| Path::new("."));
     let src_dir = pkg_root.join("src");
 
-    let mut env = Environment::new();
-    if let Err(e) = register_omega_helper(&mut env) {
-        if verbose {
-            eprintln!("Warning: could not register omega helper: {}", e);
-        }
-    }
+    let mut env = package_environment(verbose);
 
     let lean_files = find_lean_files(&src_dir);
     if lean_files.is_empty() {
@@ -111,6 +128,18 @@ pub fn run(manifest_path: &Path, verbose: bool) -> Result<()> {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
+/// The environment the declarations of one package are checked in (shared by all its files):
+/// the frontend's prelude with the std helpers.
+pub fn package_environment(verbose: bool) -> Environment {
+    let (env, failures) = frontend::environment(EnvSetup::Prelude);
+    if verbose {
+        for (helper, err) in &failures {
+            eprintln!("Warning: could not register {}: {}", helper, err);
+        }
+    }
+    env
+}
+
 /// Recursively collect all `.lean` files under `dir`, sorted for determinism.
 pub fn find_lean_files(dir: &Path) -> Vec<PathBuf> {
     if !dir.exists() {
@@ -131,108 +160,115 @@ pub fn find_lean_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// Convert an elaborated `PendingDecl` into a kernel `Declaration`.
-fn pending_to_declaration(pending: PendingDecl) -> Declaration {
-    match pending {
-        PendingDecl::Definition { name, ty, val, .. } => Declaration::Definition {
-            name,
-            univ_params: vec![],
-            ty,
-            val,
-            hint: ReducibilityHint::Regular(0),
-        },
-        PendingDecl::Theorem {
-            name, ty, proof, ..
-        } => Declaration::Theorem {
-            name,
-            univ_params: vec![],
-            ty,
-            val: proof,
-        },
-        PendingDecl::Axiom { name, ty, .. } => Declaration::Axiom {
-            name,
-            univ_params: vec![],
-            ty,
-        },
-        PendingDecl::Inductive { name, ty, .. } => Declaration::Axiom {
-            name,
-            univ_params: vec![],
-            ty,
-        },
-        PendingDecl::Opaque { name, ty, val } => Declaration::Opaque {
-            name,
-            univ_params: vec![],
-            ty,
-            val,
-        },
-    }
-}
-
-/// Elaborate and kernel-check every top-level declaration in `source`.
+/// Elaborate and kernel-check every top-level declaration in `source`, through the frontend
+/// ([`oxilean_elab::frontend::elaborate_source`]).
 ///
-/// Stops on the first elaboration or type-check failure and returns a
-/// `CheckError` describing the offending declaration.  Stops silently when
-/// the parser signals end-of-file.
+/// Stops on the first parse, elaboration or type-check failure and returns a `CheckError`
+/// describing it. `oxilake check` promises verification, so it follows the frontend's one rule
+/// for that ([`oxilean_elab::frontend::FileElab::first_blocker`]): a declaration whose tactic
+/// proof was not checked by the kernel (OxiLean's tactics build no proof terms yet), or that
+/// uses one from an earlier file of the package (the files share the environment), fails it
+/// too ([`CheckError::Unverified`]), whichever comes first; the user's own `sorry` alone does
+/// not (as in Lean). With `verbose`, prints `  ok  <name>` for every declaration the kernel
+/// checked in full.
 pub fn check_file_source(
     source: &str,
     file: &Path,
     env: &mut Environment,
     verbose: bool,
 ) -> Result<(), CheckError> {
-    if source.trim().is_empty() {
-        return Ok(());
-    }
+    check_file_source_with(
+        source,
+        file,
+        env,
+        verbose,
+        &FrontendOptions::check_command(),
+    )
+}
 
-    let mut lexer = Lexer::new(source);
-    let tokens = lexer.tokenize();
-    let mut parser = Parser::new(tokens);
-
-    loop {
-        match parser.parse_decl() {
-            Ok(located_decl) => {
-                let decl_name = format!("{:?}", located_decl.value);
-
-                // Elaboration: surface Decl → PendingDecl
-                let pending =
-                    elab_pending(env, &located_decl.value).map_err(|e: DeclElabError| {
-                        CheckError::Elab {
-                            file: file.to_path_buf(),
-                            decl: decl_name.clone(),
-                            msg: format!("{:?}", e),
-                        }
-                    })?;
-
-                let decl_display = pending.name().to_string();
-                let kernel_decl = pending_to_declaration(pending);
-
-                // Kernel type-check
-                check_declaration(env, kernel_decl).map_err(|e: KernelError| CheckError::Type {
-                    file: file.to_path_buf(),
-                    decl: decl_display.clone(),
-                    msg: e.to_string(),
-                })?;
-
-                if verbose {
-                    println!("  ok  {}", decl_display);
-                }
-            }
-            Err(e) => {
-                let msg = e.to_string();
-                // Any parse error that signals end-of-input ends the loop normally.
-                if msg.contains("end of file")
-                    || msg.contains("EOF")
-                    || msg.contains("Eof")
-                    || msg.contains("end of input")
-                {
-                    break;
-                }
-                // Genuine parse error — break without error (partial / unsupported syntax).
-                // A future Ring might promote this to a real error.
-                break;
+/// [`check_file_source`] with given frontend options.
+pub fn check_file_source_with(
+    source: &str,
+    file: &Path,
+    env: &mut Environment,
+    verbose: bool,
+    opts: &FrontendOptions,
+) -> Result<(), CheckError> {
+    let elab = frontend::elaborate_source(source, env, opts);
+    if verbose {
+        for decl in elab
+            .decls
+            .iter()
+            .filter(|d| d.status == DeclStatus::Checked && d.unverified_deps.is_empty())
+        {
+            if let Some(name) = &decl.kernel_name {
+                println!("  ok  {}", name);
             }
         }
     }
-    Ok(())
+    let Some(blocker) = elab.first_blocker() else {
+        return Ok(());
+    };
+    let decl_name = |index: Option<usize>| -> String {
+        index
+            .and_then(|i| elab.decls.get(i))
+            .and_then(|d| d.name.clone())
+            .unwrap_or_else(|| "<anonymous>".to_string())
+    };
+    let diag = match blocker {
+        CheckBlocker::Error(diag) | CheckBlocker::Unverified(diag) => diag,
+        CheckBlocker::UnverifiedDependency { decl, on } => {
+            let on: Vec<String> = on.iter().map(|n| n.to_string()).collect();
+            return Err(CheckError::Unverified {
+                file: file.to_path_buf(),
+                decl: decl_name(Some(decl)),
+                msg: format!(
+                    "uses {}, whose proof was not checked by the kernel",
+                    on.join(", ")
+                ),
+            });
+        }
+    };
+    let decl = diag.decl.and_then(|i| elab.decls.get(i));
+    Err(match &diag.cause {
+        DiagnosticCause::Parse(e) => CheckError::Parse {
+            file: file.to_path_buf(),
+            msg: e.to_string(),
+        },
+        DiagnosticCause::Elaboration(e) => CheckError::Elab {
+            file: file.to_path_buf(),
+            decl: decl_name(diag.decl),
+            msg: format!("{:?}", e),
+        },
+        DiagnosticCause::Kernel(e) => CheckError::Type {
+            file: file.to_path_buf(),
+            decl: decl
+                .and_then(|d| d.kernel_name.as_ref())
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
+            msg: e.to_string(),
+        },
+        // A failing tactic step is an elaboration error of its declaration.
+        DiagnosticCause::Tactic(e) => CheckError::Elab {
+            file: file.to_path_buf(),
+            decl: decl_name(diag.decl),
+            msg: e.to_string(),
+        },
+        // The rule never blocks on Lean's `sorry` warning; listed for completeness.
+        DiagnosticCause::Unverified(_)
+        | DiagnosticCause::Unimplemented(_)
+        | DiagnosticCause::UsesSorry(_) => CheckError::Unverified {
+            file: file.to_path_buf(),
+            decl: decl_name(diag.decl),
+            msg: diag.message.clone(),
+        },
+        // A cause of a newer oxilean-elab: an elaboration error of its declaration.
+        _ => CheckError::Elab {
+            file: file.to_path_buf(),
+            decl: decl_name(diag.decl),
+            msg: diag.message.clone(),
+        },
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -242,7 +278,8 @@ pub fn check_file_source(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxilean_kernel::{init_builtin_env, Expr, Level, Name};
+    use oxilean_kernel::{init_builtin_env, Declaration, Expr, Level, Name};
+    use oxilean_std::register_omega_helper;
     use std::fs;
 
     /// Build a minimal test environment containing `True` and `True.intro`.
@@ -274,6 +311,44 @@ mod tests {
             "[package]\nname = \"test\"\nversion = \"0.1.0\"\n",
         )
         .expect("write manifest");
+    }
+
+    /// `oxilake check` promises verification: it fails on a tactic proof the kernel did not
+    /// check, and on a later file of the package (sharing the environment) that uses it, and
+    /// passes on the user's own `sorry` (as Lean does).
+    #[test]
+    fn test_check_follows_the_rule_on_admitted_proofs() {
+        let mut env = package_environment(false);
+        let ok = check_file_source(
+            "theorem s (p : Prop) : p := sorry\n",
+            Path::new("A.lean"),
+            &mut env,
+            false,
+        );
+        assert!(ok.is_ok(), "the user's sorry alone must pass: {ok:?}");
+        let tactic = check_file_source(
+            "theorem t (p : Prop) (hp : p) : p := by\n  exact hp\n",
+            Path::new("B.lean"),
+            &mut env,
+            false,
+        );
+        assert!(
+            matches!(tactic, Err(CheckError::Unverified { ref decl, .. }) if decl == "t"),
+            "{tactic:?}"
+        );
+        let user = check_file_source(
+            "theorem u (p : Prop) (hp : p) : p := t p hp\n",
+            Path::new("C.lean"),
+            &mut env,
+            false,
+        );
+        match user {
+            Err(CheckError::Unverified { decl, msg, .. }) => {
+                assert_eq!(decl, "u");
+                assert!(msg.contains('t'), "{msg}");
+            }
+            other => panic!("a file using an unverified proof passed: {other:?}"),
+        }
     }
 
     #[test]

@@ -1,11 +1,11 @@
 # oxilean-std — TODO
 
 > Task list for the standard library crate.
-> Last updated: 2026-11-27
+> Last updated: 2026-12-09
 
 ## ✅ Completed
 
-**Status**: COMPLETE — ~442,733 SLOC implemented across 1,232 source files
+**Status**: COMPLETE — ~442,730 SLOC implemented across 1,232 source files
 
 ### Core Library Components
 - [x] Data structures (List, Array, Vector, HashMap, etc.)

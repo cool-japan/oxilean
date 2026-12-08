@@ -1,0 +1,4110 @@
+MODULE	Init.Prelude	true	true	false	all
+MODULE	Init.Coe	true	true	false	all
+MODULE	Init.Notation	true	true	false	all
+MODULE	Init.Tactics	true	true	false	all
+MODULE	Init.SizeOf	true	true	false	all
+MODULE	Init.Core	true	true	false	all
+MODULE	Init.BinderNameHint	true	true	false	all
+MODULE	Init.Control.Basic	true	true	false	all
+MODULE	Init.Control.MonadAttach	true	true	false	all
+MODULE	Init.Control.Id	true	true	false	all
+MODULE	Init.Control.Except	true	true	false	all
+MODULE	Init.Grind.Attr	true	true	false	all
+MODULE	Init.Grind.Interactive	true	true	false	all
+MODULE	Init.Grind.Tactics	true	true	false	all
+MODULE	Init.Data.Option.Basic	true	true	false	all
+MODULE	Init.Control.Option	true	true	false	all
+MODULE	Init.Control.Do	true	true	false	all
+MODULE	Init.Data.Cast	true	true	false	all
+MODULE	Init.SimpLemmas	true	true	false	all
+MODULE	Init.Data.Zero	true	true	false	all
+MODULE	Init.Data.NeZero	true	true	false	all
+MODULE	Init.Data.Nat.Basic	true	true	false	all
+MODULE	Init.Data.Int.Basic	true	true	false	all
+MODULE	Init.Data.List.Notation	true	true	false	all
+MODULE	Init.Data.List.Basic	true	true	false	all
+MODULE	Init.Data.ByteArray.Bootstrap	true	true	false	all
+MODULE	Init.Data.BitVec.BasicAux	true	true	false	all
+MODULE	Init.WF	true	true	false	all
+MODULE	Init.MetaTypes	true	true	false	all
+MODULE	Init.WFTactics	true	true	false	all
+MODULE	Init.Data.Nat.Div.Basic	true	true	false	all
+MODULE	Init.Data.Nat.Bitwise.Basic	true	true	false	all
+MODULE	Init.Data.Fin.Basic	true	true	false	all
+MODULE	Init.Data.UInt.BasicAux	true	true	false	all
+MODULE	Init.Data.Char.Basic	true	true	false	all
+MODULE	Init.Data.String.Bootstrap	true	true	false	all
+MODULE	Init.Control.State	true	true	false	all
+MODULE	Init.Data.Format.Basic	true	true	false	all
+MODULE	Init.Data.Repr	true	true	false	all
+MODULE	Init.Data.ToString.Basic	true	true	false	all
+MODULE	Init.Util	true	true	false	all
+MODULE	Init.GetElem	true	true	false	all
+MODULE	Init.Data.List.ToArrayImpl	true	true	false	all
+MODULE	Init.Data.Array.Set	true	true	false	all
+MODULE	Init.Data.Array.Basic	true	true	false	all
+MODULE	Init.Data.Array.GetLit	true	true	false	all
+MODULE	Init.Meta.Defs	true	true	false	all
+MODULE	Init.Syntax	true	true	false	all
+MODULE	Init.Meta	true	true	false	all
+MODULE	Init.TacticsExtra	true	true	false	all
+MODULE	Init.ByCases	true	true	false	all
+MODULE	Init.RCases	true	true	false	all
+MODULE	Init.Conv	true	true	false	all
+MODULE	Init.NotationExtra	true	true	false	all
+MODULE	Init.PropLemmas	true	true	false	all
+MODULE	Init.Classical	true	true	false	all
+MODULE	Init.System.ST	true	true	false	all
+MODULE	Init.Control.Reader	true	true	false	all
+MODULE	Init.Control.StateRef	true	true	false	all
+MODULE	Init.Ext	true	true	false	all
+MODULE	Init.Control.Lawful.Basic	true	true	false	all
+MODULE	Init.Control.Lawful.Instances	true	true	false	all
+MODULE	Init.Control.Lawful.Lemmas	true	true	false	all
+MODULE	Init.Control.Lawful.MonadLift.Basic	true	true	false	all
+MODULE	Init.Control.Lawful.MonadLift.Lemmas	true	true	false	all
+MODULE	Init.Control.ExceptCps	true	true	false	all
+MODULE	Init.Control.StateCps	true	true	false	all
+MODULE	Init.Control.Lawful.MonadLift.Instances	true	true	false	all
+MODULE	Init.Control.Lawful.MonadLift	true	true	false	all
+MODULE	Init.Control.Lawful.MonadAttach.Lemmas	true	true	false	all
+MODULE	Init.Control.EState	true	true	false	all
+MODULE	Init.Control.Lawful.MonadAttach.Instances	true	true	false	all
+MODULE	Init.Control.Lawful.MonadAttach	true	true	false	all
+MODULE	Init.Control.Lawful	true	true	false	all
+MODULE	Init.Control	true	true	false	all
+MODULE	Init.WFComputable	true	true	false	all
+MODULE	Init.Data.Nat.Dvd	true	true	false	all
+MODULE	Init.Data.Nat.Log2	true	true	false	all
+MODULE	Init.Data.RArray	true	true	false	all
+MODULE	Init.Data.Bool	true	true	false	all
+MODULE	Init.LawfulBEqTactics	true	true	false	all
+MODULE	Init.Data.Prod	true	true	false	all
+MODULE	Init.Data.Nat.Internal.Linear	true	true	false	all
+MODULE	Init.Data.Nat.MinMax	true	true	false	all
+MODULE	Init.Data.Int.DivMod.Basic	true	true	false	all
+MODULE	Init.Data.Int.Lemmas	true	true	false	all
+MODULE	Init.Data.Order.Classes	true	true	false	all
+MODULE	Init.Data.Order.Factories	true	true	false	all
+MODULE	Init.Data.BEq	true	true	false	all
+MODULE	Init.Data.Order.Lemmas	true	true	false	all
+MODULE	Init.Data.Int.Order	true	true	false	all
+MODULE	Init.Omega.Int	true	true	false	all
+MODULE	Init.Data.Int.DivMod.Bootstrap	true	true	false	all
+MODULE	Init.Data.Nat.Gcd	true	true	false	all
+MODULE	Init.Omega.IntList	true	true	false	all
+MODULE	Init.Omega.Coeffs	true	true	false	all
+MODULE	Init.Data.ToString.Macro	true	true	false	all
+MODULE	Init.Omega.LinearCombo	true	true	false	all
+MODULE	Init.Omega.Constraint	true	true	false	all
+MODULE	Init.Omega.Logic	true	true	false	all
+MODULE	Init.Data.Nat.Order	true	true	false	all
+MODULE	Init.Omega	true	true	false	all
+MODULE	Init.Data.Nat.Mod	true	true	false	all
+MODULE	Init.Data.Nat.Lemmas	true	true	false	all
+MODULE	Init.Data.Nat.Simproc	true	true	false	all
+MODULE	Init.Data.Nat.Div.Lemmas	true	true	false	all
+MODULE	Init.Data.Nat.Div	true	true	false	all
+MODULE	Init.Data.List.BasicAux	true	true	false	all
+MODULE	Init.Data.List.Control	true	true	false	all
+MODULE	Init.BinderPredicates	true	true	false	all
+MODULE	Init.Grind.Annotated	true	true	false	all
+MODULE	Init.Data.Option.Instances	true	true	false	all
+MODULE	Init.Data.Option.BasicAux	true	true	false	all
+MODULE	Init.Data.Option.Lemmas	true	true	false	all
+MODULE	Init.Data.List.Lemmas	true	true	false	all
+MODULE	Init.Data.List.Nat.BEq	true	true	false	all
+MODULE	Init.Data.Array.DecidableEq	true	true	false	all
+MODULE	Init.Grind.Util	true	true	false	all
+MODULE	Init.Data.List.TakeDrop	true	true	false	all
+MODULE	Init.Data.List.Sublist	true	true	false	all
+MODULE	Init.Data.List.Count	true	true	false	all
+MODULE	Init.Data.Subtype.Basic	true	true	false	all
+MODULE	Init.Data.List.Attach	true	true	false	all
+MODULE	Init.Data.Array.Bootstrap	true	true	false	all
+MODULE	Init.Data.List.Monadic	true	true	false	all
+MODULE	Init.Data.Nat.PowMod	true	true	false	all
+MODULE	Init.Hints	true	true	false	all
+MODULE	Init.Data.Fin.Lemmas	true	true	false	all
+MODULE	Init.Data.List.Impl	true	true	false	all
+MODULE	Init.Data.Function	true	true	false	all
+MODULE	Init.Data.List.Zip	true	true	false	all
+MODULE	Init.Data.List.Range	true	true	false	all
+MODULE	Init.Data.List.Find	true	true	false	all
+MODULE	Init.Data.List.Pairwise	true	true	false	all
+MODULE	Init.Data.List.Erase	true	true	false	all
+MODULE	Init.Data.List.Nat.TakeDrop	true	true	false	all
+MODULE	Init.Data.List.Nat.Erase	true	true	false	all
+MODULE	Init.Data.List.Nat.Modify	true	true	false	all
+MODULE	Init.Data.List.Nat.InsertIdx	true	true	false	all
+MODULE	Init.Data.List.ToArray	true	true	false	all
+MODULE	Init.Data.Subtype.Order	true	true	false	all
+MODULE	Init.Data.List.MinMax	true	true	false	all
+MODULE	Init.Data.List.Nat.Basic	true	true	false	all
+MODULE	Init.Data.Array.Lemmas	true	true	false	all
+MODULE	Init.Data.ByteArray.Basic	true	true	false	all
+MODULE	Init.Data.String.PosRaw	true	true	false	all
+MODULE	Init.Data.Array.Extract	true	true	false	all
+MODULE	Init.Data.ByteArray.Lemmas	true	true	false	all
+MODULE	Init.Data.String.Defs	true	true	false	all
+MODULE	Init.Data.Int.Repr	true	true	false	all
+MODULE	Init.Data.AC	true	true	false	all
+MODULE	Init.Data.Nat.ExtendedGcd	true	true	false	all
+MODULE	Init.Data.Nat.Coprime	true	true	false	all
+MODULE	Init.Data.Int.Pow	true	true	false	all
+MODULE	Init.Data.Nat.Bitwise.Lemmas	true	true	false	all
+MODULE	Init.Data.Nat.Bitwise	true	true	false	all
+MODULE	Init.Data.Nat.Control	true	true	false	all
+MODULE	Init.Data.Nat.Power2.Basic	true	true	false	all
+MODULE	Init.Data.Nat.Power2.Lemmas	true	true	false	all
+MODULE	Init.Data.Nat.Power2.Bitwise	true	true	false	all
+MODULE	Init.Data.Nat.Power2	true	true	false	all
+MODULE	Init.Data.Nat.Internal.SOM	true	true	false	all
+MODULE	Init.Data.Nat.Internal	true	true	false	all
+MODULE	Init.Data.Nat.Lcm	true	true	false	all
+MODULE	Init.Data.Ord.Basic	true	true	false	all
+MODULE	Init.Data.Order.ClassesExtra	true	true	false	all
+MODULE	Init.Data.Nat.Compare	true	true	false	all
+MODULE	Init.Data.Fin.Fold	true	true	false	all
+MODULE	Init.Data.List.OfFn	true	true	false	all
+MODULE	Init.Data.List.FinRange	true	true	false	all
+MODULE	Init.Data.Nat.Fold	true	true	false	all
+MODULE	Init.Data.Int.Bitwise.Basic	true	true	false	all
+MODULE	Init.Data.BitVec.Basic	true	true	false	all
+MODULE	Init.Data.UInt.Basic	true	true	false	all
+MODULE	Init.Data.Fin.Bitwise	true	true	false	all
+MODULE	Init.Data.BitVec.Bootstrap	true	true	false	all
+MODULE	Init.Data.Int.DivMod.Lemmas	true	true	false	all
+MODULE	Init.Data.Int.Gcd	true	true	false	all
+MODULE	Init.Data.Int.LemmasAux	true	true	false	all
+MODULE	Init.Data.Int.Kernel	true	true	false	all
+MODULE	Init.Data.Int.Cooper	true	true	false	all
+MODULE	Init.Data.Int.Linear	true	true	false	all
+MODULE	Init.Data.OfScientific.Basic	true	true	false	all
+MODULE	Init.Data.ToString.Extra	true	true	false	all
+MODULE	Init.Data.Hashable	true	true	false	all
+MODULE	Init.Data.Rat.Basic	true	true	false	all
+MODULE	Init.Data.Rat.Lemmas	true	true	false	all
+MODULE	Init.Grind.Module.Basic	true	true	false	all
+MODULE	Init.Grind.Ring.Basic	true	true	false	all
+MODULE	Init.Grind.Ring.Field	true	true	false	all
+MODULE	Init.Grind.Ring.OfScientific	true	true	false	all
+MODULE	Init.Grind.Norm	true	true	false	all
+MODULE	Init.Data.Int.Bitwise.Lemmas	true	true	false	all
+MODULE	Init.Data.BitVec.Lemmas	true	true	false	all
+MODULE	Init.System.Platform	true	true	false	all
+MODULE	Init.Data.UInt.Lemmas	true	true	false	all
+MODULE	Init.Data.Char.Lemmas	true	true	false	all
+MODULE	Init.Data.UInt.Bitwise	true	true	false	all
+MODULE	Init.Data.String.Decode	true	true	false	all
+MODULE	Init.Data.String.Basic	true	true	false	all
+MODULE	Init.Data.String.Length	true	true	false	all
+MODULE	Init.Data.Nat.ToString	true	true	false	all
+MODULE	Init.Data.Nat.Sqrt.Basic	true	true	false	all
+MODULE	Init.Data.Nat.Sqrt.Lemmas	true	true	false	all
+MODULE	Init.Data.Nat.Sqrt	true	true	false	all
+MODULE	Init.Data.Ord.Array	true	true	false	all
+MODULE	Init.Data.Order.Ord	true	true	false	all
+MODULE	Init.Data.Order.FactoriesExtra	true	true	false	all
+MODULE	Init.Data.Order.LemmasExtra	true	true	false	all
+MODULE	Init.Data.Order.PackageFactories	true	true	false	all
+MODULE	Init.Data.Nat.Package	true	true	false	all
+MODULE	Init.Data.Nat	true	true	false	all
+MODULE	Init.Data.Int.DivMod.Pow	true	true	false	all
+MODULE	Init.Data.Int.DivMod	true	true	false	all
+MODULE	Init.Data.Fin.Iterate	true	true	false	all
+MODULE	Init.Data.BitVec.Folds	true	true	false	all
+MODULE	Init.Data.BitVec.Decidable	true	true	false	all
+MODULE	Init.Data.BitVec.Bitblast	true	true	false	all
+MODULE	Init.Data.BitVec.Package	true	true	false	all
+MODULE	Init.Data.BitVec	true	true	false	all
+MODULE	Init.Data.Char.Order	true	true	false	all
+MODULE	Init.Data.Fin.OverflowAware	true	true	false	all
+MODULE	Init.Grind.Lemmas	true	true	false	all
+MODULE	Init.Grind.Cases	true	true	false	all
+MODULE	Init.Grind.Propagator	true	true	false	all
+MODULE	Init.Grind.PP	true	true	false	all
+MODULE	Init.Grind.Ordered.Order	true	true	false	all
+MODULE	Init.Grind.Ordered.Module	true	true	false	all
+MODULE	Init.Grind.Ordered.Ring	true	true	false	all
+MODULE	Init.Grind.Ring.Envelope	true	true	false	all
+MODULE	Init.GrindInstances.Ring.Int	true	true	false	all
+MODULE	Init.Grind.Ring.CommSolver	true	true	false	all
+MODULE	Init.Grind.Ordered.Field	true	true	false	all
+MODULE	Init.Grind.Ring.FieldSolver	true	true	false	all
+MODULE	Init.Grind.Ring.IntSolver	true	true	false	all
+MODULE	Init.Grind.Ring.CommSemiringAdapter	true	true	false	all
+MODULE	Init.Grind.Ring.Packed	true	true	false	all
+MODULE	Init.Grind.Ring.Kronecker	true	true	false	all
+MODULE	Init.Grind.Ring	true	true	false	all
+MODULE	Init.Grind.ToInt	true	true	false	all
+MODULE	Init.Grind.Module.Envelope	true	true	false	all
+MODULE	Init.Grind.Module.OfNatModule	true	true	false	all
+MODULE	Init.Grind.Ordered.Linarith	true	true	false	all
+MODULE	Init.Grind.Module.NatModuleNorm	true	true	false	all
+MODULE	Init.Grind.Module	true	true	false	all
+MODULE	Init.Grind.Ordered.Int	true	true	false	all
+MODULE	Init.GrindInstances.Ring.Rat	true	true	false	all
+MODULE	Init.Grind.Ordered.Rat	true	true	false	all
+MODULE	Init.Grind.Ordered	true	true	false	all
+MODULE	Init.Grind.Ext	true	true	false	all
+MODULE	Init.Grind.AC	true	true	false	all
+MODULE	Init.Grind.Injective	true	true	false	all
+MODULE	Init.Grind.Order	true	true	false	all
+MODULE	Init.Grind.Lint	true	true	false	all
+MODULE	Init.Grind.FieldNormNum	true	true	false	all
+MODULE	Init.Grind.Config	true	true	false	all
+MODULE	Init.Data.SInt.Basic	true	true	false	all
+MODULE	Init.Data.Array.Lex.Basic	true	true	false	all
+MODULE	Init.Data.List.Lex	true	true	false	all
+MODULE	Init.Data.Array.Lex.Lemmas	true	true	false	all
+MODULE	Init.Data.Ord.UInt	true	true	false	all
+MODULE	Init.Data.UInt.Package	true	true	false	all
+MODULE	Init.Data.List.Package	true	true	false	all
+MODULE	Init.Data.Array.Package	true	true	false	all
+MODULE	Init.Data.ByteArray.Lex	true	true	false	all
+MODULE	Init.Data.String.Compare	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Decode	true	true	false	all
+MODULE	Init.Data.String.Lemmas.StringOrder	true	true	false	all
+MODULE	Init.Sym.Lemmas	true	true	false	all
+MODULE	Init.Grind.Homo.BitVec	true	true	false	all
+MODULE	Init.Data.Fin.Log2	true	true	false	all
+MODULE	Init.Grind.Homo.Fin	true	true	false	all
+MODULE	Init.Grind.Homo.Extra	true	true	false	all
+MODULE	Init.Data.SInt.Lemmas	true	true	false	all
+MODULE	Init.Data.SInt.Bitwise	true	true	false	all
+MODULE	Init.Grind.Homo.UInt8	true	true	false	all
+MODULE	Init.Grind.Homo.UInt16	true	true	false	all
+MODULE	Init.Grind.Homo.UInt32	true	true	false	all
+MODULE	Init.Grind.Homo.UInt64	true	true	false	all
+MODULE	Init.Grind.Homo.USize	true	true	false	all
+MODULE	Init.Grind.Homo.Int8	true	true	false	all
+MODULE	Init.Grind.Homo.Int16	true	true	false	all
+MODULE	Init.Grind.Homo.Int32	true	true	false	all
+MODULE	Init.Grind.Homo.Int64	true	true	false	all
+MODULE	Init.Grind.Homo.ISize	true	true	false	all
+MODULE	Init.Grind.Homo	true	true	false	all
+MODULE	Init.Grind	true	true	false	all
+MODULE	Init.Data.Int.OfNat	true	true	false	all
+MODULE	Init.Data.Char.Ordinal	true	true	false	all
+MODULE	Init.Data.Char.Package	true	true	false	all
+MODULE	Init.Data.Char	true	true	false	all
+MODULE	Init.Data.String.OrderInstances	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Basic	true	true	false	all
+MODULE	Init.Data.String.FindPos	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Order	true	true	false	all
+MODULE	Init.Data.String.Pattern.Memcmp	true	true	false	all
+MODULE	Init.Data.String.Slice.Basic	true	true	false	all
+MODULE	Init.Data.Iterators.Basic	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Monadic.Partial	true	true	false	all
+MODULE	Init.Data.Iterators.Internal.LawfulMonadLiftFunction	true	true	false	all
+MODULE	Init.WFExtrinsicFix	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Monadic.Total	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Monadic.Loop	true	true	false	all
+MODULE	Init.Data.String.Lemmas.FindPos	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Partial	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Total	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Loop	true	true	false	all
+MODULE	Init.Data.String.Lemmas.IsEmpty	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Splits	true	true	false	all
+MODULE	Init.Data.String.Termination	true	true	false	all
+MODULE	Init.Data.String.Pattern.Basic	true	true	false	all
+MODULE	Init.Data.String.Pattern.Pred	true	true	false	all
+MODULE	Init.Data.String.Pattern.Char	true	true	false	all
+MODULE	Init.Data.Array.MinMax	true	true	false	all
+MODULE	Init.Data.List.Nat.Sum	true	true	false	all
+MODULE	Init.Data.List.Nat.Prod	true	true	false	all
+MODULE	Init.Data.Array.Nat	true	true	false	all
+MODULE	Init.Data.Array.InsertIdx	true	true	false	all
+MODULE	Init.Data.List.Nat.Count	true	true	false	all
+MODULE	Init.Data.Array.Count	true	true	false	all
+MODULE	Init.Data.Array.Attach	true	true	false	all
+MODULE	Init.Data.Option.List	true	true	false	all
+MODULE	Init.Data.Option.Array	true	true	false	all
+MODULE	Init.Data.Option.Attach	true	true	false	all
+MODULE	Init.Data.List.Nat.Range	true	true	false	all
+MODULE	Init.Data.List.MapIdx	true	true	false	all
+MODULE	Init.Data.Array.Monadic	true	true	false	all
+MODULE	Init.Data.Array.OfFn	true	true	false	all
+MODULE	Init.Data.Array.MapIdx	true	true	false	all
+MODULE	Init.Data.Vector.Basic	true	true	false	all
+MODULE	Init.Data.String.Pattern.String	true	true	false	all
+MODULE	Init.Data.String.Pattern	true	true	false	all
+MODULE	Init.Data.String.ToSlice	true	true	false	all
+MODULE	Init.Data.String.Subslice	true	true	false	all
+MODULE	Init.Data.Iterators.PostconditionMonad	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Monadic.FilterMap	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.FilterMap	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Monadic.Collect	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Collect	true	true	false	all
+MODULE	Init.Data.String.Iter.Basic	true	true	false	all
+MODULE	Init.Data.String.Slice.Pattern	true	true	false	all
+MODULE	Init.Data.String.Iterate	true	true	false	all
+MODULE	Init.Data.String.Slice.Numeric	true	true	false	all
+MODULE	Init.Data.String.Search	true	true	false	all
+MODULE	Init.Data.String.Extra	true	true	false	all
+MODULE	Init.Data.String.Modify	true	true	false	all
+MODULE	Init.Data.String.Iterator	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Modify	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Memcmp	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Slice	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Search	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Monadic.Access	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Access	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Basic	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Monadic.Basic	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Consumers.Monadic.Collect	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Consumers.Collect	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Basic	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Consumers.Monadic.Loop	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Monadic.FilterMap	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Consumers.Loop	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.FilterMap	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Iterate	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Pred	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Char	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Intercalate	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.String.Basic	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.String.ForwardPattern	true	true	false	all
+MODULE	Init.Data.List.Nat.Find	true	true	false	all
+MODULE	Init.Data.Array.Find	true	true	false	all
+MODULE	Init.Data.Vector.Lemmas	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.String.ForwardSearcher	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.String	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Split.Basic	true	true	false	all
+MODULE	Init.Data.List.SplitOn.Basic	true	true	false	all
+MODULE	Init.Data.List.SplitOn.Lemmas	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Split.Pred	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Split.Char	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Split	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Find.Basic	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Find.Char	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Find.Pred	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Find.String	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.Find	true	true	false	all
+MODULE	Init.Data.String.Substring	true	true	false	all
+MODULE	Init.Data.String.TakeDrop	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.TakeDrop.Basic	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.TakeDrop.Char	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.TakeDrop.Pred	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.TakeDrop.String	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern.TakeDrop	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Pattern	true	true	false	all
+MODULE	Init.Data.String.Iter.Intercalate	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Iter	true	true	false	all
+MODULE	Init.Data.LawfulHashable	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Hashable	true	true	false	all
+MODULE	Init.Data.String.Lemmas.TakeDrop	true	true	false	all
+MODULE	Init.Data.String.Lemmas.SliceOrder	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Length	true	true	false	all
+MODULE	Init.Data.String.Lossy	true	true	false	all
+MODULE	Init.Data.String.Lemmas.Lossy	true	true	false	all
+MODULE	Init.Data.String.Lemmas	true	true	false	all
+MODULE	Init.Data.String.Slice	true	true	false	all
+MODULE	Init.Data.Range.Basic	true	true	false	all
+MODULE	Init.Data.Range.Lemmas	true	true	false	all
+MODULE	Init.Data.Range	true	true	false	all
+MODULE	Init.Data.Slice.Basic	true	true	false	all
+MODULE	Init.Data.Iterators.ToIterator	true	true	false	all
+MODULE	Init.Data.Slice.Operations	true	true	false	all
+MODULE	Init.Data.Array.Subarray	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.UpwardEnumerable	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.PRange	true	true	false	all
+MODULE	Init.Data.Slice.Notation	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Basic	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Instances	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Nat	true	true	false	all
+MODULE	Init.Data.Slice.Array.Basic	true	true	false	all
+MODULE	Init.Data.Stream	true	true	false	all
+MODULE	Init.Data.String.Stream	true	true	false	all
+MODULE	Init.Data.String.Legacy	true	true	false	all
+MODULE	Init.Data.String.Iter	true	true	false	all
+MODULE	Init.Data.String.Hashable	true	true	false	all
+MODULE	Init.Data.String.Csimp	true	true	false	all
+MODULE	Init.Data.String	true	true	false	all
+MODULE	Init.Data.Order.Opposite	true	true	false	all
+MODULE	Init.Data.Order.MinMaxOn	true	true	false	all
+MODULE	Init.Data.List.MinMaxOn	true	true	false	all
+MODULE	Init.Data.List.MinMaxIdx	true	true	false	all
+MODULE	Init.Data.List.Nat.Pairwise	true	true	false	all
+MODULE	Init.Data.List.Nat.Sublist	true	true	false	all
+MODULE	Init.Data.List.Perm	true	true	false	all
+MODULE	Init.Data.List.Nat.Perm	true	true	false	all
+MODULE	Init.Data.List.Nat	true	true	false	all
+MODULE	Init.Data.List.Int.Sum	true	true	false	all
+MODULE	Init.Data.List.Int.Prod	true	true	false	all
+MODULE	Init.Data.List.Int	true	true	false	all
+MODULE	Init.Data.List.Sort.Basic	true	true	false	all
+MODULE	Init.Data.List.Sort.Lemmas	true	true	false	all
+MODULE	Init.Data.List.Sort.Impl	true	true	false	all
+MODULE	Init.Data.List.Sort	true	true	false	all
+MODULE	Init.Data.List.Scan.Basic	true	true	false	all
+MODULE	Init.Data.List.Scan.Lemmas	true	true	false	all
+MODULE	Init.Data.List.Scan	true	true	false	all
+MODULE	Init.Data.List.ControlImpl	true	true	false	all
+MODULE	Init.Data.List.SplitOn	true	true	false	all
+MODULE	Init.Data.List	true	true	false	all
+MODULE	Init.Data.Int.Bitwise	true	true	false	all
+MODULE	Init.Data.Int.Compare	true	true	false	all
+MODULE	Init.Data.Int.ToString	true	true	false	all
+MODULE	Init.Data.Int.Package	true	true	false	all
+MODULE	Init.Data.Int	true	true	false	all
+MODULE	Init.Data.Array.QSort.Basic	true	true	false	all
+MODULE	Init.Data.Array.QSort	true	true	false	all
+MODULE	Init.Data.Array.BinSearch	true	true	false	all
+MODULE	Init.Data.Array.InsertionSort	true	true	false	all
+MODULE	Init.Data.Array.Mem	true	true	false	all
+MODULE	Init.Data.Array.BasicAux	true	true	false	all
+MODULE	Init.Data.Array.TakeDrop	true	true	false	all
+MODULE	Init.Data.Array.FinRange	true	true	false	all
+MODULE	Init.Data.Array.Perm	true	true	false	all
+MODULE	Init.Data.Array.Lex	true	true	false	all
+MODULE	Init.Data.Array.Zip	true	true	false	all
+MODULE	Init.Data.Array.Range	true	true	false	all
+MODULE	Init.Data.Array.Erase	true	true	false	all
+MODULE	Init.Data.Array.Int	true	true	false	all
+MODULE	Init.Data.Array.Subarray.Split	true	true	false	all
+MODULE	Init.Data.Slice.Array.Iterator	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Consumers.Monadic	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Consumers.Access	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Consumers	true	true	false	all
+MODULE	Init.Data.Slice.InternalLemmas	true	true	false	all
+MODULE	Init.Data.Slice.Lemmas	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.RangeIterator	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Iterators	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Lemmas	true	true	false	all
+MODULE	Init.Data.Slice.List.Basic	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Monadic	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers.Stream	true	true	false	all
+MODULE	Init.Data.Iterators.Consumers	true	true	false	all
+MODULE	Init.Data.Iterators.Producers.Monadic.List	true	true	false	all
+MODULE	Init.Data.Iterators.Producers.List	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Monadic.Take	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Take	true	true	false	all
+MODULE	Init.Data.Slice.List.Iterator	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Monadic.Take	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Take	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Producers.Monadic.List	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Producers.List	true	true	false	all
+MODULE	Init.Data.Slice.List.Lemmas	true	true	false	all
+MODULE	Init.Data.Slice.Array.Lemmas	true	true	false	all
+MODULE	Init.Data.Slice.Array	true	true	false	all
+MODULE	Init.Data.Array.Sort.Basic	true	true	false	all
+MODULE	Init.Data.Array.Sort.Lemmas	true	true	false	all
+MODULE	Init.Data.Array.Sort	true	true	false	all
+MODULE	Init.Data.Array	true	true	false	all
+MODULE	Init.Data.ByteArray.Extra	true	true	false	all
+MODULE	Init.Data.ByteArray	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Sign	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Basic	true	true	false	all
+MODULE	Init.Data.Float.Model.Format.Basic	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Pack.Basic	true	true	false	all
+MODULE	Init.Data.Float.Model.Format.Valid	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Pack.Lemmas	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Round	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Add	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Mul	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Sub	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Div	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Sqrt	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Fma	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Compare	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.MinMax	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Sign	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.Status	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.OfNat	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.ToNat	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations.OfScientific	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Operations	true	true	false	all
+MODULE	Init.Data.Float.Model.Float	true	true	false	all
+MODULE	Init.Data.Float.Float	true	true	false	all
+MODULE	Init.Data.FloatArray.Basic	true	true	false	all
+MODULE	Init.Data.FloatArray	true	true	false	all
+MODULE	Init.Data.Fin.MinMax	true	true	false	all
+MODULE	Init.Data.Fin.Package	true	true	false	all
+MODULE	Init.Data.Fin	true	true	false	all
+MODULE	Init.Data.UInt.Modular	true	true	false	all
+MODULE	Init.Data.UInt.Log2	true	true	false	all
+MODULE	Init.Data.UInt.IntToBitVec	true	true	false	all
+MODULE	Init.Data.UInt.Decidable	true	true	false	all
+MODULE	Init.Data.UInt	true	true	false	all
+MODULE	Init.Data.SInt.Float	true	true	false	all
+MODULE	Init.Data.Float.Model.Float32	true	true	false	all
+MODULE	Init.Data.Float.Float32	true	true	false	all
+MODULE	Init.Data.SInt.Float32	true	true	false	all
+MODULE	Init.Data.SInt.IntToBitVec	true	true	false	all
+MODULE	Init.Data.Ord.SInt	true	true	false	all
+MODULE	Init.Data.SInt.Package	true	true	false	all
+MODULE	Init.Data.SInt.Decidable	true	true	false	all
+MODULE	Init.Data.SInt	true	true	false	all
+MODULE	Init.Data.Float.Model.Format	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked.Pack	true	true	false	all
+MODULE	Init.Data.Float.Model.Unpacked	true	true	false	all
+MODULE	Init.Data.Float.Model	true	true	false	all
+MODULE	Init.Data.Float	true	true	false	all
+MODULE	Init.Data.Option.Coe	true	true	false	all
+MODULE	Init.Data.Option.Monadic	true	true	false	all
+MODULE	Init.Data.Option.Function	true	true	false	all
+MODULE	Init.Data.Option	true	true	false	all
+MODULE	Init.Data.Ord.BitVec	true	true	false	all
+MODULE	Init.Data.Ord.String	true	true	false	all
+MODULE	Init.Data.Ord.Vector	true	true	false	all
+MODULE	Init.Data.Ord	true	true	false	all
+MODULE	Init.System.IOError	true	true	false	all
+MODULE	Init.System.FilePath	true	true	false	all
+MODULE	Init.System.IO	true	true	false	all
+MODULE	Init.Data.Random	true	true	false	all
+MODULE	Init.Data.ToString.Name	true	true	false	all
+MODULE	Init.Data.ToString	true	true	false	all
+MODULE	Init.Data.OfScientific	true	true	false	all
+MODULE	Init.Data.Format.Macro	true	true	false	all
+MODULE	Init.Data.Format.Instances	true	true	false	all
+MODULE	Init.Data.Format.Syntax	true	true	false	all
+MODULE	Init.Data.Format	true	true	false	all
+MODULE	Init.Data.Queue	true	true	false	all
+MODULE	Init.Data.Sum.Basic	true	true	false	all
+MODULE	Init.Data.Sum.Lemmas	true	true	false	all
+MODULE	Init.Data.Sum	true	true	false	all
+MODULE	Init.Data.Subtype.OrderExtra	true	true	false	all
+MODULE	Init.Data.Subtype	true	true	false	all
+MODULE	Init.Data.Erased	true	true	false	all
+MODULE	Init.Data.ULift	true	true	false	all
+MODULE	Init.Data.PLift	true	true	false	all
+MODULE	Init.Data.Vector.Lex	true	true	false	all
+MODULE	Init.Data.Vector.Attach	true	true	false	all
+MODULE	Init.Data.Vector.MapIdx	true	true	false	all
+MODULE	Init.Data.Vector.Count	true	true	false	all
+MODULE	Init.Data.Vector.DecidableEq	true	true	false	all
+MODULE	Init.Data.Vector.Zip	true	true	false	all
+MODULE	Init.Data.Vector.Monadic	true	true	false	all
+MODULE	Init.Data.Vector.OfFn	true	true	false	all
+MODULE	Init.Data.Vector.Range	true	true	false	all
+MODULE	Init.Data.Vector.Erase	true	true	false	all
+MODULE	Init.Data.Vector.InsertIdx	true	true	false	all
+MODULE	Init.Data.Vector.FinRange	true	true	false	all
+MODULE	Init.Data.Vector.Extract	true	true	false	all
+MODULE	Init.Data.Vector.Perm	true	true	false	all
+MODULE	Init.Data.Vector.Find	true	true	false	all
+MODULE	Init.Data.Vector.Algebra	true	true	false	all
+MODULE	Init.Data.Vector.Stream	true	true	false	all
+MODULE	Init.Data.Vector.Nat	true	true	false	all
+MODULE	Init.Data.Vector.Int	true	true	false	all
+MODULE	Init.Data.Vector.Package	true	true	false	all
+MODULE	Init.Data.Vector	true	true	false	all
+MODULE	Init.Data.Iterators.Producers.Monadic	true	true	false	all
+MODULE	Init.Data.Iterators.Producers	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Monadic.Append	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Append	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Monadic.FlatMap	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Monadic.ULift	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Monadic	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.FlatMap	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.ULift	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Monadic.Append	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Append	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Monadic.Attach	true	true	false	all
+MODULE	Init.Data.Iterators.Combinators.Attach	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Monadic.Attach	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Attach	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Monadic.FlatMap	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Monadic.ULift	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.Monadic	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.FlatMap	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators.ULift	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Combinators	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Producers.Monadic	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas.Producers	true	true	false	all
+MODULE	Init.Data.Iterators.Lemmas	true	true	false	all
+MODULE	Init.Data.Iterators.Internal	true	true	false	all
+MODULE	Init.Data.Iterators	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Stream	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Map	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Fin	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Char	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Int	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.BitVec	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.UInt	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.Internal.SignedBitVec	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.SInt	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.NatLemmas	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.IntLemmas	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic.GetElemTactic	true	true	false	all
+MODULE	Init.Data.Range.Polymorphic	true	true	false	all
+MODULE	Init.Data.Slice.List	true	true	false	all
+MODULE	Init.Data.Slice	true	true	false	all
+MODULE	Init.Data.Order	true	true	false	all
+MODULE	Init.Data.Rat	true	true	false	all
+MODULE	Init.Data.Dyadic.Basic	true	true	false	all
+MODULE	Init.Data.Dyadic.Instances	true	true	false	all
+MODULE	Init.Data.Dyadic.Round	true	true	false	all
+MODULE	Init.Data.Dyadic.Inv	true	true	false	all
+MODULE	Init.Data.Dyadic	true	true	false	all
+MODULE	Init.Data	true	true	false	all
+MODULE	Init.While	true	true	false	all
+MODULE	Init.System.Uri	true	true	false	all
+MODULE	Init.System.Promise	true	true	false	all
+MODULE	Init.System.CancelToken	true	true	false	all
+MODULE	Init.System	true	true	false	all
+MODULE	Init.Dynamic	true	true	false	all
+MODULE	Init.ShareCommon	true	true	false	all
+MODULE	Init.Guard	true	true	false	all
+MODULE	Init.Simproc	true	true	false	all
+MODULE	Init.CbvSimproc	true	true	false	all
+MODULE	Init.SizeOfLemmas	true	true	false	all
+MODULE	Init.MacroTrace	true	true	false	all
+MODULE	Init.GrindInstances.Ring.Nat	true	true	false	all
+MODULE	Init.GrindInstances.Ring.UInt	true	true	false	all
+MODULE	Init.GrindInstances.Ring.SInt	true	true	false	all
+MODULE	Init.GrindInstances.Ring.Fin	true	true	false	all
+MODULE	Init.GrindInstances.Ring.BitVec	true	true	false	all
+MODULE	Init.GrindInstances.Ring	true	true	false	all
+MODULE	Init.GrindInstances.Nat	true	true	false	all
+MODULE	Init.GrindInstances	true	true	false	all
+MODULE	Init.Sym.Simp.SimprocDSL	true	true	false	all
+MODULE	Init.Sym.DSimp.DSimprocDSL	true	true	false	all
+MODULE	Init.Sym	true	true	false	all
+MODULE	Init.Internal.Order.Basic	true	true	false	all
+MODULE	Init.Internal.Order.Lemmas	true	true	false	all
+MODULE	Init.Internal.Order.MonadTail	true	true	false	all
+MODULE	Init.Internal.Order.While	true	true	false	all
+MODULE	Init.Internal.Order.Tactic	true	true	false	all
+MODULE	Init.Internal.Order	true	true	false	all
+MODULE	Init.Internal	true	true	false	all
+MODULE	Init.Try	true	true	false	all
+MODULE	Init.Task	true	true	false	all
+MODULE	Init.MethodSpecsSimp	true	true	false	all
+MODULE	Init.LetFun	true	true	false	all
+MODULE	Init	true	true	false	all
+MODULE	Lean.Data.AssocList	true	true	false	all
+MODULE	Lean.ImportingFlag	true	true	false	all
+MODULE	Lean.Data.KVMap	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.AssocList.Basic	true	true	false	all
+MODULE	Std.Data.DHashMap.RawDef	true	true	false	all
+MODULE	Std.Data.Internal.List.Defs	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.Index	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.Defs	true	true	false	all
+MODULE	Std.Data.DHashMap.Raw	true	true	false	all
+MODULE	Std.Data.DHashMap.Basic	true	true	false	all
+MODULE	Std.Data.HashMap.Basic	true	true	false	all
+MODULE	Std.Data.HashSet.Basic	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Def	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Balanced	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Balancing	true	true	false	all
+MODULE	Std.Data.Internal.Cut	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Ordered	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Queries	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Operations	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.WF.Defs	true	true	false	all
+MODULE	Std.Data.DTreeMap.Basic	true	true	false	all
+MODULE	Std.Data.TreeMap.Basic	true	true	false	all
+MODULE	Std.Data.TreeSet.Basic	true	true	false	all
+MODULE	Lean.Data.PersistentHashMap	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Monadic.Array	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Array	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.AssocList.Iterator	true	true	false	all
+MODULE	Std.Data.DHashMap.Iterator	true	true	false	all
+MODULE	Std.Data.HashMap.Raw	true	true	false	all
+MODULE	Std.Data.HashMap.Iterator	true	true	false	all
+MODULE	Lean.Data.Iterators.Producers.PersistentHashMap	true	true	false	all
+MODULE	Lean.Data.SMap	true	true	false	all
+MODULE	Lean.Data.SSet	true	true	false	all
+MODULE	Lean.Data.Name	true	true	false	all
+MODULE	Lean.Data.NameMap.Basic	true	true	false	all
+MODULE	Lean.Data.Options	true	true	false	all
+MODULE	Lean.Data.Format	true	true	false	all
+MODULE	Std.Data.DTreeMap.Raw.Basic	true	true	false	all
+MODULE	Std.Data.TreeMap.Raw.Basic	true	true	false	all
+MODULE	Lean.Data.Json.Basic	true	true	false	all
+MODULE	Lean.Data.Json.Printer	true	true	false	all
+MODULE	Lean.Data.Json.FromToJson.Basic	true	true	false	all
+MODULE	Std.Data.Internal.List.Associative	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Cell	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Model	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.WF.Lemmas	true	true	false	all
+MODULE	Std.Data.DTreeMap.AdditionalOperations	true	true	false	all
+MODULE	Std.Data.TreeMap.AdditionalOperations	true	true	false	all
+MODULE	Lean.Data.Json.FromToJson.Extra	true	true	false	all
+MODULE	Lean.Data.Json.FromToJson	true	true	false	all
+MODULE	Lean.Syntax	true	true	false	all
+MODULE	Lean.Data.Json.Elab	true	true	false	all
+MODULE	Lean.Data.LBool	true	true	false	all
+MODULE	Lean.Data.PersistentHashSet	true	true	false	all
+MODULE	Lean.Hygiene	true	true	false	all
+MODULE	Lean.Level	true	true	false	all
+MODULE	Lean.Expr	true	true	false	all
+MODULE	Lean.ToLevel	true	true	false	all
+MODULE	Lean.ToExpr	true	true	false	all
+MODULE	Lean.Data.Html.Basic	true	true	false	all
+MODULE	Lean.Data.Html.Spec	true	true	false	all
+MODULE	Lean.Data.Html.CharRef	true	true	false	all
+MODULE	Std.Internal.Parsec.Basic	true	true	false	all
+MODULE	Std.Internal.Parsec.String	true	true	false	all
+MODULE	Std.Data.ByteSlice	true	true	false	all
+MODULE	Std.Internal.Parsec.ByteArray	true	true	false	all
+MODULE	Std.Internal.Parsec	true	true	false	all
+MODULE	Lean.Data.Json.Parser	true	true	false	all
+MODULE	Lean.Data.Json.Stream	true	true	false	all
+MODULE	Lean.Data.Json	true	true	false	all
+MODULE	Lean.Data.Lsp.BasicAux	true	true	false	all
+MODULE	Lean.Data.Lsp.Basic	true	true	false	all
+MODULE	Lean.Util.RecDepth	true	true	false	all
+MODULE	Lean.Data.PrefixTree	true	true	false	all
+MODULE	Lean.Data.NameTrie	true	true	false	all
+MODULE	Lean.Util.LeanOptions	true	true	false	all
+MODULE	Lean.Setup	true	true	false	all
+MODULE	Lean.Data.PersistentArray	true	true	false	all
+MODULE	Lean.LocalContext	true	true	false	all
+MODULE	Lean.Util.Path	true	true	false	all
+MODULE	Lean.Util.FindExpr	true	true	false	all
+MODULE	Lean.Util.Profile	true	true	false	all
+MODULE	Lean.Util.PtrSet	true	true	false	all
+MODULE	Lean.Util.ReplaceExpr	true	true	false	all
+MODULE	Lean.Util.InstantiateLevelParams	true	true	false	all
+MODULE	Lean.Declaration	true	true	false	all
+MODULE	Lean.Util.FoldConsts	true	true	false	all
+MODULE	Lean.PrivateName	true	true	false	all
+MODULE	Lean.LoadDynlib	true	true	false	all
+MODULE	Lean.CompactedRegion	true	true	false	all
+MODULE	Lean.ConstTrie	true	true	false	all
+MODULE	Lean.ConstMap	true	true	false	all
+MODULE	Lean.Environment	true	true	false	all
+MODULE	Lean.EnvExtension	true	true	false	all
+MODULE	Lean.Modifiers	true	true	false	all
+MODULE	Lean.InternalExceptionId	true	true	false	all
+MODULE	Lean.Data.Position	true	true	false	all
+MODULE	Lean.Data.DeclarationRange	true	true	false	all
+MODULE	Lean.Data.OpenDecl	true	true	false	all
+MODULE	Lean.Util.MonadCache	true	true	false	all
+MODULE	Lean.MetavarContext	true	true	false	all
+MODULE	Lean.Data.PPContext	true	true	false	all
+MODULE	Lean.Server.Rpc.Basic	true	true	false	all
+MODULE	Lean.Widget.Types	true	true	false	all
+MODULE	Lean.Elab.InfoTree.Types	true	true	false	all
+MODULE	Lean.Util.PPExt	true	true	false	all
+MODULE	Lean.Util.Sorry	true	true	false	all
+MODULE	Lean.Message	true	true	false	all
+MODULE	Lean.DocString.Links	true	true	false	all
+MODULE	Lean.ErrorExplanation	true	true	false	all
+MODULE	Lean.Exception	true	true	false	all
+MODULE	Lean.Namespace	true	true	false	all
+MODULE	Lean.Log	true	true	false	all
+MODULE	Lean.ResolveName	true	true	false	all
+MODULE	Lean.Data.Trie	true	true	false	all
+MODULE	Lean.Elab.Exception	true	true	false	all
+MODULE	Lean.AuxRecursor	true	true	false	all
+MODULE	Lean.Compiler.Old	true	true	false	all
+MODULE	Lean.MonadEnv	true	true	false	all
+MODULE	Lean.DeclarationRange	true	true	false	all
+MODULE	Lean.DocString.Types	true	true	false	all
+MODULE	Lean.DocString.DeferredCheck	true	true	false	all
+MODULE	Lean.DocString.Extension	true	true	false	all
+MODULE	Lean.Parser.Types	true	true	false	all
+MODULE	Lean.Util.Trace	true	true	false	all
+MODULE	Lean.Elab.InfoTree.Basic	true	true	false	all
+MODULE	Lean.Language.Basic	true	true	false	all
+MODULE	Lean.Compiler.NoncomputableAttr	true	true	false	all
+MODULE	Lean.CoreM	true	true	false	all
+MODULE	Lean.Compiler.MetaAttr	true	true	false	all
+MODULE	Lean.Attributes	true	true	false	all
+MODULE	Lean.ScopedEnvExtension	true	true	false	all
+MODULE	Lean.Data.Lsp.Utf16	true	true	false	all
+MODULE	Lean.Data.LOption	true	true	false	all
+MODULE	Lean.Data.BudgetedCache	true	true	false	all
+MODULE	Lean.Util.CollectLevelParams	true	true	false	all
+MODULE	Lean.Class	true	true	false	all
+MODULE	Lean.ReducibilityAttrs	true	true	false	all
+MODULE	Lean.Util.MonadBacktrack	true	true	false	all
+MODULE	Lean.Meta.RecExt	true	true	false	all
+MODULE	Lean.Compiler.InlineAttrs	true	true	false	all
+MODULE	Lean.Meta.TransparencyMode	true	true	false	all
+MODULE	Lean.Meta.Basic	true	true	false	all
+MODULE	Lean.Meta.ForEachExpr	true	true	false	all
+MODULE	Lean.Meta.InferType	true	true	false	all
+MODULE	Lean.Util.Recognizers	true	true	false	all
+MODULE	Lean.Meta.Sorry	true	true	false	all
+MODULE	Lean.Util.CollectAxioms	true	true	false	all
+MODULE	Lean.OriginalConstKind	true	true	false	all
+MODULE	Lean.ProjFns	true	true	false	all
+MODULE	Lean.Structure	true	true	false	all
+MODULE	Lean.AutoDecl	true	true	false	all
+MODULE	Lean.Linter.Init	true	true	false	all
+MODULE	Lean.AddDecl	true	true	false	all
+MODULE	Lean.Meta.PPGoal	true	true	false	all
+MODULE	Lean.ReservedNameAction	true	true	false	all
+MODULE	Lean.Elab.InfoTree.Main	true	true	false	all
+MODULE	Lean.Compiler.NameMangling	true	true	false	all
+MODULE	Lean.Compiler.ModPkgExt	true	true	false	all
+MODULE	Lean.Compiler.InitAttr	true	true	false	all
+MODULE	Lean.Compiler.ExternAttr	true	true	false	all
+MODULE	Lean.Compiler.IR.Basic	true	true	false	all
+MODULE	Lean.Compiler.IR.Format	true	true	false	all
+MODULE	Lean.Compiler.ExportAttr	true	true	false	all
+MODULE	Lean.Compiler.LCNF.PublicDeclsExt	true	true	false	all
+MODULE	Lean.Meta.DiscrTree.Types	true	true	false	all
+MODULE	Lean.Meta.DiscrTree.Basic	true	true	false	all
+MODULE	Lean.Meta.DiscrTree.Util	true	true	false	all
+MODULE	Lean.Util.SafeExponentiation	true	true	false	all
+MODULE	Lean.Meta.Match.MatchPatternAttr	true	true	false	all
+MODULE	Lean.Meta.GetUnfoldableConst	true	true	false	all
+MODULE	Lean.Meta.LitValues	true	true	false	all
+MODULE	Lean.Meta.NatInstTesters	true	true	false	all
+MODULE	Lean.Meta.Offset	true	true	false	all
+MODULE	Lean.Meta.CtorRecognizer	true	true	false	all
+MODULE	Lean.Meta.Match.MatcherInfo	true	true	false	all
+MODULE	Lean.Meta.FunInfo	true	true	false	all
+MODULE	Lean.Meta.Transform	true	true	false	all
+MODULE	Lean.Meta.WHNF	true	true	false	all
+MODULE	Lean.Meta.DiscrTree.Main	true	true	false	all
+MODULE	Lean.Meta.Sym.ExprPtr	true	true	false	all
+MODULE	Lean.Util.CollectMVars	true	true	false	all
+MODULE	Lean.Meta.CollectMVars	true	true	false	all
+MODULE	Lean.DeclKeyedMap	true	true	false	all
+MODULE	Lean.Meta.PPBinder	true	true	false	all
+MODULE	Lean.Util.UnusedBinders	true	true	false	all
+MODULE	Lean.Util.CollectFVars	true	true	false	all
+MODULE	Lean.Meta.CollectFVars	true	true	false	all
+MODULE	Lean.Meta.Instances	true	true	false	all
+MODULE	Lean.Compiler.Specialize	true	true	false	all
+MODULE	Lean.Compiler.BorrowedAnnotation	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Types	true	true	false	all
+MODULE	Lean.Runtime	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Basic	true	true	false	all
+MODULE	Lean.Compiler.IR.CompilerM	true	true	false	all
+MODULE	Lean.ExtraModUses	true	true	false	all
+MODULE	Lean.KeyedDeclsAttribute	true	true	false	all
+MODULE	Lean.Meta.AbstractMVars	true	true	false	all
+MODULE	Lean.Meta.Check	true	true	false	all
+MODULE	Lean.Meta.SynthInstance	true	true	false	all
+MODULE	Lean.Util.FindMVar	true	true	false	all
+MODULE	Lean.Util.FindLevelMVar	true	true	false	all
+MODULE	Lean.Util.ReplaceLevel	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.Attributes	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.Options	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.FieldNotation	true	true	false	all
+MODULE	Lean.SubExpr	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.SubExpr	true	true	false	all
+MODULE	Lean.Elab.Config	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.TopDownAnalyze	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.Basic	true	true	false	all
+MODULE	Lean.Elab.ErrorUtils	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.Metavariable	true	true	false	all
+MODULE	Lean.Meta.CoeAttr	true	true	false	all
+MODULE	Lean.Meta.DecLevel	true	true	false	all
+MODULE	Lean.Meta.HasAssignableMVar	true	true	false	all
+MODULE	Lean.Meta.AppBuilder	true	true	false	all
+MODULE	Lean.Meta.Structure	true	true	false	all
+MODULE	Lean.Parser.Basic	true	true	false	all
+MODULE	Lean.DocString.Markdown	true	true	false	all
+MODULE	Lean.BuiltinDocAttr	true	true	false	all
+MODULE	Lean.Parser.Extension	true	true	false	all
+MODULE	Lean.Parser.StrInterpolation	true	true	false	all
+MODULE	Lean.ParserCompiler.Attribute	true	true	false	all
+MODULE	Lean.PrettyPrinter.Basic	true	true	false	all
+MODULE	Lean.PrettyPrinter.Formatter	true	true	false	all
+MODULE	Lean.PrettyPrinter.Parenthesizer	true	true	false	all
+MODULE	Lean.Parser.Extra	true	true	false	all
+MODULE	Lean.Parser.Attr	true	true	false	all
+MODULE	Lean.Parser.Level	true	true	false	all
+MODULE	Lean.Parser.Term.Doc	true	true	false	all
+MODULE	Lean.Parser.Term.Basic	true	true	false	all
+MODULE	Lean.DocString.Syntax	true	true	false	all
+MODULE	Lean.DocString.Parser	true	true	false	all
+MODULE	Lean.DocString.View	true	true	false	all
+MODULE	Lean.DocString.Formatter	true	true	false	all
+MODULE	Lean.Parser.Term	true	true	false	all
+MODULE	Lean.Parser.Do	true	true	false	all
+MODULE	Lean.Parser.Command	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.DeclWithSig	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator.Builtins	true	true	false	all
+MODULE	Lean.PrettyPrinter.Delaborator	true	true	false	all
+MODULE	Lean.Parser.Module.Syntax	true	true	false	all
+MODULE	Lean.Parser.Module	true	true	false	all
+MODULE	Lean.Meta.ReduceEval	true	true	false	all
+MODULE	Lean.ParserCompiler	true	true	false	all
+MODULE	Lean.Util.NumObjs	true	true	false	all
+MODULE	Lean.Util.ShareCommon	true	true	false	all
+MODULE	Lean.PrettyPrinter	true	true	false	all
+MODULE	Lean.Meta.TryThis	true	true	false	all
+MODULE	Lean.Util.Diff	true	true	false	all
+MODULE	Lean.Meta.Hint	true	true	false	all
+MODULE	Lean.Data.Html.Syntax	true	true	false	all
+MODULE	Lean.Meta.Coe	true	true	false	all
+MODULE	Lean.Util.CollectLevelMVars	true	true	false	all
+MODULE	Std.Time.Internal.Bounded	true	true	false	all
+MODULE	Std.Time.Internal.UnitVal	true	true	false	all
+MODULE	Std.Time.Internal	true	true	false	all
+MODULE	Std.Time.Time.Unit.Nanosecond	true	true	false	all
+MODULE	Std.Time.Time.Unit.Second	true	true	false	all
+MODULE	Std.Time.Time.Unit.Minute	true	true	false	all
+MODULE	Std.Time.Time.Unit.Hour	true	true	false	all
+MODULE	Std.Time.Time.Unit.Millisecond	true	true	false	all
+MODULE	Std.Time.Time.Unit.Basic	true	true	false	all
+MODULE	Std.Time.Time.Basic	true	true	false	all
+MODULE	Std.Time.Time.HourMarker	true	true	false	all
+MODULE	Std.Time.Time.PlainTime	true	true	false	all
+MODULE	Std.Time.Time	true	true	false	all
+MODULE	Std.Time.Date.Unit.Day	true	true	false	all
+MODULE	Std.Time.Date.Unit.Month	true	true	false	all
+MODULE	Std.Time.Date.Unit.Year	true	true	false	all
+MODULE	Std.Time.Date.Unit.Weekday	true	true	false	all
+MODULE	Std.Time.Date.Unit.Week	true	true	false	all
+MODULE	Std.Time.Date.Unit.Basic	true	true	false	all
+MODULE	Std.Time.Date.ValidDate	true	true	false	all
+MODULE	Std.Time.Date.Basic	true	true	false	all
+MODULE	Std.Time.Date.PlainDate	true	true	false	all
+MODULE	Std.Time.Date	true	true	false	all
+MODULE	Std.Time.Duration	true	true	false	all
+MODULE	Std.Time.DateTime.WallTime	true	true	false	all
+MODULE	Std.Time.DateTime.Timestamp	true	true	false	all
+MODULE	Std.Time.Zoned.TimeZone	true	true	false	all
+MODULE	Std.Time.Zoned.RecurringRule	true	true	false	all
+MODULE	Std.Time.Zoned.ZoneRules	true	true	false	all
+MODULE	Std.Time.Zoned.Database.TzIf	true	true	false	all
+MODULE	Std.Time.Zoned.Database.PosixTz	true	true	false	all
+MODULE	Std.Time.Zoned.Database.Basic	true	true	false	all
+MODULE	Std.Time.Zoned.Database.TZdb	true	true	false	all
+MODULE	Std.Time.Zoned.Database.Windows	true	true	false	all
+MODULE	Std.Time.DateTime.PlainDateTime	true	true	false	all
+MODULE	Std.Time.DateTime	true	true	false	all
+MODULE	Std.Time.Zoned.Database	true	true	false	all
+MODULE	Std.Time.Zoned	true	true	false	all
+MODULE	Std.Time.Format.Modifier	true	true	false	all
+MODULE	Std.Time.Format.DateFormat	true	true	false	all
+MODULE	Std.Time.Format.Basic	true	true	false	all
+MODULE	Std.Time.Notation.Spec	true	true	false	all
+MODULE	Std.Time.Format	true	true	false	all
+MODULE	Lean.Linter.Deprecated	true	true	false	all
+MODULE	Lean.Elab.Util	true	true	false	all
+MODULE	Lean.Elab.DeprecatedSyntax.FormatReplacement	true	true	false	all
+MODULE	Lean.Elab.DeprecatedSyntax.Basic	true	true	false	all
+MODULE	Lean.Elab.Attributes	true	true	false	all
+MODULE	Lean.Elab.AutoBound	true	true	false	all
+MODULE	Lean.Elab.Level	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.TerminationHint	true	true	false	all
+MODULE	Lean.Elab.DeclarationRange	true	true	false	all
+MODULE	Lean.Elab.WhereFinally	true	true	false	all
+MODULE	Lean.Elab.InfoTree.InlayHints	true	true	false	all
+MODULE	Lean.Elab.Term.TermElabM	true	true	false	all
+MODULE	Lean.Elab.Command.Scope	true	true	false	all
+MODULE	Lean.Elab.DocString	true	true	false	all
+MODULE	Lean.DocString.Add	true	true	false	all
+MODULE	Lean.Elab.DeclModifiers	true	true	false	all
+MODULE	Lean.Elab.Term	true	true	false	all
+MODULE	Lean.Meta.Diagnostics	true	true	false	all
+MODULE	Lean.DefEqAttrib	true	true	false	all
+MODULE	Lean.Meta.Tactic.AuxLemma	true	true	false	all
+MODULE	Lean.Util.ForEachExpr	true	true	false	all
+MODULE	Lean.Meta.Closure	true	true	false	all
+MODULE	Lean.Util.ForEachExprWhere	true	true	false	all
+MODULE	Lean.Meta.Tactic.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Assumption	true	true	false	all
+MODULE	Lean.Meta.RecursorInfo	true	true	false	all
+MODULE	Lean.Meta.Tactic.Clear	true	true	false	all
+MODULE	Lean.Meta.Tactic.Revert	true	true	false	all
+MODULE	Lean.Meta.Tactic.Intro	true	true	false	all
+MODULE	Lean.Meta.Tactic.FVarSubst	true	true	false	all
+MODULE	Lean.Meta.Tactic.Induction	true	true	false	all
+MODULE	Lean.Meta.MatchUtil	true	true	false	all
+MODULE	Lean.Meta.Tactic.Assert	true	true	false	all
+MODULE	Lean.Meta.Tactic.Replace	true	true	false	all
+MODULE	Lean.Meta.ACLt	true	true	false	all
+MODULE	Lean.Meta.Match.Value	true	true	false	all
+MODULE	Lean.Meta.Match.NamedPatterns	true	true	false	all
+MODULE	Lean.Meta.Match.Basic	true	true	false	all
+MODULE	Lean.Meta.LetToHave	true	true	false	all
+MODULE	Lean.Meta.Eqns	true	true	false	all
+MODULE	Lean.Meta.Match.MatchEqsExt	true	true	false	all
+MODULE	Lean.Meta.Tactic.Subst	true	true	false	all
+MODULE	Lean.Meta.Tactic.Injection	true	true	false	all
+MODULE	Lean.Meta.Tactic.UnifyEq	true	true	false	all
+MODULE	Lean.Util.SortExprs	true	true	false	all
+MODULE	Lean.HeadIndex	true	true	false	all
+MODULE	Lean.Meta.KExprMap	true	true	false	all
+MODULE	Lean.Data.RArray	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Arith.Nat.Basic	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Arith.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Arith.Nat.Simp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Arith.Nat	true	true	false	all
+MODULE	Lean.Meta.IntInstTesters	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Arith.Int.Basic	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Arith.Int.Simp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Arith.Int	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Arith	true	true	false	all
+MODULE	Lean.Meta.CongrTheorems	true	true	false	all
+MODULE	Lean.Parser.Tactic.Doc	true	true	false	all
+MODULE	Lean.DocString	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.SimpTheorems	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.SimpCongrTheorems	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Simproc	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Attr	true	true	false	all
+MODULE	Lean.Meta.BinderNameHint	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Rewrite	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Diagnostics	true	true	false	all
+MODULE	Lean.Meta.MonadSimp	true	true	false	all
+MODULE	Lean.Util.CollectLooseBVars	true	true	false	all
+MODULE	Lean.Meta.HaveTelescope	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.Main	true	true	false	all
+MODULE	Lean.Meta.Tactic.Acyclic	true	true	false	all
+MODULE	Lean.Meta.CompletionName	true	true	false	all
+MODULE	Lean.Elab.InfoTree	true	true	false	all
+MODULE	Lean.Compiler.ImplementedByAttr	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Util	true	true	false	all
+MODULE	Lean.Meta.Constructions.CtorIdx	true	true	false	all
+MODULE	Lean.Meta.HasNotBit	true	true	false	all
+MODULE	Lean.Meta.Constructions.SparseCasesOn	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cases	true	true	false	all
+MODULE	Lean.Meta.Tactic.Apply	true	true	false	all
+MODULE	Lean.Meta.Tactic.Contradiction	true	true	false	all
+MODULE	Lean.Meta.KAbstract	true	true	false	all
+MODULE	Lean.Meta.GeneralizeTelescope	true	true	false	all
+MODULE	Lean.Meta.Match.MatcherApp.Basic	true	true	false	all
+MODULE	Lean.Meta.Match.MVarRenaming	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cleanup	true	true	false	all
+MODULE	Lean.Meta.Match.SimpH	true	true	false	all
+MODULE	Lean.Meta.Match.SolveOverlap	true	true	false	all
+MODULE	Lean.Meta.Match.CaseValues	true	true	false	all
+MODULE	Lean.Meta.Match.CaseArraySizes	true	true	false	all
+MODULE	Lean.Meta.Match.Match	true	true	false	all
+MODULE	Lean.Meta.GeneralizeVars	true	true	false	all
+MODULE	Lean.Elab.BindersUtil	true	true	false	all
+MODULE	Lean.Elab.Arg	true	true	false	all
+MODULE	Lean.Elab.MatchAltView	true	true	false	all
+MODULE	Lean.Elab.PatternVar	true	true	false	all
+MODULE	Lean.Elab.Quotation.Util	true	true	false	all
+MODULE	Lean.Elab.Quotation.Precheck	true	true	false	all
+MODULE	Lean.Util.OccursCheck	true	true	false	all
+MODULE	Lean.Elab.Tactic.Basic	true	true	false	all
+MODULE	Lean.Meta.AbstractNestedProofs	true	true	false	all
+MODULE	Lean.Elab.SyntheticMVars	true	true	false	all
+MODULE	Lean.Elab.Match	true	true	false	all
+MODULE	Lean.Elab.Binders	true	true	false	all
+MODULE	Lean.Elab.SetOption	true	true	false	all
+MODULE	Lean.Linter.CodeQuality.Basic	true	true	false	all
+MODULE	Lean.Linter.PersistentLintLog	true	true	false	all
+MODULE	Lean.Elab.Command	true	true	false	all
+MODULE	Lean.Meta.Tactic.ElimInfo	true	true	false	all
+MODULE	Lean.Elab.RecAppSyntax	true	true	false	all
+MODULE	Lean.IdentifierSuggestion	true	true	false	all
+MODULE	Lean.Elab.DeprecatedArg	true	true	false	all
+MODULE	Lean.Elab.App	true	true	false	all
+MODULE	Lean.Elab.DeclNameGen	true	true	false	all
+MODULE	Lean.Meta.WrapInstance	true	true	false	all
+MODULE	Lean.Elab.Deriving.Basic	true	true	false	all
+MODULE	Lean.Util.SCC	true	true	false	all
+MODULE	Lean.Util.NumApps	true	true	false	all
+MODULE	Lean.Elab.DeclUtil	true	true	false	all
+MODULE	Lean.Elab.DefView	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Basic	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Mutual	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.TerminationMeasure	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.Basic	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.FixedParams	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.IndGroupInfo	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.RecArgInfo	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.FindRecArg	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.Preprocess	true	true	false	all
+MODULE	Lean.Util.HasConstCache	true	true	false	all
+MODULE	Lean.Meta.PProdN	true	true	false	all
+MODULE	Lean.Meta.Match.AltTelescopes	true	true	false	all
+MODULE	Lean.Meta.Tactic.Generalize	true	true	false	all
+MODULE	Lean.Meta.Tactic.SplitIf	true	true	false	all
+MODULE	Lean.Meta.Tactic.Split	true	true	false	all
+MODULE	Lean.Meta.Reduce	true	true	false	all
+MODULE	Lean.Meta.Tactic.Refl	true	true	false	all
+MODULE	Lean.Meta.Match.MatcherApp.Transform	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.BRecOn	true	true	false	all
+MODULE	Lean.Meta.Constructions.CasesOn	true	true	false	all
+MODULE	Lean.Meta.IndPredBelow	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.IndPred	true	true	false	all
+MODULE	Lean.Meta.Tactic.Delta	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.EqnsUtils	true	true	false	all
+MODULE	Lean.Meta.Tactic.CasesOnStuckLHS	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.Eqns	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.SmartUnfolding	true	true	false	all
+MODULE	Lean.Server.ServerTask	true	true	false	all
+MODULE	Lean.Server.RequestCancellation	true	true	false	all
+MODULE	Lean.Data.JsonRpc	true	true	false	all
+MODULE	Lean.Data.Lsp.CancelParams	true	true	false	all
+MODULE	Lean.Data.Lsp.LanguageFeatures	true	true	false	all
+MODULE	Lean.Data.Lsp.Diagnostics	true	true	false	all
+MODULE	Lean.Data.Lsp.CodeActions	true	true	false	all
+MODULE	Lean.Data.Lsp.TextSync	true	true	false	all
+MODULE	Lean.Data.Lsp.Extra	true	true	false	all
+MODULE	Lean.Data.Lsp.Capabilities	true	true	false	all
+MODULE	Lean.Data.Lsp.Client	true	true	false	all
+MODULE	Lean.Data.Lsp.Communication	true	true	false	all
+MODULE	Lean.Data.Lsp.Workspace	true	true	false	all
+MODULE	Lean.Data.Lsp.InitShutdown	true	true	false	all
+MODULE	Lean.Data.Lsp.Internal	true	true	false	all
+MODULE	Lean.Data.Lsp.Ipc	true	true	false	all
+MODULE	Lean.Data.Lsp.Window	true	true	false	all
+MODULE	Lean.Data.Lsp	true	true	false	all
+MODULE	Lean.Server.FileSource	true	true	false	all
+MODULE	Lean.Language.Lean.Types	true	true	false	all
+MODULE	Lean.DeprecatedModule	true	true	false	all
+MODULE	Lean.Elab.Import	true	true	false	all
+MODULE	Lean.Elab.InfoTree.Util	true	true	false	all
+MODULE	Lean.Server.Utils	true	true	false	all
+MODULE	Lean.Widget.TaggedText	true	true	false	all
+MODULE	Lean.Widget.Basic	true	true	false	all
+MODULE	Lean.Widget.InteractiveCode	true	true	false	all
+MODULE	Lean.Widget.InteractiveGoal	true	true	false	all
+MODULE	Lean.Linter.Util	true	true	false	all
+MODULE	Lean.Linter.UnusedVariables	true	true	false	all
+MODULE	Lean.Widget.InteractiveDiagnostic	true	true	false	all
+MODULE	Lean.Server.Snapshots	true	true	false	all
+MODULE	Lean.Server.AsyncList	true	true	false	all
+MODULE	Std.Sync.Basic	true	true	false	all
+MODULE	Std.Sync.Mutex	true	true	false	all
+MODULE	Lean.Server.FileWorker.Utils	true	true	false	all
+MODULE	Lean.Server.Requests	true	true	false	all
+MODULE	Lean.Server.CodeActions.Basic	true	true	false	all
+MODULE	Lean.Server.CodeActions.Attr	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Range	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.Monadic.StepSize	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.StepSize	true	true	false	all
+MODULE	Lean.Linter.AmbiguousOpen	true	true	false	all
+MODULE	Lean.Elab.Open	true	true	false	all
+MODULE	Lean.Compiler.Options	true	true	false	all
+MODULE	Lean.Meta.Eval	true	true	false	all
+MODULE	Lean.Elab.Eval	true	true	false	all
+MODULE	Lean.Elab.BuiltinTerm	true	true	false	all
+MODULE	Lean.Elab.BuiltinNotation	true	true	false	all
+MODULE	Lean.Server.CodeActions.Provider	true	true	false	all
+MODULE	Lean.Server.CodeActions	true	true	false	all
+MODULE	Lean.Meta.Tactic.ExposeNames	true	true	false	all
+MODULE	Lean.Server.Rpc.RequestHandling	true	true	false	all
+MODULE	Lean.Language.Lean.Util	true	true	false	all
+MODULE	Lean.Widget.UserWidget	true	true	false	all
+MODULE	Lean.Meta.Tactic.TryThis	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural.Main	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Structural	true	true	false	all
+MODULE	Lean.Meta.ArgsPacker.Basic	true	true	false	all
+MODULE	Lean.Meta.ArgsPacker	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.Eqns	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.PackMutual	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.FloatRecApp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Rename	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.Rel	true	true	false	all
+MODULE	Lean.Data.Array	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.Basic	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.Fix	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.Unfold	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.SimpAll	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.Core	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.Nat	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.Fin	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.UInt	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.Int	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.SInt	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.Char	true	true	false	all
+MODULE	Lean.Meta.StringLitProof	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.String	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.BitVec	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.List	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.Array	true	true	false	all
+MODULE	Lean.Meta.MethodSpecs	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.MethodSpecs	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs.CtorIdx	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.BuiltinSimprocs	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.RegisterCommand	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Simp.LoopProtection	true	true	false	all
+MODULE	Lean.Meta.Tactic.Constructor	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.Types	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.Util	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.Basic	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.Commands	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.DeriveEvalTerm	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.DeriveEvalExpr	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.Instances	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.DeriveEvalConfigItem	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.MetaInstances	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.Extra	true	true	false	all
+MODULE	Lean.Elab.ConfigEval	true	true	false	all
+MODULE	Lean.Elab.Tactic.ElabTerm	true	true	false	all
+MODULE	Lean.Elab.Tactic.Location	true	true	false	all
+MODULE	Lean.Elab.Tactic.Simp	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.Preprocess	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.GuessLex	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF.Main	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.PartialFixpoint.Eqns	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.MkInhabitant	true	true	false	all
+MODULE	Lean.Elab.Tactic.Monotonicity	true	true	false	all
+MODULE	Lean.Meta.Order	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.PartialFixpoint.Main	true	true	false	all
+MODULE	Lean.Meta.SameCtorUtils	true	true	false	all
+MODULE	Lean.Meta.Injective	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.PartialFixpoint.Induction	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.PartialFixpoint	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Main	true	true	false	all
+MODULE	Lean.Elab.MutualDef	true	true	false	all
+MODULE	Lean.Elab.BuiltinEvalCommand	true	true	false	all
+MODULE	Lean.Data.Html.Printer	true	true	false	all
+MODULE	Lean.Data.Html.Widget	true	true	false	all
+MODULE	Lean.Data.Html.Elab	true	true	false	all
+MODULE	Lean.Data.Html	true	true	false	all
+MODULE	Lean.Data.Markdown.Unicode.CaseFolding	true	true	false	all
+MODULE	Lean.Data.Markdown.Unicode.CharacterClasses	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.Raw	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.HashesTo	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.AssocList.Lemmas	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.Model	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.WF	true	true	false	all
+MODULE	Std.Data.DHashMap.AdditionalOperations	true	true	false	all
+MODULE	Std.Data.HashMap.AdditionalOperations	true	true	false	all
+MODULE	Std.Data.DHashMap.Internal.RawLemmas	true	true	false	all
+MODULE	Std.Internal.ForIn.Basic	true	true	false	all
+MODULE	Std.Data.DHashMap.Lemmas	true	true	false	all
+MODULE	Std.Data.HashMap.Lemmas	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Monadic.Vector	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Monadic.Empty	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Monadic	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Vector	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Empty	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Repeat	true	true	false	all
+MODULE	Std.Data.Iterators.Producers.Slice	true	true	false	all
+MODULE	Std.Data.Iterators.Producers	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.Monadic.TakeWhile	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.Monadic.Drop	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.Monadic.DropWhile	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.Monadic.Zip	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.Monadic	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.TakeWhile	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.Drop	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.DropWhile	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators.Zip	true	true	false	all
+MODULE	Std.Data.Iterators.Combinators	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Monadic	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Equivalence.HetT	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Equivalence.Basic	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Equivalence.StepCongr	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Consumers.Monadic.Collect	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Consumers.Monadic.Loop	true	true	false	all
+MODULE	Std.Data.ExtDHashMap.Basic	true	true	false	all
+MODULE	Std.Data.ExtHashMap.Basic	true	true	false	all
+MODULE	Std.Data.ExtHashSet.Basic	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Lemmas	true	true	false	all
+MODULE	Std.Data.DTreeMap.Lemmas	true	true	false	all
+MODULE	Std.Data.ExtDTreeMap.Basic	true	true	false	all
+MODULE	Std.Data.ExtTreeMap.Basic	true	true	false	all
+MODULE	Std.Data.ExtTreeSet.Basic	true	true	false	all
+MODULE	Std.Data.Iterators.Consumers.Monadic.Set	true	true	false	all
+MODULE	Std.Data.ExtDHashMap.Lemmas	true	true	false	all
+MODULE	Std.Data.ExtHashMap.Lemmas	true	true	false	all
+MODULE	Std.Data.ExtHashSet.Lemmas	true	true	false	all
+MODULE	Std.Data.ExtDTreeMap.Lemmas	true	true	false	all
+MODULE	Std.Data.ExtTreeMap.Lemmas	true	true	false	all
+MODULE	Std.Data.ExtTreeSet.Lemmas	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Consumers.Monadic.Set	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Consumers.Monadic	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.Monadic.TakeWhile	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.Monadic.Drop	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.Monadic.DropWhile	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.Monadic.FilterMap	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.Monadic.Zip	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.Monadic	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Consumers.Collect	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Consumers.Loop	true	true	false	all
+MODULE	Std.Data.Iterators.Consumers.Set	true	true	false	all
+MODULE	Std.Data.HashSet.Lemmas	true	true	false	all
+MODULE	Std.Data.TreeMap.Lemmas	true	true	false	all
+MODULE	Std.Data.TreeSet.Raw.Basic	true	true	false	all
+MODULE	Std.Data.TreeSet.AdditionalOperations	true	true	false	all
+MODULE	Std.Data.TreeSet.Lemmas	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Consumers.Set	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Consumers	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.TakeWhile	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.Drop	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.DropWhile	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators.Zip	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Combinators	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Monadic.List	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Monadic.Array	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Monadic.Vector	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Monadic.Empty	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Monadic	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Array	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Vector	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Empty	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Repeat	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Range	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers.Slice	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Producers	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas.Equivalence	true	true	false	all
+MODULE	Std.Data.Iterators.Lemmas	true	true	false	all
+MODULE	Std.Data.Iterators.Consumers.Monadic	true	true	false	all
+MODULE	Std.Data.Iterators.Consumers	true	true	false	all
+MODULE	Std.Data.Iterators	true	true	false	all
+MODULE	Std.Data.DHashMap.RawLemmas	true	true	false	all
+MODULE	Std.Data.DHashMap.IteratorLemmas	true	true	false	all
+MODULE	Std.Data.HashMap.RawLemmas	true	true	false	all
+MODULE	Std.Data.HashMap.IteratorLemmas	true	true	false	all
+MODULE	Std.Data.DHashMap.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.HashMap.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.HashMap	true	true	false	all
+MODULE	Lean.Data.Markdown.Text	true	true	false	all
+MODULE	Lean.Data.Markdown.Lines	true	true	false	all
+MODULE	Lean.Data.Markdown.Inline	true	true	false	all
+MODULE	Lean.Data.Markdown.InlineSource	true	true	false	all
+MODULE	Lean.Data.Markdown.Block	true	true	false	all
+MODULE	Lean.Data.Markdown.InlineCursor	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.LinkSyntax	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.RefDef	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.Cursor	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.Html	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.Children	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.BlockZipper	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.Block	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.Emphasis	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser.Inline	true	true	false	all
+MODULE	Lean.Data.Markdown.Parser	true	true	false	all
+MODULE	Lean.Data.Markdown	true	true	false	all
+MODULE	Lean.Data.NameMap.AdditionalOperations	true	true	false	all
+MODULE	Lean.Data.NameMap	true	true	false	all
+MODULE	Lean.Data.RBMap	true	true	false	all
+MODULE	Lean.Data.RBTree	true	true	false	all
+MODULE	Lean.Data.Iterators.Producers	true	true	false	all
+MODULE	Lean.Data.Iterators	true	true	false	all
+MODULE	Lean.Data.UnionFind	true	true	false	all
+MODULE	Lean.Data	true	true	false	all
+MODULE	Lean.Compiler.ClosedTermCache	true	true	false	all
+MODULE	Lean.Compiler.NeverExtractAttr	true	true	false	all
+MODULE	Lean.Compiler.IR.NormIds	true	true	false	all
+MODULE	Lean.Compiler.IR.Checker	true	true	false	all
+MODULE	Lean.Compiler.IR.UnboxResult	true	true	false	all
+MODULE	Lean.Compiler.IR.Sorry	true	true	false	all
+MODULE	Lean.Compiler.LCNF.LCtx	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ConfigOptions	true	true	false	all
+MODULE	Lean.Compiler.LCNF.CompilerM	true	true	false	all
+MODULE	Lean.Compiler.LCNF.BaseTypes	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Irrelevant	true	true	false	all
+MODULE	Lean.Compiler.LCNF.MonoTypes	true	true	false	all
+MODULE	Lean.Compiler.IR.ToIRType	true	true	false	all
+MODULE	Lean.Compiler.IR.ToIR	true	true	false	all
+MODULE	Lean.Compiler.IR.Meta	true	true	false	all
+MODULE	Lean.Compiler.IR.LLVMBindings	true	true	false	all
+MODULE	Lean.Compiler.IR.EmitUtil	true	true	false	all
+MODULE	Lean.Compiler.IR.EmitLLVM	true	true	false	all
+MODULE	Lean.Compiler.IR	true	true	false	all
+MODULE	Lean.Compiler.CSimpAttr	true	true	false	all
+MODULE	Lean.Compiler.FFI	true	true	false	all
+MODULE	Lean.Compiler.LCNF.AlphaEqv	true	true	false	all
+MODULE	Lean.Compiler.LCNF.PassManager	true	true	false	all
+MODULE	Lean.Compiler.LCNF.PhaseExt	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ToImpureType	true	true	false	all
+MODULE	Lean.Compiler.LCNF.OtherDecl	true	true	false	all
+MODULE	Lean.Compiler.LCNF.InferType	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Bind	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Internalize	true	true	false	all
+MODULE	Lean.Compiler.LCNF.PrettyPrinter	true	true	false	all
+MODULE	Lean.Compiler.LCNF.CompatibleTypes	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Check	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ToExpr	true	true	false	all
+MODULE	Lean.Compiler.LCNF.CSE	true	true	false	all
+MODULE	Lean.Compiler.LCNF.DependsOn	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ElimDead	true	true	false	all
+MODULE	Lean.Compiler.LCNF.FixedParams	true	true	false	all
+MODULE	Lean.Compiler.LCNF.PullFunDecls	true	true	false	all
+MODULE	Lean.Compiler.LCNF.FVarUtil	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ScopeM	true	true	false	all
+MODULE	Lean.Compiler.LCNF.JoinPoints	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Level	true	true	false	all
+MODULE	Lean.Compiler.LCNF.PullLetDecls	true	true	false	all
+MODULE	Lean.Compiler.LCNF.SpecInfo	true	true	false	all
+MODULE	Lean.Compiler.LCNF.MonadScope	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ReduceJpArity	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.Basic	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.FunDeclInfo	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.DiscrM	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.JpCases	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.Config	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Renaming	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.SimpM	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.InlineCandidate	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.InlineProj	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.Used	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.DefaultAlt	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.SimpValue	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.ConstantFold	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp.Main	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Simp	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Closure	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Specialize	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ToMono	true	true	false	all
+MODULE	Lean.Compiler.LCNF.DeclHash	true	true	false	all
+MODULE	Lean.Compiler.LCNF.AuxDeclCache	true	true	false	all
+MODULE	Lean.Compiler.LCNF.LambdaLifting	true	true	false	all
+MODULE	Lean.Compiler.LCNF.FloatLetIn	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ReduceArity	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ElimDeadBranches	true	true	false	all
+MODULE	Lean.Compiler.LCNF.StructProjCases	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ExtractClosed	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Visibility	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ToImpure	true	true	false	all
+MODULE	Lean.Compiler.LCNF.PushProj	true	true	false	all
+MODULE	Lean.Compiler.LCNF.LiveVars	true	true	false	all
+MODULE	Lean.Compiler.LCNF.PropagateBorrow	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ResetReuse	true	true	false	all
+MODULE	Lean.Compiler.LCNF.SimpCase	true	true	false	all
+MODULE	Lean.Compiler.LCNF.InferBorrow	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ExplicitBoxing	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ExplicitRC	true	true	false	all
+MODULE	Lean.Compiler.LCNF.CoalesceRC	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Toposort	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ExpandResetReuse	true	true	false	all
+MODULE	Lean.Compiler.LCNF.SimpleGroundExpr	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Passes	true	true	false	all
+MODULE	Lean.Meta.CasesInfo	true	true	false	all
+MODULE	Lean.Compiler.LCNF.WithPtrEq	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ToLCNF	true	true	false	all
+MODULE	Lean.Compiler.LCNF.ToDecl	true	true	false	all
+MODULE	Lean.Compiler.LCNF.SplitSCC	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Main	true	true	false	all
+MODULE	Lean.Compiler.LCNF.Probing	true	true	false	all
+MODULE	Lean.Compiler.LCNF	true	true	false	all
+MODULE	Lean.Compiler.Main	true	true	false	all
+MODULE	Lean.Compiler.NameDemangling	true	true	false	all
+MODULE	Lean.Compiler	true	true	false	all
+MODULE	Std.Do.SPred.SVal	true	true	false	all
+MODULE	Std.Do.SPred.SPred	true	true	false	all
+MODULE	Std.Do.SPred.Notation.Basic	true	true	false	all
+MODULE	Std.Do.SPred.Notation	true	true	false	all
+MODULE	Std.Do.SPred.Laws	true	true	false	all
+MODULE	Std.Do.SPred.DerivedLaws	true	true	false	all
+MODULE	Std.Do.SPred	true	true	false	all
+MODULE	Std.Do.PostCond	true	true	false	all
+MODULE	Std.Do.PredTrans	true	true	false	all
+MODULE	Std.Do.WP.Basic	true	true	false	all
+MODULE	Std.Do.WP.Monad	true	true	false	all
+MODULE	Std.Do.WP.SimpLemmas	true	true	false	all
+MODULE	Std.Do.Internal.Ensures.Def	true	true	false	all
+MODULE	Std.Do.Internal.Ensures.Lemmas	true	true	false	all
+MODULE	Std.Do.Internal.Ensures	true	true	false	all
+MODULE	Std.Do.WP.Sound	true	true	false	all
+MODULE	Std.Do.WP	true	true	false	all
+MODULE	Std.Do.Triple.Basic	true	true	false	all
+MODULE	Std.Do.Triple.SpecLemmas	true	true	false	all
+MODULE	Std.Do.Triple	true	true	false	all
+MODULE	Std.Do.Internal	true	true	false	all
+MODULE	Std.Do	true	true	false	all
+MODULE	Std.WP.Tactic	true	true	false	all
+MODULE	Std.Tactic.Do.ProofMode	true	true	false	all
+MODULE	Std.Tactic.Do.Syntax	true	true	false	all
+MODULE	Lean.Parser.Tactic	true	true	false	all
+MODULE	Lean.Parser.Syntax	true	true	false	all
+MODULE	Lean.Parser	true	true	false	all
+MODULE	Lean.Elab.Syntax	true	true	false	all
+MODULE	Lean.Elab.MacroArgUtil	true	true	false	all
+MODULE	Lean.Linter.MissingDocs	true	true	false	all
+MODULE	Lean.Elab.BinderPredicates	true	true	false	all
+MODULE	Lean.Elab.LetRec	true	true	false	all
+MODULE	Lean.Language.Util	true	true	false	all
+MODULE	Lean.Language.Lean	true	true	false	all
+MODULE	Lean.Server.References	true	true	false	all
+MODULE	Lean.Util.Profiler	true	true	false	all
+MODULE	Std.Async.Basic	true	true	false	all
+MODULE	Std.Internal.UV.Loop	true	true	false	all
+MODULE	Std.Internal.UV.Timer	true	true	false	all
+MODULE	Std.Net.Addr	true	true	false	all
+MODULE	Std.Net	true	true	false	all
+MODULE	Std.Internal.UV.TCP	true	true	false	all
+MODULE	Std.Internal.UV.UDP	true	true	false	all
+MODULE	Std.Internal.UV.System	true	true	false	all
+MODULE	Std.Internal.UV.DNS	true	true	false	all
+MODULE	Std.Internal.UV.Signal	true	true	false	all
+MODULE	Std.Internal.UV	true	true	false	all
+MODULE	Std.Time.Notation	true	true	false	all
+MODULE	Std.Time	true	true	false	all
+MODULE	Std.Async.Select	true	true	false	all
+MODULE	Std.Async.Timer	true	true	false	all
+MODULE	Std.Data.DHashMap	true	true	false	all
+MODULE	Std.Data.HashSet.Raw	true	true	false	all
+MODULE	Std.Data.HashSet.Iterator	true	true	false	all
+MODULE	Std.Data.HashSet.RawLemmas	true	true	false	all
+MODULE	Std.Data.HashSet.IteratorLemmas	true	true	false	all
+MODULE	Std.Data.HashSet.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.HashSet	true	true	false	all
+MODULE	Std.Data.DTreeMap.Internal.Zipper	true	true	false	all
+MODULE	Std.Data.DTreeMap.Raw.Iterator	true	true	false	all
+MODULE	Std.Data.DTreeMap.Iterator	true	true	false	all
+MODULE	Std.Data.DTreeMap.Raw.Slice	true	true	false	all
+MODULE	Std.Data.DTreeMap.Slice	true	true	false	all
+MODULE	Std.Data.DTreeMap.Raw.AdditionalOperations	true	true	false	all
+MODULE	Std.Data.DTreeMap.Raw.Lemmas	true	true	false	all
+MODULE	Std.Data.DTreeMap.Raw.WF	true	true	false	all
+MODULE	Std.Data.DTreeMap.Raw.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.DTreeMap.Raw	true	true	false	all
+MODULE	Std.Data.DTreeMap.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.DTreeMap	true	true	false	all
+MODULE	Std.Data.TreeMap.Iterator	true	true	false	all
+MODULE	Std.Data.TreeMap.Raw.Slice	true	true	false	all
+MODULE	Std.Data.TreeMap.Slice	true	true	false	all
+MODULE	Std.Data.TreeMap.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.TreeMap	true	true	false	all
+MODULE	Std.Data.TreeSet.Iterator	true	true	false	all
+MODULE	Std.Data.TreeSet.Raw.Slice	true	true	false	all
+MODULE	Std.Data.TreeSet.Slice	true	true	false	all
+MODULE	Std.Data.TreeSet.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.TreeSet	true	true	false	all
+MODULE	Std.Data.ExtDHashMap	true	true	false	all
+MODULE	Std.Data.ExtHashMap	true	true	false	all
+MODULE	Std.Data.ExtHashSet	true	true	false	all
+MODULE	Std.Data.ExtDTreeMap	true	true	false	all
+MODULE	Std.Data.ExtTreeMap	true	true	false	all
+MODULE	Std.Data.ExtTreeSet	true	true	false	all
+MODULE	Std.Data.DHashMap.RawDecidableEquiv	true	true	false	all
+MODULE	Std.Data.HashMap.RawDecidableEquiv	true	true	false	all
+MODULE	Std.Data.HashSet.RawDecidableEquiv	true	true	false	all
+MODULE	Std.Data.TreeMap.Raw.AdditionalOperations	true	true	false	all
+MODULE	Std.Data.TreeMap.Raw.Lemmas	true	true	false	all
+MODULE	Std.Data.TreeMap.Raw.WF	true	true	false	all
+MODULE	Std.Data.TreeMap.Raw.Iterator	true	true	false	all
+MODULE	Std.Data.TreeMap.Raw.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.TreeMap.Raw	true	true	false	all
+MODULE	Std.Data.TreeSet.Raw.Lemmas	true	true	false	all
+MODULE	Std.Data.TreeSet.Raw.WF	true	true	false	all
+MODULE	Std.Data.TreeSet.Raw.Iterator	true	true	false	all
+MODULE	Std.Data.TreeSet.Raw.DecidableEquiv	true	true	false	all
+MODULE	Std.Data.TreeSet.Raw	true	true	false	all
+MODULE	Std.Tactic.Do	true	true	false	all
+MODULE	Std.Data.String.ToNat	true	true	false	all
+MODULE	Std.Data.String.ToInt	true	true	false	all
+MODULE	Std.Data.String	true	true	false	all
+MODULE	Std.Data	true	true	false	all
+MODULE	Std.Sync.CancellationToken	true	true	false	all
+MODULE	Std.Sync.CancellationContext	true	true	false	all
+MODULE	Std.Async.ContextAsync	true	true	false	all
+MODULE	Std.Async.Watchdog	true	true	false	all
+MODULE	Std.Async.TCP	true	true	false	all
+MODULE	Std.Async.UDP	true	true	false	all
+MODULE	Std.Async.DNS	true	true	false	all
+MODULE	Std.Async.Process	true	true	false	all
+MODULE	Std.Async.System	true	true	false	all
+MODULE	Std.Async.Signal	true	true	false	all
+MODULE	Std.Async.IO	true	true	false	all
+MODULE	Std.Async	true	true	false	all
+MODULE	Std.Sync.Semaphore	true	true	false	all
+MODULE	Std.Http.Internal.Char	true	true	false	all
+MODULE	Std.Http.Internal.ChunkedBuffer	true	true	false	all
+MODULE	Std.Http.Internal.LowerCase	true	true	false	all
+MODULE	Std.Http.Internal.MultiMap	true	true	false	all
+MODULE	Std.Http.Data.Version	true	true	false	all
+MODULE	Std.Http.Internal.Encode	true	true	false	all
+MODULE	Std.Http.Internal.String	true	true	false	all
+MODULE	Std.Http.Internal	true	true	false	all
+MODULE	Std.Http.Data.Method	true	true	false	all
+MODULE	Std.Http.Data.Extensions	true	true	false	all
+MODULE	Std.Http.Data.URI.Encoding	true	true	false	all
+MODULE	Std.Http.Data.URI.Basic	true	true	false	all
+MODULE	Std.Http.Data.URI.Config	true	true	false	all
+MODULE	Std.Http.Data.URI.Parser	true	true	false	all
+MODULE	Std.Http.Data.URI	true	true	false	all
+MODULE	Std.Http.Data.Headers.Name	true	true	false	all
+MODULE	Std.Http.Data.Headers.Value	true	true	false	all
+MODULE	Std.Http.Data.Headers.Basic	true	true	false	all
+MODULE	Std.Http.Data.Headers	true	true	false	all
+MODULE	Std.Http.Data.Request	true	true	false	all
+MODULE	Std.Http.Data.Status	true	true	false	all
+MODULE	Std.Http.Data.Response	true	true	false	all
+MODULE	Std.Http.Data.Chunk	true	true	false	all
+MODULE	Std.Http.Data.Body.Length	true	true	false	all
+MODULE	Std.Http.Data.Body.Basic	true	true	false	all
+MODULE	Std.Http.Data.Body.Replayable	true	true	false	all
+MODULE	Std.Http.Data.Body.Any	true	true	false	all
+MODULE	Std.Sync.Channel	true	true	false	all
+MODULE	Std.Sync.RecursiveMutex	true	true	false	all
+MODULE	Std.Sync.Barrier	true	true	false	all
+MODULE	Std.Sync.SharedMutex	true	true	false	all
+MODULE	Std.Sync.Notify	true	true	false	all
+MODULE	Std.Sync.Broadcast	true	true	false	all
+MODULE	Std.Sync.StreamMap	true	true	false	all
+MODULE	Std.Sync	true	true	false	all
+MODULE	Std.Http.Data.Body.Stream	true	true	false	all
+MODULE	Std.Http.Data.Body.Empty	true	true	false	all
+MODULE	Std.Http.Data.Body.Full	true	true	false	all
+MODULE	Std.Http.Data.Body	true	true	false	all
+MODULE	Std.Http.Data	true	true	false	all
+MODULE	Std.Http.Protocol.H1.Config	true	true	false	all
+MODULE	Std.Http.Protocol.H1.Parser	true	true	false	all
+MODULE	Std.Http.Protocol.H1.Message	true	true	false	all
+MODULE	Std.Http.Protocol.H1.Error	true	true	false	all
+MODULE	Std.Http.Protocol.H1.Reader	true	true	false	all
+MODULE	Std.Http.Protocol.H1.Writer	true	true	false	all
+MODULE	Std.Http.Protocol.H1.Event	true	true	false	all
+MODULE	Std.Http.Protocol.H1.Redirect	true	true	false	all
+MODULE	Std.Http.Protocol.H1	true	true	false	all
+MODULE	Std.Http.Server.Config	true	true	false	all
+MODULE	Std.Http.Server.Handler	true	true	false	all
+MODULE	Std.Http.Transport	true	true	false	all
+MODULE	Std.Http.Transport.Outbox	true	true	false	all
+MODULE	Std.Http.Server.Connection	true	true	false	all
+MODULE	Std.Http.Server	true	true	false	all
+MODULE	Std.Http.Test.Helpers	true	true	false	all
+MODULE	Std.Http	true	true	false	all
+MODULE	Lean.Util.ProfilerServer	true	true	false	all
+MODULE	Lean.Elab.Frontend	true	true	false	all
+MODULE	Lean.Meta.NatTable	true	true	false	all
+MODULE	Lean.Meta.Constructions.CtorElim	true	true	false	all
+MODULE	Lean.Meta.Constructions.NoConfusion	true	true	false	all
+MODULE	Lean.Meta.Constructions.RecOn	true	true	false	all
+MODULE	Lean.Meta.Constructions.BRecOn	true	true	false	all
+MODULE	Lean.Meta.Constructions.CasesOnSameCtor	true	true	false	all
+MODULE	Lean.Meta.Constructions.SparseCasesOnEq	true	true	false	all
+MODULE	Lean.Meta.Constructions	true	true	false	all
+MODULE	Lean.Meta.SizeOf	true	true	false	all
+MODULE	Lean.Meta.MkIffOfInductiveProp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Rewrite	true	true	false	all
+MODULE	Lean.Elab.Tactic.Rewrite	true	true	false	all
+MODULE	Lean.Elab.Coinductive	true	true	false	all
+MODULE	Lean.Elab.ComputedFields	true	true	false	all
+MODULE	Lean.Elab.MutualInductive	true	true	false	all
+MODULE	Lean.Elab.Declaration	true	true	false	all
+MODULE	Lean.Meta.Tactic.FunIndInfo	true	true	false	all
+MODULE	Lean.Meta.Tactic.FunIndCollect	true	true	false	all
+MODULE	Lean.Elab.Tactic.Induction	true	true	false	all
+MODULE	Lean.Elab.Tactic.Generalize	true	true	false	all
+MODULE	Lean.Elab.Tactic.Injection	true	true	false	all
+MODULE	Lean.Elab.Tactic.Match	true	true	false	all
+MODULE	Lean.Elab.Tactic.Rwa	true	true	false	all
+MODULE	Lean.Elab.AuxDef	true	true	false	all
+MODULE	Lean.Elab.Do.ForwardSyntax	true	true	false	all
+MODULE	Lean.Elab.Quotation	true	true	false	all
+MODULE	Lean.Elab.Do.PatternVar	true	true	false	all
+MODULE	Lean.Elab.Do.InferControlInfo	true	true	false	all
+MODULE	Lean.Meta.ProdN	true	true	false	all
+MODULE	Lean.Elab.Do.Basic	true	true	false	all
+MODULE	Lean.Elab.ElabRules	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Annotated	true	true	false	all
+MODULE	Lean.LibrarySuggestions.Basic	true	true	false	all
+MODULE	Lean.Elab.Tactic.SimpTrace	true	true	false	all
+MODULE	Lean.Elab.Tactic.Simproc	true	true	false	all
+MODULE	Lean.Meta.Sym.AlphaShareCommon	true	true	false	all
+MODULE	Lean.Meta.Sym.SymM	true	true	false	all
+MODULE	Lean.Meta.Sym.AlphaShareBuilder	true	true	false	all
+MODULE	Lean.Meta.Sym.ReplaceS	true	true	false	all
+MODULE	Lean.Meta.Sym.LooseBVarsS	true	true	false	all
+MODULE	Lean.Meta.Sym.InstantiateS	true	true	false	all
+MODULE	Lean.Meta.Sym.AbstractS	true	true	false	all
+MODULE	Lean.Meta.Sym.InstantiateMVarsS	true	true	false	all
+MODULE	Lean.Meta.Sym.IsClass	true	true	false	all
+MODULE	Lean.Meta.Sym.MaxFVar	true	true	false	all
+MODULE	Lean.Meta.Sym.OccursCheck	true	true	false	all
+MODULE	Lean.Meta.Sym.Util	true	true	false	all
+MODULE	Lean.Meta.Sym.Eta	true	true	false	all
+MODULE	Lean.Meta.Sym.ProofInstInfo	true	true	false	all
+MODULE	Lean.Meta.Sym.LitValues	true	true	false	all
+MODULE	Lean.Meta.Sym.Offset	true	true	false	all
+MODULE	Lean.Meta.Sym.Pattern	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.SimpM	true	true	false	all
+MODULE	Lean.Meta.Sym.InferType	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Result	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.CongrInfo	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.App	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.DiscrTree	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.CbvSimproc	true	true	false	all
+MODULE	Lean.Elab.Tactic.CbvSimproc	true	true	false	all
+MODULE	Lean.Elab.Do.Control	true	true	false	all
+MODULE	Lean.Elab.Do.Legacy	true	true	false	all
+MODULE	Lean.Elab.Do.Switch	true	true	false	all
+MODULE	Lean.Elab.Do	true	true	false	all
+MODULE	Lean.Elab.Tactic.RenameInaccessibles	true	true	false	all
+MODULE	Lean.Elab.Tactic.BuiltinTactic	true	true	false	all
+MODULE	Lean.Elab.Tactic.Split	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Basic	true	true	false	all
+MODULE	Lean.Meta.Tactic.Congr	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Congr	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Rewrite	true	true	false	all
+MODULE	Lean.Elab.Tactic.Change	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Change	true	true	false	all
+MODULE	Lean.Meta.Tactic.Lets	true	true	false	all
+MODULE	Lean.Elab.Tactic.Lets	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Lets	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Simp	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Pattern	true	true	false	all
+MODULE	Lean.Elab.Tactic.Delta	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Delta	true	true	false	all
+MODULE	Lean.Meta.Tactic.Unfold	true	true	false	all
+MODULE	Lean.Elab.Tactic.Unfold	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Unfold	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.Opaque	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Simproc	true	true	false	all
+MODULE	Lean.Meta.DiscrTree	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Theorems	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Discharger	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Rewrite	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.TheoremsLookup	true	true	false	all
+MODULE	Lean.Meta.Sym.Reduce	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.ControlFlow	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Forall	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.CbvEvalExt	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.ControlFlow	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.BuiltinCbvSimprocs.Core	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.BuiltinCbvSimprocs.Array	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.BuiltinCbvSimprocs.String	true	true	false	all
+MODULE	Lean.Meta.Sym.ObjectPtr	true	true	false	all
+MODULE	Lean.Meta.Sym.Intro	true	true	false	all
+MODULE	Lean.Meta.Sym.LiftLet	true	true	false	all
+MODULE	Lean.Meta.Sym.LetToHave	true	true	false	all
+MODULE	Lean.Meta.Sym.Apply	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Lambda	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Have	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Main	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Goal	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Debug	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.EvalGround	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Telescope	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Attr	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Variant	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.RegisterCommand	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.Types	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.Poly	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.EvalNum	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.SafePoly	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.MonadCanon	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.MonadRing	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.MonadSemiring	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.Functions	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.MonadVar	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.DenoteExpr	true	true	false	all
+MODULE	Lean.Meta.Sym.SynthInstance	true	true	false	all
+MODULE	Lean.Meta.Sym.Canon	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.Insts	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.Classify	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.VarRename	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.VarRename	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.ToExpr	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.Kronecker	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.Norm	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Arith	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Reduce	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.NNF	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp.Prenex	true	true	false	all
+MODULE	Lean.Meta.Sym.Simp	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.DSimpM	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.Result	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.DSimproc	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.App	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.Lambda	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.Forall	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.Let	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.Main	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.Reduce	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.Rewrite	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.Variant	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp.EvalGround	true	true	false	all
+MODULE	Lean.Meta.Sym.DSimp	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith.Reify	true	true	false	all
+MODULE	Lean.Meta.Sym.Arith	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Theorems	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Extension	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.EMatchTheorem	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Injective	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Cases	true	true	false	all
+MODULE	Lean.Meta.Tactic.Ext	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.ExtAttr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Homo	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Attr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.CheckResult	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.MarkAccessible	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Proj	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.ForallAnd	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.SynthInstance	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.RingM	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.RingId	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.LinearM	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Var	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.StructId	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.IsRelevant	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Beta	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.MatchDiscrOnly	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.MarkNestedSubsingletons	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Simp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.ProveEq	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Proof	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.PropagatorAttr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.MatchCond	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.PropagateInj	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Internalize	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Anchor	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.EqResolution	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.ForallProp	true	true	false	all
+MODULE	Lean.Meta.CtorIdxHInj	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.CtorIdx	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Action	true	true	false	all
+MODULE	Lean.Meta.Match.MatcherApp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.CasesMatch	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Injection	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Inv	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.DenoteExpr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.PP	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Reify	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.ModelUtil	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Model	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.PP	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Seq	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.DenoteExpr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.PP	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.CastLike	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Model	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.PP	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Ctor	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Core	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Intro	true	true	false	all
+MODULE	Lean.Util.ParamMinimizer	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.EMatch	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.EMatchTheoremParam	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.EMatchTheoremPtr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.EMatchAction	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Split	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Finish	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Solve	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.FieldNormNum	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Simproc	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.SimpUtil	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.NormSymProcs	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.NormSym	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Normalizer	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.LawfulEqCmp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.ReflCmp	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.EMatchDiagnostics	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Main	true	true	false	all
+MODULE	Lean.Meta.Sym.Grind	true	true	false	all
+MODULE	Lean.Meta.Sym	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv.Main	true	true	false	all
+MODULE	Lean.Meta.Tactic.Cbv	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv.Cbv	true	true	false	all
+MODULE	Lean.Elab.Tactic.Conv	true	true	false	all
+MODULE	Lean.Elab.Tactic.Meta	true	true	false	all
+MODULE	Lean.Elab.Calc	true	true	false	all
+MODULE	Lean.Elab.Tactic.Calc	true	true	false	all
+MODULE	Lean.Elab.Tactic.Congr	true	true	false	all
+MODULE	Lean.Elab.Tactic.Guard	true	true	false	all
+MODULE	Lean.Elab.Tactic.RCases	true	true	false	all
+MODULE	Lean.Meta.Tactic.Repeat	true	true	false	all
+MODULE	Lean.Elab.Tactic.Repeat	true	true	false	all
+MODULE	Lean.Elab.Tactic.Ext	true	true	false	all
+MODULE	Lean.Elab.Tactic.FalseOrByContra	true	true	false	all
+MODULE	Lean.Meta.Canonicalizer	true	true	false	all
+MODULE	Lean.Elab.Tactic.Omega.OmegaM	true	true	false	all
+MODULE	Lean.Elab.Tactic.Omega.MinNatAbs	true	true	false	all
+MODULE	Lean.Elab.Tactic.Omega.Core	true	true	false	all
+MODULE	Lean.Elab.Tactic.Omega.Frontend	true	true	false	all
+MODULE	Lean.Elab.Tactic.Omega	true	true	false	all
+MODULE	Lean.Elab.Tactic.Simpa	true	true	false	all
+MODULE	Lean.Meta.Tactic.NormCast	true	true	false	all
+MODULE	Lean.Elab.Tactic.NormCast	true	true	false	all
+MODULE	Lean.Meta.Tactic.Symm	true	true	false	all
+MODULE	Lean.Elab.Tactic.Symm	true	true	false	all
+MODULE	Lean.LabelAttribute	true	true	false	all
+MODULE	Lean.Meta.Iterator	true	true	false	all
+MODULE	Lean.Meta.Tactic.IndependentOf	true	true	false	all
+MODULE	Lean.Meta.Tactic.Backtrack	true	true	false	all
+MODULE	Lean.Meta.Tactic.SolveByElim	true	true	false	all
+MODULE	Lean.Elab.Tactic.SolveByElim	true	true	false	all
+MODULE	Lean.Meta.LazyDiscrTree	true	true	false	all
+MODULE	Lean.Util.Heartbeats	true	true	false	all
+MODULE	Lean.Meta.Tactic.LibrarySearch	true	true	false	all
+MODULE	Lean.Elab.Tactic.LibrarySearch	true	true	false	all
+MODULE	Lean.Elab.Tactic.ShowTerm	true	true	false	all
+MODULE	Lean.Meta.Tactic.Rfl	true	true	false	all
+MODULE	Lean.Elab.Tactic.Rfl	true	true	false	all
+MODULE	Lean.Meta.Tactic.Rewrites	true	true	false	all
+MODULE	Lean.Elab.Tactic.Rewrites	true	true	false	all
+MODULE	Lean.Elab.Tactic.DiscrTreeKey	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Basic	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Syntax	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Attr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.BVDecide.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.TacticContext	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.Hyp	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.EPR.Basic	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.Basic	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Reflect.Basic	true	true	false	all
+MODULE	Std.Sat.CNF.Literal	true	true	false	all
+MODULE	Std.Sat.CNF.Basic	true	true	false	all
+MODULE	Std.Sat.CNF.Sat	true	true	false	all
+MODULE	Std.Sat.CNF.Entails	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal.Basic	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal.Add	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal.Delete	true	true	false	all
+MODULE	Std.Sat.CNF.Relabel	true	true	false	all
+MODULE	Std.Sat.CNF.Unit	true	true	false	all
+MODULE	Std.Sat.CNF.SpecLemmas	true	true	false	all
+MODULE	Std.Sat.CNF.Negation	true	true	false	all
+MODULE	Std.Sat.CNF.Redundancy	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal.Assignment	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal.Rup	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal.Empty	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal.Rat	true	true	false	all
+MODULE	Std.Sat.CNF.RelabelFin	true	true	false	all
+MODULE	Std.Sat.CNF.Dimacs	true	true	false	all
+MODULE	Std.Sat.CNF	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Actions	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal.Checker	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Checker	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Parser	true	true	false	all
+MODULE	Std.Sat.AIG.Basic	true	true	false	all
+MODULE	Std.Sat.AIG.LawfulOperator	true	true	false	all
+MODULE	Std.Sat.AIG.Lemmas	true	true	false	all
+MODULE	Std.Sat.AIG.Cached	true	true	false	all
+MODULE	Std.Sat.AIG.CachedLemmas	true	true	false	all
+MODULE	Std.Sat.AIG.CachedGates	true	true	false	all
+MODULE	Std.Sat.AIG.CachedGatesLemmas	true	true	false	all
+MODULE	Std.Sat.AIG.RefVec	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.GetLsbD	true	true	false	all
+MODULE	Std.Sat.AIG.LawfulVecOperator	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Var	true	true	false	all
+MODULE	Std.Sat.AIG.If	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.ShiftRight	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Append	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Replicate	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Extract	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.RotateLeft	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.RotateRight	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Add	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.ShiftLeft	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Const	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Mul	true	true	false	all
+MODULE	Std.Sat.AIG.RefVecOperator.Map	true	true	false	all
+MODULE	Std.Sat.AIG.RefVecOperator.Zip	true	true	false	all
+MODULE	Std.Sat.AIG.RefVecOperator.Fold	true	true	false	all
+MODULE	Std.Sat.AIG.RefVecOperator	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Not	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Neg	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Sub	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Eq	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Carry	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Ult	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.ZeroExtend	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Udiv	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Umod	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Reverse	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Clz	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Operations.Cpop	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Expr	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Pred	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl.Substructure	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Impl	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Basic	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Var	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.ShiftRight	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Append	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Replicate	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Extract	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.RotateLeft	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.RotateRight	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Add	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.ShiftLeft	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Const	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Mul	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Not	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Neg	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Sub	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.ZeroExtend	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Eq	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Carry	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Ult	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.GetLsbD	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Normalize.Bool	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Normalize.Canonicalize	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Normalize.BitVec	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Udiv	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Umod	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Reverse	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Clz	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Cpop	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Expr	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Pred	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.BVExpr	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.EfficientEval	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast.Substitute	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Bitblast	true	true	false	all
+MODULE	Std.Sat.AIG.CNF	true	true	false	all
+MODULE	Std.Sat.AIG.Relabel	true	true	false	all
+MODULE	Std.Sat.AIG.RelabelNat	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Reflect	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Reflect.ReifiedBVExpr	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Reflect.ReifiedBVPred	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Reflect.ReifiedBVLogical	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Reflect.ReifiedLemmas	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Reflect.Reify	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Reflect.SatAtBVLogical	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Reflect	true	true	false	all
+MODULE	Std.Tactic.BVDecide.EPR.BitVec	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Normalize.Prop	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.TypeAnalysis	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.ApplyControlFlow	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.Structures	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.IntToBitVec	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.Enums	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Counterexample	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.LRAT.Trim	true	true	false	all
+MODULE	Lean.Cadical.Internal	true	true	false	all
+MODULE	Lean.Cadical.Basic	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.External	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.LRAT.Cert	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Basic	true	true	false	all
+MODULE	Lean.Meta.Native	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Bitblast	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.EPR.PolarityVisitor	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.EPR.InstSets	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Cegar.Basic	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Cegar.BitVec	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Cegar.Function	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Normalize.Equal	true	true	false	all
+MODULE	Std.Tactic.BVDecide.Normalize	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.Simproc	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.Rewrite	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.AndFlatten	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.EmbeddedConstraint	true	true	false	all
+MODULE	Lean.Meta.Tactic.AC.Main	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.AC	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.ShortCircuit	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.Reduction	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize.CollectHyps	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.EPR.BitVec	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.EPR.SortInference	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.EPR.Pass	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Normalize	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Cegar.Subsolver	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Cegar.Epr	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Cegar.Lemmas	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover.Cegar	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Main	true	true	false	all
+MODULE	Lean.Elab.Tactic.BVDecide	true	true	false	all
+MODULE	Lean.Elab.Tactic.BoolToPropSimps	true	true	false	all
+MODULE	Lean.Elab.Tactic.Classical	true	true	false	all
+MODULE	Lean.Elab.Tactic.Impossible	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Basic	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Config	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Anchor	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Param	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.CollectParams	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Parser	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Main	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.SearchM	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Nat	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Var	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Diseq	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.ProofUtil	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.NonCommRingM	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.SemiringM	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.NonCommSemiringM	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.Reify	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.SafePoly	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.CommRing	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.VarRename	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Proof	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Norm	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.DvdCnstr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.LeCnstr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.EqCnstr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Inv	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.ReorderVars	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Search	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.SearchM	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Den	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.ToExpr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.VarRename	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.DenoteExpr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.OfNatModule	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Proof	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.IneqCnstr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Search	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.Proof	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.Inv	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.EqCnstr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.ToExpr	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.VarRename	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Proof	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Inv	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Eq	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Filter	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Filter	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.ShowState	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.BuiltinTactic	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Have	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Trace	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Lint	true	true	false	all
+MODULE	Std.Sat.AIG	true	true	false	all
+MODULE	Std.Sat	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT.Internal	true	true	false	all
+MODULE	Std.Tactic.BVDecide.LRAT	true	true	false	all
+MODULE	Std.Tactic.BVDecide.EPR	true	true	false	all
+MODULE	Std.Tactic.BVDecide	true	true	false	all
+MODULE	Std.Tactic	true	true	false	all
+MODULE	Std.Internal.ForIn.Lemmas	true	true	false	all
+MODULE	Std.Internal.ForIn	true	true	false	all
+MODULE	Std.Internal.Order.Basic	true	true	false	all
+MODULE	Std.Internal.Order.Lemmas	true	true	false	all
+MODULE	Std.Internal.Order.OfProp	true	true	false	all
+MODULE	Std.Internal.Order.Prop	true	true	false	all
+MODULE	Std.Internal.Order.Product	true	true	false	all
+MODULE	Std.Internal.Order.PreservesSup	true	true	false	all
+MODULE	Std.Internal.Order.Heyting	true	true	false	all
+MODULE	Std.Internal.Order.PredTrans	true	true	false	all
+MODULE	Std.Internal.Order.FrameClosure	true	true	false	all
+MODULE	Std.Internal.Order.Automation	true	true	false	all
+MODULE	Std.Internal.Order.Instances	true	true	false	all
+MODULE	Std.Internal.Order	true	true	false	all
+MODULE	Std.Internal	true	true	false	all
+MODULE	Std.WP.Assertion	true	true	false	all
+MODULE	Std.WP.Basic	true	true	false	all
+MODULE	Std.WP.EStack	true	true	false	all
+MODULE	Std.WP.Triple.Basic	true	true	false	all
+MODULE	Std.WP.Monad.Basic	true	true	false	all
+MODULE	Std.WP.Triple.Monad	true	true	false	all
+MODULE	Std.WP.Monad.Instances	true	true	false	all
+MODULE	Std.WP.Monad.Sound	true	true	false	all
+MODULE	Std.WP.Conjunctive	true	true	false	all
+MODULE	Std.WP.Monad.Conjunctive	true	true	false	all
+MODULE	Std.WP.Frame	true	true	false	all
+MODULE	Std.WP.Monad.Frame	true	true	false	all
+MODULE	Std.WP.Monad.Lemmas	true	true	false	all
+MODULE	Std.WP.Monad	true	true	false	all
+MODULE	Std.WP.Triple.SpecLemmas	true	true	false	all
+MODULE	Std.WP.Automation	true	true	false	all
+MODULE	Std.WP.EPostSlot	true	true	false	all
+MODULE	Std.WP.Triple.Conjunctive	true	true	false	all
+MODULE	Std.WP.Triple	true	true	false	all
+MODULE	Std.WP.Gadget.Assert	true	true	false	all
+MODULE	Std.WP.Gadget.ForIn	true	true	false	all
+MODULE	Std.WP	true	true	false	all
+MODULE	Std	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.LintExceptions	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.SimprocDSL	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Sym	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Rewrite	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.DSimprocDSL	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.DSimp	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Cbv	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.LiftLet	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.LetToHave	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.SimprocDSLBuiltin	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.WithGrindTacticM	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.RegisterSymSimp	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.DSimprocDSLBuiltin	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.RegisterSymDSimp	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.BVDecide	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind.Norm	true	true	false	all
+MODULE	Lean.Elab.Tactic.Grind	true	true	false	all
+MODULE	Lean.Meta.Tactic.Try.Collect	true	true	false	all
+MODULE	Lean.Meta.Tactic.Try	true	true	false	all
+MODULE	Lean.Elab.Task	true	true	false	all
+MODULE	Lean.Elab.Parallel	true	true	false	all
+MODULE	Lean.Elab.Tactic.Try	true	true	false	all
+MODULE	Lean.Linter.Basic	true	true	false	all
+MODULE	Lean.Elab.Tactic.AutoTry	true	true	false	all
+MODULE	Lean.Elab.Tactic.AsAuxLemma	true	true	false	all
+MODULE	Lean.Elab.Tactic.TreeTacAttr	true	true	false	all
+MODULE	Lean.Elab.Tactic.ExposeNames	true	true	false	all
+MODULE	Lean.Elab.Tactic.SimpArith	true	true	false	all
+MODULE	Lean.Elab.Tactic.Show	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.MGoal	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Delab	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Basic	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Focus	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Clear	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Intro	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Revert	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Exact	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Assumption	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Pure	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Frame	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.LeftRight	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Constructor	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.RenameI	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Specialize	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Cases	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Exfalso	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Have	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode.Refine	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ProofMode	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.Syntax	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.ConjunctivePre	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.Attr	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.Contract	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.LetElim	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.Spec	true	true	false	all
+MODULE	Lean.Meta.Match.Rewrite	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.VCGen.Split	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.VCGen.Basic	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.VCGen.SuggestInvariant	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do.VCGen	true	true	false	all
+MODULE	Lean.Elab.Tactic.Do	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.Reduce	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.SpecDB	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.WPApp	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.FrameProc	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.RIntroAttr	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.Context	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.Util	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.ExcessArgsFrame	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.RuleConstruction	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.LatticeOp	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.RuleCache	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.Entails	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.JoinPoint	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.BinderName	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.Solve	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.Driver	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.SimpAttr	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.FrameProcAttr	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen.Frontend	true	true	false	all
+MODULE	Lean.Elab.Tactic.VCGen	true	true	false	all
+MODULE	Lean.Elab.Tactic.Decide	true	true	false	all
+MODULE	Lean.Meta.Tactic.AC	true	true	false	all
+MODULE	Lean.Meta.Tactic.FunInd	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Ext	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Propagate	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.PropagateChar	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.BitVec	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.OrHull	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Main	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.Internalize	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.Action	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing.Power	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.CommRing	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.PropagateEq	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Internalize	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Inv	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.MBTC	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.MBTC	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear.Action	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Linear	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.MBTC	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat.Action	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Cutsat	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Propagate	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith.Model	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Arith	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Lookahead	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Var	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Internalize	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC.Action	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.AC	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Order.Types	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Order.OrderM	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Order.StructId	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Order.Util	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Order.Proof	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Order.Assert	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Order.Internalize	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Order	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.Homomorphism	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.RegisterCommand	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind.BVDecide	true	true	false	all
+MODULE	Lean.Meta.Tactic.Grind	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.LRAT	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.Prover	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide.EPR	true	true	false	all
+MODULE	Lean.Meta.Tactic.BVDecide	true	true	false	all
+MODULE	Lean.Meta.Tactic.Epr	true	true	false	all
+MODULE	Lean.Meta.Tactic	true	true	false	all
+MODULE	Lean.Elab.Tactic.Cbv	true	true	false	all
+MODULE	Lean.Elab.Tactic.Epr	true	true	false	all
+MODULE	Lean.Elab.Tactic	true	true	false	all
+MODULE	Lean.Elab.StructInstHint	true	true	false	all
+MODULE	Lean.Elab.StructInst	true	true	false	all
+MODULE	Lean.Elab.Inductive	true	true	false	all
+MODULE	Lean.Elab.Structure	true	true	false	all
+MODULE	Lean.Elab.Print	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.WF	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.Eqns	true	true	false	all
+MODULE	Lean.Elab.PreDefinition.EqUnfold	true	true	false	all
+MODULE	Lean.Elab.PreDefinition	true	true	false	all
+MODULE	Lean.Elab.Deriving.Util	true	true	false	all
+MODULE	Lean.Elab.Deriving.Inhabited	true	true	false	all
+MODULE	Lean.Elab.Deriving.Nonempty	true	true	false	all
+MODULE	Lean.Elab.Deriving.TypeName	true	true	false	all
+MODULE	Lean.Elab.Deriving.BEq	true	true	false	all
+MODULE	Lean.Meta.Inductive	true	true	false	all
+MODULE	Lean.Elab.Deriving.DecEq	true	true	false	all
+MODULE	Lean.Elab.Deriving.Repr	true	true	false	all
+MODULE	Lean.Elab.Deriving.FromToJson	true	true	false	all
+MODULE	Lean.Elab.Deriving.SizeOf	true	true	false	all
+MODULE	Lean.Elab.Deriving.Hashable	true	true	false	all
+MODULE	Lean.Elab.Deriving.Ord	true	true	false	all
+MODULE	Lean.Elab.Deriving.ToExpr	true	true	false	all
+MODULE	Lean.Elab.Deriving.ReflBEq	true	true	false	all
+MODULE	Lean.Elab.Deriving.LawfulBEq	true	true	false	all
+MODULE	Lean.Elab.Deriving	true	true	false	all
+MODULE	Lean.Elab.Extra	true	true	false	all
+MODULE	Lean.Elab.GenInjective	true	true	false	all
+MODULE	Lean.Elab.DeprecatedSyntax	true	true	false	all
+MODULE	Lean.Elab.Macro	true	true	false	all
+MODULE	Lean.Elab.Notation	true	true	false	all
+MODULE	Lean.Elab.Mixfix	true	true	false	all
+MODULE	Lean.Elab.MacroRules	true	true	false	all
+MODULE	Lean.Elab.BuiltinCommand	true	true	false	all
+MODULE	Lean.Elab.AssertExists	true	true	false	all
+MODULE	Lean.Elab.Command.WithWeakNamespace	true	true	false	all
+MODULE	Lean.Elab.InheritDoc	true	true	false	all
+MODULE	Lean.Elab.ParseImportsFast	true	true	false	all
+MODULE	Lean.Elab.GuardMsgs	true	true	false	all
+MODULE	Lean.Meta.CheckTactic	true	true	false	all
+MODULE	Lean.Elab.CheckTactic	true	true	false	all
+MODULE	Lean.Elab.MatchExpr	true	true	false	all
+MODULE	Lean.Elab.Tactic.Doc	true	true	false	all
+MODULE	Lean.Elab.Time	true	true	false	all
+MODULE	Lean.Elab.RecommendedSpelling	true	true	false	all
+MODULE	Lean.Elab.Recall	true	true	false	all
+MODULE	Lean.Elab.InfoTrees	true	true	false	all
+MODULE	Lean.Elab.ErrorExplanation	true	true	false	all
+MODULE	Lean.Elab.DocString.Builtin.Parsing	true	true	false	all
+MODULE	Lean.Elab.DocString.Builtin.Scopes	true	true	false	all
+MODULE	Lean.Elab.DocString.Builtin.Postponed	true	true	false	all
+MODULE	Lean.Data.EditDistance	true	true	false	all
+MODULE	Lean.Elab.DocString.Builtin.Keywords	true	true	false	all
+MODULE	Lean.Elab.DocString.Builtin	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.Basic	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.Let	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.Match	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.MatchExpr	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.If	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.Jump	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.Forward	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.Misc	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.For	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.TryCatch	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo.Repeat	true	true	false	all
+MODULE	Lean.Elab.BuiltinDo	true	true	false	all
+MODULE	Lean.Idbg	true	true	false	all
+MODULE	Lean.Elab.Idbg	true	true	false	all
+MODULE	Lean.Elab.ConfigEval.Builtins	true	true	false	all
+MODULE	Lean.Elab.Tactic.Config	true	true	false	all
+MODULE	Lean.Elab	true	true	false	all
+MODULE	Lean.Meta.LevelDefEq	true	true	false	all
+MODULE	Lean.Meta.UnificationHint	true	true	false	all
+MODULE	Lean.Meta.ExprDefEq	true	true	false	all
+MODULE	Lean.Meta.Match.DiteTree	true	true	false	all
+MODULE	Lean.Meta.SplitSparseCasesOn	true	true	false	all
+MODULE	Lean.Meta.Match.MatchEqs	true	true	false	all
+MODULE	Lean.Meta.Match	true	true	false	all
+MODULE	Lean.Meta.ExprLens	true	true	false	all
+MODULE	Lean.Meta.ExprTraverse	true	true	false	all
+MODULE	Lean.Meta	true	true	false	all
+MODULE	Lean.Util.TestExtern	true	true	false	all
+MODULE	Lean.Util.FVarSubset	true	true	false	all
+MODULE	Lean.Util.Reprove	true	true	false	all
+MODULE	Lean.Util	true	true	false	all
+MODULE	Lean.Server.Completion.CompletionUtils	true	true	false	all
+MODULE	Lean.Data.FuzzyMatching	true	true	false	all
+MODULE	Lean.Server.Logging	true	true	false	all
+MODULE	Lean.Server.Watchdog	true	true	false	all
+MODULE	Lean.Server.FileWorker.ExampleHover	true	true	false	all
+MODULE	Lean.Server.GoTo	true	true	false	all
+MODULE	Lean.Server.FileWorker.InlayHints	true	true	false	all
+MODULE	Lean.Server.FileWorker.SemanticHighlighting	true	true	false	all
+MODULE	Lean.Server.FileWorker.SignatureHelp	true	true	false	all
+MODULE	Lean.Server.Completion.SyntheticCompletion	true	true	false	all
+MODULE	Lean.Server.Completion.CompletionInfoSelection	true	true	false	all
+MODULE	Lean.Server.Completion.CompletionResolution	true	true	false	all
+MODULE	Lean.Server.Completion.EligibleHeaderDecls	true	true	false	all
+MODULE	Lean.Server.Completion.CompletionCollectors	true	true	false	all
+MODULE	Lean.Server.Completion	true	true	false	all
+MODULE	Lean.Server.Completion.CompletionItemCompression	true	true	false	all
+MODULE	Lean.Widget.Diff	true	true	false	all
+MODULE	Lean.Server.FileWorker.RequestHandling	true	true	false	all
+MODULE	Lean.Server.FileWorker.WidgetRequests	true	true	false	all
+MODULE	Lean.Util.LakePath	true	true	false	all
+MODULE	Lean.Server.FileWorker.SetupFile	true	true	false	all
+MODULE	Lean.Server.Completion.ImportCompletion	true	true	false	all
+MODULE	Lean.Server.CodeActions.UnknownIdentifier	true	true	false	all
+MODULE	Lean.Server.FileWorker	true	true	false	all
+MODULE	Lean.Server.Rpc.Deriving	true	true	false	all
+MODULE	Lean.Server.Rpc	true	true	false	all
+MODULE	Lean.Server.Test.Cancel	true	true	false	all
+MODULE	Lean.Widget.Commands	true	true	false	all
+MODULE	Lean.Widget	true	true	false	all
+MODULE	Lean.Server.Test.Runner	true	true	false	all
+MODULE	Lean.Server.Test.Refs	true	true	false	all
+MODULE	Lean.Server.Test	true	true	false	all
+MODULE	Lean.Server.ProtocolOverview	true	true	false	all
+MODULE	Lean.Server.InfoUtils	true	true	false	all
+MODULE	Lean.Server	true	true	false	all
+MODULE	Lean.Linter.Builtin	true	true	false	all
+MODULE	Lean.Linter.CheckUnivs	true	true	false	all
+MODULE	Lean.Linter.CodeQuality.Frontend	true	true	false	all
+MODULE	Lean.Linter.CodeQuality	true	true	false	all
+MODULE	Lean.Linter.ConstructorAsVariable	true	true	false	all
+MODULE	Lean.Linter.DefProp	true	true	false	all
+MODULE	Lean.Linter.DocsOnAlt	true	true	false	all
+MODULE	Lean.Linter.Omit	true	true	false	all
+MODULE	Lean.Linter.List	true	true	false	all
+MODULE	Lean.Linter.Sets	true	true	false	all
+MODULE	Lean.Linter.UnusedSimpArgs	true	true	false	all
+MODULE	Lean.Linter.Coe	true	true	false	all
+MODULE	Lean.Linter.GlobalAttributeIn	true	true	false	all
+MODULE	Lean.Linter.EnvLinter.Basic	true	true	false	all
+MODULE	Lean.Linter.EnvLinter.Frontend	true	true	false	all
+MODULE	Lean.Linter.EnvLinter	true	true	false	all
+MODULE	Lean.Linter.Extra.DupNamespace	true	true	false	all
+MODULE	Lean.Linter.Extra.UnnecessarySeqFocus	true	true	false	all
+MODULE	Lean.Linter.Extra.UnreachableTactic	true	true	false	all
+MODULE	Lean.Linter.Extra.UnusedDecidableInType	true	true	false	all
+MODULE	Lean.Linter.Extra	true	true	false	all
+MODULE	Lean.Linter.TacticTypeCheck	true	true	false	all
+MODULE	Lean.Linter.InternalModule	true	true	false	all
+MODULE	Lean.Linter.CoreInternal	true	true	false	all
+MODULE	Lean.Linter	true	true	false	all
+MODULE	Lean.Replay	true	true	false	all
+MODULE	Lean.LibrarySuggestions.SymbolFrequency	true	true	false	all
+MODULE	Lean.LibrarySuggestions.MePo	true	true	false	all
+MODULE	Lean.LibrarySuggestions.SineQuaNon	true	true	false	all
+MODULE	Lean.LibrarySuggestions.Default	true	true	false	all
+MODULE	Lean.LibrarySuggestions	true	true	false	all
+MODULE	Lean.Compiler.LCNF.EmitUtil	true	true	false	all
+MODULE	Lean.Compiler.LCNF.EmitC	true	true	false	all
+MODULE	Lean.Shell	true	true	false	all
+MODULE	Lean.PostprocessTraces.Basic	true	true	false	all
+MODULE	Lean.PostprocessTraces.PostprocessTracesCommand	true	true	false	all
+MODULE	Lean.PostprocessTraces.StoredTraces	true	true	false	all
+MODULE	Lean.PostprocessTraces.Postprocessors	true	true	false	all
+MODULE	Lean.PostprocessTraces	true	true	false	all
+MODULE	Lean.Cadical	true	true	false	all
+MODULE	Lean	true	true	false	all
+CAT	attr
+CAT	binderPred
+CAT	command
+CAT	conv
+CAT	doElem
+CAT	grind
+CAT	grind_filter
+CAT	grind_mod
+CAT	grind_ref
+CAT	json
+CAT	level
+CAT	mcasesPat
+CAT	mintroPat
+CAT	mrefinePat
+CAT	mrevertPat
+CAT	prec
+CAT	prio
+CAT	rawStx
+CAT	rcasesPat
+CAT	rintroPat
+CAT	structInstFieldDecl
+CAT	stx
+CAT	sym_discharger
+CAT	sym_dsimp_field
+CAT	sym_dsimproc
+CAT	sym_simp_field
+CAT	sym_simproc
+CAT	tactic
+CAT	term
+CAT	vcgenDischarge
+TOKEN	!
+TOKEN	!=
+TOKEN	!~>
+TOKEN	#
+TOKEN	#[
+TOKEN	#check
+TOKEN	#check_assertions
+TOKEN	#check_failure
+TOKEN	#check_simp
+TOKEN	#check_tactic
+TOKEN	#check_tactic_failure
+TOKEN	#discr_tree_key
+TOKEN	#discr_tree_simp_key
+TOKEN	#dump_async_env_state
+TOKEN	#eval
+TOKEN	#eval!
+TOKEN	#exit
+TOKEN	#grind_lint
+TOKEN	#guard
+TOKEN	#guard_expr
+TOKEN	#guard_msgs
+TOKEN	#guard_panic
+TOKEN	#html
+TOKEN	#import_path
+TOKEN	#info_trees
+TOKEN	#print
+TOKEN	#reduce
+TOKEN	#show_deprecated_modules
+TOKEN	#synth
+TOKEN	#time
+TOKEN	#v[
+TOKEN	#version
+TOKEN	#where
+TOKEN	#widget
+TOKEN	#with_exporting
+TOKEN	$
+TOKEN	%
+TOKEN	%[
+TOKEN	&
+TOKEN	&&
+TOKEN	&&&
+TOKEN	(
+TOKEN	)
+TOKEN	*
+TOKEN	*...
+TOKEN	*...*
+TOKEN	*...<
+TOKEN	*...=
+TOKEN	*>
+TOKEN	+
+TOKEN	++
+TOKEN	,
+TOKEN	,*
+TOKEN	,*,?
+TOKEN	,+
+TOKEN	,+,?
+TOKEN	-
+TOKEN	->
+TOKEN	.
+TOKEN	.(
+TOKEN	..
+TOKEN	...
+TOKEN	...*
+TOKEN	...<
+TOKEN	...=
+TOKEN	.{
+TOKEN	/
+TOKEN	/-!
+TOKEN	/--
+TOKEN	//
+TOKEN	/\
+TOKEN	:
+TOKEN	::
+TOKEN	:=
+TOKEN	:=~
+TOKEN	:=ₐ
+TOKEN	:=ₛ
+TOKEN	:~
+TOKEN	:ₐ
+TOKEN	:ₛ
+TOKEN	;
+TOKEN	;*
+TOKEN	<
+TOKEN	<$>
+TOKEN	<&&>
+TOKEN	<&>
+TOKEN	<*
+TOKEN	<*>
+TOKEN	<+:
+TOKEN	<-
+TOKEN	<->
+TOKEN	<...
+TOKEN	<...*
+TOKEN	<...<
+TOKEN	<...=
+TOKEN	<:+
+TOKEN	<:+:
+TOKEN	<;>
+TOKEN	<<<
+TOKEN	<=
+TOKEN	<=<
+TOKEN	<|
+TOKEN	<|>
+TOKEN	<||>
+TOKEN	=
+TOKEN	=/=
+TOKEN	=<<
+TOKEN	==
+TOKEN	=>
+TOKEN	=?=
+TOKEN	=~
+TOKEN	=ₐ
+TOKEN	=ₛ
+TOKEN	>
+TOKEN	>=
+TOKEN	>=>
+TOKEN	>>
+TOKEN	>>=
+TOKEN	>>>
+TOKEN	?
+TOKEN	@
+TOKEN	@&
+TOKEN	@[
+TOKEN	EStack⟨
+TOKEN	Macro.trace[
+TOKEN	Prop
+TOKEN	Sort
+TOKEN	StateRefT
+TOKEN	Type
+TOKEN	[
+TOKEN	\
+TOKEN	\/
+TOKEN	]
+TOKEN	]'
+TOKEN	^
+TOKEN	^^
+TOKEN	^^^
+TOKEN	_
+TOKEN	`
+TOKEN	`(
+TOKEN	`(binderPred|
+TOKEN	`(conv|
+TOKEN	`(grind_filter|
+TOKEN	`(grind_mod|
+TOKEN	`(grind_ref|
+TOKEN	`(grind|
+TOKEN	`(json|
+TOKEN	`(mcasesPat|
+TOKEN	`(mintroPat|
+TOKEN	`(mrefinePat|
+TOKEN	`(mrevertPat|
+TOKEN	`(rawStx|
+TOKEN	`(rcasesPat|
+TOKEN	`(rintroPat|
+TOKEN	`(sym_discharger|
+TOKEN	`(sym_dsimp_field|
+TOKEN	`(sym_dsimproc|
+TOKEN	`(sym_simp_field|
+TOKEN	`(sym_simproc|
+TOKEN	`(tactic|
+TOKEN	`(vcgenDischarge|
+TOKEN	abbrev
+TOKEN	add_decl_doc
+TOKEN	assert!
+TOKEN	assert_not_exists
+TOKEN	assert_not_imported
+TOKEN	at
+TOKEN	attribute
+TOKEN	axiom
+TOKEN	bif
+TOKEN	binder_predicate
+TOKEN	binop%
+TOKEN	binop_lazy%
+TOKEN	binrel%
+TOKEN	binrel_no_prop%
+TOKEN	break
+TOKEN	builtin_cbv_simproc
+TOKEN	builtin_cbv_simproc_decl
+TOKEN	builtin_cbv_simproc_pattern%
+TOKEN	builtin_dsimproc
+TOKEN	builtin_dsimproc_decl
+TOKEN	builtin_grind_propagator
+TOKEN	builtin_initialize
+TOKEN	builtin_simproc
+TOKEN	builtin_simproc_decl
+TOKEN	builtin_simproc_pattern%
+TOKEN	by
+TOKEN	by?
+TOKEN	by_elab
+TOKEN	calc
+TOKEN	catch
+TOKEN	cbv_eval
+TOKEN	cbv_simproc
+TOKEN	cbv_simproc_decl
+TOKEN	cbv_simproc_pattern%
+TOKEN	class
+TOKEN	clear%
+TOKEN	coinductive
+TOKEN	coinductive_fixpoint
+TOKEN	continue
+TOKEN	contract_eposts%
+TOKEN	date(
+TOKEN	datespec(
+TOKEN	datetime(
+TOKEN	dbg_trace
+TOKEN	debug_assert!
+TOKEN	decl_name%
+TOKEN	declare_bitwise_int_theorems
+TOKEN	declare_bitwise_uint_theorems
+TOKEN	declare_command_config_elab
+TOKEN	declare_command_config_elab_legacy
+TOKEN	declare_config_elab
+TOKEN	declare_config_elab_legacy
+TOKEN	declare_core_config_elab
+TOKEN	declare_decidable_int_quantifiers
+TOKEN	declare_decidable_uint_quantifiers
+TOKEN	declare_eval_bin
+TOKEN	declare_eval_bin_bitwise
+TOKEN	declare_eval_bin_bool_pred
+TOKEN	declare_int_theorems
+TOKEN	declare_simp_like_tactic
+TOKEN	declare_sint_simprocs
+TOKEN	declare_syntax_cat
+TOKEN	declare_term_config_elab
+TOKEN	declare_uint_simprocs
+TOKEN	declare_uint_theorems
+TOKEN	decreasing_by
+TOKEN	def
+TOKEN	def_eval_config_item
+TOKEN	default_or_ofNonempty%
+TOKEN	deprecated_module
+TOKEN	deprecated_syntax
+TOKEN	deriving
+TOKEN	do
+TOKEN	docs_to_verso
+TOKEN	dsimproc
+TOKEN	dsimproc_decl
+TOKEN	elab
+TOKEN	elabToSyntax%
+TOKEN	elab_rules
+TOKEN	elab_stx_quot
+TOKEN	else
+TOKEN	end
+TOKEN	ensure_expected_type%
+TOKEN	ensure_type_of%
+TOKEN	estack⟨
+TOKEN	eval_prec
+TOKEN	eval_prio
+TOKEN	exact?%
+TOKEN	example
+TOKEN	exists
+TOKEN	export
+TOKEN	extends
+TOKEN	f!
+TOKEN	finally
+TOKEN	for
+TOKEN	for_in%
+TOKEN	for_in'%
+TOKEN	forall
+TOKEN	from
+TOKEN	fun
+TOKEN	gen_injective_theorems%
+TOKEN	generalizing
+TOKEN	grind_annotated
+TOKEN	grind_pattern
+TOKEN	grind_propagator
+TOKEN	have
+TOKEN	haveI
+TOKEN	hiding
+TOKEN	html%
+TOKEN	idbg
+TOKEN	if
+TOKEN	import
+TOKEN	in
+TOKEN	include
+TOKEN	include_str
+TOKEN	inductive
+TOKEN	inductive_fixpoint
+TOKEN	inferInstanceAs
+TOKEN	infix
+TOKEN	infixl
+TOKEN	infixr
+TOKEN	init_grind_norm
+TOKEN	init_quot
+TOKEN	initialize
+TOKEN	instance
+TOKEN	json%
+TOKEN	leading_parser
+TOKEN	leftact%
+TOKEN	let
+TOKEN	letI
+TOKEN	let_delayed
+TOKEN	let_expr
+TOKEN	let_fun
+TOKEN	let_mvar%
+TOKEN	let_tmp
+TOKEN	let_λ
+TOKEN	local
+TOKEN	logNamedError
+TOKEN	logNamedErrorAt
+TOKEN	logNamedWarning
+TOKEN	logNamedWarningAt
+TOKEN	m!
+TOKEN	macro
+TOKEN	macro_rules
+TOKEN	match
+TOKEN	match_expr
+TOKEN	matches
+TOKEN	max_prec
+TOKEN	meta
+TOKEN	mod_cast
+TOKEN	monotonicity_by
+TOKEN	mut
+TOKEN	mutual
+TOKEN	namespace
+TOKEN	nat_lit
+TOKEN	no_error_if_unused%
+TOKEN	no_implicit_lambda%
+TOKEN	no_index
+TOKEN	nofun
+TOKEN	nomatch
+TOKEN	noncomputable
+TOKEN	nonrec
+TOKEN	norm_cast_add_elim
+TOKEN	notation
+TOKEN	offset(
+TOKEN	omit
+TOKEN	opaque
+TOKEN	open
+TOKEN	panic!
+TOKEN	partial
+TOKEN	partial_fixpoint
+TOKEN	postfix
+TOKEN	prefix
+TOKEN	println!
+TOKEN	private
+TOKEN	private_decl%
+TOKEN	protected
+TOKEN	public
+TOKEN	recall
+TOKEN	recall?
+TOKEN	recommended_spelling
+TOKEN	register_builtin_option
+TOKEN	register_error_explanation
+TOKEN	register_grind_attr
+TOKEN	register_label_attr
+TOKEN	register_linter_set
+TOKEN	register_option
+TOKEN	register_parser_alias
+TOKEN	register_simp_attr
+TOKEN	register_sym_dsimp
+TOKEN	register_sym_simp
+TOKEN	register_sym_simp_attr
+TOKEN	register_tactic_tag
+TOKEN	register_try?_tactic
+TOKEN	renaming
+TOKEN	repeat
+TOKEN	reportDbgIssue!
+TOKEN	reportEMatchIssue!
+TOKEN	reportIssue!
+TOKEN	reprove
+TOKEN	reset_grind_attrs%
+TOKEN	return
+TOKEN	rightact%
+TOKEN	run_cmd
+TOKEN	run_elab
+TOKEN	run_meta
+TOKEN	s!
+TOKEN	satisfies_binder_pred%
+TOKEN	scoped
+TOKEN	seal
+TOKEN	section
+TOKEN	sepBy(
+TOKEN	sepBy1(
+TOKEN	set_library_suggestions
+TOKEN	set_option
+TOKEN	show
+TOKEN	show_panel_widgets
+TOKEN	show_term
+TOKEN	show_term_elab
+TOKEN	simproc
+TOKEN	simproc_decl
+TOKEN	simproc_pattern%
+TOKEN	sorry
+TOKEN	struct_inst_default%
+TOKEN	structure
+TOKEN	suffices
+TOKEN	syntax
+TOKEN	tactic_alt
+TOKEN	tactic_extension
+TOKEN	tactic_name
+TOKEN	tactic_tag
+TOKEN	termination_by
+TOKEN	termination_by?
+TOKEN	test_extern
+TOKEN	then
+TOKEN	theorem
+TOKEN	throwError
+TOKEN	throwErrorAt
+TOKEN	throwNamedError
+TOKEN	throwNamedErrorAt
+TOKEN	time(
+TOKEN	timezone(
+TOKEN	trace[
+TOKEN	trace_goal[
+TOKEN	trailing_parser
+TOKEN	try
+TOKEN	type_of%
+TOKEN	unicode(
+TOKEN	unif_hint
+TOKEN	universe
+TOKEN	unless
+TOKEN	unlock_limits
+TOKEN	unop%
+TOKEN	unreachable!
+TOKEN	unsafe
+TOKEN	unseal
+TOKEN	until
+TOKEN	using
+TOKEN	using!
+TOKEN	value_of%
+TOKEN	variable
+TOKEN	wait_for_expected_type%
+TOKEN	wait_if_contains_mvar%
+TOKEN	wait_if_type_contains_mvar%
+TOKEN	wait_if_type_mvar%
+TOKEN	where
+TOKEN	while
+TOKEN	with
+TOKEN	with_decl_name%
+TOKEN	with_weak_namespace
+TOKEN	without_expected_type
+TOKEN	zoned(
+TOKEN	{
+TOKEN	|
+TOKEN	|*
+TOKEN	|>
+TOKEN	|>.
+TOKEN	||
+TOKEN	|||
+TOKEN	}
+TOKEN	~
+TOKEN	~>
+TOKEN	~~~
+TOKEN	¬
+TOKEN	·
+TOKEN	×
+TOKEN	×'
+TOKEN	Σ
+TOKEN	Σ'
+TOKEN	λ
+TOKEN	•
+TOKEN	‹
+TOKEN	›
+TOKEN	⁻¹
+TOKEN	←
+TOKEN	↑
+TOKEN	→
+TOKEN	→ₑ
+TOKEN	↓
+TOKEN	↔
+TOKEN	↥
+TOKEN	↦
+TOKEN	⇐
+TOKEN	⇑
+TOKEN	⇒
+TOKEN	∀
+TOKEN	∃
+TOKEN	∅
+TOKEN	∈
+TOKEN	∉
+TOKEN	∎
+TOKEN	∘
+TOKEN	∣
+TOKEN	∧
+TOKEN	∧ₑ
+TOKEN	∨
+TOKEN	∩
+TOKEN	∪
+TOKEN	≈
+TOKEN	≍
+TOKEN	≟
+TOKEN	≠
+TOKEN	≤
+TOKEN	≥
+TOKEN	⊂
+TOKEN	⊃
+TOKEN	⊆
+TOKEN	⊇
+TOKEN	⊕
+TOKEN	⊕'
+TOKEN	⊢
+TOKEN	⋯
+TOKEN	⌜
+TOKEN	⌝
+TOKEN	□
+TOKEN	▸
+TOKEN	⟨
+TOKEN	⟩
+TOKEN	⦃
+TOKEN	⦄
+KIND	attr:Lean.Attr.coe
+KIND	attr:Lean.Linter.EnvLinter.builtin_env_linter
+KIND	attr:Lean.Parser.Attr.cbvSimprocAttr
+KIND	attr:Lean.Parser.Attr.cbvSimprocBuiltinAttr
+KIND	attr:Lean.Parser.Attr.cbv_eval
+KIND	attr:Lean.Parser.Attr.class
+KIND	attr:Lean.Parser.Attr.default_instance
+KIND	attr:Lean.Parser.Attr.export
+KIND	attr:Lean.Parser.Attr.ext
+KIND	attr:Lean.Parser.Attr.extern
+KIND	attr:Lean.Parser.Attr.grind
+KIND	attr:Lean.Parser.Attr.grind!
+KIND	attr:Lean.Parser.Attr.grind!?
+KIND	attr:Lean.Parser.Attr.grind?
+KIND	attr:Lean.Parser.Attr.instance
+KIND	attr:Lean.Parser.Attr.lia
+KIND	attr:Lean.Parser.Attr.lia!
+KIND	attr:Lean.Parser.Attr.lia!?
+KIND	attr:Lean.Parser.Attr.lia?
+KIND	attr:Lean.Parser.Attr.macro
+KIND	attr:Lean.Parser.Attr.method_specs_simp
+KIND	attr:Lean.Parser.Attr.norm_cast
+KIND	attr:Lean.Parser.Attr.recursor
+KIND	attr:Lean.Parser.Attr.sevalprocAttr
+KIND	attr:Lean.Parser.Attr.sevalprocBuiltinAttr
+KIND	attr:Lean.Parser.Attr.simp
+KIND	attr:Lean.Parser.Attr.simple
+KIND	attr:Lean.Parser.Attr.simprocAttr
+KIND	attr:Lean.Parser.Attr.simprocBuiltinAttr
+KIND	attr:Lean.Parser.Attr.spec
+KIND	attr:Lean.Parser.Attr.specialize
+KIND	attr:Lean.Parser.Attr.tactic_alt
+KIND	attr:Lean.Parser.Attr.tactic_name
+KIND	attr:Lean.Parser.Attr.tactic_tag
+KIND	attr:Lean.Parser.Attr.wf_preprocess
+KIND	attr:Lean.Parser.grindPropagatorBuiltinAttr
+KIND	attr:Lean.PrettyPrinter.Delaborator.attrApp_delab_
+KIND	attr:Lean.builtin_command_code_action
+KIND	attr:Lean.command_code_action
+KIND	attr:Lean.deprecated
+KIND	attr:Lean.deprecated_arg
+KIND	attr:Lean.suggest_for
+KIND	attr:Lean.univ_out_params
+KIND	binderPred:Lean.«binderPred<_»
+KIND	binderPred:Lean.«binderPred>_»
+KIND	binderPred:Lean.«binderPred∈_»
+KIND	binderPred:Lean.«binderPred∉_»
+KIND	binderPred:Lean.«binderPred≠_»
+KIND	binderPred:Lean.«binderPred≤_»
+KIND	binderPred:Lean.«binderPred≥_»
+KIND	binderPred:Lean.«binderPred⊂_»
+KIND	binderPred:Lean.«binderPred⊃_»
+KIND	binderPred:Lean.«binderPred⊆_»
+KIND	binderPred:Lean.«binderPred⊇_»
+KIND	command:Lean.Elab.Command.reprove
+KIND	command:Lean.Elab.ConfigEval.declareCommandConfig
+KIND	command:Lean.Elab.ConfigEval.declareCoreConfigElab
+KIND	command:Lean.Elab.ConfigEval.declareTacticConfig
+KIND	command:Lean.Elab.ConfigEval.declareTermConfigElab
+KIND	command:Lean.Elab.ConfigEval.defEvalConfigItemCmd
+KIND	command:Lean.Elab.Html.htmlCmd
+KIND	command:Lean.Elab.Tactic.commandConfigElab
+KIND	command:Lean.Elab.Tactic.configElab
+KIND	command:Lean.Elab.Term.Quotation.commandElab_stx_quot_
+KIND	command:Lean.Grind.grindLintCheck
+KIND	command:Lean.Grind.grindLintInspect
+KIND	command:Lean.Grind.grindLintMute
+KIND	command:Lean.Grind.grindLintSkip
+KIND	command:Lean.Linter.«command_Register_linter_set_:=_»
+KIND	command:Lean.Meta.Sym.DSimp.commandDeclare_eval_bin__
+KIND	command:Lean.Meta.Sym.DSimp.commandDeclare_eval_bin_bitwise__
+KIND	command:Lean.Meta.Sym.DSimp.commandDeclare_eval_bin_bool_pred__
+KIND	command:Lean.Meta.Sym.Simp.commandDeclare_eval_bin__
+KIND	command:Lean.Meta.Sym.Simp.commandDeclare_eval_bin_bitwise__
+KIND	command:Lean.Meta.Sym.Simp.commandDeclare_eval_bin_bool_pred__
+KIND	command:Lean.Option.registerBuiltinOption
+KIND	command:Lean.Option.registerOption
+KIND	command:Lean.Parser.Command.addDocString
+KIND	command:Lean.Parser.Command.assertNotExists
+KIND	command:Lean.Parser.Command.assertNotImported
+KIND	command:Lean.Parser.Command.attribute
+KIND	command:Lean.Parser.Command.binderPredicate
+KIND	command:Lean.Parser.Command.check
+KIND	command:Lean.Parser.Command.checkAssertions
+KIND	command:Lean.Parser.Command.check_failure
+KIND	command:Lean.Parser.Command.classAbbrev
+KIND	command:Lean.Parser.Command.declaration
+KIND	command:Lean.Parser.Command.deprecatedSyntax
+KIND	command:Lean.Parser.Command.deprecated_module
+KIND	command:Lean.Parser.Command.deriving
+KIND	command:Lean.Parser.Command.docs_to_verso
+KIND	command:Lean.Parser.Command.dumpAsyncEnvState
+KIND	command:Lean.Parser.Command.elab
+KIND	command:Lean.Parser.Command.elab_rules
+KIND	command:Lean.Parser.Command.end
+KIND	command:Lean.Parser.Command.eval
+KIND	command:Lean.Parser.Command.evalBang
+KIND	command:Lean.Parser.Command.exit
+KIND	command:Lean.Parser.Command.export
+KIND	command:Lean.Parser.Command.genInjectiveTheorems
+KIND	command:Lean.Parser.Command.grindAnnotated
+KIND	command:Lean.Parser.Command.grindPattern
+KIND	command:Lean.Parser.Command.guardCmd
+KIND	command:Lean.Parser.Command.guardExprCmd
+KIND	command:Lean.Parser.Command.import
+KIND	command:Lean.Parser.Command.importPath
+KIND	command:Lean.Parser.Command.in
+KIND	command:Lean.Parser.Command.include
+KIND	command:Lean.Parser.Command.initGrindNorm
+KIND	command:Lean.Parser.Command.init_quot
+KIND	command:Lean.Parser.Command.initialize
+KIND	command:Lean.Parser.Command.macro
+KIND	command:Lean.Parser.Command.macro_rules
+KIND	command:Lean.Parser.Command.mixfix
+KIND	command:Lean.Parser.Command.moduleDoc
+KIND	command:Lean.Parser.Command.mutual
+KIND	command:Lean.Parser.Command.namespace
+KIND	command:Lean.Parser.Command.notation
+KIND	command:Lean.Parser.Command.omit
+KIND	command:Lean.Parser.Command.open
+KIND	command:Lean.Parser.Command.print
+KIND	command:Lean.Parser.Command.printAxioms
+KIND	command:Lean.Parser.Command.printEqns
+KIND	command:Lean.Parser.Command.printSig
+KIND	command:Lean.Parser.Command.printTacTags
+KIND	command:Lean.Parser.Command.recallCmd
+KIND	command:Lean.Parser.Command.recallQuestionCmd
+KIND	command:Lean.Parser.Command.recommended_spelling
+KIND	command:Lean.Parser.Command.registerErrorExplanationStx
+KIND	command:Lean.Parser.Command.registerGrindAttr
+KIND	command:Lean.Parser.Command.registerLabelAttr
+KIND	command:Lean.Parser.Command.registerSimpAttr
+KIND	command:Lean.Parser.Command.registerSymDSimp
+KIND	command:Lean.Parser.Command.registerSymSimp
+KIND	command:Lean.Parser.Command.registerSymSimpAttr
+KIND	command:Lean.Parser.Command.registerTryTactic
+KIND	command:Lean.Parser.Command.register_tactic_tag
+KIND	command:Lean.Parser.Command.section
+KIND	command:Lean.Parser.Command.set_option
+KIND	command:Lean.Parser.Command.showDeprecatedModules
+KIND	command:Lean.Parser.Command.syntax
+KIND	command:Lean.Parser.Command.syntaxAbbrev
+KIND	command:Lean.Parser.Command.syntaxCat
+KIND	command:Lean.Parser.Command.synth
+KIND	command:Lean.Parser.Command.tactic_extension
+KIND	command:Lean.Parser.Command.universe
+KIND	command:Lean.Parser.Command.unlock_limits
+KIND	command:Lean.Parser.Command.variable
+KIND	command:Lean.Parser.Command.version
+KIND	command:Lean.Parser.Command.where
+KIND	command:Lean.Parser.Command.withExporting
+KIND	command:Lean.Parser.Command.withWeakNamespace
+KIND	command:Lean.Parser.Tactic.declareSimpLikeTactic
+KIND	command:Lean.Parser.Tactic.normCastAddElim
+KIND	command:Lean.Parser.cbvSimprocPattern
+KIND	command:Lean.Parser.cbvSimprocPatternBuiltin
+KIND	command:Lean.Parser.checkSimp
+KIND	command:Lean.Parser.checkSimpFailure
+KIND	command:Lean.Parser.checkTactic
+KIND	command:Lean.Parser.checkTacticFailure
+KIND	command:Lean.Parser.commandSeal__
+KIND	command:Lean.Parser.commandUnseal__
+KIND	command:Lean.Parser.discrTreeKeyCmd
+KIND	command:Lean.Parser.discrTreeSimpKeyCmd
+KIND	command:Lean.Parser.resetGrindAttrs
+KIND	command:Lean.Parser.simprocPattern
+KIND	command:Lean.Parser.simprocPatternBuiltin
+KIND	command:Lean.Parser.timeCmd
+KIND	command:Lean.Parser.«command_Builtin_cbv_simproc_decl_(_):=_»
+KIND	command:Lean.Parser.«command_Builtin_dsimproc_decl_(_):=_»
+KIND	command:Lean.Parser.«command_Builtin_grind_propagator____:=_»
+KIND	command:Lean.Parser.«command_Builtin_simproc_decl_(_):=_»
+KIND	command:Lean.Parser.«command_Cbv_simproc_decl_(_):=_»
+KIND	command:Lean.Parser.«command_Dsimproc_decl_(_):=_»
+KIND	command:Lean.Parser.«command_Grind_propagator___(_):=_»
+KIND	command:Lean.Parser.«command_Simproc_decl_(_):=_»
+KIND	command:Lean.Parser.«command__Builtin_cbv_simproc____(_):=_»
+KIND	command:Lean.Parser.«command__Builtin_dsimproc__[_]_(_):=_»
+KIND	command:Lean.Parser.«command__Builtin_simproc__[_]_(_):=_»
+KIND	command:Lean.Parser.«command__Cbv_simproc____(_):=_»
+KIND	command:Lean.Parser.«command__Dsimproc__[_]_(_):=_»
+KIND	command:Lean.Parser.«command__Simproc__[_]_(_):=_»
+KIND	command:Lean.Widget.showPanelWidgetsCmd
+KIND	command:Lean.Widget.widgetCmd
+KIND	command:Lean.commandDeclare_sint_simprocs_
+KIND	command:Lean.commandDeclare_uint_simprocs_
+KIND	command:Lean.guardMsgsCmd
+KIND	command:Lean.guardPanicCmd
+KIND	command:Lean.infoTreesCmd
+KIND	command:Lean.reduceCmd
+KIND	command:Lean.runCmd
+KIND	command:Lean.runElab
+KIND	command:Lean.runMeta
+KIND	command:Lean.setLibrarySuggestionsCmd
+KIND	command:Lean.testExternCmd
+KIND	command:Lean.«command__Unif_hint____Where_|_-⊢__»
+KIND	command:commandDeclare_bitwise_int_theorems__
+KIND	command:commandDeclare_bitwise_uint_theorems__
+KIND	command:commandDeclare_decidable_int_quantifiers__
+KIND	command:commandDeclare_decidable_uint_quantifiers__
+KIND	command:commandDeclare_int_theorems__
+KIND	command:commandDeclare_uint_theorems__
+KIND	conv:Lean.Parser.Tactic.Conv.allGoals
+KIND	conv:Lean.Parser.Tactic.Conv.anyGoals
+KIND	conv:Lean.Parser.Tactic.Conv.arg
+KIND	conv:Lean.Parser.Tactic.Conv.case
+KIND	conv:Lean.Parser.Tactic.Conv.case'
+KIND	conv:Lean.Parser.Tactic.Conv.cbv
+KIND	conv:Lean.Parser.Tactic.Conv.change
+KIND	conv:Lean.Parser.Tactic.Conv.clear
+KIND	conv:Lean.Parser.Tactic.Conv.congr
+KIND	conv:Lean.Parser.Tactic.Conv.convApply_
+KIND	conv:Lean.Parser.Tactic.Conv.convArgs
+KIND	conv:Lean.Parser.Tactic.Conv.convConvSeq
+KIND	conv:Lean.Parser.Tactic.Conv.convDone
+KIND	conv:Lean.Parser.Tactic.Conv.convErw__
+KIND	conv:Lean.Parser.Tactic.Conv.convIntro___
+KIND	conv:Lean.Parser.Tactic.Conv.convLeft
+KIND	conv:Lean.Parser.Tactic.Conv.convRepeat_
+KIND	conv:Lean.Parser.Tactic.Conv.convRfl
+KIND	conv:Lean.Parser.Tactic.Conv.convRight
+KIND	conv:Lean.Parser.Tactic.Conv.convRw__
+KIND	conv:Lean.Parser.Tactic.Conv.convTrace_state
+KIND	conv:Lean.Parser.Tactic.Conv.convTry_
+KIND	conv:Lean.Parser.Tactic.Conv.delta
+KIND	conv:Lean.Parser.Tactic.Conv.dsimp
+KIND	conv:Lean.Parser.Tactic.Conv.dsimpTrace
+KIND	conv:Lean.Parser.Tactic.Conv.enter
+KIND	conv:Lean.Parser.Tactic.Conv.ext
+KIND	conv:Lean.Parser.Tactic.Conv.extractLets
+KIND	conv:Lean.Parser.Tactic.Conv.failIfSuccess
+KIND	conv:Lean.Parser.Tactic.Conv.first
+KIND	conv:Lean.Parser.Tactic.Conv.focus
+KIND	conv:Lean.Parser.Tactic.Conv.fun
+KIND	conv:Lean.Parser.Tactic.Conv.letToHave
+KIND	conv:Lean.Parser.Tactic.Conv.lhs
+KIND	conv:Lean.Parser.Tactic.Conv.liftLets
+KIND	conv:Lean.Parser.Tactic.Conv.nestedConv
+KIND	conv:Lean.Parser.Tactic.Conv.nestedTactic
+KIND	conv:Lean.Parser.Tactic.Conv.nestedTacticCore
+KIND	conv:Lean.Parser.Tactic.Conv.normCast
+KIND	conv:Lean.Parser.Tactic.Conv.paren
+KIND	conv:Lean.Parser.Tactic.Conv.pattern
+KIND	conv:Lean.Parser.Tactic.Conv.reduce
+KIND	conv:Lean.Parser.Tactic.Conv.rewrite
+KIND	conv:Lean.Parser.Tactic.Conv.rhs
+KIND	conv:Lean.Parser.Tactic.Conv.simp
+KIND	conv:Lean.Parser.Tactic.Conv.simpMatch
+KIND	conv:Lean.Parser.Tactic.Conv.simpTrace
+KIND	conv:Lean.Parser.Tactic.Conv.skip
+KIND	conv:Lean.Parser.Tactic.Conv.unfold
+KIND	conv:Lean.Parser.Tactic.Conv.whnf
+KIND	conv:Lean.Parser.Tactic.Conv.zeta
+KIND	conv:Lean.Parser.Tactic.Conv.«convNext__=>_»
+KIND	conv:Lean.Parser.Tactic.Conv.«conv_<;>_»
+KIND	conv:Lean.Parser.Tactic.Conv.«conv·_»
+KIND	conv:Lean.Parser.Tactic.guardExprConv
+KIND	conv:Lean.Parser.Tactic.guardHypConv
+KIND	conv:Lean.Parser.Tactic.guardTargetConv
+KIND	conv:Lean.convCalc_
+KIND	doElem:Lean.Meta.Grind.EMatch.doElemReportEMatchIssue!__
+KIND	doElem:Lean.Meta.Grind.«doElemTrace_goal[_]__»
+KIND	doElem:Lean.Meta.Sym.doElemReportDbgIssue!__
+KIND	doElem:Lean.Meta.Sym.doElemReportIssue!__
+KIND	doElem:Lean.Parser.Term.doAssert
+KIND	doElem:Lean.Parser.Term.doAssertion
+KIND	doElem:Lean.Parser.Term.doBreak
+KIND	doElem:Lean.Parser.Term.doContinue
+KIND	doElem:Lean.Parser.Term.doDbgTrace
+KIND	doElem:Lean.Parser.Term.doDebugAssert
+KIND	doElem:Lean.Parser.Term.doErased
+KIND	doElem:Lean.Parser.Term.doErasedArrow
+KIND	doElem:Lean.Parser.Term.doExpr
+KIND	doElem:Lean.Parser.Term.doFor
+KIND	doElem:Lean.Parser.Term.doHave
+KIND	doElem:Lean.Parser.Term.doIdbg
+KIND	doElem:Lean.Parser.Term.doIf
+KIND	doElem:Lean.Parser.Term.doLet
+KIND	doElem:Lean.Parser.Term.doLetArrow
+KIND	doElem:Lean.Parser.Term.doLetElse
+KIND	doElem:Lean.Parser.Term.doLetExpr
+KIND	doElem:Lean.Parser.Term.doLetMetaExpr
+KIND	doElem:Lean.Parser.Term.doLetRec
+KIND	doElem:Lean.Parser.Term.doMatch
+KIND	doElem:Lean.Parser.Term.doMatchExpr
+KIND	doElem:Lean.Parser.Term.doNested
+KIND	doElem:Lean.Parser.Term.doReassign
+KIND	doElem:Lean.Parser.Term.doReassignArrow
+KIND	doElem:Lean.Parser.Term.doRepeat
+KIND	doElem:Lean.Parser.Term.doRepeatUntil
+KIND	doElem:Lean.Parser.Term.doReturn
+KIND	doElem:Lean.Parser.Term.doTry
+KIND	doElem:Lean.Parser.Term.doUnless
+KIND	doElem:Lean.Parser.Term.doWhile
+KIND	doElem:Lean.«doElemTrace[_]__»
+KIND	grind:Lean.Parser.Tactic.Grind.ac
+KIND	grind:Lean.Parser.Tactic.Grind.allGoals
+KIND	grind:Lean.Parser.Tactic.Grind.anyGoals
+KIND	grind:Lean.Parser.Tactic.Grind.bvCheck
+KIND	grind:Lean.Parser.Tactic.Grind.bvDecide
+KIND	grind:Lean.Parser.Tactic.Grind.bvDecidePush
+KIND	grind:Lean.Parser.Tactic.Grind.bvNormalize
+KIND	grind:Lean.Parser.Tactic.Grind.bvTrace
+KIND	grind:Lean.Parser.Tactic.Grind.case
+KIND	grind:Lean.Parser.Tactic.Grind.cases
+KIND	grind:Lean.Parser.Tactic.Grind.casesNext
+KIND	grind:Lean.Parser.Tactic.Grind.casesTrace
+KIND	grind:Lean.Parser.Tactic.Grind.done
+KIND	grind:Lean.Parser.Tactic.Grind.exposeNames
+KIND	grind:Lean.Parser.Tactic.Grind.fail
+KIND	grind:Lean.Parser.Tactic.Grind.failIfSuccess
+KIND	grind:Lean.Parser.Tactic.Grind.finish
+KIND	grind:Lean.Parser.Tactic.Grind.finishTrace
+KIND	grind:Lean.Parser.Tactic.Grind.first
+KIND	grind:Lean.Parser.Tactic.Grind.focus
+KIND	grind:Lean.Parser.Tactic.Grind.grindAdmit
+KIND	grind:Lean.Parser.Tactic.Grind.grindExact_
+KIND	grind:Lean.Parser.Tactic.Grind.grindRepeat_
+KIND	grind:Lean.Parser.Tactic.Grind.grindTry_
+KIND	grind:Lean.Parser.Tactic.Grind.have
+KIND	grind:Lean.Parser.Tactic.Grind.haveSilent
+KIND	grind:Lean.Parser.Tactic.Grind.instantiate
+KIND	grind:Lean.Parser.Tactic.Grind.lia
+KIND	grind:Lean.Parser.Tactic.Grind.linarith
+KIND	grind:Lean.Parser.Tactic.Grind.mbtc
+KIND	grind:Lean.Parser.Tactic.Grind.nestedTacticCore
+KIND	grind:Lean.Parser.Tactic.Grind.next
+KIND	grind:Lean.Parser.Tactic.Grind.paren
+KIND	grind:Lean.Parser.Tactic.Grind.renameI
+KIND	grind:Lean.Parser.Tactic.Grind.ring
+KIND	grind:Lean.Parser.Tactic.Grind.setConfig
+KIND	grind:Lean.Parser.Tactic.Grind.setOption
+KIND	grind:Lean.Parser.Tactic.Grind.showAsserted
+KIND	grind:Lean.Parser.Tactic.Grind.showCases
+KIND	grind:Lean.Parser.Tactic.Grind.showEqcs
+KIND	grind:Lean.Parser.Tactic.Grind.showFalse
+KIND	grind:Lean.Parser.Tactic.Grind.showGoals
+KIND	grind:Lean.Parser.Tactic.Grind.showLocalThms
+KIND	grind:Lean.Parser.Tactic.Grind.showState
+KIND	grind:Lean.Parser.Tactic.Grind.showTerm
+KIND	grind:Lean.Parser.Tactic.Grind.showTrue
+KIND	grind:Lean.Parser.Tactic.Grind.skip
+KIND	grind:Lean.Parser.Tactic.Grind.sorry
+KIND	grind:Lean.Parser.Tactic.Grind.symApply
+KIND	grind:Lean.Parser.Tactic.Grind.symByContra
+KIND	grind:Lean.Parser.Tactic.Grind.symCbv
+KIND	grind:Lean.Parser.Tactic.Grind.symDSimp
+KIND	grind:Lean.Parser.Tactic.Grind.symInternalize
+KIND	grind:Lean.Parser.Tactic.Grind.symInternalizeAll
+KIND	grind:Lean.Parser.Tactic.Grind.symIntro
+KIND	grind:Lean.Parser.Tactic.Grind.symIntroLight
+KIND	grind:Lean.Parser.Tactic.Grind.symIntros
+KIND	grind:Lean.Parser.Tactic.Grind.symIntrosLight
+KIND	grind:Lean.Parser.Tactic.Grind.symLetToHave
+KIND	grind:Lean.Parser.Tactic.Grind.symLiftLets
+KIND	grind:Lean.Parser.Tactic.Grind.symRw
+KIND	grind:Lean.Parser.Tactic.Grind.symSimp
+KIND	grind:Lean.Parser.Tactic.Grind.use
+KIND	grind:Lean.Parser.Tactic.Grind.vcgen
+KIND	grind:Lean.Parser.Tactic.Grind.«grind_<;>_»
+KIND	grind:Lean.Parser.Tactic.Grind.«grind·_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.grind_filter!_
+KIND	grind_filter:Lean.Parser.Tactic.Grind.grind_filter_
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filter(_)»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filterGen!=_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filterGen<=_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filterGen<_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filterGen=_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filterGen>=_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filterGen>_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filterGen≤_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filterGen≥_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filter_&&_»
+KIND	grind_filter:Lean.Parser.Tactic.Grind.«grind_filter_||_»
+KIND	grind_mod:Lean.Parser.Attr.grindBwd
+KIND	grind_mod:Lean.Parser.Attr.grindCases
+KIND	grind_mod:Lean.Parser.Attr.grindCasesEager
+KIND	grind_mod:Lean.Parser.Attr.grindDef
+KIND	grind_mod:Lean.Parser.Attr.grindEq
+KIND	grind_mod:Lean.Parser.Attr.grindEqBoth
+KIND	grind_mod:Lean.Parser.Attr.grindEqBwd
+KIND	grind_mod:Lean.Parser.Attr.grindEqRhs
+KIND	grind_mod:Lean.Parser.Attr.grindExt
+KIND	grind_mod:Lean.Parser.Attr.grindFunCC
+KIND	grind_mod:Lean.Parser.Attr.grindFwd
+KIND	grind_mod:Lean.Parser.Attr.grindGen
+KIND	grind_mod:Lean.Parser.Attr.grindHom
+KIND	grind_mod:Lean.Parser.Attr.grindHomFallback
+KIND	grind_mod:Lean.Parser.Attr.grindHomPred
+KIND	grind_mod:Lean.Parser.Attr.grindInj
+KIND	grind_mod:Lean.Parser.Attr.grindIntro
+KIND	grind_mod:Lean.Parser.Attr.grindLR
+KIND	grind_mod:Lean.Parser.Attr.grindNorm
+KIND	grind_mod:Lean.Parser.Attr.grindRL
+KIND	grind_mod:Lean.Parser.Attr.grindSym
+KIND	grind_mod:Lean.Parser.Attr.grindUnfold
+KIND	grind_mod:Lean.Parser.Attr.grindUsr
+KIND	grind_ref:Lean.Parser.Tactic.Grind.grind_ref_
+KIND	grind_ref:Lean.Parser.Tactic.Grind.grind_ref__1
+KIND	grind_ref:Lean.Parser.Tactic.Grind.«grind_ref__/__»
+KIND	json:Lean.Json.jsonFalse
+KIND	json:Lean.Json.jsonNull
+KIND	json:Lean.Json.jsonTrue
+KIND	json:Lean.Json.json_
+KIND	json:Lean.Json.«json-__1»
+KIND	json:Lean.Json.«json-_»
+KIND	json:Lean.Json.«json[_]»
+KIND	json:Lean.Json.«json{_}»
+KIND	level:Lean.Parser.Level.addLit
+KIND	level:Lean.Parser.Level.hole
+KIND	level:Lean.Parser.Level.ident
+KIND	level:Lean.Parser.Level.imax
+KIND	level:Lean.Parser.Level.max
+KIND	level:Lean.Parser.Level.num
+KIND	level:Lean.Parser.Level.paren
+KIND	mcasesPat:Lean.Parser.Tactic.mcasesPat_
+KIND	mcasesPat:Lean.Parser.Tactic.«mcasesPat#_»
+KIND	mcasesPat:Lean.Parser.Tactic.«mcasesPat%_»
+KIND	mcasesPat:Lean.Parser.Tactic.«mcasesPat(_)»
+KIND	mcasesPat:Lean.Parser.Tactic.«mcasesPat-»
+KIND	mcasesPat:Lean.Parser.Tactic.«mcasesPat⌜_⌝»
+KIND	mcasesPat:Lean.Parser.Tactic.«mcasesPat□_»
+KIND	mcasesPat:Lean.Parser.Tactic.«mcasesPat⟨_⟩»
+KIND	mintroPat:Lean.Parser.Tactic.mintroPat_
+KIND	mintroPat:Lean.Parser.Tactic.«mintroPat∀_»
+KIND	mrefinePat:Lean.Parser.Tactic.mrefinePat?_
+KIND	mrefinePat:Lean.Parser.Tactic.mrefinePat_
+KIND	mrefinePat:Lean.Parser.Tactic.«mrefinePat#_»
+KIND	mrefinePat:Lean.Parser.Tactic.«mrefinePat%_»
+KIND	mrefinePat:Lean.Parser.Tactic.«mrefinePat(_)»
+KIND	mrefinePat:Lean.Parser.Tactic.«mrefinePat⌜_⌝»
+KIND	mrefinePat:Lean.Parser.Tactic.«mrefinePat□_»
+KIND	mrefinePat:Lean.Parser.Tactic.«mrefinePat⟨_⟩»
+KIND	mrevertPat:Lean.Parser.Tactic.mrevertPat_
+KIND	mrevertPat:Lean.Parser.Tactic.«mrevertPat∀_»
+KIND	prec:Lean.Parser.Syntax.addPrec
+KIND	prec:Lean.Parser.Syntax.numPrec
+KIND	prec:Lean.Parser.Syntax.subPrec
+KIND	prec:precArg
+KIND	prec:precLead
+KIND	prec:precMax
+KIND	prec:precMin
+KIND	prec:precMin1
+KIND	prec:«prec(_)»
+KIND	prio:Lean.Parser.Priority.numPrio
+KIND	prio:Lean.Parser.Syntax.addPrio
+KIND	prio:Lean.Parser.Syntax.subPrio
+KIND	prio:prioDefault
+KIND	prio:prioHigh
+KIND	prio:prioLow
+KIND	prio:prioMid
+KIND	prio:«prio(_)»
+KIND	rcasesPat:Lean.Parser.Tactic.rcasesPat.clear
+KIND	rcasesPat:Lean.Parser.Tactic.rcasesPat.explicit
+KIND	rcasesPat:Lean.Parser.Tactic.rcasesPat.ignore
+KIND	rcasesPat:Lean.Parser.Tactic.rcasesPat.one
+KIND	rcasesPat:Lean.Parser.Tactic.rcasesPat.paren
+KIND	rcasesPat:Lean.Parser.Tactic.rcasesPat.tuple
+KIND	rintroPat:Lean.Parser.Tactic.rintroPat.binder
+KIND	rintroPat:Lean.Parser.Tactic.rintroPat.one
+KIND	structInstFieldDecl:Lean.Parser.Term.structInstFieldDef
+KIND	structInstFieldDecl:Lean.Parser.Term.structInstFieldEqns
+KIND	stx:Lean.Parser.Syntax.atom
+KIND	stx:Lean.Parser.Syntax.binary
+KIND	stx:Lean.Parser.Syntax.cat
+KIND	stx:Lean.Parser.Syntax.nonReserved
+KIND	stx:Lean.Parser.Syntax.paren
+KIND	stx:Lean.Parser.Syntax.sepBy
+KIND	stx:Lean.Parser.Syntax.sepBy1
+KIND	stx:Lean.Parser.Syntax.unary
+KIND	stx:Lean.Parser.Syntax.unicodeAtom
+KIND	stx:stx!_
+KIND	stx:stx_?
+KIND	stx:«stx_*»
+KIND	stx:«stx_+»
+KIND	stx:«stx_,*,?»
+KIND	stx:«stx_,*»
+KIND	stx:«stx_,+,?»
+KIND	stx:«stx_,+»
+KIND	stx:«stx_<|>_»
+KIND	sym_discharger:Lean.Parser.Sym.Simp.dischGrind
+KIND	sym_discharger:Lean.Parser.Sym.Simp.dischNone
+KIND	sym_discharger:Lean.Parser.Sym.Simp.dischParen
+KIND	sym_discharger:Lean.Parser.Sym.Simp.dischSelf
+KIND	sym_dsimp_field:Lean.Parser.Command.symDSimpFieldMaxSteps
+KIND	sym_dsimp_field:Lean.Parser.Command.symDSimpFieldPost
+KIND	sym_dsimp_field:Lean.Parser.Command.symDSimpFieldPre
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.andThen
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.beta
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.dsimprocParen
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.ground
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.none
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.orElse
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.proj
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.reduceMatch
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.rewriteInline
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.zeta
+KIND	sym_dsimproc:Lean.Parser.Sym.DSimp.zetaDelta
+KIND	sym_simp_field:Lean.Parser.Command.symSimpFieldDischarger
+KIND	sym_simp_field:Lean.Parser.Command.symSimpFieldMaxDischargeDepth
+KIND	sym_simp_field:Lean.Parser.Command.symSimpFieldMaxSteps
+KIND	sym_simp_field:Lean.Parser.Command.symSimpFieldPost
+KIND	sym_simp_field:Lean.Parser.Command.symSimpFieldPre
+KIND	sym_simproc:Lean.Parser.Sym.Simp.andThen
+KIND	sym_simproc:Lean.Parser.Sym.Simp.arith
+KIND	sym_simproc:Lean.Parser.Sym.Simp.arrowTelescope
+KIND	sym_simproc:Lean.Parser.Sym.Simp.control
+KIND	sym_simproc:Lean.Parser.Sym.Simp.ground
+KIND	sym_simproc:Lean.Parser.Sym.Simp.none
+KIND	sym_simproc:Lean.Parser.Sym.Simp.orElse
+KIND	sym_simproc:Lean.Parser.Sym.Simp.rewriteInline
+KIND	sym_simproc:Lean.Parser.Sym.Simp.rewriteSet
+KIND	sym_simproc:Lean.Parser.Sym.Simp.self
+KIND	sym_simproc:Lean.Parser.Sym.Simp.simprocParen
+KIND	sym_simproc:Lean.Parser.Sym.Simp.telescope
+KIND	tactic:Array.tacticArray_get_dec
+KIND	tactic:Array.tacticArray_mem_dec
+KIND	tactic:DerivingHelpers.tacticDeriving_ReflEq_tactic
+KIND	tactic:Lean.Elab.Tactic.Ext.applyExtTheorem
+KIND	tactic:Lean.Elab.Tactic.Ext.ext
+KIND	tactic:Lean.Elab.Tactic.Ext.tacticExt1___
+KIND	tactic:Lean.Parser.Tactic.Conv.conv
+KIND	tactic:Lean.Parser.Tactic.Conv.convTactic
+KIND	tactic:Lean.Parser.Tactic.acNf0
+KIND	tactic:Lean.Parser.Tactic.acRfl
+KIND	tactic:Lean.Parser.Tactic.allGoals
+KIND	tactic:Lean.Parser.Tactic.anyGoals
+KIND	tactic:Lean.Parser.Tactic.apply
+KIND	tactic:Lean.Parser.Tactic.apply?
+KIND	tactic:Lean.Parser.Tactic.applyAssumption
+KIND	tactic:Lean.Parser.Tactic.applyRfl
+KIND	tactic:Lean.Parser.Tactic.applyRules
+KIND	tactic:Lean.Parser.Tactic.as_aux_lemma
+KIND	tactic:Lean.Parser.Tactic.assumption
+KIND	tactic:Lean.Parser.Tactic.attemptAll
+KIND	tactic:Lean.Parser.Tactic.attemptAllPar
+KIND	tactic:Lean.Parser.Tactic.bvCheck
+KIND	tactic:Lean.Parser.Tactic.bvDecide
+KIND	tactic:Lean.Parser.Tactic.bvNormalize
+KIND	tactic:Lean.Parser.Tactic.bvTrace
+KIND	tactic:Lean.Parser.Tactic.case
+KIND	tactic:Lean.Parser.Tactic.case'
+KIND	tactic:Lean.Parser.Tactic.cases
+KIND	tactic:Lean.Parser.Tactic.cbv
+KIND	tactic:Lean.Parser.Tactic.change
+KIND	tactic:Lean.Parser.Tactic.classical
+KIND	tactic:Lean.Parser.Tactic.clear
+KIND	tactic:Lean.Parser.Tactic.clearValue
+KIND	tactic:Lean.Parser.Tactic.congr
+KIND	tactic:Lean.Parser.Tactic.constructor
+KIND	tactic:Lean.Parser.Tactic.constructorBang
+KIND	tactic:Lean.Parser.Tactic.contradiction
+KIND	tactic:Lean.Parser.Tactic.cutsat
+KIND	tactic:Lean.Parser.Tactic.dbgTrace
+KIND	tactic:Lean.Parser.Tactic.decide
+KIND	tactic:Lean.Parser.Tactic.decide_cbv
+KIND	tactic:Lean.Parser.Tactic.delta
+KIND	tactic:Lean.Parser.Tactic.done
+KIND	tactic:Lean.Parser.Tactic.dsimp
+KIND	tactic:Lean.Parser.Tactic.dsimpAutoUnfold
+KIND	tactic:Lean.Parser.Tactic.dsimpTrace
+KIND	tactic:Lean.Parser.Tactic.epr
+KIND	tactic:Lean.Parser.Tactic.eqRefl
+KIND	tactic:Lean.Parser.Tactic.exact
+KIND	tactic:Lean.Parser.Tactic.exact?
+KIND	tactic:Lean.Parser.Tactic.exposeNames
+KIND	tactic:Lean.Parser.Tactic.extractLets
+KIND	tactic:Lean.Parser.Tactic.fail
+KIND	tactic:Lean.Parser.Tactic.failIfSuccess
+KIND	tactic:Lean.Parser.Tactic.falseOrByContra
+KIND	tactic:Lean.Parser.Tactic.first
+KIND	tactic:Lean.Parser.Tactic.firstPar
+KIND	tactic:Lean.Parser.Tactic.focus
+KIND	tactic:Lean.Parser.Tactic.funCases
+KIND	tactic:Lean.Parser.Tactic.funInduction
+KIND	tactic:Lean.Parser.Tactic.generalize
+KIND	tactic:Lean.Parser.Tactic.grind
+KIND	tactic:Lean.Parser.Tactic.grindNorm
+KIND	tactic:Lean.Parser.Tactic.grindTrace
+KIND	tactic:Lean.Parser.Tactic.grind_linarith
+KIND	tactic:Lean.Parser.Tactic.grind_order
+KIND	tactic:Lean.Parser.Tactic.grobner
+KIND	tactic:Lean.Parser.Tactic.guardExpr
+KIND	tactic:Lean.Parser.Tactic.guardHyp
+KIND	tactic:Lean.Parser.Tactic.guardTarget
+KIND	tactic:Lean.Parser.Tactic.impossible
+KIND	tactic:Lean.Parser.Tactic.induction
+KIND	tactic:Lean.Parser.Tactic.injection
+KIND	tactic:Lean.Parser.Tactic.injections
+KIND	tactic:Lean.Parser.Tactic.intro
+KIND	tactic:Lean.Parser.Tactic.introMatch
+KIND	tactic:Lean.Parser.Tactic.intros
+KIND	tactic:Lean.Parser.Tactic.left
+KIND	tactic:Lean.Parser.Tactic.letToHave
+KIND	tactic:Lean.Parser.Tactic.letrec
+KIND	tactic:Lean.Parser.Tactic.lia
+KIND	tactic:Lean.Parser.Tactic.liftLets
+KIND	tactic:Lean.Parser.Tactic.massumption
+KIND	tactic:Lean.Parser.Tactic.massumptionMacro
+KIND	tactic:Lean.Parser.Tactic.match
+KIND	tactic:Lean.Parser.Tactic.mcases
+KIND	tactic:Lean.Parser.Tactic.mcasesError
+KIND	tactic:Lean.Parser.Tactic.mcasesMacro
+KIND	tactic:Lean.Parser.Tactic.mclear
+KIND	tactic:Lean.Parser.Tactic.mclearError
+KIND	tactic:Lean.Parser.Tactic.mclearMacro
+KIND	tactic:Lean.Parser.Tactic.mconstructor
+KIND	tactic:Lean.Parser.Tactic.mconstructorMacro
+KIND	tactic:Lean.Parser.Tactic.mdup
+KIND	tactic:Lean.Parser.Tactic.mexact
+KIND	tactic:Lean.Parser.Tactic.mexactError
+KIND	tactic:Lean.Parser.Tactic.mexactMacro
+KIND	tactic:Lean.Parser.Tactic.mexfalso
+KIND	tactic:Lean.Parser.Tactic.mexfalsoMacro
+KIND	tactic:Lean.Parser.Tactic.mexists
+KIND	tactic:Lean.Parser.Tactic.mexistsError
+KIND	tactic:Lean.Parser.Tactic.mexistsMacro
+KIND	tactic:Lean.Parser.Tactic.mframe
+KIND	tactic:Lean.Parser.Tactic.mframeMacro
+KIND	tactic:Lean.Parser.Tactic.mhave
+KIND	tactic:Lean.Parser.Tactic.mhaveError
+KIND	tactic:Lean.Parser.Tactic.mhaveMacro
+KIND	tactic:Lean.Parser.Tactic.mintro
+KIND	tactic:Lean.Parser.Tactic.mintroError
+KIND	tactic:Lean.Parser.Tactic.mintroMacro
+KIND	tactic:Lean.Parser.Tactic.mleave
+KIND	tactic:Lean.Parser.Tactic.mleaveMacro
+KIND	tactic:Lean.Parser.Tactic.mleft
+KIND	tactic:Lean.Parser.Tactic.mleftMacro
+KIND	tactic:Lean.Parser.Tactic.mpure
+KIND	tactic:Lean.Parser.Tactic.mpureError
+KIND	tactic:Lean.Parser.Tactic.mpureIntro
+KIND	tactic:Lean.Parser.Tactic.mpureIntroMacro
+KIND	tactic:Lean.Parser.Tactic.mpureMacro
+KIND	tactic:Lean.Parser.Tactic.mrefine
+KIND	tactic:Lean.Parser.Tactic.mrefineError
+KIND	tactic:Lean.Parser.Tactic.mrefineMacro
+KIND	tactic:Lean.Parser.Tactic.mrenameI
+KIND	tactic:Lean.Parser.Tactic.mrenameIError
+KIND	tactic:Lean.Parser.Tactic.mrenameIMacro
+KIND	tactic:Lean.Parser.Tactic.mreplace
+KIND	tactic:Lean.Parser.Tactic.mreplaceError
+KIND	tactic:Lean.Parser.Tactic.mreplaceMacro
+KIND	tactic:Lean.Parser.Tactic.mrevert
+KIND	tactic:Lean.Parser.Tactic.mrevertError
+KIND	tactic:Lean.Parser.Tactic.mrevertMacro
+KIND	tactic:Lean.Parser.Tactic.mright
+KIND	tactic:Lean.Parser.Tactic.mrightMacro
+KIND	tactic:Lean.Parser.Tactic.mspec
+KIND	tactic:Lean.Parser.Tactic.mspecMacro
+KIND	tactic:Lean.Parser.Tactic.mspecNoBind
+KIND	tactic:Lean.Parser.Tactic.mspecNoSimp
+KIND	tactic:Lean.Parser.Tactic.mspecialize
+KIND	tactic:Lean.Parser.Tactic.mspecializeError
+KIND	tactic:Lean.Parser.Tactic.mspecializeMacro
+KIND	tactic:Lean.Parser.Tactic.mspecializePure
+KIND	tactic:Lean.Parser.Tactic.mspecializePureError
+KIND	tactic:Lean.Parser.Tactic.mspecializePureMacro
+KIND	tactic:Lean.Parser.Tactic.mstart
+KIND	tactic:Lean.Parser.Tactic.mstartMacro
+KIND	tactic:Lean.Parser.Tactic.mstop
+KIND	tactic:Lean.Parser.Tactic.mstopMacro
+KIND	tactic:Lean.Parser.Tactic.mvcgen
+KIND	tactic:Lean.Parser.Tactic.mvcgenHint
+KIND	tactic:Lean.Parser.Tactic.mvcgenMacro
+KIND	tactic:Lean.Parser.Tactic.nativeDecide
+KIND	tactic:Lean.Parser.Tactic.nestedTactic
+KIND	tactic:Lean.Parser.Tactic.normCast0
+KIND	tactic:Lean.Parser.Tactic.obtain
+KIND	tactic:Lean.Parser.Tactic.omega
+KIND	tactic:Lean.Parser.Tactic.open
+KIND	tactic:Lean.Parser.Tactic.paren
+KIND	tactic:Lean.Parser.Tactic.pushCast
+KIND	tactic:Lean.Parser.Tactic.rcases
+KIND	tactic:Lean.Parser.Tactic.refine
+KIND	tactic:Lean.Parser.Tactic.refine'
+KIND	tactic:Lean.Parser.Tactic.rename
+KIND	tactic:Lean.Parser.Tactic.renameI
+KIND	tactic:Lean.Parser.Tactic.repeat'
+KIND	tactic:Lean.Parser.Tactic.repeat1'
+KIND	tactic:Lean.Parser.Tactic.replace
+KIND	tactic:Lean.Parser.Tactic.revert
+KIND	tactic:Lean.Parser.Tactic.rewriteSeq
+KIND	tactic:Lean.Parser.Tactic.rewrites?
+KIND	tactic:Lean.Parser.Tactic.right
+KIND	tactic:Lean.Parser.Tactic.rintro
+KIND	tactic:Lean.Parser.Tactic.rotateLeft
+KIND	tactic:Lean.Parser.Tactic.rotateRight
+KIND	tactic:Lean.Parser.Tactic.runTac
+KIND	tactic:Lean.Parser.Tactic.rwSeq
+KIND	tactic:Lean.Parser.Tactic.rwa
+KIND	tactic:Lean.Parser.Tactic.rwaAt
+KIND	tactic:Lean.Parser.Tactic.rwaAtLegacyLocation
+KIND	tactic:Lean.Parser.Tactic.set_option
+KIND	tactic:Lean.Parser.Tactic.show
+KIND	tactic:Lean.Parser.Tactic.showTerm
+KIND	tactic:Lean.Parser.Tactic.simp
+KIND	tactic:Lean.Parser.Tactic.simpAll
+KIND	tactic:Lean.Parser.Tactic.simpAllArith
+KIND	tactic:Lean.Parser.Tactic.simpAllArithBang
+KIND	tactic:Lean.Parser.Tactic.simpAllAutoUnfold
+KIND	tactic:Lean.Parser.Tactic.simpAllTrace
+KIND	tactic:Lean.Parser.Tactic.simpArith
+KIND	tactic:Lean.Parser.Tactic.simpArithBang
+KIND	tactic:Lean.Parser.Tactic.simpAutoUnfold
+KIND	tactic:Lean.Parser.Tactic.simpTrace
+KIND	tactic:Lean.Parser.Tactic.simpa
+KIND	tactic:Lean.Parser.Tactic.simpaUsingBang
+KIND	tactic:Lean.Parser.Tactic.skip
+KIND	tactic:Lean.Parser.Tactic.sleep
+KIND	tactic:Lean.Parser.Tactic.solveByElim
+KIND	tactic:Lean.Parser.Tactic.specialize
+KIND	tactic:Lean.Parser.Tactic.split
+KIND	tactic:Lean.Parser.Tactic.subst
+KIND	tactic:Lean.Parser.Tactic.substEqs
+KIND	tactic:Lean.Parser.Tactic.substVars
+KIND	tactic:Lean.Parser.Tactic.suggestions
+KIND	tactic:Lean.Parser.Tactic.sym
+KIND	tactic:Lean.Parser.Tactic.symm
+KIND	tactic:Lean.Parser.Tactic.symmSaturate
+KIND	tactic:Lean.Parser.Tactic.tacDepIfThenElse
+KIND	tactic:Lean.Parser.Tactic.tacIfThenElse
+KIND	tactic:Lean.Parser.Tactic.tacticAc_nf_
+KIND	tactic:Lean.Parser.Tactic.tacticAdmit
+KIND	tactic:Lean.Parser.Tactic.tacticAnd_intros
+KIND	tactic:Lean.Parser.Tactic.tacticApply_mod_cast_
+KIND	tactic:Lean.Parser.Tactic.tacticAssumption_mod_cast_
+KIND	tactic:Lean.Parser.Tactic.tacticBv_omega
+KIND	tactic:Lean.Parser.Tactic.tacticDsimp?!_
+KIND	tactic:Lean.Parser.Tactic.tacticErw___
+KIND	tactic:Lean.Parser.Tactic.tacticExact_mod_cast_
+KIND	tactic:Lean.Parser.Tactic.tacticExfalso
+KIND	tactic:Lean.Parser.Tactic.tacticHave'
+KIND	tactic:Lean.Parser.Tactic.tacticHaveI__
+KIND	tactic:Lean.Parser.Tactic.tacticHave__
+KIND	tactic:Lean.Parser.Tactic.tacticInfer_instance
+KIND	tactic:Lean.Parser.Tactic.tacticIterate____
+KIND	tactic:Lean.Parser.Tactic.tacticLet'__
+KIND	tactic:Lean.Parser.Tactic.tacticLetI__
+KIND	tactic:Lean.Parser.Tactic.tacticLet__
+KIND	tactic:Lean.Parser.Tactic.tacticMvcgen_trivial
+KIND	tactic:Lean.Parser.Tactic.tacticMvcgen_trivial_extensible
+KIND	tactic:Lean.Parser.Tactic.tacticNofun
+KIND	tactic:Lean.Parser.Tactic.tacticNorm_cast__
+KIND	tactic:Lean.Parser.Tactic.tacticRefine_lift'_
+KIND	tactic:Lean.Parser.Tactic.tacticRefine_lift_
+KIND	tactic:Lean.Parser.Tactic.tacticRepeat_
+KIND	tactic:Lean.Parser.Tactic.tacticRfl
+KIND	tactic:Lean.Parser.Tactic.tacticRfl'
+KIND	tactic:Lean.Parser.Tactic.tacticRw_mod_cast___
+KIND	tactic:Lean.Parser.Tactic.tacticSimp?!_
+KIND	tactic:Lean.Parser.Tactic.tacticSimp_all?!_
+KIND	tactic:Lean.Parser.Tactic.tacticSimpa!_
+KIND	tactic:Lean.Parser.Tactic.tacticSimpa!__1
+KIND	tactic:Lean.Parser.Tactic.tacticSimpa?!_
+KIND	tactic:Lean.Parser.Tactic.tacticSimpa?!__1
+KIND	tactic:Lean.Parser.Tactic.tacticSimpa?_
+KIND	tactic:Lean.Parser.Tactic.tacticSimpa?__1
+KIND	tactic:Lean.Parser.Tactic.tacticSorry
+KIND	tactic:Lean.Parser.Tactic.tacticStop_
+KIND	tactic:Lean.Parser.Tactic.tacticSuffices_
+KIND	tactic:Lean.Parser.Tactic.tacticTrivial
+KIND	tactic:Lean.Parser.Tactic.tacticTry_
+KIND	tactic:Lean.Parser.Tactic.tacticUnhygienic_
+KIND	tactic:Lean.Parser.Tactic.traceMessage
+KIND	tactic:Lean.Parser.Tactic.traceState
+KIND	tactic:Lean.Parser.Tactic.tryResult
+KIND	tactic:Lean.Parser.Tactic.tryTrace
+KIND	tactic:Lean.Parser.Tactic.tryTraceWith
+KIND	tactic:Lean.Parser.Tactic.unfold
+KIND	tactic:Lean.Parser.Tactic.unknown
+KIND	tactic:Lean.Parser.Tactic.vcgen
+KIND	tactic:Lean.Parser.Tactic.vcgenMacro
+KIND	tactic:Lean.Parser.Tactic.withImplicit
+KIND	tactic:Lean.Parser.Tactic.withReducible
+KIND	tactic:Lean.Parser.Tactic.withReducibleAndInstances
+KIND	tactic:Lean.Parser.Tactic.withUnfoldingAll
+KIND	tactic:Lean.Parser.Tactic.withUnfoldingNone
+KIND	tactic:Lean.Parser.Tactic.«tacticExists_,,»
+KIND	tactic:Lean.Parser.Tactic.«tacticNext_=>_»
+KIND	tactic:Lean.Parser.Tactic.«tacticNomatch_,,»
+KIND	tactic:Lean.Parser.Tactic.«tactic_<;>_»
+KIND	tactic:Lean.Server.Test.Cancel.tacticWait_for_unblock_async
+KIND	tactic:Lean.calcTactic
+KIND	tactic:Lean.cdot
+KIND	tactic:Lean.solveTactic
+KIND	tactic:List.tacticSizeOf_list_dec
+KIND	tactic:tacticClean_wf
+KIND	tactic:tacticDecreasing_tactic
+KIND	tactic:tacticDecreasing_trivial
+KIND	tactic:tacticDecreasing_trivial_pre_omega
+KIND	tactic:tacticDecreasing_with_
+KIND	tactic:tacticDeriving_LawfulEq_tactic
+KIND	tactic:tacticDeriving_LawfulEq_tactic_step
+KIND	tactic:tacticFunext___
+KIND	tactic:tacticGet_elem_tactic
+KIND	tactic:tacticGet_elem_tactic_extensible
+KIND	tactic:tacticGet_elem_tactic_trivial
+KIND	tactic:tacticSimp_wf
+KIND	tactic:«tacticBy_cases_:_»
+KIND	tactic:«tactic∎»
+KIND	term:Array.«term__[:_]»
+KIND	term:Array.«term__[_:]»
+KIND	term:Array.«term__[_:_]»
+KIND	term:BitVec.«term__#__»
+KIND	term:Bool.«term_^^_»
+KIND	term:Lean.Html.Syntax.«html%»
+KIND	term:Lean.Json.json.quot
+KIND	term:Lean.Json.«termJson%_»
+KIND	term:Lean.Parser.Attr.grind_mod.quot
+KIND	term:Lean.Parser.Command.quot
+KIND	term:Lean.Parser.Command.sym_dsimp_field.quot
+KIND	term:Lean.Parser.Command.sym_simp_field.quot
+KIND	term:Lean.Parser.Sym.DSimp.sym_dsimproc.quot
+KIND	term:Lean.Parser.Sym.Simp.sym_discharger.quot
+KIND	term:Lean.Parser.Sym.Simp.sym_simproc.quot
+KIND	term:Lean.Parser.Syntax.exact?
+KIND	term:Lean.Parser.Tactic.Conv.conv.quot
+KIND	term:Lean.Parser.Tactic.Grind.grind.quot
+KIND	term:Lean.Parser.Tactic.Grind.grind_filter.quot
+KIND	term:Lean.Parser.Tactic.Grind.grind_ref.quot
+KIND	term:Lean.Parser.Tactic.by?
+KIND	term:Lean.Parser.Tactic.mcasesPat.quot
+KIND	term:Lean.Parser.Tactic.mintroPat.quot
+KIND	term:Lean.Parser.Tactic.mrefinePat.quot
+KIND	term:Lean.Parser.Tactic.mrevertPat.quot
+KIND	term:Lean.Parser.Tactic.quot
+KIND	term:Lean.Parser.Tactic.quotSeq
+KIND	term:Lean.Parser.Tactic.rcasesPat.quot
+KIND	term:Lean.Parser.Tactic.rintroPat.quot
+KIND	term:Lean.Parser.Tactic.showTermElab
+KIND	term:Lean.Parser.Tactic.vcgenDischarge.quot
+KIND	term:Lean.Parser.Term.anonymousCtor
+KIND	term:Lean.Parser.Term.app
+KIND	term:Lean.Parser.Term.arrow
+KIND	term:Lean.Parser.Term.assert
+KIND	term:Lean.Parser.Term.binop
+KIND	term:Lean.Parser.Term.binop_lazy
+KIND	term:Lean.Parser.Term.binrel
+KIND	term:Lean.Parser.Term.binrel_no_prop
+KIND	term:Lean.Parser.Term.borrowed
+KIND	term:Lean.Parser.Term.byTactic
+KIND	term:Lean.Parser.Term.cdot
+KIND	term:Lean.Parser.Term.char
+KIND	term:Lean.Parser.Term.clear
+KIND	term:Lean.Parser.Term.completion
+KIND	term:Lean.Parser.Term.contractEPosts
+KIND	term:Lean.Parser.Term.dbgTrace
+KIND	term:Lean.Parser.Term.debugAssert
+KIND	term:Lean.Parser.Term.declName
+KIND	term:Lean.Parser.Term.defaultOrOfNonempty
+KIND	term:Lean.Parser.Term.depArrow
+KIND	term:Lean.Parser.Term.do
+KIND	term:Lean.Parser.Term.doForward
+KIND	term:Lean.Parser.Term.dotIdent
+KIND	term:Lean.Parser.Term.doubleQuotedName
+KIND	term:Lean.Parser.Term.dynamicQuot
+KIND	term:Lean.Parser.Term.elabToSyntax
+KIND	term:Lean.Parser.Term.ensureExpectedType
+KIND	term:Lean.Parser.Term.ensureTypeOf
+KIND	term:Lean.Parser.Term.explicit
+KIND	term:Lean.Parser.Term.explicitUniv
+KIND	term:Lean.Parser.Term.forInMacro
+KIND	term:Lean.Parser.Term.forInMacro'
+KIND	term:Lean.Parser.Term.forall
+KIND	term:Lean.Parser.Term.fun
+KIND	term:Lean.Parser.Term.have
+KIND	term:Lean.Parser.Term.haveI
+KIND	term:Lean.Parser.Term.hole
+KIND	term:Lean.Parser.Term.idbg
+KIND	term:Lean.Parser.Term.ident
+KIND	term:Lean.Parser.Term.inaccessible
+KIND	term:Lean.Parser.Term.inferInstanceAs
+KIND	term:Lean.Parser.Term.leading_parser
+KIND	term:Lean.Parser.Term.leftact
+KIND	term:Lean.Parser.Term.let
+KIND	term:Lean.Parser.Term.letExpr
+KIND	term:Lean.Parser.Term.letI
+KIND	term:Lean.Parser.Term.letMVar
+KIND	term:Lean.Parser.Term.let_delayed
+KIND	term:Lean.Parser.Term.let_fun
+KIND	term:Lean.Parser.Term.let_tmp
+KIND	term:Lean.Parser.Term.letrec
+KIND	term:Lean.Parser.Term.logNamedErrorAtMacro
+KIND	term:Lean.Parser.Term.logNamedErrorMacro
+KIND	term:Lean.Parser.Term.logNamedWarningAtMacro
+KIND	term:Lean.Parser.Term.logNamedWarningMacro
+KIND	term:Lean.Parser.Term.match
+KIND	term:Lean.Parser.Term.matchExpr
+KIND	term:Lean.Parser.Term.namedPattern
+KIND	term:Lean.Parser.Term.nestedAction
+KIND	term:Lean.Parser.Term.noErrorIfUnused
+KIND	term:Lean.Parser.Term.noImplicitLambda
+KIND	term:Lean.Parser.Term.nofun
+KIND	term:Lean.Parser.Term.noindex
+KIND	term:Lean.Parser.Term.nomatch
+KIND	term:Lean.Parser.Term.num
+KIND	term:Lean.Parser.Term.omission
+KIND	term:Lean.Parser.Term.open
+KIND	term:Lean.Parser.Term.panic
+KIND	term:Lean.Parser.Term.paren
+KIND	term:Lean.Parser.Term.pipeCompletion
+KIND	term:Lean.Parser.Term.pipeProj
+KIND	term:Lean.Parser.Term.precheckedQuot
+KIND	term:Lean.Parser.Term.privateDecl
+KIND	term:Lean.Parser.Term.proj
+KIND	term:Lean.Parser.Term.prop
+KIND	term:Lean.Parser.Term.quot
+KIND	term:Lean.Parser.Term.quotedName
+KIND	term:Lean.Parser.Term.rightact
+KIND	term:Lean.Parser.Term.scientific
+KIND	term:Lean.Parser.Term.set_option
+KIND	term:Lean.Parser.Term.show
+KIND	term:Lean.Parser.Term.showTermElabImpl
+KIND	term:Lean.Parser.Term.sorry
+KIND	term:Lean.Parser.Term.sort
+KIND	term:Lean.Parser.Term.stateRefT
+KIND	term:Lean.Parser.Term.str
+KIND	term:Lean.Parser.Term.structInst
+KIND	term:Lean.Parser.Term.structInstDefault
+KIND	term:Lean.Parser.Term.subst
+KIND	term:Lean.Parser.Term.suffices
+KIND	term:Lean.Parser.Term.syntheticHole
+KIND	term:Lean.Parser.Term.termFor
+KIND	term:Lean.Parser.Term.termReturn
+KIND	term:Lean.Parser.Term.termTry
+KIND	term:Lean.Parser.Term.termUnless
+KIND	term:Lean.Parser.Term.throwNamedErrorAtMacro
+KIND	term:Lean.Parser.Term.throwNamedErrorMacro
+KIND	term:Lean.Parser.Term.trailing_parser
+KIND	term:Lean.Parser.Term.tuple
+KIND	term:Lean.Parser.Term.type
+KIND	term:Lean.Parser.Term.typeAscription
+KIND	term:Lean.Parser.Term.typeOf
+KIND	term:Lean.Parser.Term.unop
+KIND	term:Lean.Parser.Term.unreachable
+KIND	term:Lean.Parser.Term.unsafe
+KIND	term:Lean.Parser.Term.valueOf
+KIND	term:Lean.Parser.Term.waitForExpectedType
+KIND	term:Lean.Parser.Term.waitIfContainsMVar
+KIND	term:Lean.Parser.Term.waitIfTypeContainsMVar
+KIND	term:Lean.Parser.Term.waitIfTypeMVar
+KIND	term:Lean.Parser.Term.withDeclName
+KIND	term:Lean.binderPred.quot
+KIND	term:Lean.byElab
+KIND	term:Lean.calc
+KIND	term:Lean.includeStr
+KIND	term:Lean.modCast
+KIND	term:Lean.rawStx.quot
+KIND	term:Lean.termEval_prec_
+KIND	term:Lean.termEval_prio_
+KIND	term:Lean.termM!_
+KIND	term:Lean.termThrowErrorAt____
+KIND	term:Lean.termThrowError__
+KIND	term:Lean.«termMacro.trace[_]_»
+KIND	term:Lean.«termRegister_parser_alias(Kind:=_)______»
+KIND	term:Lean.«termSatisfies_binder_pred%__»
+KIND	term:Lean.«term_Matches_|»
+KIND	term:Lean.«term∀__,_»
+KIND	term:Lean.«term∃__,_»
+KIND	term:List.«term_<+:_»
+KIND	term:List.«term_<:+:_»
+KIND	term:List.«term_<:+_»
+KIND	term:Std.Do.«term_→ₑ_»
+KIND	term:Std.Do.«term_∧ₑ_»
+KIND	term:Std.Legacy.Range.«term[:_:_]»
+KIND	term:Std.Legacy.Range.«term[:_]»
+KIND	term:Std.Legacy.Range.«term[_:_:_]»
+KIND	term:Std.Legacy.Range.«term[_:_]»
+KIND	term:Std.Time.«termDate(_)»
+KIND	term:Std.Time.«termDatespec(_)»
+KIND	term:Std.Time.«termDatespec(_,_)»
+KIND	term:Std.Time.«termDatetime(_)»
+KIND	term:Std.Time.«termOffset(_)»
+KIND	term:Std.Time.«termTime(_)»
+KIND	term:Std.Time.«termTimezone(_)»
+KIND	term:Std.Time.«termZoned(_)»
+KIND	term:Std.Time.«termZoned(_,_)»
+KIND	term:Std.WP.«termEStack⟨_⟩»
+KIND	term:Std.WP.«termEstack⟨_⟩»
+KIND	term:Std.termF!_
+KIND	term:Std.«term*...*»
+KIND	term:Std.«term*...<_»
+KIND	term:Std.«term*...=_»
+KIND	term:Std.«term*..._»
+KIND	term:Std.«term_...*»
+KIND	term:Std.«term_...<_»
+KIND	term:Std.«term_...=_»
+KIND	term:Std.«term_..._»
+KIND	term:Std.«term_<...*»
+KIND	term:Std.«term_<...<_»
+KIND	term:Std.«term_<...=_»
+KIND	term:Std.«term_<..._»
+KIND	term:Vector.«term#v[_,]»
+KIND	term:boolIfThenElse
+KIND	term:coeFunNotation
+KIND	term:coeNotation
+KIND	term:coeSortNotation
+KIND	term:listTreeLit
+KIND	term:rawNatLit
+KIND	term:term!_
+KIND	term:termDepIfThenElse
+KIND	term:termIfLet
+KIND	term:termIfThenElse
+KIND	term:termMax_prec
+KIND	term:termPrintln!__
+KIND	term:termS!_
+KIND	term:termWithout_expected_type_
+KIND	term:«term#[_,]»
+KIND	term:«term-_»
+KIND	term:«termExists_,_»
+KIND	term:«term[_]»
+KIND	term:«term_!=_»
+KIND	term:«term_$__»
+KIND	term:«term_%_»
+KIND	term:«term_&&&_»
+KIND	term:«term_&&_»
+KIND	term:«term_*>_»
+KIND	term:«term_*_»
+KIND	term:«term_++_»
+KIND	term:«term_+_»
+KIND	term:«term_-_»
+KIND	term:«term_/_»
+KIND	term:«term_::_»
+KIND	term:«term_<$>_»
+KIND	term:«term_<&&>_»
+KIND	term:«term_<&>_»
+KIND	term:«term_<*>_»
+KIND	term:«term_<*_»
+KIND	term:«term_<->_»
+KIND	term:«term_<<<_»
+KIND	term:«term_<=<_»
+KIND	term:«term_<=_»
+KIND	term:«term_<_»
+KIND	term:«term_<|>_»
+KIND	term:«term_<|_»
+KIND	term:«term_<||>_»
+KIND	term:«term_=<<_»
+KIND	term:«term_==_»
+KIND	term:«term_=_»
+KIND	term:«term_>=>_»
+KIND	term:«term_>=_»
+KIND	term:«term_>>=_»
+KIND	term:«term_>>>_»
+KIND	term:«term_>>_»
+KIND	term:«term_>_»
+KIND	term:«term_\_»
+KIND	term:«term_^^^_»
+KIND	term:«term_^_»
+KIND	term:«term__[_]'_»
+KIND	term:«term__[_]_!»
+KIND	term:«term__[_]_?»
+KIND	term:«term__[_]»
+KIND	term:«term_|>_»
+KIND	term:«term_||_»
+KIND	term:«term_|||_»
+KIND	term:«term_×'__1»
+KIND	term:«term_×'_»
+KIND	term:«term_×__1»
+KIND	term:«term_×_»
+KIND	term:«term_•_»
+KIND	term:«term_⁻¹»
+KIND	term:«term_↔_»
+KIND	term:«term_∈_»
+KIND	term:«term_∉_»
+KIND	term:«term_∘_»
+KIND	term:«term_∣_»
+KIND	term:«term_∧_»
+KIND	term:«term_∨_»
+KIND	term:«term_∩_»
+KIND	term:«term_∪_»
+KIND	term:«term_≈_»
+KIND	term:«term_≍_»
+KIND	term:«term_≠_»
+KIND	term:«term_≤_»
+KIND	term:«term_≥_»
+KIND	term:«term_⊂_»
+KIND	term:«term_⊃_»
+KIND	term:«term_⊆_»
+KIND	term:«term_⊇_»
+KIND	term:«term_⊕'_»
+KIND	term:«term_⊕_»
+KIND	term:«term{_:_//_}»
+KIND	term:«term{_}»
+KIND	term:«term{}»
+KIND	term:«term~~~_»
+KIND	term:«term¬_»
+KIND	term:«termΣ'_,_»
+KIND	term:«termΣ_,_»
+KIND	term:«term‹_›»
+KIND	term:«term∃_,_»
+KIND	term:«term∅»
+KIND	term:«term∎»
+KIND	vcgenDischarge:Lean.Parser.Tactic.vcgenDischargeGrind
+KIND	vcgenDischarge:Lean.Parser.Tactic.vcgenDischargeTactic

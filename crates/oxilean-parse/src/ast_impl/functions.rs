@@ -22,7 +22,9 @@ pub fn parse_attribute_kind(s: &str) -> AttributeKind {
         other => AttributeKind::Custom(other.to_string()),
     }
 }
-/// A reference to a tactic used at the expression level (e.g., `by exact rfl`).
+/// The text of one tactic of a `by` block (e.g. `exact rfl`), as
+/// [`crate::tactic_parser::TacticNode::text`] and
+/// [`crate::tactic_parser::TacticBlock::step_texts`] give it.
 pub type TacticRef = String;
 #[cfg(test)]
 mod tests {
@@ -83,12 +85,12 @@ mod tests {
     }
     #[test]
     fn test_field_decl() {
-        let field = FieldDecl {
-            name: "x".to_string(),
-            ty: Located::new(SurfaceExpr::Var("Nat".to_string()), mk_span()),
-            default: None,
-        };
-        assert_eq!(field.name, "x");
+        let field = FieldDecl::simple(
+            "x",
+            Located::new(SurfaceExpr::Var("Nat".to_string()), mk_span()),
+            None,
+        );
+        assert_eq!(field.name(), "x");
         assert!(field.default.is_none());
     }
     #[test]
@@ -121,18 +123,26 @@ mod tests {
         let _structure = Decl::Structure {
             name: "Point".to_string(),
             univ_params: vec![],
+            params: vec![],
+            ty: None,
             extends: vec![],
-            fields: vec![FieldDecl {
-                name: "x".to_string(),
-                ty: Located::new(SurfaceExpr::Var("Nat".to_string()), span.clone()),
-                default: None,
-            }],
+            ctor: None,
+            fields: vec![FieldDecl::simple(
+                "x",
+                Located::new(SurfaceExpr::Var("Nat".to_string()), span.clone()),
+                None,
+            )],
+            deriving: vec![],
         };
         let _class = Decl::ClassDecl {
             name: "Monad".to_string(),
             univ_params: vec!["u".to_string()],
+            params: vec![],
+            ty: None,
             extends: vec![],
+            ctor: None,
             fields: vec![],
+            deriving: vec![],
         };
         let _var = Decl::Variable {
             binders: vec![Binder {
@@ -155,6 +165,7 @@ mod tests {
         let def1 = mk_located(Decl::Definition {
             name: "even".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(mk_var("Nat_to_Bool")),
             val: mk_var("even_body"),
             where_clauses: vec![],
@@ -163,6 +174,7 @@ mod tests {
         let def2 = mk_located(Decl::Definition {
             name: "odd".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(Located::new(
                 SurfaceExpr::Var("Nat_to_Bool".to_string()),
                 span,
@@ -255,6 +267,7 @@ mod tests {
         let def = Decl::Definition {
             name: "foo".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: Some(mk_var("Nat")),
             val: mk_var("bar_result"),
             where_clauses: vec![WhereClause {
@@ -284,6 +297,7 @@ mod tests {
         let thm = Decl::Theorem {
             name: "add_comm".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: mk_var("Prop_statement"),
             proof: mk_var("proof_term"),
             where_clauses: vec![],
@@ -299,6 +313,7 @@ mod tests {
         let ax = Decl::Axiom {
             name: "propext".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: mk_var("Prop_ext_type"),
             attrs: vec![AttributeKind::Reducible],
         };
@@ -386,15 +401,14 @@ mod tests {
     }
     #[test]
     fn test_by_tactic_expr() {
-        let by_tac = SurfaceExpr::ByTactic(vec![
-            mk_located("exact".to_string()),
-            mk_located("rfl".to_string()),
-        ]);
+        let block =
+            crate::tactic_parser::TacticBlock::parse("by exact rfl; rfl").expect("a tactic block");
+        let by_tac = SurfaceExpr::ByTactic(Box::new(block));
         match &by_tac {
-            SurfaceExpr::ByTactic(tactics) => {
-                assert_eq!(tactics.len(), 2);
-                assert_eq!(tactics[0].value, "exact");
-                assert_eq!(tactics[1].value, "rfl");
+            SurfaceExpr::ByTactic(block) => {
+                assert_eq!(block.items().len(), 2);
+                assert_eq!(block.items()[0].text, "exact rfl");
+                assert_eq!(block.items()[1].text, "rfl");
             }
             _ => panic!("expected ByTactic"),
         }
@@ -464,6 +478,7 @@ mod tests {
         let def = Decl::Definition {
             name: "foo".to_string(),
             univ_params: vec![],
+            binders: vec![],
             ty: None,
             val: mk_var("bar"),
             where_clauses: vec![],

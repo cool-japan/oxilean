@@ -1,0 +1,100 @@
+# Lean v4.37.0-rc1's declaration of every constant of OxiLean's prelude: name, kind, canonical type, value, protected
+# (written by data/prelude_types.lean through real Lean; see src/verdict/prelude_types.rs)
+And	induct	(P d (S 0) (P d (S 0) (S 0)))	-	-
+And.intro	ctor	(P i (S 0) (P i (S 0) (P d #1 (P d #1 (A (A (C And) #3) #2)))))	-	-
+And.left	thm	(P i (S 0) (P i (S 0) (P d (A (A (C And) #1) #0) #2)))	-	-
+And.rec	rec	(P i (S 0) (P i (S 0) (P i (P d (A (A (C And) #1) #0) (S u0)) (P d (P d #2 (P d #2 (A #2 (A (A (A (A (C And.intro) #4) #3) #1) #0)))) (P d (A (A (C And) #3) #2) (A #2 #0))))))	-	-
+And.right	thm	(P i (S 0) (P i (S 0) (P d (A (A (C And) #1) #0) #1)))	-	-
+Bool	induct	(S 0+1)	-	-
+Bool.false	ctor	(C Bool)	-	-
+Bool.rec	rec	(P i (P d (C Bool) (S u0)) (P d (A #0 (C Bool.false)) (P d (A #1 (C Bool.true)) (P d (C Bool) (A #3 #0)))))	-	-
+Bool.true	ctor	(C Bool)	-	-
+Char	induct	(S 0+1)	-	-
+Char.ofNat	def	(P d (C Nat) (C Char))	(L d (C Nat) (A (A (A (A (A (C dite 0+1) (C Char)) (A (C Nat.isValidChar) #0)) (A (A (A (A (C instDecidableOr) (A (A (A (A (C LT.lt 0) (C Nat)) (C instLTNat)) #0) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 55296)) (A (C instOfNatNat) (N 55296))))) (A (A (C And) (A (A (A (A (C LT.lt 0) (C Nat)) (C instLTNat)) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 57343)) (A (C instOfNatNat) (N 57343)))) #0)) (A (A (A (A (C LT.lt 0) (C Nat)) (C instLTNat)) #0) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 1114112)) (A (C instOfNatNat) (N 1114112)))))) (A (A (C Nat.decLt) #0) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 55296)) (A (C instOfNatNat) (N 55296))))) (A (A (A (A (C instDecidableAnd) (A (A (A (A (C LT.lt 0) (C Nat)) (C instLTNat)) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 57343)) (A (C instOfNatNat) (N 57343)))) #0)) (A (A (A (A (C LT.lt 0) (C Nat)) (C instLTNat)) #0) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 1114112)) (A (C instOfNatNat) (N 1114112))))) (A (A (C Nat.decLt) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 57343)) (A (C instOfNatNat) (N 57343)))) #0)) (A (A (C Nat.decLt) #0) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 1114112)) (A (C instOfNatNat) (N 1114112))))))) (L d (A (C Nat.isValidChar) #0) (A (A (C Char.ofNatAux) #1) #0))) (L d (A (C Not) (A (C Nat.isValidChar) #0)) (A (A (C Char.mk) (A (C UInt32.ofBitVec) (A (A (A (C BitVec.ofNatLT) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 32)) (A (C instOfNatNat) (N 32)))) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 0)) (A (C instOfNatNat) (N 0)))) (C Char.ofNat._proof_1)))) (C Char.ofNat._proof_2)))))	-
+Classical.choice	axiom	(P i (S u0) (P d (A (C Nonempty u0) #0) #1))	-	-
+Decidable	induct	(P d (S 0) (S 0+1))	-	-
+Decidable.isFalse	def	(P i (S 0) (P d (A (C Not) #0) (A (C Decidable) #1)))	(L i (S 0) (L d (A (C Not) #0) (A (A (A (C Decidable.intro) #1) (C Bool.false)) #0)))	-
+Decidable.isTrue	def	(P i (S 0) (P d #0 (A (C Decidable) #1)))	(L i (S 0) (L d #0 (A (A (A (C Decidable.intro) #1) (C Bool.true)) #0)))	-
+DecidableEq	def	(P d (S u0) (S (max 0+1 u0)))	(L d (S u0) (P d #0 (P d #1 (A (C Decidable) (A (A (A (C Eq u0) #2) #1) #0)))))	-
+Empty	induct	(S 0+1)	-	-
+Empty.rec	rec	(P d (P d (C Empty) (S u0)) (P d (C Empty) (A #1 #0)))	-	-
+Eq	induct	(P i (S u0) (P d #0 (P d #1 (S 0))))	-	-
+Eq.rec	rec	(P i (S u1) (P i #0 (P i (P d #1 (P d (A (A (A (C Eq u1) #2) #1) #0) (S u0))) (P d (A (A #0 #1) (A (A (C Eq.refl u1) #2) #1)) (P i #3 (P d (A (A (A (C Eq u1) #4) #3) #0) (A (A #3 #1) #0)))))))	-	-
+Eq.refl	ctor	(P i (S u0) (P d #0 (A (A (A (C Eq u0) #1) #0) #0)))	-	-
+Eq.subst	thm	(P i (S u0) (P i (P d #0 (S 0)) (P i #1 (P i #2 (P d (A (A (A (C Eq u0) #3) #1) #0) (P d (A #3 #2) (A #4 #2)))))))	-	-
+Eq.symm	thm	(P i (S u0) (P i #0 (P i #1 (P d (A (A (A (C Eq u0) #2) #1) #0) (A (A (A (C Eq u0) #3) #1) #2)))))	-	-
+Eq.trans	thm	(P i (S u0) (P i #0 (P i #1 (P i #2 (P d (A (A (A (C Eq u0) #3) #2) #1) (P d (A (A (A (C Eq u0) #4) #2) #1) (A (A (A (C Eq u0) #5) #4) #2)))))))	-	-
+Exists	induct	(P i (S u0) (P d (P d #0 (S 0)) (S 0)))	-	-
+Exists.intro	ctor	(P i (S u0) (P i (P d #0 (S 0)) (P d #1 (P d (A #1 #0) (A (A (C Exists u0) #3) #2)))))	-	-
+Exists.rec	rec	(P i (S u0) (P i (P d #0 (S 0)) (P i (P d (A (A (C Exists u0) #1) #0) (S 0)) (P d (P d #2 (P d (A #2 #0) (A #2 (A (A (A (A (C Exists.intro u0) #4) #3) #1) #0)))) (P d (A (A (C Exists u0) #3) #2) (A #2 #0))))))	-	-
+False	induct	(S 0)	-	-
+False.elim	def	(P i (S u0) (P d (C False) #1))	(L i (S u0) (L d (C False) (A (A (C False.rec u0) (L d (C False) #2)) #0)))	-
+False.rec	rec	(P d (P d (C False) (S u0)) (P d (C False) (A #1 #0)))	-	-
+Iff	induct	(P d (S 0) (P d (S 0) (S 0)))	-	-
+Iff.intro	ctor	(P i (S 0) (P i (S 0) (P d (P d #1 #1) (P d (P d #1 #3) (A (A (C Iff) #3) #2)))))	-	-
+Iff.mp	thm	(P i (S 0) (P i (S 0) (P d (A (A (C Iff) #1) #0) (P d #2 #2))))	-	-
+Iff.mpr	thm	(P i (S 0) (P i (S 0) (P d (A (A (C Iff) #1) #0) (P d #1 #3))))	-	-
+Iff.rec	rec	(P i (S 0) (P i (S 0) (P i (P d (A (A (C Iff) #1) #0) (S u0)) (P d (P d (P d #2 #2) (P d (P d #2 #4) (A #2 (A (A (A (A (C Iff.intro) #4) #3) #1) #0)))) (P d (A (A (C Iff) #3) #2) (A #2 #0))))))	-	-
+Lean.Name	induct	(S 0+1)	-	-
+Lean.Name.anonymous	ctor	(C Lean.Name)	-	-
+Lean.Name.num	ctor	(P d (C Lean.Name) (P d (C Nat) (C Lean.Name)))	-	-
+Lean.Name.rec	rec	(P i (P d (C Lean.Name) (S u0)) (P d (A #0 (C Lean.Name.anonymous)) (P d (P d (C Lean.Name) (P d (C String) (P d (A #3 #1) (A #4 (A (A (C Lean.Name.str) #2) #1))))) (P d (P d (C Lean.Name) (P d (C Nat) (P d (A #4 #1) (A #5 (A (A (C Lean.Name.num) #2) #1))))) (P d (C Lean.Name) (A #4 #0))))))	-	-
+Lean.Name.str	ctor	(P d (C Lean.Name) (P d (C String) (C Lean.Name)))	-	-
+List	induct	(P d (S u0+1) (S u0+1))	-	-
+List.cons	ctor	(P i (S u0+1) (P d #0 (P d (A (C List u0) #1) (A (C List u0) #2))))	-	-
+List.nil	ctor	(P i (S u0+1) (A (C List u0) #0))	-	-
+List.rec	rec	(P i (S u1+1) (P i (P d (A (C List u1) #0) (S u0)) (P d (A #0 (A (C List.nil u1) #1)) (P d (P d #2 (P d (A (C List u1) #3) (P d (A #3 #0) (A #4 (A (A (A (C List.cons u1) #5) #2) #1))))) (P d (A (C List u1) #3) (A #3 #0))))))	-	-
+Nat	induct	(S 0+1)	-	-
+Nat.add	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (C Nat.brecOn 0+1) (L d (C Nat) (P d (C Nat) (C Nat)))) #0) (C Nat.add._f)) #1)))	protected
+Nat.beq	def	(P d (C Nat) (P d (C Nat) (C Bool)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (C Nat.brecOn 0+1) (L d (C Nat) (P d (C Nat) (C Bool)))) #1) (C Nat.beq._f)) #0)))	-
+Nat.ble	def	(P d (C Nat) (P d (C Nat) (C Bool)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (C Nat.brecOn 0+1) (L d (C Nat) (P d (C Nat) (C Bool)))) #1) (C Nat.ble._f)) #0)))	-
+Nat.blt	def	(P d (C Nat) (P d (C Nat) (C Bool)))	(L d (C Nat) (L d (C Nat) (A (A (C Nat.ble) (A (C Nat.succ) #1)) #0)))	-
+Nat.div	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (A (C dite 0+1) (C Nat)) (A (A (A (A (C LT.lt 0) (C Nat)) (C instLTNat)) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 0)) (A (C instOfNatNat) (N 0)))) #0)) (A (A (C Nat.decLt) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 0)) (A (C instOfNatNat) (N 0)))) #0)) (L d (A (A (A (A (C LT.lt 0) (C Nat)) (C instLTNat)) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 0)) (A (C instOfNatNat) (N 0)))) #0) (A (A (A (A (A (C Nat.div.go) #1) #0) (A (C Nat.succ) #2)) #2) (A (C Nat.lt_succ_self) #2)))) (L d (A (C Not) (A (A (A (A (C LT.lt 0) (C Nat)) (C instLTNat)) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 0)) (A (C instOfNatNat) (N 0)))) #0)) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 0)) (A (C instOfNatNat) (N 0)))))))	protected
+Nat.gcd	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (C Nat.gcd._unary) (A (A (A (A (C PSigma.mk 0+1 0+1) (C Nat)) (L d (C Nat) (C Nat))) #1) #0))))	-
+Nat.land	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(A (C Nat.bitwise) (C Bool.and))	-
+Nat.log2	def	(P d (C Nat) (C Nat))	(L d (C Nat) (A (A (A (A (A (C Nat.rec 0+1) (L d (C Nat) (P d (C Nat) (C Nat)))) (L d (C Nat) (N 0))) (L d (C Nat) (L d (P d (C Nat) (C Nat)) (L d (C Nat) (A (A (A (A (C Bool.rec 0+1) (L d (C Bool) (C Nat))) (N 0)) (A (C Nat.succ) (A #1 (A (A (C Nat.div) #0) (N 2))))) (A (A (C Nat.ble) (N 2)) #0)))))) #0) #0))	-
+Nat.lor	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(A (C Nat.bitwise) (C Bool.or))	-
+Nat.mod	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (A (C Nat.mod.match_1 0+1) (L d (C Nat) (L d (C Nat) (C Nat)))) #1) #0) (L d (C Nat) (A (A (A (C OfNat.ofNat 0) (C Nat)) (N 0)) (A (C instOfNatNat) (N 0))))) (L d (C Nat) (L d (C Nat) (L d (A (A (A (C Eq 0+1) (C Nat)) #1) (A (C Nat.succ) #0)) (L d (C Nat) (A (A (A (A (A (C ite 0+1) (C Nat)) (A (A (A (A (C LE.le 0) (C Nat)) (C instLENat)) #0) #3)) (A (A (C Nat.decLe) #0) #3)) (A (A (C Nat.modCore) #3) #0)) #3))))))))	protected
+Nat.mul	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (C Nat.brecOn 0+1) (L d (C Nat) (P d (C Nat) (C Nat)))) #0) (C Nat.mul._f)) #1)))	protected
+Nat.pow	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (A (A (C Nat.brecOn 0+1) (L d (C Nat) (C Nat))) #0) (A (C Nat.pow._f) #1))))	protected
+Nat.rec	rec	(P i (P d (C Nat) (S u0)) (P d (A #0 (C Nat.zero)) (P d (P d (C Nat) (P d (A #2 #0) (A #3 (A (C Nat.succ) #1)))) (P d (C Nat) (A #3 #0)))))	-	-
+Nat.shiftLeft	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (C Nat.brecOn 0+1) (L d (C Nat) (P d (C Nat) (C Nat)))) #0) (C Nat.shiftLeft._f)) #1)))	-
+Nat.shiftRight	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (C Nat.brecOn 0+1) (L d (C Nat) (P d (C Nat) (C Nat)))) #0) (C Nat.shiftRight._f)) #1)))	-
+Nat.sub	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(L d (C Nat) (L d (C Nat) (A (A (A (A (C Nat.brecOn 0+1) (L d (C Nat) (P d (C Nat) (C Nat)))) #0) (C Nat.sub._f)) #1)))	protected
+Nat.succ	ctor	(P d (C Nat) (C Nat))	-	-
+Nat.xor	def	(P d (C Nat) (P d (C Nat) (C Nat)))	(A (C Nat.bitwise) (A (A (C bne 0) (C Bool)) (A (A (C instBEqOfDecidableEq 0) (C Bool)) (C instDecidableEqBool))))	-
+Nat.zero	ctor	(C Nat)	-	-
+Ne	def	(P i (S u0) (P d #0 (P d #1 (S 0))))	(L i (S u0) (L d #0 (L d #1 (A (C Not) (A (A (A (C Eq u0) #2) #1) #0)))))	-
+Ne.symm	thm	(P i (S u0) (P i #0 (P i #1 (P d (A (A (A (C Ne u0) #2) #1) #0) (A (A (A (C Ne u0) #3) #1) #2)))))	-	-
+Nonempty	induct	(P d (S u0) (S 0))	-	-
+Nonempty.intro	ctor	(P i (S u0) (P d #0 (A (C Nonempty u0) #1)))	-	-
+Nonempty.rec	rec	(P i (S u0) (P i (P d (A (C Nonempty u0) #0) (S 0)) (P d (P d #1 (A #1 (A (A (C Nonempty.intro u0) #2) #0))) (P d (A (C Nonempty u0) #2) (A #2 #0)))))	-	-
+Not	def	(P d (S 0) (S 0))	(L d (S 0) (P d #0 (C False)))	-
+Or	induct	(P d (S 0) (P d (S 0) (S 0)))	-	-
+Or.elim	thm	(P i (S 0) (P i (S 0) (P i (S 0) (P d (A (A (C Or) #2) #1) (P d (P d #3 #2) (P d (P d #3 #3) #3))))))	-	-
+Or.inl	ctor	(P i (S 0) (P i (S 0) (P d #1 (A (A (C Or) #2) #1))))	-	-
+Or.inr	ctor	(P i (S 0) (P i (S 0) (P d #0 (A (A (C Or) #2) #1))))	-	-
+Or.rec	rec	(P i (S 0) (P i (S 0) (P i (P d (A (A (C Or) #1) #0) (S 0)) (P d (P d #2 (A #1 (A (A (A (C Or.inl) #3) #2) #0))) (P d (P d #2 (A #2 (A (A (A (C Or.inr) #4) #3) #0))) (P d (A (A (C Or) #4) #3) (A #3 #0)))))))	-	-
+Prod	induct	(P d (S u0+1) (P d (S u1+1) (S (max u0+1 u1+1))))	-	-
+Prod.mk	ctor	(P i (S u0+1) (P i (S u1+1) (P d #1 (P d #1 (A (A (C Prod u0 u1) #3) #2)))))	-	-
+Prod.rec	rec	(P i (S u1+1) (P i (S u2+1) (P i (P d (A (A (C Prod u1 u2) #1) #0) (S u0)) (P d (P d #2 (P d #2 (A #2 (A (A (A (A (C Prod.mk u1 u2) #4) #3) #1) #0)))) (P d (A (A (C Prod u1 u2) #3) #2) (A #2 #0))))))	-	-
+Quot	quot	(P i (S u0) (P d (P d #0 (P d #1 (S 0))) (S u0)))	-	-
+Quot.ind	quot	(P i (S u0) (P i (P d #0 (P d #1 (S 0))) (P i (P d (A (A (C Quot u0) #1) #0) (S 0)) (P d (P d #2 (A #1 (A (A (A (C Quot.mk u0) #3) #2) #0))) (P d (A (A (C Quot u0) #3) #2) (A #2 #0))))))	-	-
+Quot.lift	quot	(P i (S u0) (P i (P d #0 (P d #1 (S 0))) (P i (S u1) (P d (P d #2 #1) (P d (P d #3 (P d #4 (P d (A (A #4 #1) #0) (A (A (A (C Eq u1) #4) (A #3 #2)) (A #3 #1))))) (P d (A (A (C Quot u0) #4) #3) #3))))))	-	-
+Quot.mk	quot	(P i (S u0) (P d (P d #0 (P d #1 (S 0))) (P d #1 (A (A (C Quot u0) #2) #1))))	-	-
+String	induct	(S 0+1)	-	-
+String.append	def	(P d (C String) (P d (C String) (C String)))	(L d (C String) (L d (C String) (A (A (C String.ofByteArray) (A (A (A (A (A (A (C HAppend.hAppend 0 0 0) (C ByteArray)) (C ByteArray)) (C ByteArray)) (A (A (C instHAppendOfAppend 0) (C ByteArray)) (C ByteArray.instAppend))) (A (C String.toByteArray) #1)) (A (C String.toByteArray) #0))) (A (A (C String.append._proof_1) #1) #0))))	-
+String.length	def	(P d (C String) (C Nat))	(L d (C String) (A (A (C List.length 0) (C Char)) (A (C String.toList) #0)))	-
+String.mk	def	(P d (A (C List 0) (C Char)) (C String))	(L d (A (C List 0) (C Char)) (A (A (C String.ofByteArray) (A (C List.utf8Encode) #0)) (A (C String.mk._proof_1) #0)))	-
+True	induct	(S 0)	-	-
+True.intro	ctor	(C True)	-	-
+True.rec	rec	(P i (P d (C True) (S u0)) (P d (A #0 (C True.intro)) (P d (C True) (A #2 #0))))	-	-
+Unit	def	(S 0+1)	(C PUnit 0+1)	-
+Unit.unit	def	(C Unit)	(C PUnit.unit 0+1)	-
+absurd	def	(P i (S 0) (P i (S u0) (P d #1 (P d (A (C Not) #2) #2))))	(L i (S 0) (L i (S u0) (L d #1 (L d (A (C Not) #2) (A (A (C False.rec u0) (L d (C False) #3)) (A #0 #1))))))	-
+congr	thm	(P i (S u0) (P i (S u1) (P i (P d #1 #1) (P i (P d #2 #2) (P i #3 (P i #4 (P d (A (A (A (C Eq (imax u0 u1)) (P d #5 #5)) #3) #2) (P d (A (A (A (C Eq u0) #6) #2) #1) (A (A (A (C Eq u1) #6) (A #5 #3)) (A #4 #2))))))))))	-	-
+congrArg	thm	(P i (S u0) (P i (S u1) (P i #1 (P i #2 (P d (P d #3 #3) (P d (A (A (A (C Eq u0) #4) #2) #1) (A (A (A (C Eq u1) #4) (A #1 #3)) (A #1 #2))))))))	-	-
+propext	axiom	(P i (S 0) (P i (S 0) (P d (A (A (C Iff) #1) #0) (A (A (A (C Eq 0+1) (S 0)) #2) #1))))	-	-
+rfl	def	(P i (S u0) (P i #0 (A (A (A (C Eq u0) #1) #0) #0)))	(L i (S u0) (L i #0 (A (A (C Eq.refl u0) #1) #0)))	-
+sorryAx	axiom	(P d (S u0) (P d (C Bool) #1))	-	-
+trivial	thm	(C True)	-	-

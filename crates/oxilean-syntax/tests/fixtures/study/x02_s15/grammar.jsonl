@@ -1,0 +1,2 @@
+{"file":"x02_s15.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"x02_s15","rerun_reasons":[],"stats":{"commands":3,"defs":0,"errors":[],"parsers":0},"type":"header"}
+{"module":"x02_s15","names":["Ind.c","St.mk","St","Ind"],"type":"namespaces"}

@@ -35,6 +35,7 @@ pub mod elabcontext_push_hypothesis_group;
 pub mod elabcontext_push_let_group;
 pub mod elabcontext_push_local_group;
 pub mod elabcontext_push_univ_param_group;
+pub mod elabcontext_tactic_group;
 pub mod elabcontext_type;
 pub mod elabcontext_univ_params_group;
 pub mod elaboptions_traits;

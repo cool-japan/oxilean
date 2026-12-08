@@ -305,6 +305,8 @@
 pub mod ast;
 pub mod error;
 pub mod parser;
+#[cfg(test)]
+mod test_data;
 pub mod token;
 
 // Full implementations
@@ -317,6 +319,7 @@ pub mod expr_cache;
 pub mod formatter_adv;
 pub mod incremental;
 pub mod indent_tracker;
+pub mod lean_name;
 pub mod lexer;
 pub mod macro_parser;
 pub mod module;
@@ -334,9 +337,11 @@ pub mod wasm_source_map;
 
 pub use ast::SurfaceExpr as OldSurfaceExpr;
 pub use ast_impl::{
-    AstNotationKind, AttributeKind, Binder, BinderKind, CalcStep as AstCalcStep, Constructor, Decl,
-    DoAction, FieldDecl, Literal, Located, MatchArm, Pattern, SortKind, SurfaceExpr, TacticRef,
-    WhereClause,
+    AliasNames, AstNotationKind, AttributeKind, Binder, BinderKind, CalcStep as AstCalcStep,
+    Constructor, Decl, DeclModifier, DoAction, FieldDecl, Literal, LocalKeyword, Located, MatchAlt,
+    MatchArm, MatchScrutinee, MultiMatch, OpenExtra, Pattern, PatternLet, SortKind, StructCtor,
+    StructParent, SurfaceExpr, TacticRef, WhereClause, ANON_CTOR_PATTERN_CTOR, EXAMPLE_ATTR,
+    EXAMPLE_NAME_PREFIX, OPAQUE_ATTR, TUPLE_PATTERN_CTOR,
 };
 pub use command::{Command, CommandParser, NotationKind, OpenItem};
 pub use diagnostic::{Diagnostic, DiagnosticCollector, DiagnosticLabel, Severity};
@@ -349,10 +354,10 @@ pub use macro_parser::{
 };
 pub use module::{Module, ModuleRegistry};
 pub use notation_system::{
-    Fixity, NotationEntry, NotationKind as NotationSystemKind, NotationPart, NotationTable,
-    OperatorEntry,
+    Atom as NotationAtom, NotationDef, NotationError, NotationItem,
+    NotationKind as NotationSystemKind, NotationScope, ReadCommand, SyntaxEnv,
 };
-pub use parser_impl::Parser;
+pub use parser_impl::{Ambiguity, CommandStart, ParsedCommand, Parser, ScopeEvent};
 pub use pattern::{MatchClause, PatternCompiler};
 pub use prettyprint::{print_decl, print_expr, ParensMode, PrettyConfig, PrettyPrinter};
 pub use repl_parser::{is_complete, ReplCommand, ReplParser};
@@ -361,9 +366,11 @@ pub use sourcemap::{
 };
 pub use span_util::{dummy_span, merge_spans, span_contains, span_len};
 pub use tactic_parser::{
-    CalcStep, CaseArm, ConvSide, RewriteRule, SimpArgs, TacticExpr, TacticParser,
+    AltRhs, ByteRange, CalcStep, CaseArm, ConvSide, RewriteRule, SeqKind, SimpArgs, TacticAlt,
+    TacticArg, TacticBlock, TacticCall, TacticExpr, TacticKind, TacticNode, TacticParser,
+    TacticSeq, WrittenTactic,
 };
-pub use tokens::{Span, StringPart, Token, TokenKind};
+pub use tokens::{LspPosition, LspRange, PositionMap, Span, StringPart, Token, TokenKind};
 
 pub mod core_types;
 pub use core_types::*;
@@ -371,5 +378,4 @@ pub use core_types::*;
 pub mod error_recovery;
 pub mod hygienic_macro;
 pub mod module_system;
-pub mod notation_elaboration;
 pub mod source_map;

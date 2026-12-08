@@ -637,7 +637,8 @@
         let env = oxilean_kernel::Environment::new();
         // nlinarith arm in eval_tactic first calls try_linarith_with_hyps; this
         // means the goal closes before sorry — we verify it works end-to-end.
-        let result = eval_tactic(&state2, "nlinarith", &env);
+        // The dispatcher arm itself (`eval_tactic` admits only compared tactics, GK-B01).
+        let result = eval_tactic_leaf(&state2, "nlinarith", &env);
         assert!(result.is_ok(), "nlinarith must close linear goal 0 ≤ 5");
         assert!(
             result.unwrap().is_complete(),

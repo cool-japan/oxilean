@@ -1,0 +1,48 @@
+oxilean-syntax
+Copyright (c) COOLJAPAN OU (Team KitaSan)
+
+This crate is licensed under the Apache License, Version 2.0.
+
+It contains material derived from Lean 4 (https://github.com/leanprover/lean4),
+Copyright (c) Microsoft Corporation, the Lean FRO and the Lean 4 contributors,
+released under the Apache License, Version 2.0:
+
+  * The algorithms of the modules under `src/` are ports to Rust of Lean 4's
+    parser engine and of the data types it works on (`Lean.Name`, `Lean.Syntax`,
+    `Lean.SourceInfo`, `Lean.FileMap`, `Lean.Data.Trie`, `Lean.Parser.*`,
+    `Lean.ScopedEnvExtension`). The rustdoc of each ported item names the Lean
+    definition it follows. Pinned version: Lean v4.37.0-rc1.
+
+  * A few functions port parsers and command elaborators of Mathlib 4
+    (https://github.com/leanprover-community/mathlib4, Copyright (c) the Mathlib
+    contributors), of Batteries (https://github.com/leanprover-community/batteries,
+    Copyright (c) the Batteries contributors) and of ProofWidgets 4
+    (https://github.com/leanprover-community/ProofWidgets4, Copyright (c) the
+    ProofWidgets contributors), all released under the Apache License, Version 2.0:
+    the `macro_rules` of `scoped[NS]` (`Mathlib/Tactic/ScopedNS.lean`,
+    `Mathlib/Util/Notation3.lean`) in `src/env/context`, the declarations of
+    Batteries' `alias` command (`Batteries/Tactic/Alias.lean`) in
+    `src/env/context`, the parser information of Mathlib's cross-reference
+    identifiers (`Mathlib/Tactic/CrossRefAttribute.lean`) and sub-/superscript
+    parsers (`Mathlib/Util/Superscript.lean`) in `src/grammar/natives.rs` and
+    `src/canon`, and ProofWidgets' JSX text parser (`ProofWidgets/Data/Html/Jsx.lean`,
+    `jsxText`) in `src/grammar/natives.rs` and `src/native`. The rustdoc of each
+    names the definition it follows.
+
+  * The grammar data read by this crate (the files of the grammar dump, format
+    described in the rustdoc of `oxilean_syntax::grammar`) is extracted from the
+    Lean 4 toolchain (Lean, Lake) and, for the Mathlib part, from Mathlib 4
+    (https://github.com/leanprover-community/mathlib4, Copyright (c) the Mathlib
+    contributors, Apache License, Version 2.0) and the packages Mathlib depends on.
+    The data shipped in `data/` (and compiled into the library) is the toolchain
+    part only; no Mathlib-derived data is shipped.
+
+  * The files under `tests/fixtures/` whose names end in `.out` are output of
+    the real Lean 4 binary for the `.lean` inputs stored next to them. Under
+    `tests/fixtures/study/`, `messages.jsonl`, `gold.jsonl`, `grammar.jsonl` and
+    `sets/` are output of the real Lean 4 binary (and of Lean programs run by it)
+    for the `.lean` inputs stored there, and `probes.jsonl` is derived from them;
+    the inputs are written for this project and import only the Lean toolchain.
+
+A copy of the Apache License, Version 2.0 is available at
+http://www.apache.org/licenses/LICENSE-2.0

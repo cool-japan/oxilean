@@ -11,14 +11,14 @@ The kernel is the core responsible for type checking in the Calculus of Inductiv
 
 - **Zero external dependencies** -- only `std` is used
 - **No `unsafe` code** -- enforced by `#![forbid(unsafe_code)]`
-- **127,951 SLOC** -- comprehensive implementation (970 source files under `src/`)
+- **128,054 SLOC** -- comprehensive implementation (970 source files under `src/`)
 - **3,848 tests passing** -- comprehensive coverage
 - **WASM-compatible** -- no system calls
 - **MSRV 1.89**
 
 ```toml
 [dependencies]
-oxilean-kernel = "0.1.6"
+oxilean-kernel = "0.1.7"
 ```
 
 ### Cargo features

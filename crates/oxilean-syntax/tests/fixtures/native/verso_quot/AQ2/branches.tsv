@@ -1,0 +1,346 @@
+# label	Lean file:line (src/lean/)	what it does
+IQ-aq-plain	Lean/DocString/Syntax.lean:645-646	inlineQuot: `$x` -> withAntiquotFn sees '$', the pseudo antiquotation `inline` (anonymous) succeeds and acceptLhs returns it without trying the alternatives
+IQ-aq-own-name	Lean/DocString/Syntax.lean:645-646	inlineQuot: `$x:inline` the antiquotation with its own name
+IQ-aq-alt-name	Lean/DocString/Syntax.lean:640-646	inlineQuot: `$x:<kind>` where the own antiquotation fails without consuming (atomic) and an alternative's nodeWithAntiquot antiquotation (text, emph, bold, code, display_math, inline_math, link, image, footnote, linebreak, role) accepts it
+IQ-aq-bad-name	Lean/DocString/Syntax.lean:640-646	inlineQuot: `$x:zzz` neither the own antiquotation nor any alternative: all alternatives fail at the start and their errors are merged
+IQ-aq-then-text	Lean/DocString/Syntax.lean:645-646	inlineQuot: `$x` followed by more input: acceptLhs does not try the alternatives that could go on (no takeLongest)
+IQ-aq-alt-shadowed-by-math	Lean/DocString/Syntax.lean:640-646,667-668	inlineQuot: `$x:<kind>` for a kind whose alternative comes after mathQuot (link, image, footnote, linebreak, role): the math alternative's marker `$` consumes the dollar first and fails after consuming, so the later alternatives are never tried: error at 1
+IQ-aq-escaped	Lean/DocString/Syntax.lean:645-646	inlineQuot: `$$x`, `$(x)`, `$_`: the other antiquotation forms of mkAntiquot
+IQ-aq-fail-consumed	Lean/DocString/Syntax.lean:645-646	inlineQuot: `$` begins an antiquotation that fails after consuming input: orelseFnCore returns the error when the position moved (atomic resets it, so the alternatives are tried instead)
+IQ-dollar-not-aq	Lean/DocString/Syntax.lean:645-646,659-668	inlineQuot: '$' that is no antiquotation (`$`code`): own antiquotation fails at the start, then alternatives incl. math take it
+IQ-no-dollar	Lean/DocString/Syntax.lean:645-646	inlineQuot: first character is not '$': the alternatives directly (fast check false)
+IQ-alt-text-fail	Lean/DocString/Syntax.lean:640-641	inlineQuot: textQuot is the first alternative; it only parses antiquotations, so a plain text input fails there and the next alternative is tried
+IQ-alt-emph	Lean/DocString/Syntax.lean:641	inlineQuot: emphQuot alternative taken
+IQ-alt-bold	Lean/DocString/Syntax.lean:641	inlineQuot: boldQuot alternative taken
+IQ-alt-code	Lean/DocString/Syntax.lean:641	inlineQuot: inlineCode alternative taken (a backtick)
+IQ-alt-math-display	Lean/DocString/Syntax.lean:641,667-668	inlineQuot: mathQuot alternative taken, display math
+IQ-alt-math-inline	Lean/DocString/Syntax.lean:641,667-668	inlineQuot: mathQuot alternative taken, inline math
+IQ-alt-footnote	Lean/DocString/Syntax.lean:642	inlineQuot: footnoteQuot alternative taken (`[^`, before the link's `[`)
+IQ-alt-link	Lean/DocString/Syntax.lean:642	inlineQuot: linkQuot alternative taken
+IQ-alt-image	Lean/DocString/Syntax.lean:642-643	inlineQuot: imageQuot alternative taken
+IQ-alt-linebreak	Lean/DocString/Syntax.lean:643	inlineQuot: linebreakQuot alternative taken (a newline at the very start)
+IQ-alt-role	Lean/DocString/Syntax.lean:643	inlineQuot: roleQuot alternative taken (the last alternative)
+IQ-footnote-no-fallback	Lean/DocString/Syntax.lean:642	inlineQuot: `[^` that fails after consuming input does not fall back to the link alternative (no atomic around the alternatives)
+IQ-alt-fail-all	Lean/DocString/Syntax.lean:640-644	inlineQuot: no alternative accepts the input: merged 'expected' list of all alternatives at the start
+IQ-eoi	Lean/DocString/Syntax.lean:645-646	inlineQuot at the end of the input
+IQ-pending-error	Lean/DocString/Syntax.lean:636-646	inlineQuot with an error already in the state
+IQ-footnote-before-link-order	Lean/DocString/Syntax.lean:642	inlineQuot: `[^x]` is a footnote although the link alternative could start with the same `[`
+TXT-aq-own	Lean/DocString/Syntax.lean:649	textQuot: `$x:text`, the node's own antiquotation (nodeWithAntiquot, anonymous false)
+TXT-aq-inner	Lean/DocString/Syntax.lean:649	textQuot: `$x` the anonymous `versoText` antiquotation inside the text node
+TXT-aq-other-name	Lean/DocString/Syntax.lean:649	textQuot: `$x:other` fails (own antiquotation needs its name, versoText antiquotation hides it)
+TXT-fail-plain	Lean/DocString/Syntax.lean:649	textQuot: a plain text input fails (versoText has only its antiquotation) with an empty message and the node on the stack
+TXT-eoi	Lean/DocString/Syntax.lean:649	textQuot at the end of the input
+EMP-ok-empty	Lean/DocString/Syntax.lean:651-653	emphQuot: delimiters with no content (many accepts zero elements)
+EMP-ok-one	Lean/DocString/Syntax.lean:651-653	emphQuot: one inline element between equal-length delimiters
+EMP-ok-many	Lean/DocString/Syntax.lean:651-653	emphQuot: several inline elements (many repeats atomic inlineQuot)
+EMP-ok-longer	Lean/DocString/Syntax.lean:651-653	emphQuot: delimiters longer than one character (equal lengths)
+EMP-nested	Lean/DocString/Syntax.lean:651-653	emphQuot: nested emphasis/bold inside, with a longer outer delimiter and with the same character
+EMP-open-fail	Lean/DocString/Syntax.lean:651-653	emphQuot: the opening delimiter is missing (charRun error: one or more ch at the start)
+EMP-close-missing-eoi	Lean/DocString/Syntax.lean:651-653	emphQuot: the end of the input where the closing delimiter should be
+EMP-close-missing-other	Lean/DocString/Syntax.lean:651-653	emphQuot: another character where the closing delimiter should be
+EMP-mismatch-closer-longer	Lean/DocString/Syntax.lean:651-653	emphQuot: closer longer than opener: matchingDelimiterLengths error at the closer's start
+EMP-mismatch-closer-shorter	Lean/DocString/Syntax.lean:651-653	emphQuot: closer shorter than opener
+EMP-inner-fail-after-consume	Lean/DocString/Syntax.lean:651-653	emphQuot: an inner inline fails after consuming input; atomic resets, many stops, the closer is expected at the inner element's start
+EMP-inner-fail-before-consume	Lean/DocString/Syntax.lean:651-653	emphQuot: an inner element that cannot start: many stops, the closer is expected there
+EMP-aq-own	Lean/DocString/Syntax.lean:651-653	emphQuot: `$x:emph`, the node's own antiquotation
+EMP-aq-inner	Lean/DocString/Syntax.lean:651-653	emphQuot: antiquotations as content (pseudo inline antiquotation)
+EMP-aq-other-name	Lean/DocString/Syntax.lean:651-653	emphQuot: `$x:other` fails
+EMP-ws-open	Lean/DocString/Syntax.lean:651-653	emphQuot: whitespace/comments after the opening delimiter belong to its trailing
+EMP-eoi	Lean/DocString/Syntax.lean:651-653	emphQuot at the end of the input
+EMP-delim-aq	Lean/DocString/Syntax.lean:651-653	emphQuot: a delimiter given as an antiquotation `$d:emphDelimiter` (a node that is not one atom: runLength none, no length comparison) and token antiquotations around the delimiters
+BLD-ok-empty	Lean/DocString/Syntax.lean:655-657	boldQuot: delimiters with no content (many accepts zero elements)
+BLD-ok-one	Lean/DocString/Syntax.lean:655-657	boldQuot: one inline element between equal-length delimiters
+BLD-ok-many	Lean/DocString/Syntax.lean:655-657	boldQuot: several inline elements (many repeats atomic inlineQuot)
+BLD-ok-longer	Lean/DocString/Syntax.lean:655-657	boldQuot: delimiters longer than one character (equal lengths)
+BLD-nested	Lean/DocString/Syntax.lean:655-657	boldQuot: nested emphasis/bold inside, with a longer outer delimiter and with the same character
+BLD-open-fail	Lean/DocString/Syntax.lean:655-657	boldQuot: the opening delimiter is missing (charRun error: one or more ch at the start)
+BLD-close-missing-eoi	Lean/DocString/Syntax.lean:655-657	boldQuot: the end of the input where the closing delimiter should be
+BLD-close-missing-other	Lean/DocString/Syntax.lean:655-657	boldQuot: another character where the closing delimiter should be
+BLD-mismatch-closer-longer	Lean/DocString/Syntax.lean:655-657	boldQuot: closer longer than opener: matchingDelimiterLengths error at the closer's start
+BLD-mismatch-closer-shorter	Lean/DocString/Syntax.lean:655-657	boldQuot: closer shorter than opener
+BLD-inner-fail-after-consume	Lean/DocString/Syntax.lean:655-657	boldQuot: an inner inline fails after consuming input; atomic resets, many stops, the closer is expected at the inner element's start
+BLD-inner-fail-before-consume	Lean/DocString/Syntax.lean:655-657	boldQuot: an inner element that cannot start: many stops, the closer is expected there
+BLD-aq-own	Lean/DocString/Syntax.lean:655-657	boldQuot: `$x:bold`, the node's own antiquotation
+BLD-aq-inner	Lean/DocString/Syntax.lean:655-657	boldQuot: antiquotations as content (pseudo inline antiquotation)
+BLD-aq-other-name	Lean/DocString/Syntax.lean:655-657	boldQuot: `$x:other` fails
+BLD-ws-open	Lean/DocString/Syntax.lean:655-657	boldQuot: whitespace/comments after the opening delimiter belong to its trailing
+BLD-eoi	Lean/DocString/Syntax.lean:655-657	boldQuot at the end of the input
+BLD-delim-aq	Lean/DocString/Syntax.lean:655-657	boldQuot: a delimiter given as an antiquotation `$d:boldDelimiter` (a node that is not one atom: runLength none, no length comparison) and token antiquotations around the delimiters
+DMA-ok	Lean/DocString/Syntax.lean:659-661	displayMathQuot: marker then inlineCode
+DMA-marker-fail	Lean/DocString/Syntax.lean:659-661	displayMathQuot: the marker `displayMathMarker` fails
+DMA-code-fail-after-marker	Lean/DocString/Syntax.lean:659-661	displayMathQuot: marker ok, inlineCode fails (before and after consuming)
+DMA-aq-own	Lean/DocString/Syntax.lean:659-661	displayMathQuot: own antiquotation `$x:display_math`
+DMA-marker-aq	Lean/DocString/Syntax.lean:659-661	displayMathQuot: the marker's own antiquotation `$x:displayMathMarker` / the escaped `$$x`
+DMA-ws-after-marker	Lean/DocString/Syntax.lean:659-661	displayMathQuot: whitespace between the marker and the code
+DMA-eoi	Lean/DocString/Syntax.lean:659-661	displayMathQuot at the end of the input
+IMA-ok	Lean/DocString/Syntax.lean:663-665	inlineMathQuot: marker then inlineCode
+IMA-marker-fail	Lean/DocString/Syntax.lean:663-665	inlineMathQuot: the marker `inlineMathMarker` fails
+IMA-code-fail-after-marker	Lean/DocString/Syntax.lean:663-665	inlineMathQuot: marker ok, inlineCode fails (before and after consuming)
+IMA-aq-own	Lean/DocString/Syntax.lean:663-665	inlineMathQuot: own antiquotation `$x:inline_math`
+IMA-marker-aq	Lean/DocString/Syntax.lean:663-665	inlineMathQuot: the marker's own antiquotation `$x:inlineMathMarker` / the escaped `$$x`
+IMA-ws-after-marker	Lean/DocString/Syntax.lean:663-665	inlineMathQuot: whitespace between the marker and the code
+IMA-eoi	Lean/DocString/Syntax.lean:663-665	inlineMathQuot at the end of the input
+MTH-display-ok	Lean/DocString/Syntax.lean:667-668	mathQuot: atomic displayMathQuot succeeds
+MTH-display-fails-inline-ok	Lean/DocString/Syntax.lean:667-668	mathQuot: displayMathQuot fails after consuming `$`: atomic resets the position and inlineMathQuot is tried
+MTH-both-fail	Lean/DocString/Syntax.lean:667-668	mathQuot: both fail: merged errors
+MTH-inline-ok	Lean/DocString/Syntax.lean:667-668	mathQuot: inline math taken when the input is a single `$` followed by code
+MTH-display-fail-late	Lean/DocString/Syntax.lean:667-668	mathQuot: `$$` then the code fails after consuming: atomic reset, inline math then fails too
+LNK-ok-url	Lean/DocString/Syntax.lean:670-672	linkQuot: `[` content `]` then the url target
+LNK-ok-ref	Lean/DocString/Syntax.lean:670-672	linkQuot: the ref target `[name]`
+LNK-ok-empty-content	Lean/DocString/Syntax.lean:670-672	linkQuot: no content between the brackets
+LNK-ok-many	Lean/DocString/Syntax.lean:670-672	linkQuot: several content elements
+LNK-nested	Lean/DocString/Syntax.lean:670-672	linkQuot: a link or code or emphasis inside the link content (mutual recursion)
+LNK-open-fail	Lean/DocString/Syntax.lean:670-672	linkQuot: `[` missing (other char, eoi)
+LNK-close-fail-eoi	Lean/DocString/Syntax.lean:670-672	linkQuot: `]` missing at the end of the input
+LNK-close-fail-other	Lean/DocString/Syntax.lean:670-672	linkQuot: `]` missing, another character
+LNK-target-fail	Lean/DocString/Syntax.lean:672	linkQuot: linkTarget fails (after `]`: eoi, other, half a target)
+LNK-target-aq	Lean/DocString/Syntax.lean:672	linkQuot: the target as an antiquotation `$t:linkTarget`
+LNK-inner-fail-resets	Lean/DocString/Syntax.lean:671	linkQuot: an inner element fails after consuming input: atomic resets, many stops, `]` expected at the element's start
+LNK-aq-own	Lean/DocString/Syntax.lean:671	linkQuot: `$x:link` own antiquotation
+LNK-aq-inner	Lean/DocString/Syntax.lean:671	linkQuot: `$x` antiquotations as content
+LNK-ws	Lean/DocString/Syntax.lean:670-672	linkQuot: whitespace and comments after `[`, `]` and inside the target
+LNK-eoi	Lean/DocString/Syntax.lean:670-672	linkQuot at the end of the input
+IMG-ok-url	Lean/DocString/Syntax.lean:674-676	imageQuot: `![` alt `]` url target
+IMG-ok-ref	Lean/DocString/Syntax.lean:674-676	imageQuot: `![` alt `]` ref target
+IMG-open-fail	Lean/DocString/Syntax.lean:675	imageQuot: `![` missing (a bare `!`, `[`, eoi)
+IMG-alt-fail	Lean/DocString/Syntax.lean:675	imageQuot: versoImageAlt fails (it only parses an antiquotation): plain alt text
+IMG-close-fail	Lean/DocString/Syntax.lean:675	imageQuot: `]` missing
+IMG-target-fail	Lean/DocString/Syntax.lean:675-676	imageQuot: linkTarget fails
+IMG-aq-own	Lean/DocString/Syntax.lean:675	imageQuot: `$x:image`
+IMG-aq-alt	Lean/DocString/Syntax.lean:675	imageQuot: alt text as `$a` or `$a:versoImageAlt`
+IMG-ws	Lean/DocString/Syntax.lean:674-676	imageQuot: whitespace around the pieces
+IMG-eoi	Lean/DocString/Syntax.lean:674-676	imageQuot at the end of the input
+FTN-ok	Lean/DocString/Syntax.lean:678-680	footnoteQuot: `[^` ref `]`
+FTN-open-fail	Lean/DocString/Syntax.lean:679	footnoteQuot: `[^` missing (`[` only, other char)
+FTN-ref-fail	Lean/DocString/Syntax.lean:679	footnoteQuot: versoRef fails (plain name)
+FTN-close-fail	Lean/DocString/Syntax.lean:679	footnoteQuot: `]` missing
+FTN-aq-own	Lean/DocString/Syntax.lean:679	footnoteQuot: `$x:footnote`
+FTN-aq-ref	Lean/DocString/Syntax.lean:679	footnoteQuot: the ref as `$r` or `$r:versoRef`
+FTN-ws	Lean/DocString/Syntax.lean:678-680	footnoteQuot: whitespace around the pieces
+FTN-eoi	Lean/DocString/Syntax.lean:678-680	footnoteQuot at the end of the input
+LBR-ok-one	Lean/DocString/Syntax.lean:682-683	linebreakQuot: one newline (charRun '\n'), atom value is the run
+LBR-ok-run	Lean/DocString/Syntax.lean:682-683	linebreakQuot: a run of newlines, one atom
+LBR-trailing-ws	Lean/DocString/Syntax.lean:682-683	linebreakQuot: the atom's trailing whitespace (spaces, further blank lines, comments) is consumed
+LBR-fail-other	Lean/DocString/Syntax.lean:683	linebreakQuot: first character is not a newline
+LBR-eoi	Lean/DocString/Syntax.lean:683	linebreakQuot at the end of the input
+LBR-aq-own	Lean/DocString/Syntax.lean:683	linebreakQuot: `$x:linebreak`
+LBR-ws-error	Lean/DocString/Syntax.lean:683	linebreakQuot: the trailing whitespace fails (tab, isolated CR, unterminated comment): error with the atom kept
+LBR-crlf	Lean/DocString/Syntax.lean:683	linebreakQuot: CRLF is normalized to LF by mkInputContext; an isolated CR is not a newline
+ROL-ok-bracket	Lean/DocString/Syntax.lean:685-691	roleQuot: `{name}[content]`
+ROL-ok-args	Lean/DocString/Syntax.lean:687-691	roleQuot: arguments (anon, named, flag_on, flag_off, antiquotation args) between the name and `}`
+ROL-ok-empty-bracket	Lean/DocString/Syntax.lean:690-691	roleQuot: `[]` with no content (many accepts zero)
+ROL-ok-bracket-many	Lean/DocString/Syntax.lean:690-691	roleQuot: several elements inside the brackets
+ROL-nobracket-single	Lean/DocString/Syntax.lean:692	roleQuot: second alternative: no bracket, one inline element (`{n}`code``), with the two empty groups
+ROL-nobracket-many	Lean/DocString/Syntax.lean:692	roleQuot: second alternative with several elements (many1)
+ROL-nobracket-none	Lean/DocString/Syntax.lean:692	roleQuot: no bracket and no element: many1 fails (after the first alternative failed without consuming)
+ROL-bracket-alt-fail-after-consume	Lean/DocString/Syntax.lean:690-691	roleQuot: `[` consumed and then the first alternative fails (close missing): no fallback to the second alternative
+ROL-open-fail	Lean/DocString/Syntax.lean:687	roleQuot: `{` missing
+ROL-name-fail	Lean/DocString/Syntax.lean:687	roleQuot: identifier missing after `{`
+ROL-arg-fail	Lean/DocString/Syntax.lean:687	roleQuot: a malformed argument consumed input (`(a`): many arg fails and the role fails
+ROL-arg-stops	Lean/DocString/Syntax.lean:687	roleQuot: many arg stops at a non-argument; `}` expected there
+ROL-close-brace-fail	Lean/DocString/Syntax.lean:687	roleQuot: `}` missing (eoi, other)
+ROL-aq-own	Lean/DocString/Syntax.lean:686	roleQuot: `$x:role`
+ROL-name-aq	Lean/DocString/Syntax.lean:687	roleQuot: the role name as an identifier antiquotation
+ROL-ws	Lean/DocString/Syntax.lean:685-692	roleQuot: whitespace/comments between the pieces
+ROL-eoi	Lean/DocString/Syntax.lean:685-692	roleQuot at the end of the input
+ROL-inner-fail-resets	Lean/DocString/Syntax.lean:690-692	roleQuot: an inner inline element fails after consuming: atomic resets, many stops
+BQ-aq-plain	Lean/DocString/Syntax.lean:791-792	blockQuot: `$x` the pseudo block antiquotation (acceptLhs: alternatives not tried)
+BQ-aq-own-name	Lean/DocString/Syntax.lean:791-792	blockQuot: `$x:block`
+BQ-aq-alt-name	Lean/DocString/Syntax.lean:786-792	blockQuot: `$x:<kind>` accepted by an alternative's nodeWithAntiquot antiquotation (ul, ol, dl, blockquote, codeblock, directive, header, footnote_ref, link_ref, metadata_block, command, para)
+BQ-aq-bad-name	Lean/DocString/Syntax.lean:786-792	blockQuot: `$x:zzz`: every alternative fails at the start, errors merged
+BQ-aq-then-more	Lean/DocString/Syntax.lean:791-792	blockQuot: `$x` followed by more input
+BQ-aq-escaped	Lean/DocString/Syntax.lean:791-792	blockQuot: `$$x`, `$(x)`, `$_`
+BQ-no-dollar	Lean/DocString/Syntax.lean:791-792	blockQuot: first character is not '$': alternatives directly
+BQ-alt-ul	Lean/DocString/Syntax.lean:787	blockQuot: ulQuot alternative taken (first)
+BQ-alt-ol	Lean/DocString/Syntax.lean:787	blockQuot: olQuot alternative taken
+BQ-alt-dl	Lean/DocString/Syntax.lean:787	blockQuot: dlQuot alternative taken
+BQ-alt-blockquote	Lean/DocString/Syntax.lean:788	blockQuot: blockquoteQuot alternative taken
+BQ-alt-codeblock	Lean/DocString/Syntax.lean:788	blockQuot: codeblockQuot alternative taken
+BQ-alt-directive	Lean/DocString/Syntax.lean:788	blockQuot: directiveQuot alternative taken
+BQ-alt-header	Lean/DocString/Syntax.lean:789	blockQuot: headerQuot alternative taken
+BQ-alt-footnote-ref	Lean/DocString/Syntax.lean:789	blockQuot: footnoteRefQuot alternative taken (`[^` before link ref's `[`)
+BQ-alt-link-ref	Lean/DocString/Syntax.lean:789	blockQuot: linkRefQuot alternative taken
+BQ-alt-metadata	Lean/DocString/Syntax.lean:790	blockQuot: metadataQuot alternative taken
+BQ-alt-command	Lean/DocString/Syntax.lean:790	blockQuot: commandQuot alternative taken
+BQ-alt-para	Lean/DocString/Syntax.lean:790	blockQuot: paraQuot alternative taken (last: first inline element)
+BQ-footnote-ref-no-fallback	Lean/DocString/Syntax.lean:789	blockQuot: `[^` consumed by footnoteRef then failing does not fall back to link_ref
+BQ-para-shadowed-by-codeblock	Lean/DocString/Syntax.lean:788,790	blockQuot: a paragraph that starts with a backtick (inline code) is read by the codeblock alternative first (fence charRun consumes it); the codeblock then fails after consuming and there is no fallback to paraQuot
+BQ-para-shadowed-by-link-ref	Lean/DocString/Syntax.lean:789,790	blockQuot: a paragraph that starts with a link `[...](...)` is read by link_ref first (`[` ref `]:` expected), failing after consuming without fallback to paraQuot
+BQ-alt-fail-all	Lean/DocString/Syntax.lean:786-790	blockQuot: no alternative accepts: merged error list
+BQ-eoi	Lean/DocString/Syntax.lean:791-792	blockQuot at the end of the input
+BQ-pending-error	Lean/DocString/Syntax.lean:782-792	blockQuot with an error already in the state
+BQ-command-vs-para-role	Lean/DocString/Syntax.lean:790	blockQuot: `{n}` is a command; `{n}[..]`/`{n}`..`` the command then stops after `}`: the block is complete (the role is not tried)
+BQ-ul-before-para-bullet	Lean/DocString/Syntax.lean:787,790	blockQuot: `- x`: ul alternative wins before a paragraph could begin
+PAR-ok-one	Lean/DocString/Syntax.lean:795	paraQuot: one inline element
+PAR-ok-many	Lean/DocString/Syntax.lean:795	paraQuot: several inline elements (many1 of atomic inlineQuot)
+PAR-fail-first	Lean/DocString/Syntax.lean:795	paraQuot: the first inline element fails (many1: error)
+PAR-stops-at-non-inline	Lean/DocString/Syntax.lean:795	paraQuot: the run of inlines stops where an inline cannot start; the rest is not read
+PAR-aq-own	Lean/DocString/Syntax.lean:795	paraQuot: `$x:para`
+PAR-aq-inner	Lean/DocString/Syntax.lean:795	paraQuot: `$x` is the own antiquotation? (anonymous false): `$x` read as an inline antiquotation inside the para
+PAR-inner-fail-after-consume	Lean/DocString/Syntax.lean:795	paraQuot: an inline fails after consuming: atomic resets; many1 error at the start when it was the first, or stops
+PAR-eoi	Lean/DocString/Syntax.lean:795	paraQuot at the end of the input
+PAR-multi-line	Lean/DocString/Syntax.lean:795	paraQuot: elements on following lines (the trailing whitespace of the atoms includes newlines)
+LIT-ok-empty	Lean/DocString/Syntax.lean:799	listItemQuot: marker and no blocks (many accepts zero)
+LIT-ok-blocks	Lean/DocString/Syntax.lean:799	listItemQuot: marker and blocks
+LIT-marker-fail	Lean/DocString/Syntax.lean:799	listItemQuot: marker fails
+LIT-block-fail-after-consume	Lean/DocString/Syntax.lean:799	listItemQuot: a block fails after consuming; atomic resets, many stops
+LIT-aq-own	Lean/DocString/Syntax.lean:798	listItemQuot: `$x:ListItem.item`
+LIT-marker-bullet	Lean/DocString/Syntax.lean:856	ListItem.item with listMarker: `*`, `-`, `+`
+LIT-marker-number	Lean/DocString/Syntax.lean:856	ListItem.item with listMarker: `1.` `2)`
+LIT-eoi	Lean/DocString/Syntax.lean:797-799	listItemQuot at the end of the input
+LIT-marker-aq	Lean/DocString/Syntax.lean:799	listItemQuot: the marker as an antiquotation `$m:listMarker`
+LIT-nested	Lean/DocString/Syntax.lean:799	listItemQuot: nested lists in the blocks
+UL-ok-one	Lean/DocString/Syntax.lean:806-808	ulQuot: one item
+UL-ok-many	Lean/DocString/Syntax.lean:806-808	ulQuot: several items
+UL-first-fail	Lean/DocString/Syntax.lean:806-808	ulQuot: the first marker fails (many1)
+UL-stops-wrong-marker	Lean/DocString/Syntax.lean:806-808	ulQuot: the next item uses the other kind of marker: many1 stops, the rest is not read
+UL-item-fail-after-consume	Lean/DocString/Syntax.lean:806-808	ulQuot: an item fails after consuming input: atomic resets
+UL-aq-own	Lean/DocString/Syntax.lean:806-808	ulQuot: own antiquotation
+UL-nested	Lean/DocString/Syntax.lean:806-808	ulQuot: nested list
+UL-eoi	Lean/DocString/Syntax.lean:806-808	ulQuot at the end of the input
+OL-ok-one	Lean/DocString/Syntax.lean:810-812	olQuot: one item
+OL-ok-many	Lean/DocString/Syntax.lean:810-812	olQuot: several items
+OL-first-fail	Lean/DocString/Syntax.lean:810-812	olQuot: the first marker fails (many1)
+OL-stops-wrong-marker	Lean/DocString/Syntax.lean:810-812	olQuot: the next item uses the other kind of marker: many1 stops, the rest is not read
+OL-item-fail-after-consume	Lean/DocString/Syntax.lean:810-812	olQuot: an item fails after consuming input: atomic resets
+OL-aq-own	Lean/DocString/Syntax.lean:810-812	olQuot: own antiquotation
+OL-nested	Lean/DocString/Syntax.lean:810-812	olQuot: nested list
+OL-eoi	Lean/DocString/Syntax.lean:810-812	olQuot at the end of the input
+DIT-ok-empty	Lean/DocString/Syntax.lean:804	descItemQuot: `:` only (no inlines, no blocks)
+DIT-ok-inlines	Lean/DocString/Syntax.lean:803-804	descItemQuot: `:` then inline elements
+DIT-ok-blocks	Lean/DocString/Syntax.lean:804	descItemQuot: `:` then blocks after the inlines
+DIT-ok-blocks-only	Lean/DocString/Syntax.lean:804	descItemQuot: `:` then blocks directly
+DIT-marker-fail	Lean/DocString/Syntax.lean:803	descItemQuot: marker fails (not a colon; `::`)
+DIT-inline-fail-after-consume	Lean/DocString/Syntax.lean:803	descItemQuot: an inline fails after consuming; atomic resets, many stops, blocks tried
+DIT-block-fail-after-consume	Lean/DocString/Syntax.lean:804	descItemQuot: a block fails after consuming; atomic resets
+DIT-aq-own	Lean/DocString/Syntax.lean:802	descItemQuot: `$x:DescItem.item`
+DIT-eoi	Lean/DocString/Syntax.lean:801-804	descItemQuot at the end of the input
+DL-ok-one	Lean/DocString/Syntax.lean:814-815	dlQuot: one item
+DL-ok-many	Lean/DocString/Syntax.lean:814-815	dlQuot: several items
+DL-first-fail	Lean/DocString/Syntax.lean:814-815	dlQuot: first marker fails
+DL-item-fail-after-consume	Lean/DocString/Syntax.lean:814-815	dlQuot: an item fails after consuming
+DL-aq-own	Lean/DocString/Syntax.lean:814-815	dlQuot: `$x:dl`
+DL-eoi	Lean/DocString/Syntax.lean:814-815	dlQuot at the end of the input
+DL-double-colon-stops	Lean/DocString/Syntax.lean:814-815	dlQuot: `::` after an item: marker fails, many1 stops
+BQT-ok-empty	Lean/DocString/Syntax.lean:818-819	blockquoteQuot: `>` only
+BQT-ok-blocks	Lean/DocString/Syntax.lean:818-819	blockquoteQuot: `>` and blocks
+BQT-open-fail	Lean/DocString/Syntax.lean:819	blockquoteQuot: `>` missing
+BQT-nested	Lean/DocString/Syntax.lean:819	blockquoteQuot: nested quotes
+BQT-block-fail-after-consume	Lean/DocString/Syntax.lean:819	blockquoteQuot: a block fails after consuming; atomic resets
+BQT-aq-own	Lean/DocString/Syntax.lean:818	blockquoteQuot: `$x:blockquote`
+BQT-eoi	Lean/DocString/Syntax.lean:817-819	blockquoteQuot at the end of the input
+CB-ok-plain	Lean/DocString/Syntax.lean:822-824	codeblockQuot: fence, no name, code antiquotation, fence
+CB-ok-named	Lean/DocString/Syntax.lean:823-824	codeblockQuot: fence, name and args, content, fence
+CB-ok-name-only	Lean/DocString/Syntax.lean:823-824	codeblockQuot: name without args
+CB-fence-lengths-unchecked	Lean/DocString/Syntax.lean:822-824	codeblockQuot: opening and closing fence lengths are not compared
+CB-open-fail	Lean/DocString/Syntax.lean:823	codeblockQuot: opening fence missing
+CB-name-ident-aq	Lean/DocString/Syntax.lean:823	codeblockQuot: `$x` after the fence is read as the identifier antiquotation, not as content
+CB-content-fail	Lean/DocString/Syntax.lean:824	codeblockQuot: versoCodeBlock fails (plain content: only its antiquotation parses)
+CB-close-fail	Lean/DocString/Syntax.lean:824	codeblockQuot: closing fence missing
+CB-optional-name-skipped	Lean/DocString/Syntax.lean:823	codeblockQuot: no name: optional takes the empty alternative
+CB-optional-arg-fail-after-consume	Lean/DocString/Syntax.lean:823	codeblockQuot: name read, an argument fails after consuming: optional fails
+CB-aq-own	Lean/DocString/Syntax.lean:822	codeblockQuot: `$x:codeblock`
+CB-ws	Lean/DocString/Syntax.lean:822-824	codeblockQuot: whitespace between pieces
+CB-eoi	Lean/DocString/Syntax.lean:822-824	codeblockQuot at the end of the input
+DIR-ok-empty	Lean/DocString/Syntax.lean:827-829	directiveQuot: delimiter, name, no blocks, delimiter
+DIR-ok-args	Lean/DocString/Syntax.lean:828-829	directiveQuot: arguments after the name
+DIR-ok-blocks	Lean/DocString/Syntax.lean:828-829	directiveQuot: blocks between the delimiters
+DIR-lengths-unchecked	Lean/DocString/Syntax.lean:827-829	directiveQuot: opening and closing delimiter lengths are not compared
+DIR-nested	Lean/DocString/Syntax.lean:828-829	directiveQuot: directive inside a directive
+DIR-open-fail	Lean/DocString/Syntax.lean:828	directiveQuot: opening delimiter missing
+DIR-name-fail	Lean/DocString/Syntax.lean:828	directiveQuot: name missing
+DIR-arg-fail-after-consume	Lean/DocString/Syntax.lean:828	directiveQuot: malformed argument
+DIR-block-fail-after-consume	Lean/DocString/Syntax.lean:829	directiveQuot: a block fails after consuming; atomic resets, the closing delimiter is expected there
+DIR-close-fail	Lean/DocString/Syntax.lean:829	directiveQuot: closing delimiter missing (eoi, other)
+DIR-aq-own	Lean/DocString/Syntax.lean:827	directiveQuot: `$x:directive`
+DIR-ws	Lean/DocString/Syntax.lean:827-829	directiveQuot: whitespace and comments between pieces
+DIR-eoi	Lean/DocString/Syntax.lean:827-829	directiveQuot at the end of the input
+HDR-ok-one	Lean/DocString/Syntax.lean:832-833	headerQuot: marker and one inline
+HDR-ok-many	Lean/DocString/Syntax.lean:833	headerQuot: marker and several inlines
+HDR-levels	Lean/DocString/Syntax.lean:832-833	headerQuot: different numbers of `#`
+HDR-marker-fail	Lean/DocString/Syntax.lean:833	headerQuot: marker missing
+HDR-inline-fail	Lean/DocString/Syntax.lean:833	headerQuot: no inline after the marker (many1)
+HDR-inline-fail-after-consume	Lean/DocString/Syntax.lean:833	headerQuot: an inline fails after consuming; atomic resets
+HDR-aq-own	Lean/DocString/Syntax.lean:832	headerQuot: `$x:header`
+HDR-eoi	Lean/DocString/Syntax.lean:831-833	headerQuot at the end of the input
+LR-ok	Lean/DocString/Syntax.lean:836-837	linkRefQuot: `[` ref `]:` url
+LR-open-fail	Lean/DocString/Syntax.lean:837	linkRefQuot: `[` missing
+LR-ref-fail	Lean/DocString/Syntax.lean:837	linkRefQuot: versoRef fails (plain name, `^`)
+LR-close-fail	Lean/DocString/Syntax.lean:837	linkRefQuot: `]:` missing (`]` alone, `] :`)
+LR-url-fail	Lean/DocString/Syntax.lean:837	linkRefQuot: versoLinkRefUrl fails
+LR-aq-own	Lean/DocString/Syntax.lean:836	linkRefQuot: `$x:link_ref`
+LR-aq-parts	Lean/DocString/Syntax.lean:837	linkRefQuot: `$r` / `$r:versoRef` and `$u:versoLinkRefUrl`
+LR-ws	Lean/DocString/Syntax.lean:835-837	linkRefQuot: whitespace between the pieces
+LR-eoi	Lean/DocString/Syntax.lean:835-837	linkRefQuot at the end of the input
+FR-ok-empty	Lean/DocString/Syntax.lean:840-841	footnoteRefQuot: `[^` ref `]:` and no inlines
+FR-ok-inlines	Lean/DocString/Syntax.lean:841	footnoteRefQuot: with inline content
+FR-open-fail	Lean/DocString/Syntax.lean:841	footnoteRefQuot: `[^` missing
+FR-ref-fail	Lean/DocString/Syntax.lean:841	footnoteRefQuot: versoRef fails
+FR-close-fail	Lean/DocString/Syntax.lean:841	footnoteRefQuot: `]:` missing
+FR-inline-fail-after-consume	Lean/DocString/Syntax.lean:841	footnoteRefQuot: an inline fails after consuming; atomic resets
+FR-aq-own	Lean/DocString/Syntax.lean:840	footnoteRefQuot: `$x:footnote_ref`
+FR-ws	Lean/DocString/Syntax.lean:839-841	footnoteRefQuot: whitespace
+FR-eoi	Lean/DocString/Syntax.lean:839-841	footnoteRefQuot at the end of the input
+MD-ok	Lean/DocString/Syntax.lean:844-845	metadataQuot: `%%%` fields `%%%`
+MD-ok-empty-fields	Lean/DocString/Syntax.lean:845	metadataQuot: two delimiters with no fields
+MD-open-fail	Lean/DocString/Syntax.lean:845	metadataQuot: opening `%%%` missing (one or two percent signs)
+MD-fields-error	Lean/DocString/Syntax.lean:845	metadataQuot: the fields fail after consuming (ill-formed term)
+MD-close-fail	Lean/DocString/Syntax.lean:845	metadataQuot: closing `%%%` missing (eoi, other, two percent signs)
+MD-aq-own	Lean/DocString/Syntax.lean:844	metadataQuot: `$x:metadata_block`
+MD-aq-contents	Lean/DocString/Syntax.lean:845	metadataQuot: `$x:metadataContents` as the whole contents
+MD-ws	Lean/DocString/Syntax.lean:843-845	metadataQuot: whitespace and comments around the delimiters
+MD-eoi	Lean/DocString/Syntax.lean:843-845	metadataQuot at the end of the input
+CMD-ok	Lean/DocString/Syntax.lean:848-849	commandQuot: `{` name args `}`
+CMD-ok-args	Lean/DocString/Syntax.lean:849	commandQuot: arguments of every kind
+CMD-open-fail	Lean/DocString/Syntax.lean:849	commandQuot: `{` missing
+CMD-name-fail	Lean/DocString/Syntax.lean:849	commandQuot: name missing
+CMD-arg-fail-after-consume	Lean/DocString/Syntax.lean:849	commandQuot: malformed argument
+CMD-close-fail	Lean/DocString/Syntax.lean:849	commandQuot: `}` missing
+CMD-stops-after-brace	Lean/DocString/Syntax.lean:849	commandQuot: nothing after `}` is read
+CMD-aq-own	Lean/DocString/Syntax.lean:848	commandQuot: `$x:command`
+CMD-ws	Lean/DocString/Syntax.lean:847-849	commandQuot: whitespace
+CMD-eoi	Lean/DocString/Syntax.lean:847-849	commandQuot at the end of the input
+W-Inline.text	Lean/DocString/Syntax.lean:697	the constant Lean.Doc.Parser.Inline.text runs its Quot function (every case through the constant carries this label)
+W-Inline.emph	Lean/DocString/Syntax.lean:704	the constant Lean.Doc.Parser.Inline.emph runs its Quot function (every case through the constant carries this label)
+W-Inline.bold	Lean/DocString/Syntax.lean:713	the constant Lean.Doc.Parser.Inline.bold runs its Quot function (every case through the constant carries this label)
+W-Inline.code	Lean/DocString/Syntax.lean:726	the constant Lean.Doc.Parser.Inline.code runs its Quot function (every case through the constant carries this label)
+W-Inline.inline_math	Lean/DocString/Syntax.lean:729	the constant Lean.Doc.Parser.Inline.inline_math runs its Quot function (every case through the constant carries this label)
+W-Inline.display_math	Lean/DocString/Syntax.lean:732	the constant Lean.Doc.Parser.Inline.display_math runs its Quot function (every case through the constant carries this label)
+W-Inline.link	Lean/DocString/Syntax.lean:738	the constant Lean.Doc.Parser.Inline.link runs its Quot function (every case through the constant carries this label)
+W-Inline.image	Lean/DocString/Syntax.lean:748	the constant Lean.Doc.Parser.Inline.image runs its Quot function (every case through the constant carries this label)
+W-Inline.footnote	Lean/DocString/Syntax.lean:755	the constant Lean.Doc.Parser.Inline.footnote runs its Quot function (every case through the constant carries this label)
+W-Inline.linebreak	Lean/DocString/Syntax.lean:756	the constant Lean.Doc.Parser.Inline.linebreak runs its Quot function (every case through the constant carries this label)
+W-Inline.role	Lean/DocString/Syntax.lean:773	the constant Lean.Doc.Parser.Inline.role runs its Quot function (every case through the constant carries this label)
+W-inline	Lean/DocString/Syntax.lean:778	the constant Lean.Doc.Parser.inline runs its Quot function (every case through the constant carries this label)
+W-ListItem.item	Lean/DocString/Syntax.lean:856	the constant Lean.Doc.Parser.ListItem.item runs its Quot function (every case through the constant carries this label)
+W-DescItem.item	Lean/DocString/Syntax.lean:864	the constant Lean.Doc.Parser.DescItem.item runs its Quot function (every case through the constant carries this label)
+W-Block.para	Lean/DocString/Syntax.lean:872	the constant Lean.Doc.Parser.Block.para runs its Quot function (every case through the constant carries this label)
+W-Block.ul	Lean/DocString/Syntax.lean:875	the constant Lean.Doc.Parser.Block.ul runs its Quot function (every case through the constant carries this label)
+W-Block.ol	Lean/DocString/Syntax.lean:878	the constant Lean.Doc.Parser.Block.ol runs its Quot function (every case through the constant carries this label)
+W-Block.dl	Lean/DocString/Syntax.lean:881	the constant Lean.Doc.Parser.Block.dl runs its Quot function (every case through the constant carries this label)
+W-Block.blockquote	Lean/DocString/Syntax.lean:886	the constant Lean.Doc.Parser.Block.blockquote runs its Quot function (every case through the constant carries this label)
+W-Block.codeblock	Lean/DocString/Syntax.lean:917	the constant Lean.Doc.Parser.Block.codeblock runs its Quot function (every case through the constant carries this label)
+W-Block.directive	Lean/DocString/Syntax.lean:950	the constant Lean.Doc.Parser.Block.directive runs its Quot function (every case through the constant carries this label)
+W-Block.header	Lean/DocString/Syntax.lean:958	the constant Lean.Doc.Parser.Block.header runs its Quot function (every case through the constant carries this label)
+W-Block.link_ref	Lean/DocString/Syntax.lean:963	the constant Lean.Doc.Parser.Block.link_ref runs its Quot function (every case through the constant carries this label)
+W-Block.footnote_ref	Lean/DocString/Syntax.lean:968	the constant Lean.Doc.Parser.Block.footnote_ref runs its Quot function (every case through the constant carries this label)
+W-Block.metadata_block	Lean/DocString/Syntax.lean:973	the constant Lean.Doc.Parser.Block.metadata_block runs its Quot function (every case through the constant carries this label)
+W-Block.command	Lean/DocString/Syntax.lean:984	the constant Lean.Doc.Parser.Block.command runs its Quot function (every case through the constant carries this label)
+W-block	Lean/DocString/Syntax.lean:989	the constant Lean.Doc.Parser.block runs its Quot function (every case through the constant carries this label)
+DOC-many-atomic-block	Lean/DocString/Syntax.lean:993-994	document: `many (atomic block)`: zero blocks, several blocks, a failing block after consuming resets (data def, reached for completeness)
+SPL-suffix	Lean/Parser/Basic.lean:670-850	an antiquotation directly followed by `*` inside the `many`/`many1` of a Quot function becomes a many.antiquot_suffix_splice node (withAntiquotSpliceAndSuffix of `many`), even across whitespace; the `*` is then not available as a closing delimiter
+SPL-scope	Lean/Parser/Basic.lean:670-850	`$[p]*` inside a many: the scope splice (mkAntiquotSplice), with the inner elements parsed by the Quot function's element parser
+X-token-antiquot	Lean/DocString/Syntax.lean:463-478	tokenWithAntiquot after each atom or run of a construct: `%$x` token antiquotations (direct after the atom, with and without whitespace), at quotation depth 0 and 1
+X-trailing-ws-suffix	Lean/DocString/Syntax.lean:463-478	the trailing whitespace of the last token of a construct, tried with each kind of text after it
+X-eoi-prefix	Lean/DocString/Syntax.lean:634-996	a valid input cut at a character boundary: the end of the input at every point where the construct reads
+X-end-moved	Lean/DocString/Syntax.lean:634-996	end= inside the input: the text after the end is read only where Lean's code reads it (atEnd stops tokens, c.get does not for `$`)
+X-sub-multibyte	Lean/DocString/Syntax.lean:634-996	a character replaced by a multi-byte character at each position of a valid input: error positions in bytes
+X-start-offset	Lean/DocString/Syntax.lean:634-996	start not 0 (after an opener text), also inside a multi-byte character and past the end
+X-ctx-quot	Lean/DocString/Syntax.lean:645,791	quot=0/1: the quotation depth never changes the answer of the Quot functions
+X-ctx-prec	Lean/DocString/Syntax.lean:645,791	prec=0/1024/1025 on a construct: antiquotations need maxPrec
+X-ctx-forbid	Lean/DocString/Syntax.lean:634-996	a forbidden token equal to a token the construct reads
+X-ctx-saved	Lean/DocString/Syntax.lean:634-996	a saved position in the context
+X-pending-error	Lean/DocString/Syntax.lean:634-996	an error already in the state before the construct runs
+X-cr-crlf	Lean/DocString/Syntax.lean:634-996	CRLF (normalized by mkInputContext) and an isolated CR where the construct reads whitespace
+X-long	Lean/DocString/Syntax.lean:634-996	long inputs: many elements, deep nesting
+X-nest-depth	Lean/DocString/Syntax.lean:634-996	nesting 160 deep through the mutual recursion

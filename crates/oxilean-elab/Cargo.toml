@@ -10,6 +10,10 @@ homepage.workspace = true
 documentation = "https://docs.rs/oxilean-elab"
 description = "OxiLean elaborator - Surface syntax to kernel terms"
 readme = "README.md"
+# Test data stays in the repository (the recorded Lean output (6 MB of fixtures)); the tests that need it skip with a message
+# when it is absent (tests/data_gate), and fail when it is absent inside the repository.
+# `data/` (read by the library) is kept.
+exclude = ["tests/fixtures"]
 keywords = ["elaborator", "lean", "type-theory", "type-checking", "syntax"]
 categories = ["science", "development-tools"]
 
@@ -21,12 +25,40 @@ path = "src/lib.rs"
 oxilean-kernel = { workspace = true }
 oxilean-meta = { workspace = true }
 oxilean-parse = { workspace = true }
+oxilean-std = { workspace = true }
 
 [dev-dependencies]
-oxilean-std = { path = "../oxilean-std" }
+serde_json = { workspace = true }
+# The crate's own integration tests use the planted faults (see the feature below); a path
+# dev-dependency without a version is left out of the published manifest.
+oxilean-elab = { path = ".", features = ["planted-faults"] }
 
 [features]
 default = []
+# Test machinery: makes `tactic::trace::{with_fault, TraceFault}` public, the planted faults of
+# the gates (tests/step_oracle.rs and the gates of oxilean-infoview, oxilean-cli, oxilean-tui).
+# Not for use; without it the fault checks are the constant `false`.
+planted-faults = []
 
 [lints]
 workspace = true
+
+# These test targets plant faults (feature `planted-faults`, switched on for this crate's own
+# tests by the path dev-dependency on itself, which a published package does not carry): without
+# the feature they are not built.
+
+[[test]]
+name = "step_oracle"
+required-features = ["planted-faults"]
+
+[[test]]
+name = "term_info_off"
+required-features = ["planted-faults"]
+
+[[test]]
+name = "term_oracle"
+required-features = ["planted-faults"]
+
+[[test]]
+name = "timing_option"
+required-features = ["planted-faults"]

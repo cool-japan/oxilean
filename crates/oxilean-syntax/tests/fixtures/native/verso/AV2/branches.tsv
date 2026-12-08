@@ -1,0 +1,151 @@
+label	where	what
+DCC-ok-plain	Lean/Parser/Term.lean:63-70	docCommentCloseFn: the closer `-/` is skipped by position (pos + 2) and `whitespace` reads plain whitespace after it; the atom `-/` gets trailing = what whitespace consumed
+DCC-ok-comment	Lean/Parser/Term.lean:66	docCommentCloseFn: the whitespace after the closer includes comments (line, block, nested, doc comment): the closer's trailing substring covers them
+DCC-ws-error	Lean/Parser/Term.lean:66-70	docCommentCloseFn: `whitespace` fails after the closer (tab, isolated CR, unterminated comment): the error state stays, the atom `-/` is still pushed
+VCB-no-opener-empty	Lean/Parser/Term.lean:76-78	versoCommentBodyFn: empty stack: error "internal error: expected the documentation comment's opening delimiter" (mkError, position unchanged)
+VCB-no-opener-nopos	Lean/Parser/Term.lean:76-78	versoCommentBodyFn: the stack top has no position (`getPos?` none: a node without tokens, `.missing`): the same internal error
+VCB-opener-pos	Lean/Parser/Term.lean:76-80	versoCommentBodyFn: the stack top has a position: openPos is it (any token, here also a hand-made opener at several columns)
+VCB-finish-error	Lean/Parser/Term.lean:81,113	versoCommentBodyFn: finishCommentBlock (pushMissingOnError := true) fails (unterminated comment): the error state is returned as it is, no document, no closer
+VCB-endpos-clamp-unreachable	Lean/Parser/Term.lean:85-86	UNREACHABLE: endPos = prev (prev commentEndPos) <= commentEndPos <= rawEndPos, so the clamp to rawEndPos never changes it (String.Pos.Raw order; prev never moves forward)
+VCB-body-node	Lean/Parser/Term.lean:115-120	versoCommentBody: the node `Lean.Parser.Command.versoCommentBody` around the document or the parseFailure and the closer (collectKinds adds parseFailure)
+VCB-doc-ok	Lean/Parser/Term.lean:89-92,108	versoCommentBodyFn: documentFn succeeds without error, without recovered errors and at the moved end: its document node stays
+VCB-fail-error	Lean/Parser/Term.lean:93-107	versoCommentBodyFn: documentFn left an error (early stop, tab, any block error): s.restore iniSz endPos, one atom with the body text, node parseFailure, a SUCCESS
+VCB-fail-recovered	Lean/Parser/Term.lean:93-107	versoCommentBodyFn: documentFn succeeded at the end but with recovered errors (unclosed delimiter, tab): the document is replaced by the parseFailure node
+VCB-fail-notatend-with-recovered	Lean/Parser/Term.lean:93-107	versoCommentBodyFn: documentFn succeeded without error but stopped before the moved end (a recovered error at the stop position, earlyStopErrorFn skipped): parseFailure
+VCB-fail-notatend-only-unreachable	Lean/Parser/Term.lean:93	UNREACHABLE: not at end with no error and no recovered error: documentFn ends before the end only through earlyStopErrorFn, which sets an error unless a recovered error is at the stop position
+VCB-parsefailure-node	Lean/Parser/Term.lean:101-107	versoCommentBodyFn: the parseFailure atom is original with EMPTY leading at startPos and EMPTY trailing at endPos and the raw text startPos..endPos (extract)
+VCB-restore-iniErrs	Lean/Parser/Term.lean:91,111	versoCommentBodyFn: the document parses with recoveredErrors := #[]; afterwards the recovered errors that were there before the body are restored (the document's own are dropped)
+VCB-base-open	Lean/Parser/Term.lean:88; Lean/DocString/Parser.lean:1485-1492	BlockCtxt.forDocString/docStringBaseColumn: the opener's column is the minimum (base column = opener column)
+VCB-base-close	Lean/Parser/Term.lean:88; Lean/DocString/Parser.lean:1485-1492	docStringBaseColumn: the closer's column (the position of the `-` of `-/`, end position) is the minimum
+VCB-base-content	Lean/Parser/Term.lean:88; Lean/DocString/Parser.lean:1456-1482	minContentIndent?: the least indentation of a non-empty content line after the first line is the minimum
+VCB-docstart-mid	Lean/Parser/Term.lean:88; Lean/DocString/Parser.lean:1515-1526	forDocString: the content starts at a column above the base column: docStartPosition is the position after the leading spaces (a header or a block can open on the opener's line)
+VCB-docstart-own	Lean/Parser/Term.lean:88; Lean/DocString/Parser.lean:1515-1517	forDocString: the content starts at or left of the base column (own line, indented opener): only baseColumn is set, docStartPosition stays <1, 0>
+VCB-corpus	Lean/Parser/Term.lean:73-113	wrapper `docComment` over the corpus of documents (every kind of block and inline, tabs, CRLF, stops): meta label, the claims are the specific labels
+DOC-ws-prefix	Lean/DocString/Parser.lean:2154	documentFn: `ignoreFn lineTailWsFn` first: whitespace (rest of line, blank lines, indentation) before the first block is read and not recorded
+DOC-nopos	Lean/DocString/Parser.lean:2152-2154	documentFn: withNoPosition clears the saved position: the first block's column check succeeds although a saved position with a higher column was set
+DOC-wsfallback	Lean/DocString/Parser.lean:2155	documentFn: wsFallback docEndWs base: whitespace left at the end (up to the moved end) becomes the trailing of the last token
+DOC-node-built	Lean/DocString/Parser.lean:2157-2159	documentFn: no error: the `document` node is made over everything since base
+DOC-error-passthrough	Lean/DocString/Parser.lean:2156	documentFn: s.hasError (early stop error, pending error): the state is returned, no node
+DOC-leading-set	Lean/DocString/Parser.lean:2159; 1670-1678	setStartLeading: the first token of the document gets leading from startPos (non-empty when the document starts before whitespace)
+DOC-leading-noleaf	Lean/DocString/Parser.lean:2159; 1670-1678	setStartLeading: a document without tokens (empty, whitespace only): the syntax stays unchanged
+DOC-earlystop-set	Lean/DocString/Parser.lean:2126-2147,2156	documentFn: the blocks stop before the end: the error comes from earlyStopErrorFn
+DOC-pending	Lean/DocString/Parser.lean:2149-2156	documentFn: a pending error on entry: the chain runs on an errored state (withNoPosition, lineTailWsFn, blocksFn ...) and the error stays
+DOC-corpus	Lean/DocString/Parser.lean:2149-2160	documentFn over the corpus of documents: meta label
+ES-atend	Lean/DocString/Parser.lean:2127-2128	earlyStopErrorFn: at the end of the input (the moved end): nothing to report, the state as it is
+ES-block-error	Lean/DocString/Parser.lean:2129-2133	earlyStopErrorFn: blockFn on a fresh state (empty stack, no cache, no recovered errors) at the stop position fails: its message and ITS position are used
+ES-fallback-unexpected	Lean/DocString/Parser.lean:2134-2138	earlyStopErrorFn: the fresh blockFn does NOT fail (e.g. it parses a paragraph from a position inside whitespace or a block opener Lean's blocksFn did not accept there): error "unexpected '<char>'" at s.pos, no expected list
+ES-recovered-skip	Lean/DocString/Parser.lean:2139-2141	earlyStopErrorFn: a recovered error already exists at the error position: the state is returned WITHOUT an error (documentFn then succeeds before the end)
+ES-error-set	Lean/DocString/Parser.lean:2142	earlyStopErrorFn: otherwise errorMsg := e and pos := errPos on the original state (stack and recovered errors stay)
+BLK-notabs-eoi	Lean/DocString/Parser.lean:2073-2075	blockFn.noTabs: after eatSpaces at the end of the input: s unchanged (the position before the spaces)
+BLK-notabs-tab	Lean/DocString/Parser.lean:2076-2082	blockFn.noTabs: a tab after the spaces: recovered error "tabs are not allowed; ..." at the tab with the stack at that time, then skipBlank after the tab
+BLK-notabs-other	Lean/DocString/Parser.lean:2083	blockFn.noTabs: any other character: s unchanged
+BLK-skipblank-space	Lean/DocString/Parser.lean:2089-2104	skipBlank: a space or tab moves on without moving the kept position
+BLK-skipblank-tab	Lean/DocString/Parser.lean:2095	skipBlank: a further tab moves on
+BLK-skipblank-newline	Lean/DocString/Parser.lean:2097-2099	skipBlank: a newline moves on and the kept position becomes the position after it
+BLK-skipblank-other	Lean/DocString/Parser.lean:2100	skipBlank: any other character ends the loop; the position is the kept one
+BLK-skipblank-eoi	Lean/DocString/Parser.lean:2093	skipBlank: the end of the input ends the loop
+BLK-indent-none	Lean/DocString/Parser.lean:430-436,2049	blockFn.checkIndentGe "block": no saved position: success
+BLK-indent-ok	Lean/DocString/Parser.lean:430-436	checkIndentGe: current column at least the saved column (equal and greater)
+BLK-indent-err	Lean/DocString/Parser.lean:430-436	checkIndentGe: smaller: error "block with indentation at least N" at the current position (not at the error's start)
+BLK-trail-off	Lean/DocString/Parser.lean:2062-2064	blockFn.withTrailingFallback: recordTrailing false: the block as it is
+BLK-trail-on-ok	Lean/DocString/Parser.lean:2065-2067	withTrailingFallback: recordTrailing true and no error: blockSepFallback base (no recovered errors: nothing)
+BLK-trail-on-error	Lean/DocString/Parser.lean:2066	withTrailingFallback: the block fails: the error state without blockSepFallback
+BLK-trail-on-recovered	Lean/DocString/Parser.lean:2067; 1432-1435	withTrailingFallback: the block succeeded with recovered errors: blockSepFallback extends the last token's trailing over line tail whitespace (wsFallback lineTailWsFn)
+BLK-alt-bq	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative blockquoteFn is tried (success and failure forms; ported or stub)
+BLK-alt-cb	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative codeBlockFn
+BLK-alt-cmd	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative blockCommandFn (first alternative)
+BLK-alt-dir	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative directiveFn
+BLK-alt-dl	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative definitionListFn
+BLK-alt-fref	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative footnoteRefFn
+BLK-alt-header	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative headerFn
+BLK-alt-lref	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative linkRefFn
+BLK-alt-meta	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative metadataBlockFn (last alternative)
+BLK-alt-ol	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative orderedListFn
+BLK-alt-ul	Lean/DocString/Parser.lean:2054-2058	blockFn: the alternative unorderedListFn
+BLK-alt-para	Lean/DocString/Parser.lean:2059	blockFn: all eleven alternatives fail without consuming: `<|> paraFn c`
+BLK-expected-msg	Lean/DocString/Parser.lean:2053-2059	blockFn: every alternative fails: the merged error (expectedFn "block opener ..." and the paragraph's message at the same position)
+BLK-corpus	Lean/DocString/Parser.lean:2047-2090	blockFn over the corpus of documents: meta label
+BLKS-zero	Lean/DocString/Parser.lean:2109-2112	blocksFn: sepByFn true: zero blocks: success with an empty null node
+BLKS-many	Lean/DocString/Parser.lean:2109-2112	blocksFn: one or more blocks (recordTrailing := true for each)
+BLKS-trailing-sep	Lean/DocString/Parser.lean:2109-2112	blocksFn: allowTrailingSep: the separator (blockSepFallback) after the last block
+BLKS-sep-fallback-empty	Lean/DocString/Parser.lean:2109-2112; 1432-1435	blocksFn: the separator blockSepFallback with no recovered errors: nothing
+BLKS-sep-fallback-recovered	Lean/DocString/Parser.lean:2109-2112; 1432-1435	blocksFn: the separator with recovered errors: wsFallback lineTailWsFn from base
+BLKS-stop	Lean/DocString/Parser.lean:2109-2112	blocksFn: a block fails without consuming: the sequence ends there, success
+BLKS-corpus	Lean/DocString/Parser.lean:2109-2112	blocksFn over the corpus: meta label
+BLKS1-zero	Lean/DocString/Parser.lean:2116-2119	blocks1Fn: sepBy1Fn with no block: error
+BLKS1-ok	Lean/DocString/Parser.lean:2116-2119	blocks1Fn: one or more blocks
+PARA-opener-check	Lean/DocString/Parser.lean:1752-1755	paraFn: atBlockStart (only spaces and nestable markers before the position on its line): notFollowedByFn blockOpenerFn "block opener"
+PARA-opener-fail	Lean/DocString/Parser.lean:1753-1755	paraFn: a block opener follows: error "unexpected block opener" at the paragraph's start
+PARA-opener-ok	Lean/DocString/Parser.lean:1753-1755	paraFn: at block start and the opener does not match (`-a`, `1.a`): the paragraph goes on
+PARA-no-opener-check	Lean/DocString/Parser.lean:1754	paraFn: not at a block start (text before the position on the line): skipFn instead of the opener check
+PARA-guard-ok	Lean/DocString/Parser.lean:1760-1771	paraFn.guardContent: an element with non-whitespace text: success, state as it is
+PARA-guard-blank	Lean/DocString/Parser.lean:1760-1776	guardContent: every inline is blank (whitespace only): (s.restore base startPos).mkError "paragraph content"
+PARA-guard-eoi	Lean/DocString/Parser.lean:1750-1758	paraFn: textLineFn fails at the end of the input before the guard runs (nothing to read)
+PARA-guard-second-element	Lean/DocString/Parser.lean:1763-1770	guardContent: the first inline is blank, a later one is not: the loop goes on and succeeds
+PARA-guard-nullnode	Lean/DocString/Parser.lean:1765-1768	guardContent: a null-kind element (many1Fn wrapper) is opened and its children inspected
+PARA-guard-single-unreachable	Lean/DocString/Parser.lean:1764-1766	UNREACHABLE: guardContent's `#[element]` arm (an element of the paragraph's stack range that is not a null node): textLineFn always leaves exactly ONE null node (many1Fn's node, or mkNode nullKind iniSz at :1386) and notBlockOpener / skipFn push nothing, so every element of the range is the null node
+PARA-guard-nosubstring-unreachable	Lean/DocString/Parser.lean:1772-1776	UNREACHABLE (not a proof, as AT-err-recovered-reset-unreachable of AV1a): blankInline's `none` arm (an inline whose getSubstring? is none counts as non-blank): every successful inline node carries a token (text, delimiter, role braces, link brackets ...), also after recovery; no case found
+PARA-restore	Lean/DocString/Parser.lean:1776	guardContent failure: stack restored to base and the position to startPos
+HDR-saved-none	Lean/DocString/Parser.lean:1796-1798	headerFn.inUnindentedBlock: no saved position: success
+HDR-saved-ok	Lean/DocString/Parser.lean:1799-1800	inUnindentedBlock: the saved position's column is at most the base column: success
+HDR-saved-err	Lean/DocString/Parser.lean:1801	inUnindentedBlock: the saved column is above the base column: error "'#' (header) to start at column N" at s.pos (mkErrorAt)
+HDR-bol-ok	Lean/DocString/Parser.lean:1485-1500,1783	headerFn: bol ctxt: only spaces before the position on its line, or the position is on the docstring's first line at or before docStartPosition
+HDR-bol-fail	Lean/DocString/Parser.lean:1527-1530	headerFn: bol fails: error "beginning of line at {line:col}" (Position's toString)
+HDR-marker-multi	Lean/DocString/Parser.lean:1784-1786	headerFn: many1Fn (skipChFn '#'): one or more hashes in the headerMarker token
+HDR-marker-space-run	Lean/DocString/Parser.lean:1786	headerFn: the marker's trailing: skipChFn ' ' then spaces (takeWhileFn)
+HDR-marker-nospace	Lean/DocString/Parser.lean:1786	headerFn: no space after the hashes (end of input, newline, tab, other): error "expected ' '" / eoi error, nothing built
+HDR-indent-ok	Lean/DocString/Parser.lean:1803-1807	headerFn.checkNonIndented: atBaseColumn (column <= base or at the doc start): success
+HDR-indent-err	Lean/DocString/Parser.lean:1803-1810	checkNonIndented: indented past the base column: the marker node is popped and the error has unexpectedTk := marker.getArg 0 and expected [indentMsg]
+HDR-text-ok	Lean/DocString/Parser.lean:1790-1793	headerFn: lookaheadFn (expectFn (· != '\n') "header text") then textLineFn {allowNewlines := false} with the block's recordTrailing
+HDR-text-empty-err	Lean/DocString/Parser.lean:1791	headerFn: nothing but a line end (or the end of input) after the marker: expectFn error "header text"
+HDR-nonewline	Lean/DocString/Parser.lean:1792-1793	headerFn: the text line does not continue over a newline (allowNewlines := false): the next line is a separate block
+TL-norecord	Lean/DocString/Parser.lean:1346-1348	textLineFn recordTrailing = false: many1Fn (inlineFn ctxt)
+TL-rec-first-error	Lean/DocString/Parser.lean:1356-1362	textLineFn (recordTrailing): the first inline fails: the error state as it is (also at the position of the start)
+TL-rec-error-restore	Lean/DocString/Parser.lean:1359-1361	textLineFn: a later inline fails WITHOUT consuming: s.restore itSz itPos and break (success)
+TL-rec-error-nonrestore	Lean/DocString/Parser.lean:1358-1362	textLineFn: a later inline fails AFTER consuming (a position past itPos): the error state stays, break
+TL-rec-nonconsume-error-unreachable	Lean/DocString/Parser.lean:1363-1366	UNREACHABLE: the inline succeeded without moving: every alternative of inlineFn consumes at least one character on success (text many1, newline token, opener tokens)
+TL-rec-atend	Lean/DocString/Parser.lean:1375-1376	textLineFn: at the (moved) end after an inline without recovered errors: break
+TL-rec-newline-allow	Lean/DocString/Parser.lean:1377-1379	textLineFn: a newline after the inline and allowNewlines: the linebreak node is made (asTokenFn (skipChFn '\n') eatSpaces) and the loop goes on
+TL-rec-newline-break	Lean/DocString/Parser.lean:1380	textLineFn: a newline and not allowNewlines: break
+TL-rec-consumed-lineend	Lean/DocString/Parser.lean:1381	textLineFn: the inline's last token consumed its line's end (consumedLineEnd): break
+TL-rec-continue	Lean/DocString/Parser.lean:1356-1383	textLineFn: another inline follows on the same line: the loop goes on
+TL-rec-recovered-lineend	Lean/DocString/Parser.lean:1383-1385	textLineFn: error recovery happened in the inline (recovered errors grew) and consumedLineEnd: break
+TL-rec-recovered-continue	Lean/DocString/Parser.lean:1383-1385	textLineFn: recovery happened and consumedLineEnd is false: the next round starts
+TL-rec-corpus	Lean/DocString/Parser.lean:1349-1386	textLineFn with recordTrailing over a corpus of one-line and multi-line texts: meta label
+TXT-chars	Lean/DocString/Parser.lean:1235-1239; 692-736	textFn: nodeFn Inline.text over nodeFn versoTextKind (asTokenFn (many1Fn inlineTextCharFn)): every character class (escape, newline stops, special characters, `!` `$` lookahead) and the end of the input
+TXT-tail	Lean/DocString/Parser.lean:1238	textFn: the token's trailing is ctxt.tail (eatSpaces, blockTailWs, skipFn)
+INL-text	Lean/DocString/Parser.lean:1338-1339	inlineFn: textFn first
+INL-linebreak	Lean/DocString/Parser.lean:1339	inlineFn: expectedFn "newline" (linebreakFn ctxt): a newline that continues the paragraph
+INL-linebreak-fail	Lean/DocString/Parser.lean:1339	inlineFn: the newline alternative fails (blank line, block opener on the next line, allowNewlines false): next alternative
+DEL-emph	Lean/DocString/Parser.lean:1330	delimitedInlineFn: expectedFn "'_'" (emphFn ctxt) (pending part STUB-emphFn)
+DEL-bold	Lean/DocString/Parser.lean:1330	delimitedInlineFn: expectedFn "'*'" (boldFn ctxt)
+DEL-code	Lean/DocString/Parser.lean:1331	delimitedInlineFn: expectedFn "'`'" (codeFn ctxt)
+DEL-math-display	Lean/DocString/Parser.lean:1331	delimitedInlineFn: mathFn ctxt, display form `$$` + code
+DEL-math-inline	Lean/DocString/Parser.lean:1331	delimitedInlineFn: mathFn ctxt, inline form `$` + code
+DEL-role	Lean/DocString/Parser.lean:1332	delimitedInlineFn: expectedFn "'{'" (roleFn ctxt)
+DEL-image	Lean/DocString/Parser.lean:1332	delimitedInlineFn: imageFn ctxt.tail
+DEL-link	Lean/DocString/Parser.lean:1333	delimitedInlineFn: linkFn ctxt
+DEL-footnote	Lean/DocString/Parser.lean:1333	delimitedInlineFn: footnoteFn ctxt (last alternative)
+DEL-fail	Lean/DocString/Parser.lean:1329-1334	delimitedInlineFn: every alternative fails: the merged "expected" list
+STUB-emphFn	Lean/DocString/Parser.lean (emphFn)	pending part emphFn: inline emphasis `_..._` (stub of V3a); cases reach it with success, failure at the first character and failure after the commit point
+STUB-boldFn	Lean/DocString/Parser.lean (boldFn)	pending part boldFn: inline bold `*...*` (stub of V3a); cases reach it with success, failure at the first character and failure after the commit point
+STUB-codeFn	Lean/DocString/Parser.lean (codeFn)	pending part codeFn: inline code (stub of V3a); cases reach it with success, failure at the first character and failure after the commit point
+STUB-mathFn	Lean/DocString/Parser.lean (mathFn)	pending part mathFn: inline math `$` / `$$` (stub of V3a); cases reach it with success, failure at the first character and failure after the commit point
+STUB-roleFn	Lean/DocString/Parser.lean (roleFn)	pending part roleFn: inline role `{r args}[...]` (stub of V3b); cases reach it with success, failure at the first character and failure after the commit point
+STUB-imageFn	Lean/DocString/Parser.lean (imageFn)	pending part imageFn: image `![alt](url)` (stub of V3b); cases reach it with success, failure at the first character and failure after the commit point
+STUB-linkFn	Lean/DocString/Parser.lean (linkFn)	pending part linkFn: link `[text](url)` / `[text][ref]` (stub of V3b); cases reach it with success, failure at the first character and failure after the commit point
+STUB-footnoteFn	Lean/DocString/Parser.lean (footnoteFn)	pending part footnoteFn: footnote reference `[^name]` (stub of V3b); cases reach it with success, failure at the first character and failure after the commit point
+STUB-blockCommandFn	Lean/DocString/Parser.lean (blockCommandFn)	pending part blockCommandFn: block command `{name args}` (stub of V5); cases reach it with success, failure at the first character and failure after the commit point
+STUB-unorderedListFn	Lean/DocString/Parser.lean (unorderedListFn)	pending part unorderedListFn: unordered list (stub of V4); cases reach it with success, failure at the first character and failure after the commit point
+STUB-orderedListFn	Lean/DocString/Parser.lean (orderedListFn)	pending part orderedListFn: ordered list (stub of V4); cases reach it with success, failure at the first character and failure after the commit point
+STUB-definitionListFn	Lean/DocString/Parser.lean (definitionListFn)	pending part definitionListFn: description list (stub of V4); cases reach it with success, failure at the first character and failure after the commit point
+STUB-codeBlockFn	Lean/DocString/Parser.lean (codeBlockFn)	pending part codeBlockFn: code block (stub of V4); cases reach it with success, failure at the first character and failure after the commit point
+STUB-directiveFn	Lean/DocString/Parser.lean (directiveFn)	pending part directiveFn: directive `:::` (stub of V4); cases reach it with success, failure at the first character and failure after the commit point
+STUB-blockquoteFn	Lean/DocString/Parser.lean (blockquoteFn)	pending part blockquoteFn: block quote (stub of V4); cases reach it with success, failure at the first character and failure after the commit point
+STUB-linkRefFn	Lean/DocString/Parser.lean (linkRefFn)	pending part linkRefFn: link reference definition (stub of V5); cases reach it with success, failure at the first character and failure after the commit point
+STUB-footnoteRefFn	Lean/DocString/Parser.lean (footnoteRefFn)	pending part footnoteRefFn: footnote definition (stub of V5); cases reach it with success, failure at the first character and failure after the commit point
+STUB-metadataBlockFn	Lean/DocString/Parser.lean (metadataBlockFn)	pending part metadataBlockFn: metadata block `%%%` (stub of V5); cases reach it with success, failure at the first character and failure after the commit point
+SWEEP	Lean/DocString/Parser.lean:2047-2160	systematic sweeps of the end position, the start position and the saved position over a few texts (meta label, no specific claim)
+FUZZ-doc	Lean/DocString/Parser.lean:2149-2160	seeded random documents over the alphabet of the syntax through documentFn: meta label, no specific claim
+FUZZ-docc	Lean/Parser/Term.lean:73-113	the same random documents through docComment: meta label
+FUZZ-blocks	Lean/DocString/Parser.lean:2109-2112	the same random documents through blocksFn: meta label

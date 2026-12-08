@@ -15,8 +15,11 @@ impl PatternCompiler {
         match pattern {
             Pattern::Wild => 0,
             Pattern::Var(_) => 1,
-            Pattern::Ctor(_, args) => args.iter().map(|a| self.count_bindings(&a.value)).sum(),
+            Pattern::Ctor(_, args) | Pattern::Tuple(args) | Pattern::AnonCtor(args) => {
+                args.iter().map(|a| self.count_bindings(&a.value)).sum()
+            }
             Pattern::Lit(_) => 0,
+            Pattern::Typed(inner, _) => self.count_bindings(&inner.value),
             Pattern::Or(left, right) => {
                 let left_count = self.count_bindings(&left.value);
                 let right_count = self.count_bindings(&right.value);

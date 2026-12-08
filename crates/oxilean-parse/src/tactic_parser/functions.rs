@@ -1,171 +1,103 @@
-//! Auto-generated module
-//!
-//! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
+//! Tests of [`TacticParser`](super::TacticParser) and the semantic view
+//! [`TacticExpr`](super::TacticExpr), on lexed text.
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::tactic_parser::*;
-    use crate::tokens::{Span, Token, TokenKind};
-    fn make_token(kind: TokenKind) -> Token {
-        Token {
-            kind,
-            span: Span::new(0, 0, 0, 0),
-        }
+    use crate::Lexer;
+
+    /// The view of the tactic sequence `src`.
+    fn parse(src: &str) -> TacticExpr {
+        let tokens = Lexer::new(src).tokenize();
+        let mut parser = TacticParser::new(&tokens);
+        parser.parse().expect("parsing should succeed")
     }
-    fn ident(s: &str) -> Token {
-        make_token(TokenKind::Ident(s.to_string()))
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
     }
     #[test]
     fn test_parse_basic_tactic() {
-        let tokens = vec![make_token(TokenKind::Ident("intro".to_string()))];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Intro(Vec::new()));
+        assert_eq!(parse("intro"), TacticExpr::Intro(Vec::new()));
     }
     #[test]
     fn test_parse_tactic_with_args() {
-        let tokens = vec![
-            make_token(TokenKind::Ident("custom".to_string())),
-            make_token(TokenKind::LParen),
-            make_token(TokenKind::Ident("foo".to_string())),
-            make_token(TokenKind::RParen),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert!(matches!(result, TacticExpr::WithArgs(..)));
+        // An unknown tactic keeps every argument; a bracket group is one argument.
+        assert_eq!(
+            parse("custom (foo)"),
+            TacticExpr::WithArgs("custom".to_string(), strings(&["(foo)"]))
+        );
     }
     #[test]
     fn test_parse_repeat() {
-        let tokens = vec![
-            make_token(TokenKind::Ident("repeat".to_string())),
-            make_token(TokenKind::Ident("assumption".to_string())),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Repeat(inner) => {
-                assert_eq!(*inner, TacticExpr::Assumption);
-            }
-            _ => panic!("expected Repeat"),
+        match parse("repeat assumption") {
+            TacticExpr::Repeat(inner) => assert_eq!(*inner, TacticExpr::Assumption),
+            other => panic!("expected Repeat, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_try() {
-        let tokens = vec![
-            make_token(TokenKind::Ident("try".to_string())),
-            make_token(TokenKind::Ident("trivial".to_string())),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Try(inner) => {
-                assert_eq!(*inner, TacticExpr::Trivial);
-            }
-            _ => panic!("expected Try"),
+        match parse("try trivial") {
+            TacticExpr::Try(inner) => assert_eq!(*inner, TacticExpr::Trivial),
+            other => panic!("expected Try, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_seq() {
-        let tokens = vec![
-            ident("omega"),
-            make_token(TokenKind::Semicolon),
-            ident("ring"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("omega; ring") {
             TacticExpr::Seq(left, right) => {
                 assert_eq!(*left, TacticExpr::Omega);
                 assert_eq!(*right, TacticExpr::Ring);
             }
-            _ => panic!("expected Seq"),
+            other => panic!("expected Seq, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_intro_with_names() {
-        let tokens = vec![ident("intro"), ident("x"), ident("y"), ident("z")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
         assert_eq!(
-            result,
-            TacticExpr::Intro(vec!["x".to_string(), "y".to_string(), "z".to_string()])
+            parse("intro x y z"),
+            TacticExpr::Intro(strings(&["x", "y", "z"]))
         );
     }
     #[test]
     fn test_parse_intro_no_names() {
-        let tokens = vec![ident("intro")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Intro(vec![]));
+        assert_eq!(parse("intro"), TacticExpr::Intro(vec![]));
     }
     #[test]
     fn test_parse_apply() {
-        let tokens = vec![ident("apply"), ident("Nat.add_comm")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Apply("Nat.add_comm".to_string()));
+        assert_eq!(
+            parse("apply Nat.add_comm"),
+            TacticExpr::Apply("Nat.add_comm".to_string())
+        );
     }
     #[test]
     fn test_parse_exact() {
-        let tokens = vec![ident("exact"), ident("rfl")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Exact("rfl".to_string()));
+        assert_eq!(parse("exact rfl"), TacticExpr::Exact("rfl".to_string()));
     }
     #[test]
     fn test_parse_rewrite_single() {
-        let tokens = vec![
-            ident("rewrite"),
-            make_token(TokenKind::LBracket),
-            ident("add_comm"),
-            make_token(TokenKind::RBracket),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("rewrite [add_comm]") {
             TacticExpr::Rewrite(rules) => {
                 assert_eq!(rules.len(), 1);
                 assert_eq!(rules[0].lemma, "add_comm");
                 assert!(!rules[0].reverse);
             }
-            _ => panic!("expected Rewrite"),
+            other => panic!("expected Rewrite, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_rewrite_reverse() {
-        let tokens = vec![
-            ident("rw"),
-            make_token(TokenKind::LBracket),
-            ident("<-"),
-            ident("mul_comm"),
-            make_token(TokenKind::RBracket),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("rw [<- mul_comm]") {
             TacticExpr::Rewrite(rules) => {
                 assert_eq!(rules.len(), 1);
                 assert_eq!(rules[0].lemma, "mul_comm");
                 assert!(rules[0].reverse);
             }
-            _ => panic!("expected Rewrite"),
+            other => panic!("expected Rewrite, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_rewrite_multiple() {
-        let tokens = vec![
-            ident("rw"),
-            make_token(TokenKind::LBracket),
-            ident("add_comm"),
-            make_token(TokenKind::Comma),
-            ident("<-"),
-            ident("mul_assoc"),
-            make_token(TokenKind::RBracket),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("rw [add_comm, ← mul_assoc]") {
             TacticExpr::Rewrite(rules) => {
                 assert_eq!(rules.len(), 2);
                 assert_eq!(rules[0].lemma, "add_comm");
@@ -173,16 +105,13 @@ mod tests {
                 assert_eq!(rules[1].lemma, "mul_assoc");
                 assert!(rules[1].reverse);
             }
-            _ => panic!("expected Rewrite"),
+            other => panic!("expected Rewrite, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_simp_basic() {
-        let tokens = vec![ident("simp")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
         assert_eq!(
-            result,
+            parse("simp"),
             TacticExpr::Simp(SimpArgs {
                 only: false,
                 lemmas: vec![],
@@ -192,72 +121,31 @@ mod tests {
     }
     #[test]
     fn test_parse_simp_only_with_lemmas() {
-        let tokens = vec![
-            ident("simp"),
-            ident("only"),
-            make_token(TokenKind::LBracket),
-            ident("add_zero"),
-            make_token(TokenKind::Comma),
-            ident("mul_one"),
-            make_token(TokenKind::RBracket),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("simp only [add_zero, mul_one]") {
             TacticExpr::Simp(args) => {
                 assert!(args.only);
-                assert_eq!(
-                    args.lemmas,
-                    vec!["add_zero".to_string(), "mul_one".to_string()]
-                );
+                assert_eq!(args.lemmas, strings(&["add_zero", "mul_one"]));
             }
-            _ => panic!("expected Simp"),
+            other => panic!("expected Simp, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_simp_star() {
-        let tokens = vec![
-            ident("simp"),
-            make_token(TokenKind::LBracket),
-            make_token(TokenKind::Star),
-            make_token(TokenKind::RBracket),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("simp [*]") {
             TacticExpr::Simp(args) => {
                 assert!(!args.only);
-                assert_eq!(args.lemmas, vec!["*".to_string()]);
+                assert_eq!(args.lemmas, strings(&["*"]));
             }
-            _ => panic!("expected Simp"),
+            other => panic!("expected Simp, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_cases_no_arms() {
-        let tokens = vec![ident("cases"), ident("h")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Cases("h".to_string(), vec![]));
+        assert_eq!(parse("cases h"), TacticExpr::Cases("h".to_string(), vec![]));
     }
     #[test]
     fn test_parse_cases_with_arms() {
-        let tokens = vec![
-            ident("cases"),
-            ident("h"),
-            ident("with"),
-            make_token(TokenKind::Bar),
-            ident("zero"),
-            make_token(TokenKind::Arrow),
-            ident("rfl"),
-            make_token(TokenKind::Bar),
-            ident("succ"),
-            ident("n"),
-            make_token(TokenKind::Arrow),
-            ident("omega"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("cases h with | zero => rfl | succ n => omega") {
             TacticExpr::Cases(target, arms) => {
                 assert_eq!(target, "h");
                 assert_eq!(arms.len(), 2);
@@ -265,439 +153,246 @@ mod tests {
                 assert!(arms[0].bindings.is_empty());
                 assert_eq!(arms[0].tactic, TacticExpr::Rfl);
                 assert_eq!(arms[1].name, "succ");
-                assert_eq!(arms[1].bindings, vec!["n".to_string()]);
+                assert_eq!(arms[1].bindings, strings(&["n"]));
                 assert_eq!(arms[1].tactic, TacticExpr::Omega);
             }
-            _ => panic!("expected Cases"),
+            other => panic!("expected Cases, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_induction_with_arms() {
-        let tokens = vec![
-            ident("induction"),
-            ident("n"),
-            ident("with"),
-            make_token(TokenKind::Bar),
-            ident("zero"),
-            make_token(TokenKind::Arrow),
-            ident("rfl"),
-            make_token(TokenKind::Bar),
-            ident("succ"),
-            ident("k"),
-            ident("ih"),
-            make_token(TokenKind::Arrow),
-            ident("assumption"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("induction n with\n| zero => rfl\n| succ k ih => assumption") {
             TacticExpr::Induction(target, arms) => {
                 assert_eq!(target, "n");
                 assert_eq!(arms.len(), 2);
                 assert_eq!(arms[1].name, "succ");
-                assert_eq!(arms[1].bindings, vec!["k".to_string(), "ih".to_string()]);
+                assert_eq!(arms[1].bindings, strings(&["k", "ih"]));
                 assert_eq!(arms[1].tactic, TacticExpr::Assumption);
             }
-            _ => panic!("expected Induction"),
+            other => panic!("expected Induction, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_have() {
-        let tokens = vec![
-            ident("have"),
-            ident("h"),
-            make_token(TokenKind::Colon),
-            ident("Nat"),
-            make_token(TokenKind::Assign),
-            ident("trivial"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        // `have h : T := e` takes a term: its body is `exact e` (`trivial` is a term here).
+        match parse("have h : Nat := trivial") {
             TacticExpr::Have(name, ty, body) => {
                 assert_eq!(name, "h");
                 assert_eq!(ty, Some("Nat".to_string()));
-                assert_eq!(*body, TacticExpr::Trivial);
+                assert_eq!(*body, TacticExpr::Exact("trivial".to_string()));
             }
-            _ => panic!("expected Have"),
+            other => panic!("expected Have, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_let() {
-        let tokens = vec![
-            ident("let"),
-            ident("x"),
-            make_token(TokenKind::Assign),
-            ident("foo"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Let("x".to_string(), "foo".to_string()));
+        assert_eq!(
+            parse("let x := foo"),
+            TacticExpr::Let("x".to_string(), "foo".to_string())
+        );
     }
     #[test]
     fn test_parse_show() {
-        let tokens = vec![ident("show"), ident("Nat")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Show("Nat".to_string()));
+        assert_eq!(parse("show Nat"), TacticExpr::Show("Nat".to_string()));
     }
     #[test]
     fn test_parse_omega() {
-        let tokens = vec![ident("omega")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Omega
-        );
+        assert_eq!(parse("omega"), TacticExpr::Omega);
     }
     #[test]
     fn test_parse_ring() {
-        let tokens = vec![ident("ring")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Ring
-        );
+        assert_eq!(parse("ring"), TacticExpr::Ring);
     }
     #[test]
     fn test_parse_decide() {
-        let tokens = vec![ident("decide")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Decide
-        );
+        assert_eq!(parse("decide"), TacticExpr::Decide);
     }
     #[test]
     fn test_parse_norm_num() {
-        let tokens = vec![ident("norm_num")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::NormNum
-        );
+        assert_eq!(parse("norm_num"), TacticExpr::NormNum);
     }
     #[test]
     fn test_parse_constructor() {
-        let tokens = vec![ident("constructor")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Constructor
-        );
+        assert_eq!(parse("constructor"), TacticExpr::Constructor);
     }
     #[test]
     fn test_parse_left_right() {
-        let tokens_l = vec![ident("left")];
-        let tokens_r = vec![ident("right")];
-        let mut parser_l = TacticParser::new(&tokens_l);
-        let mut parser_r = TacticParser::new(&tokens_r);
-        assert_eq!(
-            parser_l.parse().expect("parsing should succeed"),
-            TacticExpr::Left
-        );
-        assert_eq!(
-            parser_r.parse().expect("parsing should succeed"),
-            TacticExpr::Right
-        );
+        assert_eq!(parse("left"), TacticExpr::Left);
+        assert_eq!(parse("right"), TacticExpr::Right);
     }
     #[test]
     fn test_parse_existsi() {
-        let tokens = vec![ident("existsi"), ident("42")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Existsi("42".to_string())
-        );
+        assert_eq!(parse("existsi 42"), TacticExpr::Existsi("42".to_string()));
     }
     #[test]
     fn test_parse_clear() {
-        let tokens = vec![ident("clear"), ident("h1"), ident("h2")];
-        let mut parser = TacticParser::new(&tokens);
         assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Clear(vec!["h1".to_string(), "h2".to_string()])
+            parse("clear h1 h2"),
+            TacticExpr::Clear(strings(&["h1", "h2"]))
         );
     }
     #[test]
     fn test_parse_revert() {
-        let tokens = vec![ident("revert"), ident("x"), ident("y")];
-        let mut parser = TacticParser::new(&tokens);
         assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Revert(vec!["x".to_string(), "y".to_string()])
+            parse("revert x y"),
+            TacticExpr::Revert(strings(&["x", "y"]))
         );
     }
     #[test]
     fn test_parse_subst() {
-        let tokens = vec![ident("subst"), ident("h")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Subst("h".to_string())
-        );
+        assert_eq!(parse("subst h"), TacticExpr::Subst("h".to_string()));
     }
     #[test]
     fn test_parse_contradiction() {
-        let tokens = vec![ident("contradiction")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Contradiction
-        );
+        assert_eq!(parse("contradiction"), TacticExpr::Contradiction);
     }
     #[test]
     fn test_parse_exfalso() {
-        let tokens = vec![ident("exfalso")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Exfalso
-        );
+        assert_eq!(parse("exfalso"), TacticExpr::Exfalso);
     }
     #[test]
     fn test_parse_by_contra_with_name() {
-        let tokens = vec![ident("by_contra"), ident("h")];
-        let mut parser = TacticParser::new(&tokens);
         assert_eq!(
-            parser.parse().expect("parsing should succeed"),
+            parse("by_contra h"),
             TacticExpr::ByContra(Some("h".to_string()))
         );
     }
     #[test]
     fn test_parse_by_contra_no_name() {
-        let tokens = vec![ident("by_contra")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::ByContra(None)
-        );
+        assert_eq!(parse("by_contra"), TacticExpr::ByContra(None));
     }
     #[test]
     fn test_parse_assumption() {
-        let tokens = vec![ident("assumption")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Assumption
-        );
+        assert_eq!(parse("assumption"), TacticExpr::Assumption);
     }
     #[test]
     fn test_parse_trivial() {
-        let tokens = vec![ident("trivial")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Trivial
-        );
+        assert_eq!(parse("trivial"), TacticExpr::Trivial);
     }
     #[test]
     fn test_parse_rfl() {
-        let tokens = vec![ident("rfl")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Rfl
-        );
+        assert_eq!(parse("rfl"), TacticExpr::Rfl);
     }
     #[test]
     fn test_parse_block() {
-        let tokens = vec![
-            make_token(TokenKind::LBrace),
-            ident("omega"),
-            make_token(TokenKind::Semicolon),
-            ident("ring"),
-            make_token(TokenKind::RBrace),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Block(tactics) => {
-                assert_eq!(tactics.len(), 1);
-                assert!(matches!(tactics[0], TacticExpr::Seq(..)));
-            }
-            _ => panic!("expected Block"),
-        }
+        // `{ t₁; t₂ }`: one entry per tactic.
+        assert_eq!(
+            parse("{ omega; ring }"),
+            TacticExpr::Block(vec![TacticExpr::Omega, TacticExpr::Ring])
+        );
     }
     #[test]
     fn test_parse_by_block() {
-        let tokens = vec![
-            ident("by"),
-            make_token(TokenKind::LBrace),
-            ident("rfl"),
-            make_token(TokenKind::RBrace),
-        ];
+        let tokens = Lexer::new("by { rfl }").tokenize();
         let mut parser = TacticParser::new(&tokens);
-        let result = parser
-            .parse_by_block()
-            .expect("mutex should not be poisoned");
-        match result {
-            TacticExpr::Block(tactics) => {
-                assert_eq!(tactics.len(), 1);
-                assert_eq!(tactics[0], TacticExpr::Rfl);
-            }
-            _ => panic!("expected Block"),
-        }
+        let result = parser.parse_by_block().expect("a by block");
+        assert_eq!(result, TacticExpr::Block(vec![TacticExpr::Rfl]));
     }
     #[test]
     fn test_parse_by_single() {
-        let tokens = vec![ident("by"), ident("rfl")];
+        let tokens = Lexer::new("by rfl").tokenize();
         let mut parser = TacticParser::new(&tokens);
-        let result = parser
-            .parse_by_block()
-            .expect("mutex should not be poisoned");
+        let result = parser.parse_by_block().expect("a by block");
         assert_eq!(result, TacticExpr::Rfl);
     }
     #[test]
     fn test_parse_conv_lhs() {
-        let tokens = vec![
-            ident("conv_lhs"),
-            make_token(TokenKind::Arrow),
-            ident("ring"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("conv_lhs => ring") {
             TacticExpr::Conv(side, inner) => {
                 assert_eq!(side, ConvSide::Lhs);
                 assert_eq!(*inner, TacticExpr::Ring);
             }
-            _ => panic!("expected Conv"),
+            other => panic!("expected Conv, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_conv_rhs() {
-        let tokens = vec![
-            ident("conv_rhs"),
-            make_token(TokenKind::Arrow),
-            ident("ring"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("conv_rhs => ring") {
             TacticExpr::Conv(side, inner) => {
                 assert_eq!(side, ConvSide::Rhs);
                 assert_eq!(*inner, TacticExpr::Ring);
             }
-            _ => panic!("expected Conv"),
+            other => panic!("expected Conv, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_conv_with_side() {
-        let tokens = vec![
-            ident("conv"),
-            ident("lhs"),
-            make_token(TokenKind::Arrow),
-            ident("ring"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        // Lean has no `conv lhs => …`; the side is the first conversion: `conv => lhs; …`.
+        match parse("conv => lhs; ring") {
             TacticExpr::Conv(side, inner) => {
                 assert_eq!(side, ConvSide::Lhs);
                 assert_eq!(*inner, TacticExpr::Ring);
             }
-            _ => panic!("expected Conv"),
+            other => panic!("expected Conv, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_seq_of_structured() {
-        let tokens = vec![
-            ident("intro"),
-            ident("x"),
-            make_token(TokenKind::Semicolon),
-            ident("apply"),
-            ident("foo"),
-            make_token(TokenKind::Semicolon),
-            ident("rfl"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("intro x; apply foo; rfl") {
             TacticExpr::Seq(left, right) => {
                 assert_eq!(*right, TacticExpr::Rfl);
                 match *left {
                     TacticExpr::Seq(left2, right2) => {
-                        assert_eq!(*left2, TacticExpr::Intro(vec!["x".to_string()]));
+                        assert_eq!(*left2, TacticExpr::Intro(strings(&["x"])));
                         assert_eq!(*right2, TacticExpr::Apply("foo".to_string()));
                     }
-                    _ => panic!("expected inner Seq"),
+                    other => panic!("expected inner Seq, got {other:?}"),
                 }
             }
-            _ => panic!("expected Seq"),
+            other => panic!("expected Seq, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_try_structured() {
-        let tokens = vec![ident("try"), ident("omega")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("try omega") {
             TacticExpr::Try(inner) => assert_eq!(*inner, TacticExpr::Omega),
-            _ => panic!("expected Try"),
+            other => panic!("expected Try, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_repeat_structured() {
-        let tokens = vec![ident("repeat"), ident("constructor")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("repeat constructor") {
             TacticExpr::Repeat(inner) => assert_eq!(*inner, TacticExpr::Constructor),
-            _ => panic!("expected Repeat"),
+            other => panic!("expected Repeat, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_focus() {
-        let tokens = vec![ident("focus"), make_token(TokenKind::Nat(2)), ident("ring")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        // Lean's way to focus goal 2: `on_goal 2 => tacs` (there is no `focus 2 tacs`).
+        match parse("on_goal 2 => ring") {
             TacticExpr::Focus(n, inner) => {
                 assert_eq!(n, 2);
                 assert_eq!(*inner, TacticExpr::Ring);
             }
-            _ => panic!("expected Focus"),
+            other => panic!("expected Focus, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_suffices() {
-        let tokens = vec![
-            ident("suffices"),
-            ident("h"),
-            ident("by"),
-            ident("assumption"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Suffices(name, body) => {
-                assert_eq!(name, "h");
+        // Lean's `sufficesDecl`: without `h :` the term after `suffices` is the type and the
+        // hypothesis is `this`.
+        match parse("suffices h by assumption") {
+            TacticExpr::Suffices(name, ty, body) => {
+                assert_eq!(name, "this");
+                assert_eq!(ty, Some("h".to_string()));
                 assert_eq!(*body, TacticExpr::Assumption);
             }
-            _ => panic!("expected Suffices"),
+            other => panic!("expected Suffices, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_empty_rewrite() {
-        let tokens = vec![
-            ident("rw"),
-            make_token(TokenKind::LBracket),
-            make_token(TokenKind::RBracket),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("rw []") {
             TacticExpr::Rewrite(rules) => assert!(rules.is_empty()),
-            _ => panic!("expected Rewrite"),
+            other => panic!("expected Rewrite, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_use_alias() {
-        let tokens = vec![ident("use"), ident("witness")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Existsi("witness".to_string()));
+        assert_eq!(
+            parse("use witness"),
+            TacticExpr::Existsi("witness".to_string())
+        );
     }
     #[test]
     fn test_rewrite_rule_equality() {
@@ -746,116 +441,67 @@ mod tests {
     }
     #[test]
     fn test_parse_all_goals_combinator() {
-        let tokens = vec![
-            ident("intro"),
-            make_token(TokenKind::Ident("<;>".to_string())),
-            ident("rfl"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert!(!matches!(result, TacticExpr::Rfl));
+        // `<;>` (lexed `<` `;` `>`): `rfl` runs on every goal `intro` leaves.
+        assert_eq!(
+            parse("intro <;> rfl"),
+            TacticExpr::AllGoals(
+                Box::new(TacticExpr::Intro(vec![])),
+                Box::new(TacticExpr::Rfl)
+            )
+        );
     }
     #[test]
     fn test_parse_intros() {
-        let tokens = vec![ident("intros"), ident("x"), ident("y"), ident("z")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
         assert_eq!(
-            result,
-            TacticExpr::Intros(vec!["x".to_string(), "y".to_string(), "z".to_string()])
+            parse("intros x y z"),
+            TacticExpr::Intros(strings(&["x", "y", "z"]))
         );
     }
     #[test]
     fn test_parse_intros_empty() {
-        let tokens = vec![ident("intros")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Intros(vec![]));
+        assert_eq!(parse("intros"), TacticExpr::Intros(vec![]));
     }
     #[test]
     fn test_parse_generalize() {
-        let tokens = vec![
-            ident("generalize"),
-            ident("h"),
-            make_token(TokenKind::Colon),
-            ident("n"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
         assert_eq!(
-            result,
-            TacticExpr::Generalize("h".to_string(), "n".to_string())
+            parse("generalize h : n = m"),
+            TacticExpr::Generalize("h".to_string(), "n = m".to_string())
         );
     }
     #[test]
     fn test_parse_obtain() {
-        let tokens = vec![
-            ident("obtain"),
-            ident("h"),
-            make_token(TokenKind::Comma),
-            ident("rfl"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("obtain h := rfl") {
             TacticExpr::Obtain(name, body) => {
                 assert_eq!(name, "h");
-                assert_eq!(*body, TacticExpr::Rfl);
+                assert_eq!(*body, TacticExpr::Exact("rfl".to_string()));
             }
-            _ => panic!("expected Obtain"),
+            other => panic!("expected Obtain, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_rcases() {
-        let tokens = vec![
-            ident("rcases"),
-            ident("h"),
-            ident("with"),
-            make_token(TokenKind::Bar),
-            ident("zero"),
-            make_token(TokenKind::Arrow),
-            ident("rfl"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("rcases h with zero") {
             TacticExpr::Rcases(target, patterns) => {
                 assert_eq!(target, "h");
-                assert_eq!(patterns.len(), 1);
-                assert_eq!(patterns[0], "zero");
+                assert_eq!(patterns, strings(&["zero"]));
             }
-            _ => panic!("expected Rcases"),
+            other => panic!("expected Rcases, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_tauto() {
-        let tokens = vec![ident("tauto")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Tauto
-        );
+        assert_eq!(parse("tauto"), TacticExpr::Tauto);
     }
     #[test]
     fn test_parse_ac_rfl() {
-        let tokens = vec![ident("ac_rfl")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::AcRfl
-        );
+        assert_eq!(parse("ac_rfl"), TacticExpr::AcRfl);
     }
     #[test]
     fn test_first_tactic_single() {
-        let tokens = vec![ident("first"), make_token(TokenKind::Bar), ident("omega")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::First(tactics) => {
-                assert!(!tactics.is_empty());
-            }
-            _ => panic!("expected First"),
-        }
+        assert_eq!(
+            parse("first | omega"),
+            TacticExpr::First(vec![TacticExpr::Omega])
+        );
     }
     #[test]
     fn test_custom_tactic_structure() {
@@ -880,320 +526,169 @@ mod tests {
     }
     #[test]
     fn test_parse_seq_with_all_goals() {
-        let tokens = vec![
-            ident("omega"),
-            make_token(TokenKind::Semicolon),
-            ident("ring"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Seq(_, _) => {}
-            _ => panic!("expected Seq"),
-        }
+        // Tactics on their own lines in one column are a sequence, as with `;`.
+        assert_eq!(
+            parse("omega\nring"),
+            TacticExpr::Seq(Box::new(TacticExpr::Omega), Box::new(TacticExpr::Ring))
+        );
     }
     #[test]
     fn test_parse_apply_with_multiple_names() {
-        let tokens = vec![ident("apply"), ident("Nat"), ident("add_comm")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Apply(name) => {
-                assert_eq!(name, "Nat");
-            }
-            _ => panic!("expected Apply"),
-        }
+        // `apply` takes a term: `Nat add_comm` is one application.
+        assert_eq!(
+            parse("apply Nat add_comm"),
+            TacticExpr::Apply("Nat add_comm".to_string())
+        );
     }
     #[test]
     fn test_parse_repeat_with_apply() {
-        let tokens = vec![ident("repeat"), ident("apply"), ident("Nat.succ")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("repeat apply Nat.succ") {
             TacticExpr::Repeat(inner) => {
-                assert!(matches!(*inner, TacticExpr::Apply(_)));
+                assert_eq!(*inner, TacticExpr::Apply("Nat.succ".to_string()));
             }
-            _ => panic!("expected Repeat"),
+            other => panic!("expected Repeat, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_try_with_omega() {
-        let tokens = vec![ident("try"), ident("omega")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Try(inner) => {
-                assert_eq!(*inner, TacticExpr::Omega);
-            }
-            _ => panic!("expected Try"),
+        match parse("try omega") {
+            TacticExpr::Try(inner) => assert_eq!(*inner, TacticExpr::Omega),
+            other => panic!("expected Try, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_rewrite_with_multiple_lemmas() {
-        let tokens = vec![
-            ident("rw"),
-            make_token(TokenKind::LBracket),
-            ident("lem1"),
-            make_token(TokenKind::Comma),
-            ident("lem2"),
-            make_token(TokenKind::Comma),
-            ident("lem3"),
-            make_token(TokenKind::RBracket),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("rw [lem1, lem2, lem3]") {
             TacticExpr::Rewrite(rules) => {
-                assert_eq!(rules.len(), 3);
+                let lemmas: Vec<&str> = rules.iter().map(|r| r.lemma.as_str()).collect();
+                assert_eq!(lemmas, vec!["lem1", "lem2", "lem3"]);
             }
-            _ => panic!("expected Rewrite"),
+            other => panic!("expected Rewrite, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_simp_with_negation() {
-        let tokens = vec![
-            ident("simp"),
-            make_token(TokenKind::LBracket),
-            make_token(TokenKind::Minus),
-            ident("lemma"),
-            make_token(TokenKind::RBracket),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("simp [-lemma]") {
             TacticExpr::Simp(args) => {
-                assert_eq!(args.lemmas.len(), 1);
-                assert_eq!(args.lemmas[0], "-lemma");
+                assert_eq!(args.lemmas, strings(&["-lemma"]));
             }
-            _ => panic!("expected Simp"),
+            other => panic!("expected Simp, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_cases_multiple_arms() {
-        let tokens = vec![
-            ident("cases"),
-            ident("n"),
-            ident("with"),
-            make_token(TokenKind::Bar),
-            ident("zero"),
-            make_token(TokenKind::Arrow),
-            ident("rfl"),
-            make_token(TokenKind::Bar),
-            ident("succ"),
-            ident("k"),
-            make_token(TokenKind::Arrow),
-            ident("assumption"),
-            make_token(TokenKind::Bar),
-            ident("other"),
-            make_token(TokenKind::Arrow),
-            ident("trivial"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("cases n with\n| zero => rfl\n| succ k => assumption\n| other => trivial") {
             TacticExpr::Cases(_, arms) => {
-                assert_eq!(arms.len(), 3);
+                let names: Vec<&str> = arms.iter().map(|a| a.name.as_str()).collect();
+                assert_eq!(names, vec!["zero", "succ", "other"]);
             }
-            _ => panic!("expected Cases"),
+            other => panic!("expected Cases, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_induction_base_and_step() {
-        let tokens = vec![
-            ident("induction"),
-            ident("n"),
-            ident("with"),
-            make_token(TokenKind::Bar),
-            ident("zero"),
-            make_token(TokenKind::Arrow),
-            ident("rfl"),
-            make_token(TokenKind::Bar),
-            ident("succ"),
-            ident("k"),
-            ident("ih"),
-            make_token(TokenKind::Arrow),
-            ident("simp"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("induction n with\n| zero => rfl\n| succ k ih => simp") {
             TacticExpr::Induction(target, arms) => {
                 assert_eq!(target, "n");
                 assert_eq!(arms.len(), 2);
                 assert_eq!(arms[1].bindings.len(), 2);
             }
-            _ => panic!("expected Induction"),
+            other => panic!("expected Induction, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_have_with_by() {
-        let tokens = vec![
-            ident("have"),
-            ident("h"),
-            make_token(TokenKind::Colon),
-            ident("P"),
-            make_token(TokenKind::Assign),
-            ident("by"),
-            ident("assumption"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("have h : P := by assumption") {
             TacticExpr::Have(name, ty, body) => {
                 assert_eq!(name, "h");
                 assert_eq!(ty, Some("P".to_string()));
                 assert_eq!(*body, TacticExpr::Assumption);
             }
-            _ => panic!("expected Have"),
+            other => panic!("expected Have, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_calc_multiple_steps() {
-        let tokens = vec![
-            ident("calc"),
-            make_token(TokenKind::Underscore),
-            ident("="),
-            ident("e1"),
-            make_token(TokenKind::Assign),
-            ident("by"),
-            ident("rfl"),
-            make_token(TokenKind::Underscore),
-            ident("="),
-            ident("e2"),
-            make_token(TokenKind::Assign),
-            ident("by"),
-            ident("simp"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("calc a = e1 := by rfl\n  _ = e2 := by simp") {
             TacticExpr::Calc(steps) => {
                 assert_eq!(steps.len(), 2);
+                assert_eq!(steps[0].lhs, "a");
+                assert_eq!(steps[0].relation, "=");
+                assert_eq!(steps[0].rhs, "e1");
+                assert_eq!(steps[0].justification, TacticExpr::Rfl);
+                assert_eq!(steps[1].lhs, "_");
+                assert_eq!(steps[1].rhs, "e2");
             }
-            _ => panic!("expected Calc"),
+            other => panic!("expected Calc, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_conv_complex() {
-        let tokens = vec![
-            ident("conv"),
-            ident("lhs"),
-            make_token(TokenKind::Arrow),
-            ident("simp"),
-            make_token(TokenKind::Semicolon),
-            ident("ring"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        // The conversion ends at the line break before `ring` (a column left of it).
+        match parse("conv_lhs => simp\nring") {
             TacticExpr::Seq(left, right) => {
                 match *left {
                     TacticExpr::Conv(side, ref inner) => {
                         assert_eq!(side, ConvSide::Lhs);
                         assert!(matches!(**inner, TacticExpr::Simp(_)));
                     }
-                    _ => panic!("expected Conv in left of Seq"),
+                    ref other => panic!("expected Conv in left of Seq, got {other:?}"),
                 }
                 assert_eq!(*right, TacticExpr::Ring);
             }
-            _ => panic!("expected Seq(Conv(...), Ring)"),
+            other => panic!("expected Seq(Conv(...), Ring), got {other:?}"),
         }
     }
     #[test]
     fn test_parse_clear_multiple() {
-        let tokens = vec![ident("clear"), ident("h1"), ident("h2"), ident("h3")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Clear(names) => {
-                assert_eq!(names.len(), 3);
-            }
-            _ => panic!("expected Clear"),
+        match parse("clear h1 h2 h3") {
+            TacticExpr::Clear(names) => assert_eq!(names.len(), 3),
+            other => panic!("expected Clear, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_revert_multiple() {
-        let tokens = vec![ident("revert"), ident("x"), ident("y"), ident("z")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Revert(names) => {
-                assert_eq!(names.len(), 3);
-            }
-            _ => panic!("expected Revert"),
+        match parse("revert x y z") {
+            TacticExpr::Revert(names) => assert_eq!(names.len(), 3),
+            other => panic!("expected Revert, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_by_contra_full() {
-        let tokens = vec![ident("by_contra"), ident("h")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::ByContra(Some(name)) => {
-                assert_eq!(name, "h");
-            }
-            _ => panic!("expected ByContra with name"),
+        match parse("by_contra h") {
+            TacticExpr::ByContra(Some(name)) => assert_eq!(name, "h"),
+            other => panic!("expected ByContra with name, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_block_nested() {
-        let tokens = vec![
-            make_token(TokenKind::LBrace),
-            ident("intro"),
-            ident("x"),
-            make_token(TokenKind::Semicolon),
-            make_token(TokenKind::LBrace),
-            ident("apply"),
-            ident("foo"),
-            make_token(TokenKind::Semicolon),
-            ident("rfl"),
-            make_token(TokenKind::RBrace),
-            make_token(TokenKind::RBrace),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert!(matches!(result, TacticExpr::Block(_)));
+        assert_eq!(
+            parse("{ intro x; { apply foo; rfl } }"),
+            TacticExpr::Block(vec![
+                TacticExpr::Intro(strings(&["x"])),
+                TacticExpr::Block(vec![TacticExpr::Apply("foo".to_string()), TacticExpr::Rfl]),
+            ])
+        );
     }
     #[test]
     fn test_parse_intros_with_underscore() {
-        let tokens = vec![
-            ident("intros"),
-            ident("x"),
-            make_token(TokenKind::Underscore),
-            ident("y"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("intros x _ y") {
             TacticExpr::Intros(names) => {
                 assert_eq!(names.len(), 3);
                 assert_eq!(names[1], "_");
             }
-            _ => panic!("expected Intros"),
+            other => panic!("expected Intros, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_constructor_nullary() {
-        let tokens = vec![ident("constructor")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Constructor
-        );
+        assert_eq!(parse("constructor"), TacticExpr::Constructor);
     }
     #[test]
     fn test_parse_left_right_pair() {
-        let left_tokens = vec![ident("left")];
-        let right_tokens = vec![ident("right")];
-        let mut left_parser = TacticParser::new(&left_tokens);
-        let mut right_parser = TacticParser::new(&right_tokens);
         assert_eq!(
-            left_parser.parse().expect("parsing should succeed"),
-            TacticExpr::Left
-        );
-        assert_eq!(
-            right_parser.parse().expect("parsing should succeed"),
-            TacticExpr::Right
+            parse("left\nright"),
+            TacticExpr::Seq(Box::new(TacticExpr::Left), Box::new(TacticExpr::Right))
         );
     }
     #[test]
@@ -1234,209 +729,134 @@ mod tests {
     #[test]
     fn test_calc_step_relation_symbols() {
         let step_eq = CalcStep {
+            lhs: "_".to_string(),
             relation: "=".to_string(),
             rhs: "e2".to_string(),
             justification: TacticExpr::Rfl,
         };
         let step_lt = CalcStep {
+            lhs: "_".to_string(),
             relation: "<".to_string(),
             rhs: "n".to_string(),
             justification: TacticExpr::Omega,
         };
         assert_eq!(step_eq.relation, "=");
         assert_eq!(step_lt.relation, "<");
+        match parse("calc a ≤ b := h₁\n  _ < c := by omega") {
+            TacticExpr::Calc(steps) => {
+                let rels: Vec<&str> = steps.iter().map(|s| s.relation.as_str()).collect();
+                assert_eq!(rels, vec!["≤", "<"]);
+                assert_eq!(steps[0].justification, TacticExpr::Exact("h₁".to_string()));
+                assert_eq!(steps[1].justification, TacticExpr::Omega);
+            }
+            other => panic!("expected Calc, got {other:?}"),
+        }
     }
     #[test]
     fn test_parse_focus_with_goal_number() {
-        let tokens = vec![
-            ident("focus"),
-            make_token(TokenKind::Nat(3)),
-            ident("assumption"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("on_goal 3 => assumption") {
             TacticExpr::Focus(n, inner) => {
                 assert_eq!(n, 3);
                 assert_eq!(*inner, TacticExpr::Assumption);
             }
-            _ => panic!("expected Focus"),
+            other => panic!("expected Focus, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_all_combinator() {
-        let tokens = vec![ident("all"), ident("rfl")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::All(inner) => {
-                assert_eq!(*inner, TacticExpr::Rfl);
-            }
-            _ => panic!("expected All"),
+        match parse("all_goals rfl") {
+            TacticExpr::All(inner) => assert_eq!(*inner, TacticExpr::Rfl),
+            other => panic!("expected All, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_any_combinator() {
-        let tokens = vec![ident("any"), ident("trivial")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Any(inner) => {
-                assert_eq!(*inner, TacticExpr::Trivial);
-            }
-            _ => panic!("expected Any"),
+        match parse("any_goals trivial") {
+            TacticExpr::Any(inner) => assert_eq!(*inner, TacticExpr::Trivial),
+            other => panic!("expected Any, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_suffices_with_type() {
-        let tokens = vec![
-            ident("suffices"),
-            ident("h"),
-            make_token(TokenKind::Colon),
-            ident("Q"),
-            ident("by"),
-            ident("assumption"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Suffices(name, body) => {
+        match parse("suffices h : Q by assumption") {
+            TacticExpr::Suffices(name, ty, body) => {
                 assert_eq!(name, "h");
+                assert_eq!(ty, Some("Q".to_string()));
                 assert_eq!(*body, TacticExpr::Assumption);
             }
-            _ => panic!("expected Suffices"),
+            other => panic!("expected Suffices, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_show_goal() {
-        let tokens = vec![ident("show"), ident("Nat")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Show(ty) => {
-                assert_eq!(ty, "Nat");
-            }
-            _ => panic!("expected Show"),
+        match parse("show Nat") {
+            TacticExpr::Show(ty) => assert_eq!(ty, "Nat"),
+            other => panic!("expected Show, got {other:?}"),
         }
     }
     #[test]
     fn test_parse_decision_tactics() {
-        let decide_tokens = vec![ident("decide")];
-        let norm_tokens = vec![ident("norm_num")];
-        let mut decide_parser = TacticParser::new(&decide_tokens);
-        let mut norm_parser = TacticParser::new(&norm_tokens);
-        assert_eq!(
-            decide_parser.parse().expect("parsing should succeed"),
-            TacticExpr::Decide
-        );
-        assert_eq!(
-            norm_parser.parse().expect("parsing should succeed"),
-            TacticExpr::NormNum
-        );
+        assert_eq!(parse("decide"), TacticExpr::Decide);
+        assert_eq!(parse("norm_num"), TacticExpr::NormNum);
     }
     #[test]
     fn test_parse_let_in_tactic() {
-        let tokens = vec![
-            ident("let"),
-            ident("x"),
-            make_token(TokenKind::Assign),
-            ident("42"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert_eq!(result, TacticExpr::Let("x".to_string(), "42".to_string()));
+        assert_eq!(
+            parse("let x := 42"),
+            TacticExpr::Let("x".to_string(), "42".to_string())
+        );
     }
     #[test]
     fn test_parse_existsi_witness() {
-        let tokens = vec![ident("existsi"), ident("witness_expr")];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Existsi(witness) => {
-                assert_eq!(witness, "witness_expr");
-            }
-            _ => panic!("expected Existsi"),
+        match parse("existsi witness_expr") {
+            TacticExpr::Existsi(witness) => assert_eq!(witness, "witness_expr"),
+            other => panic!("expected Existsi, got {other:?}"),
         }
     }
     #[test]
     fn test_generalize_expr_simple() {
-        let tokens = vec![
-            ident("generalize"),
-            ident("h"),
-            make_token(TokenKind::Colon),
-            ident("m"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("generalize h : m = k") {
             TacticExpr::Generalize(name, expr) => {
                 assert_eq!(name, "h");
-                assert_eq!(expr, "m");
+                assert_eq!(expr, "m = k");
             }
-            _ => panic!("expected Generalize"),
+            other => panic!("expected Generalize, got {other:?}"),
         }
     }
     #[test]
     fn test_obtain_simple_pattern() {
-        let tokens = vec![
-            ident("obtain"),
-            ident("h"),
-            make_token(TokenKind::Comma),
-            ident("trivial"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert!(matches!(result, TacticExpr::Obtain(_, _)));
-    }
-    #[test]
-    #[allow(dead_code)]
-    fn test_rcases_pattern_destructuring() {
-        let tokens = vec![
-            ident("rcases"),
-            ident("h"),
-            ident("with"),
-            make_token(TokenKind::Bar),
-            ident("case"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        assert!(matches!(result, TacticExpr::Rcases(_, _)));
-    }
-    #[test]
-    fn test_first_list_alternatives() {
-        let tokens = vec![
-            ident("first"),
-            make_token(TokenKind::Bar),
-            ident("omega"),
-            make_token(TokenKind::Bar),
-            ident("ring"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::First(tactics) => {
-                assert!(!tactics.is_empty());
+        match parse("obtain ⟨x, hx⟩ := h") {
+            TacticExpr::Obtain(pattern, body) => {
+                assert_eq!(pattern, "⟨x, hx⟩");
+                assert_eq!(*body, TacticExpr::Exact("h".to_string()));
             }
-            _ => panic!("expected First"),
+            other => panic!("expected Obtain, got {other:?}"),
         }
     }
     #[test]
-    fn test_tauto_propositional_solver() {
-        let tokens = vec![ident("tauto")];
-        let mut parser = TacticParser::new(&tokens);
+    fn test_rcases_pattern_destructuring() {
+        match parse("rcases h with ⟨a, b⟩ | c") {
+            TacticExpr::Rcases(target, patterns) => {
+                assert_eq!(target, "h");
+                assert_eq!(patterns, strings(&["⟨a, b⟩", "c"]));
+            }
+            other => panic!("expected Rcases, got {other:?}"),
+        }
+    }
+    #[test]
+    fn test_first_list_alternatives() {
         assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::Tauto
+            parse("first | omega | ring"),
+            TacticExpr::First(vec![TacticExpr::Omega, TacticExpr::Ring])
         );
     }
     #[test]
+    fn test_tauto_propositional_solver() {
+        assert_eq!(parse("tauto"), TacticExpr::Tauto);
+    }
+    #[test]
     fn test_ac_rfl_associative_commutative() {
-        let tokens = vec![ident("ac_rfl")];
-        let mut parser = TacticParser::new(&tokens);
-        assert_eq!(
-            parser.parse().expect("parsing should succeed"),
-            TacticExpr::AcRfl
-        );
+        assert_eq!(parse("ac_rfl"), TacticExpr::AcRfl);
     }
     #[test]
     fn test_custom_tactic_parameters() {
@@ -1450,48 +870,168 @@ mod tests {
     }
     #[test]
     fn test_tactic_location_line_column() {
-        let loc = TacticLocation {
-            line: 100,
-            column: 15,
-            name: "simp".to_string(),
-        };
-        assert_eq!(loc.line, 100);
-        assert_eq!(loc.column, 15);
+        let tokens = Lexer::new("intro h\nsimp at h\n· exact h").tokenize();
+        let mut parser = TacticParser::new(&tokens);
+        let view = parser.parse_located().expect("located view");
+        let mut found = Vec::new();
+        collect_locations(&view, &mut found);
+        assert_eq!(
+            found,
+            vec![
+                (1, 1, "intro".to_string()),
+                (2, 1, "simp".to_string()),
+                (3, 1, "·".to_string()),
+                (3, 3, "exact".to_string()),
+            ]
+        );
+        assert_eq!(
+            view.strip_locations(),
+            TacticExpr::Seq(
+                Box::new(TacticExpr::Seq(
+                    Box::new(TacticExpr::Intro(strings(&["h"]))),
+                    Box::new(TacticExpr::WithArgs(
+                        "simp".to_string(),
+                        strings(&["at", "h"])
+                    ))
+                )),
+                Box::new(TacticExpr::Focus(
+                    1,
+                    Box::new(TacticExpr::Exact("h".to_string()))
+                ))
+            )
+        );
+    }
+    /// `(line, column, name)` of every located tactic, in order.
+    fn collect_locations(view: &TacticExpr, out: &mut Vec<(usize, usize, String)>) {
+        match view {
+            TacticExpr::Located(inner, loc) => {
+                out.push((loc.line, loc.column, loc.name.clone()));
+                collect_locations(inner, out);
+            }
+            TacticExpr::Seq(a, b) | TacticExpr::AllGoals(a, b) => {
+                collect_locations(a, out);
+                collect_locations(b, out);
+            }
+            TacticExpr::Focus(_, a)
+            | TacticExpr::Try(a)
+            | TacticExpr::Repeat(a)
+            | TacticExpr::All(a)
+            | TacticExpr::Any(a)
+            | TacticExpr::Next(_, a)
+            | TacticExpr::Case { body: a, .. } => collect_locations(a, out),
+            TacticExpr::First(v) | TacticExpr::Block(v) => {
+                for e in v {
+                    collect_locations(e, out);
+                }
+            }
+            _ => {}
+        }
     }
     #[test]
     fn test_parse_alternative_combinator() {
-        let tokens = vec![
-            ident("omega"),
-            make_token(TokenKind::Ident("<|>".to_string())),
-            ident("ring"),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
-            TacticExpr::Alt(_, _) => {}
-            _ => panic!("expected Alt"),
-        }
+        // Lean 4.37 has no tactic-level `<|>` (probe p08 of tui-1a, gk09 of the gatekeeper:
+        // "unexpected token '<|>'; expected command"): after a tactic without arguments it
+        // ends the tactic (GK-M04); the rest is not part of the tactic.
+        assert_eq!(parse("omega <|> ring"), TacticExpr::Omega);
     }
     #[test]
     fn test_parse_simp_with_config() {
-        let tokens = vec![
-            ident("simp"),
-            make_token(TokenKind::LBracket),
-            ident("lem"),
-            make_token(TokenKind::RBracket),
-            make_token(TokenKind::LBrace),
-            ident("arith"),
-            make_token(TokenKind::Assign),
-            ident("true"),
-            make_token(TokenKind::RBrace),
-        ];
-        let mut parser = TacticParser::new(&tokens);
-        let result = parser.parse().expect("parsing should succeed");
-        match result {
+        match parse("simp (config := { arith := true }) [lem]") {
             TacticExpr::Simp(args) => {
-                assert!(!args.config.is_empty());
+                assert_eq!(args.config, vec![("arith".to_string(), "true".to_string())]);
+                assert_eq!(args.lemmas, strings(&["lem"]));
             }
-            _ => panic!("expected Simp"),
+            other => panic!("expected Simp, got {other:?}"),
         }
+    }
+    #[test]
+    fn test_view_keeps_what_a_variant_cannot_hold() {
+        // `rw … at h` has no place in `Rewrite`: every argument is kept.
+        assert_eq!(
+            parse("rw [h] at h'"),
+            TacticExpr::WithArgs("rw".to_string(), strings(&["[h]", "at", "h'"]))
+        );
+        assert_eq!(
+            parse("simp at h"),
+            TacticExpr::WithArgs("simp".to_string(), strings(&["at", "h"]))
+        );
+        assert_eq!(
+            parse("induction n using Nat.strong_induction_on"),
+            TacticExpr::WithArgs(
+                "induction".to_string(),
+                strings(&["n", "using", "Nat.strong_induction_on"])
+            )
+        );
+    }
+    #[test]
+    fn test_case_next_and_cdot_views() {
+        let src = "constructor\n· exact hp\ncase right => exact hq\nnext h => simp [h]";
+        match parse(src) {
+            TacticExpr::Seq(left, next) => {
+                assert_eq!(
+                    *next,
+                    TacticExpr::Next(
+                        strings(&["h"]),
+                        Box::new(TacticExpr::Simp(SimpArgs {
+                            only: false,
+                            lemmas: strings(&["h"]),
+                            config: vec![],
+                        }))
+                    )
+                );
+                match *left {
+                    TacticExpr::Seq(left2, case) => {
+                        assert_eq!(
+                            *case,
+                            TacticExpr::Case {
+                                primed: false,
+                                tags: strings(&["right"]),
+                                body: Box::new(TacticExpr::Exact("hq".to_string())),
+                            }
+                        );
+                        assert_eq!(
+                            *left2,
+                            TacticExpr::Seq(
+                                Box::new(TacticExpr::Constructor),
+                                Box::new(TacticExpr::Focus(
+                                    1,
+                                    Box::new(TacticExpr::Exact("hp".to_string()))
+                                ))
+                            )
+                        );
+                    }
+                    other => panic!("expected Seq, got {other:?}"),
+                }
+            }
+            other => panic!("expected Seq, got {other:?}"),
+        }
+    }
+    #[test]
+    fn test_parser_position_and_tree_match_the_block_parser() {
+        // The facade runs the term parser's tactic-block parser: same tactics, same spans.
+        let src = "by\n  intro h\n  cases h with\n  | inl a => exact a\n  | inr b => exact b\n";
+        let tokens = Lexer::new(src).tokenize();
+        let mut parser = TacticParser::new(&tokens);
+        let block = parser.parse_block_tree().expect("block");
+        assert_eq!(
+            parser.position(),
+            tokens.len() - 1,
+            "stops at the end of input"
+        );
+        let direct = TacticBlock::parse(src).expect("block from source");
+        let spans = |b: &TacticBlock| -> Vec<(usize, usize, String)> {
+            b.tactics()
+                .iter()
+                .map(|w| {
+                    (
+                        w.node.span.start,
+                        w.node.span.end,
+                        w.node.name().to_string(),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(spans(&block), spans(&direct));
+        assert_eq!(spans(&block).len(), 4);
     }
 }

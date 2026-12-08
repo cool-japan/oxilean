@@ -5,7 +5,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::tactic::{eval_tactic, Goal, TacticState};
+    use crate::tactic::{eval_tactic_leaf as eval_tactic, Goal, TacticState};
     use oxilean_kernel::{Environment, Expr, Level, Name, Node};
     use oxilean_meta::ProofCertificate;
     use oxilean_std::{register_cc_helper, register_polyrith_helper};

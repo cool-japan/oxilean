@@ -7,7 +7,7 @@
 
 Converts OxiLean source text (`.oxilean` files) into an abstract syntax tree (AST). This crate is **untrusted** -- bugs here can cause parse failures but never soundness issues, because the kernel independently type-checks all elaborated terms.
 
-67,822 SLOC -- fully implemented parser with lexer, AST, and error recovery (385 source files, 2,388 tests passing).
+82,064 SLOC -- parser with lexer, AST, and error recovery (401 source files, 2,578 tests passing); the syntax it does not read yet is listed in the root README's section "What OxiLean elaborates today".
 
 ## Architecture
 
@@ -71,7 +71,7 @@ pub enum SurfaceExpr {
     Hole,                                          // _
     Proj(Box<Located<SurfaceExpr>>, String),       // e.field
     Match(Box<Located<SurfaceExpr>>, Vec<MatchArm>),
-    ByTactic(Vec<Located<TacticRef>>),             // by tac1; tac2
+    ByTactic(Box<TacticBlock>),                    // by tacs: one element per tactic, with text and span
     // ... also Ann, If, Do, Have, Show, Calc, ListLit, Tuple, ...
 }
 

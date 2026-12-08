@@ -6,6 +6,8 @@
 #![allow(unused_imports)]
 
 pub mod api;
+#[cfg(test)]
+mod equiv_record;
 pub mod error;
 pub mod incremental;
 pub mod share;

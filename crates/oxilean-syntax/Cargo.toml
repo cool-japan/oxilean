@@ -1,0 +1,78 @@
+[package]
+name = "oxilean-syntax"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/oxilean-syntax"
+description = "OxiLean syntax engine - a Rust port of Lean 4's parser engine, driven by grammar data"
+readme = "README.md"
+keywords = ["parser", "lean", "syntax", "grammar", "proof-assistant"]
+categories = ["parsing", "development-tools"]
+# crates.io accepts packages up to 10 MB; the recorded answers of real Lean for the
+# hand-written parsers (cases.out / cases.lean / cases.tsv under tests/fixtures/native/,
+# about 149 MB raw) alone compress to more than 7 MB. They stay in the repository; the
+# native_*.rs tests, tests/native/harness/ and engine_oracle.rs read them, so those
+# tests need a checkout of the repository, not the crates.io package.
+exclude = ["tests/fixtures/native/"]
+
+[lib]
+name = "oxilean_syntax"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+
+[features]
+default = []
+# Planted defects of the context tracker, for the instruments' fault tests only.
+instrument-faults = []
+
+[lints]
+workspace = true
+
+[[test]]
+name = "gold_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "engine_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "native_comment_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "native_interp_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "native_crossref_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "native_script_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "native_html_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "native_verso_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "native_verso_quot_faults"
+required-features = ["instrument-faults"]
+
+[[test]]
+name = "native_toml_faults"
+required-features = ["instrument-faults"]

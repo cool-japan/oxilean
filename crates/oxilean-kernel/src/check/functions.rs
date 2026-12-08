@@ -60,6 +60,7 @@ pub fn check_declaration(env: &mut Environment, decl: Declaration) -> Result<(),
         }
         EnvError::NotFound(_) => KernelError::Other(format!("declaration not found: {}", name)),
         EnvError::InvalidQuotient(msg) => KernelError::Other(msg),
+        e @ EnvError::StillReferenced { .. } => KernelError::Other(e.to_string()),
     })
 }
 /// A theorem states a proposition: its declared type must be a type, and
@@ -411,6 +412,7 @@ pub fn check_constant_info(env: &mut Environment, ci: ConstantInfo) -> Result<()
             KernelError::Other(format!("declaration not found: {}", name))
         }
         crate::env::EnvError::InvalidQuotient(msg) => KernelError::Other(msg),
+        e @ crate::env::EnvError::StillReferenced { .. } => KernelError::Other(e.to_string()),
     })
 }
 /// The safety a declaration is checked under, as Lean's kernel sets it: a

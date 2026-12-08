@@ -6,7 +6,7 @@
 mod tests {
     use super::*;
     use crate::ast_impl::{
-        BinderKind, Decl, DoAction, Literal, Located, Pattern, SortKind, SurfaceExpr,
+        BinderKind, Decl, DoAction, Literal, Located, Pattern, SortKind, StructParent, SurfaceExpr,
     };
     use crate::error_impl::ParseError;
     use crate::lexer::Lexer;
@@ -185,12 +185,13 @@ mod tests {
     #[test]
     fn test_parse_suffices() {
         let expr =
-            parse_expr_from_str("suffices h : Nat by auto").expect("parse_expr should succeed");
+            parse_expr_from_str("suffices h : Nat by auto\nh").expect("parse_expr should succeed");
         match &expr.value {
-            SurfaceExpr::Suffices(name, _, _) => {
+            // Lean's expansion `have h : T := body; rhs`.
+            SurfaceExpr::Have(name, _, _, _) => {
                 assert_eq!(name, "h");
             }
-            other => panic!("Expected Suffices, got {:?}", other),
+            other => panic!("Expected the expanded suffices, got {:?}", other),
         }
     }
     #[test]
@@ -479,8 +480,8 @@ mod tests {
             Decl::Structure { name, fields, .. } => {
                 assert_eq!(name, "Point");
                 assert_eq!(fields.len(), 2);
-                assert_eq!(fields[0].name, "x");
-                assert_eq!(fields[1].name, "y");
+                assert_eq!(fields[0].name(), "x");
+                assert_eq!(fields[1].name(), "y");
             }
             other => panic!("Expected Structure, got {:?}", other),
         }
@@ -565,7 +566,7 @@ mod tests {
     fn test_parse_open_decl() {
         let decl = parse_decl_from_str("open Foo.Bar").expect("parse_decl should succeed");
         match &decl.value {
-            Decl::Open { path, names } => {
+            Decl::Open { path, names, .. } => {
                 assert_eq!(path, &["Foo", "Bar"]);
                 assert!(names.is_empty());
             }
@@ -576,7 +577,7 @@ mod tests {
     fn test_parse_open_with_names() {
         let decl = parse_decl_from_str("open Foo (bar baz)").expect("parse_decl should succeed");
         match &decl.value {
-            Decl::Open { path, names } => {
+            Decl::Open { path, names, .. } => {
                 assert_eq!(path, &["Foo"]);
                 assert_eq!(names, &["bar", "baz"]);
             }
@@ -700,6 +701,21 @@ mod tests {
         );
     }
     #[test]
+    fn test_parse_sort_with_a_numeral_level() {
+        let expr = parse_expr_from_str("Sort 2").expect("parse_expr should succeed");
+        assert_eq!(
+            expr.value,
+            SurfaceExpr::Sort(SortKind::SortU("2".to_string()))
+        );
+        let expr = parse_expr_from_str("Sort 0").expect("parse_expr should succeed");
+        assert_eq!(expr.value, SurfaceExpr::Sort(SortKind::Prop));
+        let expr = parse_expr_from_str("Sort u").expect("parse_expr should succeed");
+        assert_eq!(
+            expr.value,
+            SurfaceExpr::Sort(SortKind::SortU("u".to_string()))
+        );
+    }
+    #[test]
     fn test_parse_empty_tuple() {
         let expr = parse_expr_from_str("()").expect("parse_expr should succeed");
         match &expr.value {
@@ -752,14 +768,15 @@ mod tests {
         match &decl.value {
             Decl::Structure { name, extends, .. } => {
                 assert_eq!(name, "ColorPoint");
-                assert_eq!(extends, &["Point"]);
+                let heads: Vec<_> = extends.iter().filter_map(StructParent::head_name).collect();
+                assert_eq!(heads, ["Point"]);
             }
             other => panic!("Expected Structure, got {:?}", other),
         }
     }
     #[test]
     fn test_parse_univ_params() {
-        let decl = parse_decl_from_str("axiom A {u, v} : Prop").expect("parse_decl should succeed");
+        let decl = parse_decl_from_str("axiom A.{u, v} : Prop").expect("parse_decl should succeed");
         match &decl.value {
             Decl::Axiom { univ_params, .. } => {
                 assert_eq!(univ_params, &["u", "v"]);
@@ -1008,24 +1025,25 @@ mod tests {
     #[test]
     fn test_parse_suffices_with_tactic() {
         let expr =
-            parse_expr_from_str("suffices h : Nat by simp").expect("parse_expr should succeed");
+            parse_expr_from_str("suffices h : Nat by simp\nh").expect("parse_expr should succeed");
         match &expr.value {
-            SurfaceExpr::Suffices(name, ty, tactic) => {
+            SurfaceExpr::Have(name, ty, _, tactic) => {
                 assert_eq!(name, "h");
                 let _ = (ty, tactic);
             }
-            other => panic!("Expected Suffices, got {:?}", other),
+            other => panic!("Expected the expanded suffices, got {:?}", other),
         }
     }
     #[test]
     fn test_parse_suffices_complex_type() {
-        let expr = parse_expr_from_str("suffices h : forall x, x = x by simp")
+        let expr = parse_expr_from_str("suffices h : forall x, x = x by simp\nh")
             .expect("parse_expr should succeed");
         match &expr.value {
-            SurfaceExpr::Suffices(name, _, _) => {
+            // Lean's expansion `have h : T := body; rhs`.
+            SurfaceExpr::Have(name, _, _, _) => {
                 assert_eq!(name, "h");
             }
-            other => panic!("Expected Suffices, got {:?}", other),
+            other => panic!("Expected the expanded suffices, got {:?}", other),
         }
     }
     #[test]
@@ -1346,7 +1364,7 @@ mod tests {
     #[test]
     fn test_parse_def_with_univ_params() {
         let decl =
-            parse_decl_from_str("def id {u} : Type := Type").expect("parse_decl should succeed");
+            parse_decl_from_str("def id.{u} : Type := Type").expect("parse_decl should succeed");
         match &decl.value {
             Decl::Definition {
                 name, univ_params, ..
@@ -1389,7 +1407,9 @@ mod tests {
         match &decl.value {
             Decl::ClassDecl { name, extends, .. } => {
                 assert_eq!(name, "Functor");
-                assert!(extends.contains(&"Inhabited".to_string()));
+                assert!(extends
+                    .iter()
+                    .any(|p| p.head_name().as_deref() == Some("Inhabited")));
             }
             other => panic!("Expected ClassDecl, got {:?}", other),
         }

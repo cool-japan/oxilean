@@ -1,0 +1,27 @@
+# native	name	kind	anonymous	is_pseudo_kind	behavior	in_info	Lean file:line
+Lean.Doc.Parser.inline	inline	Lean.Doc.Parser.inline	true	true	acceptLhs	false	Lean/DocString/Syntax.lean:645
+Lean.Doc.Parser.block	block	Lean.Doc.Parser.block	true	true	acceptLhs	false	Lean/DocString/Syntax.lean:791
+Lean.Doc.Parser.Inline.text	text	Lean.Doc.Parser.Inline.text	false	false	default	false	Lean/DocString/Syntax.lean:649
+Lean.Doc.Parser.Inline.emph	emph	Lean.Doc.Parser.Inline.emph	false	false	default	false	Lean/DocString/Syntax.lean:652
+Lean.Doc.Parser.Inline.bold	bold	Lean.Doc.Parser.Inline.bold	false	false	default	false	Lean/DocString/Syntax.lean:656
+Lean.Doc.Parser.Inline.display_math	display_math	Lean.Doc.Parser.Inline.display_math	false	false	default	false	Lean/DocString/Syntax.lean:660
+Lean.Doc.Parser.Inline.inline_math	inline_math	Lean.Doc.Parser.Inline.inline_math	false	false	default	false	Lean/DocString/Syntax.lean:664
+Lean.Doc.Parser.Inline.link	link	Lean.Doc.Parser.Inline.link	false	false	default	false	Lean/DocString/Syntax.lean:671
+Lean.Doc.Parser.Inline.image	image	Lean.Doc.Parser.Inline.image	false	false	default	false	Lean/DocString/Syntax.lean:675
+Lean.Doc.Parser.Inline.footnote	footnote	Lean.Doc.Parser.Inline.footnote	false	false	default	false	Lean/DocString/Syntax.lean:679
+Lean.Doc.Parser.Inline.linebreak	linebreak	Lean.Doc.Parser.Inline.linebreak	false	false	default	false	Lean/DocString/Syntax.lean:683
+Lean.Doc.Parser.Inline.role	role	Lean.Doc.Parser.Inline.role	false	false	default	false	Lean/DocString/Syntax.lean:686
+Lean.Doc.Parser.Block.para	para	Lean.Doc.Parser.Block.para	false	false	default	false	Lean/DocString/Syntax.lean:795
+Lean.Doc.Parser.Block.ul	ul	Lean.Doc.Parser.Block.ul	false	false	default	false	Lean/DocString/Syntax.lean:807
+Lean.Doc.Parser.Block.ol	ol	Lean.Doc.Parser.Block.ol	false	false	default	false	Lean/DocString/Syntax.lean:811
+Lean.Doc.Parser.Block.dl	dl	Lean.Doc.Parser.Block.dl	false	false	default	false	Lean/DocString/Syntax.lean:815
+Lean.Doc.Parser.Block.blockquote	blockquote	Lean.Doc.Parser.Block.blockquote	false	false	default	false	Lean/DocString/Syntax.lean:818
+Lean.Doc.Parser.Block.codeblock	codeblock	Lean.Doc.Parser.Block.codeblock	false	false	default	false	Lean/DocString/Syntax.lean:822
+Lean.Doc.Parser.Block.directive	directive	Lean.Doc.Parser.Block.directive	false	false	default	false	Lean/DocString/Syntax.lean:827
+Lean.Doc.Parser.Block.header	header	Lean.Doc.Parser.Block.header	false	false	default	false	Lean/DocString/Syntax.lean:832
+Lean.Doc.Parser.Block.link_ref	link_ref	Lean.Doc.Parser.Block.link_ref	false	false	default	false	Lean/DocString/Syntax.lean:836
+Lean.Doc.Parser.Block.footnote_ref	footnote_ref	Lean.Doc.Parser.Block.footnote_ref	false	false	default	false	Lean/DocString/Syntax.lean:840
+Lean.Doc.Parser.Block.metadata_block	metadata_block	Lean.Doc.Parser.Block.metadata_block	false	false	default	false	Lean/DocString/Syntax.lean:844
+Lean.Doc.Parser.Block.command	command	Lean.Doc.Parser.Block.command	false	false	default	false	Lean/DocString/Syntax.lean:848
+Lean.Doc.Parser.ListItem.item	ListItem.item	Lean.Doc.Parser.ListItem.item	false	false	default	false	Lean/DocString/Syntax.lean:798
+Lean.Doc.Parser.DescItem.item	DescItem.item	Lean.Doc.Parser.DescItem.item	false	false	default	false	Lean/DocString/Syntax.lean:802

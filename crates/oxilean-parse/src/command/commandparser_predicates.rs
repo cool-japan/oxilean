@@ -39,7 +39,8 @@ impl CommandParser {
         ) || matches!(
             token, TokenKind::Ident(s) if matches!(s.as_str(), "set_option" |
             "universe" | "universes" | "notation" | "prefix" | "infix" | "infixl" |
-            "infixr" | "postfix" | "derive" | "deriving" | "syntax" | "precedence")
+            "infixr" | "postfix" | "derive" | "deriving" | "syntax" | "precedence" |
+            "abbrev" | "example")
         )
     }
 }

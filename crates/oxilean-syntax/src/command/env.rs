@@ -1,0 +1,563 @@
+//! **What a handler reads of the environment, and how its registrations enter it** (C-b).
+//!
+//! * [`CommandEnv`]: the questions the elaborators of syntax commands ask (`resolveParserName`,
+//!   `getParserAliasInfo`, `leadingIdentBehavior`, `env.contains`, the current namespace, the
+//!   open declarations, the main module, and the scope `C₂` of `C₁ in C₂` is elaborated in).
+//!   [`ModuleContextEnv`] answers them from a parser context; [`super::scope::ScopeEnv`] is the
+//!   same environment in another scope (`with_weak_namespace`, `… in`).
+//! * [`realize`]: what `ParserAttribute.add` computes from a registration (the compiled parser,
+//!   its tokens in Lean's `collectTokens []` order, its kinds).
+//! * [`table_delta`]: the tokens and `category:decl` entries a registration adds to an
+//!   environment (what the next command's `tok_add` / `akind_add` show).
+//! * [`insert_registration`]: how a registration enters the parser extension's state stack
+//!   ([`ParserStateStack`], tier [`EntryTier::InFile`]): `addCore` by its attribute kind, so a
+//!   global entry enters every scope's state, a scoped one the scoped index (and the states
+//!   where its namespace is active), and a `local` one the innermost scope's state, which the
+//!   `end` of that scope pops (`addLocalEntry`; this replaced the earlier hook `LocalEntries`).
+
+use super::outcome::{
+    not_implemented, AttrKind, CategoryRegistration, HandlerResult, ParserRegistration,
+};
+use super::pdef::ConstInfo;
+use crate::env::stack::{ParserStateStack, StackError, StackReport};
+use crate::env::{CategoryDecl, Declarations, EntrySpec, EntryTier};
+use crate::grammar::{CompileError, GrammarCompiler};
+use crate::name::Name;
+use crate::parser::{
+    AliasValue, LeadingIdentBehavior, OpenDecl, Options, Parser, ParserConstError, ParserEnv,
+    ParserInfo, ParserModuleContext, ParserResolution,
+};
+use crate::syntax::Syntax;
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+/// `Lean.Parser.ParserAliasInfo` with the arity of the alias value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AliasInfo {
+    /// `declName`.
+    pub decl_name: Name,
+    /// 0, 1 or 2 (`AliasValue.const`, `unary`, `binary`).
+    pub arity: u8,
+    /// `stackSz?`.
+    pub stack_sz: Option<usize>,
+    /// `autoGroupArgs`.
+    pub auto_group_args: bool,
+}
+
+/// A category as the syntax commands read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CategoryInfo {
+    /// `declName`.
+    pub decl_name: Name,
+    /// `behavior`.
+    pub behavior: LeadingIdentBehavior,
+}
+
+/// The scope a command inside `… in` is elaborated in: the innermost scope after `section C₁
+/// end_local_scope 1` (`expandInCmd`, `Lean/Elab/BuiltinCommand.lean`, lines 555-566), for each
+/// `C₁` of a chain `C₁ in C₁' in … C₂`, outermost first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InScope {
+    /// `getCurrNamespace` there.
+    pub curr_namespace: Name,
+    /// `getOpenDecls` there (newest first).
+    pub open_decls: Arc<[OpenDecl]>,
+    /// The options of the scope (no elaborator of a syntax-defining command reads them; kept
+    /// for completeness).
+    pub options: Options,
+}
+
+/// One step from a command's scope to the scope of a command nested in it: the prefix `C₁` of
+/// `C₁ in C₂` (`section C₁`, see [`InScope`]), or `with_weak_namespace ns` (the current
+/// namespace becomes `ns`, already resolved; task 4.4, C-q).
+#[derive(Clone, Debug)]
+pub enum ScopeStep {
+    /// A prefix of `… in`.
+    Prefix(Syntax),
+    /// `withWeakNamespace ns`.
+    Weak(Name),
+}
+
+/// The scope after a list of steps (outermost first), as a caller computes it
+/// ([`ModuleContextEnv::with_in_scope`]).
+pub type InScopeFn<'a> = dyn Fn(&[ScopeStep]) -> InScope + 'a;
+
+/// What the evaluator of task 4.5 knows about a constant, as a caller layers it
+/// ([`ModuleContextEnv::with_consts`]; without it, the toolchain's signatures only).
+pub type ConstInfoFn<'a> = dyn Fn(&Name) -> Option<ConstInfo> + 'a;
+
+/// **The environment as the elaborators of syntax commands read it.**
+pub trait CommandEnv {
+    /// `env.mainModule`.
+    fn main_module(&self) -> &Name;
+
+    /// `getCurrNamespace`.
+    fn curr_namespace(&self) -> &Name;
+
+    /// `getOpenDecls` (newest first).
+    fn open_decls(&self) -> Arc<[OpenDecl]>;
+
+    /// `Parser.resolveParserName` (`resolveParserNameCore`, `Lean/Parser/Extension.lean`, line
+    /// 794) with the given current namespace and open declarations, over this environment's
+    /// constants, categories and aliases.
+    fn resolve_parser_name_in(
+        &self,
+        curr_namespace: &Name,
+        open_decls: &[OpenDecl],
+        ident: &Syntax,
+    ) -> Vec<ParserResolution>;
+
+    /// `Parser.resolveParserName` in the current namespace with the open declarations.
+    fn resolve_parser_name(&self, ident: &Syntax) -> Vec<ParserResolution> {
+        self.resolve_parser_name_in(self.curr_namespace(), &self.open_decls(), ident)
+    }
+
+    /// The scope `C₂` of `C₁ in … in C₂` is elaborated in, from this environment's scope:
+    /// `section`, then `C₁` elaborated, for each prefix `C₁` in order (the scope commands are
+    /// those of the context tracker, [`crate::env::context`]). An environment that cannot
+    /// elaborate scope commands answers "not implemented".
+    fn scope_after_prefixes(&self, prefixes: &[Syntax]) -> HandlerResult<InScope> {
+        let steps: Vec<ScopeStep> = prefixes.iter().cloned().map(ScopeStep::Prefix).collect();
+        self.scope_after_steps(&steps)
+    }
+
+    /// The scope after the steps (`… in` prefixes and `with_weak_namespace`s, outermost
+    /// first), from this environment's scope. An environment that cannot elaborate scope
+    /// commands answers "not implemented".
+    fn scope_after_steps(&self, steps: &[ScopeStep]) -> HandlerResult<InScope> {
+        let _ = steps;
+        not_implemented("`… in`: this environment does not elaborate scope commands")
+    }
+
+    /// The alias `alias` (`None`: not a registered alias, `getParserAliasInfo` then gives the
+    /// default `{}`).
+    fn alias_info(&self, alias: &Name) -> Option<AliasInfo>;
+
+    /// `getParserCategory? env cat`.
+    fn category(&self, cat: &Name) -> Option<CategoryInfo>;
+
+    /// `env.contains name` with exporting off (every constant of the file, private ones
+    /// included, and every imported one).
+    fn contains(&self, name: &Name) -> bool;
+
+    /// The declarations `resolveGlobalName` reads (protected names, `export` aliases, private
+    /// names), when the environment has them (task 4.5: the identifiers of a term). `None`:
+    /// resolution sees [`CommandEnv::contains`] only.
+    fn declarations(&self) -> Option<&dyn Declarations> {
+        None
+    }
+
+    /// What the evaluator of parser-typed definitions knows about the constant `name` (task
+    /// 4.5, [`super::pdef::ConstInfo`]): its signature, its scalar value, that it is a
+    /// character mapping, or that it is a constant of the file no handler produced. `None`:
+    /// nothing is known.
+    fn const_info(&self, name: &Name) -> Option<ConstInfo> {
+        let _ = name;
+        None
+    }
+
+    /// Whether the scope of the command has section variables (`variable`), which
+    /// `runTermElabM` puts into the local context of every definition (task 4.5: `withCache` of
+    /// `leading_parser`, [`super::pdef::vars`]). `None`: the environment does not know.
+    fn section_variables(&self) -> Option<bool> {
+        None
+    }
+
+    /// Whether the declaration of the category `cat` is hidden by the module system where the
+    /// command is elaborated: `isExporting` holds (a non-local `syntax` of a `module` file,
+    /// `Lean/Elab/Syntax.lean`, line 432) and `cat.declName` is a constant only without exporting
+    /// (`!(← hasConst cat.declName) && (← withoutExporting <| hasConst cat.declName)`, lines
+    /// 94 and 434), so that Lean answers "unknown category `cat`, must be imported publicly".
+    /// `false` when exporting is off or the environment does not know.
+    fn category_needs_public_import(&self, cat: &Name) -> bool {
+        let _ = cat;
+        false
+    }
+
+    /// The planted fault of the handlers (fault tests only).
+    #[cfg(feature = "instrument-faults")]
+    fn fault(&self) -> Option<super::CommandFault> {
+        None
+    }
+}
+
+/// [`CommandEnv`] over a parser context: the environment snapshot answers resolution, aliases
+/// and categories; `contains` is the given predicate (the declarations of the file and of its
+/// imports, which the parser's environment does not hold); `in_scope`, when given, elaborates
+/// the prefixes of `… in` (the caller's context tracker, [`super::scope::tracker_scope`]).
+pub struct ModuleContextEnv<'a> {
+    /// The parser context of the command.
+    pub context: &'a ParserModuleContext,
+    /// The module being elaborated.
+    pub main_module: Name,
+    /// `env.contains`.
+    pub contains: &'a dyn Fn(&Name) -> bool,
+    /// The scope after the prefixes of `… in` ([`CommandEnv::scope_after_prefixes`]).
+    pub in_scope: Option<&'a InScopeFn<'a>>,
+    /// The declarations of the file and its imports ([`CommandEnv::declarations`]).
+    pub declarations: Option<&'a dyn Declarations>,
+    /// The constants the evaluator of task 4.5 reads ([`CommandEnv::const_info`]).
+    pub consts: Option<&'a ConstInfoFn<'a>>,
+    /// Whether the scope has section variables ([`CommandEnv::section_variables`]).
+    pub section_vars: Option<bool>,
+    /// `env.contains` with exporting on (`Environment.isExporting`: the public part of the
+    /// environment), when the command is elaborated with exporting on; `None`: exporting off.
+    pub exporting: Option<&'a dyn Fn(&Name) -> bool>,
+    /// The planted fault.
+    #[cfg(feature = "instrument-faults")]
+    fault: Option<super::CommandFault>,
+}
+
+impl<'a> ModuleContextEnv<'a> {
+    /// The environment of a command parsed with `context` in `main_module`.
+    pub fn new(
+        context: &'a ParserModuleContext,
+        main_module: Name,
+        contains: &'a dyn Fn(&Name) -> bool,
+    ) -> ModuleContextEnv<'a> {
+        ModuleContextEnv {
+            context,
+            main_module,
+            contains,
+            in_scope: None,
+            declarations: None,
+            consts: None,
+            section_vars: None,
+            exporting: None,
+            #[cfg(feature = "instrument-faults")]
+            fault: None,
+        }
+    }
+
+    /// The environment of a command elaborated with exporting on (`withExporting`), where
+    /// `public_contains` is `env.contains` of the public part. The parser context's environment
+    /// is the caller's: it must already resolve names in the public part.
+    ///
+    /// ```
+    /// use oxilean_syntax::command::env::check_category_public;
+    /// use oxilean_syntax::command::ModuleContextEnv;
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::name::Name;
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let text = "module\nimport Lean.Data.Json.Elab\n";
+    /// let out = frontend.parse_file(text, &FileConfig::plain("A.lean"));
+    /// let context = out.header.after.module_context();
+    /// // `Lean.Data.Json.Elab` is imported without `public`: its category `json` is a
+    /// // constant of the private part only.
+    /// let contains = |n: &Name| n.to_string() == "Lean.Parser.Category.json";
+    /// let public_contains = |_: &Name| false;
+    /// let env = ModuleContextEnv::new(&context, Name::mk_simple("A"), &contains);
+    /// let json = Name::mk_simple("json");
+    /// assert!(check_category_public(&env, &json).is_ok()); // exporting off
+    /// let env = env.with_exporting(&public_contains);
+    /// assert!(check_category_public(&env, &json).is_err());
+    /// ```
+    pub fn with_exporting(
+        mut self,
+        public_contains: &'a dyn Fn(&Name) -> bool,
+    ) -> ModuleContextEnv<'a> {
+        self.exporting = Some(public_contains);
+        self
+    }
+
+    /// The environment that knows whether the scope has section variables.
+    pub fn with_section_variables(mut self, vars: bool) -> ModuleContextEnv<'a> {
+        self.section_vars = Some(vars);
+        self
+    }
+
+    /// The environment with the declarations `resolveGlobalName` reads.
+    pub fn with_declarations(mut self, declarations: &'a dyn Declarations) -> ModuleContextEnv<'a> {
+        self.declarations = Some(declarations);
+        self
+    }
+
+    /// The environment with what the evaluator of task 4.5 knows about constants.
+    pub fn with_consts(mut self, consts: &'a ConstInfoFn<'a>) -> ModuleContextEnv<'a> {
+        self.consts = Some(consts);
+        self
+    }
+
+    /// The environment with the elaborator of the prefixes of `… in`.
+    pub fn with_in_scope(mut self, in_scope: &'a InScopeFn<'a>) -> ModuleContextEnv<'a> {
+        self.in_scope = Some(in_scope);
+        self
+    }
+
+    /// The environment with a planted fault of the handlers.
+    #[cfg(feature = "instrument-faults")]
+    pub fn with_fault(mut self, fault: Option<super::CommandFault>) -> ModuleContextEnv<'a> {
+        self.fault = fault;
+        self
+    }
+}
+
+impl CommandEnv for ModuleContextEnv<'_> {
+    fn main_module(&self) -> &Name {
+        &self.main_module
+    }
+
+    fn curr_namespace(&self) -> &Name {
+        &self.context.curr_namespace
+    }
+
+    fn open_decls(&self) -> Arc<[OpenDecl]> {
+        self.context.open_decls.clone()
+    }
+
+    fn resolve_parser_name_in(
+        &self,
+        curr_namespace: &Name,
+        open_decls: &[OpenDecl],
+        ident: &Syntax,
+    ) -> Vec<ParserResolution> {
+        self.context
+            .env
+            .resolve_parser_name(curr_namespace, open_decls, ident)
+    }
+
+    fn scope_after_steps(&self, steps: &[ScopeStep]) -> HandlerResult<InScope> {
+        match self.in_scope {
+            Some(f) => Ok(f(steps)),
+            None => not_implemented("`… in`: no elaborator of scope commands was given"),
+        }
+    }
+
+    fn alias_info(&self, alias: &Name) -> Option<AliasInfo> {
+        alias_info_of(&*self.context.env, alias)
+    }
+
+    fn category(&self, cat: &Name) -> Option<CategoryInfo> {
+        self.context.env.category(cat).map(|c| CategoryInfo {
+            decl_name: c.decl_name.clone(),
+            behavior: c.behavior,
+        })
+    }
+
+    fn contains(&self, name: &Name) -> bool {
+        (self.contains)(name)
+    }
+
+    fn declarations(&self) -> Option<&dyn Declarations> {
+        self.declarations
+    }
+
+    fn const_info(&self, name: &Name) -> Option<ConstInfo> {
+        match self.consts {
+            Some(f) => f(name),
+            None => super::pdef::core_const_info(name),
+        }
+    }
+
+    fn section_variables(&self) -> Option<bool> {
+        self.section_vars
+    }
+
+    fn category_needs_public_import(&self, cat: &Name) -> bool {
+        let Some(public_contains) = self.exporting else {
+            return false;
+        };
+        self.category(cat)
+            .is_some_and(|c| !public_contains(&c.decl_name) && (self.contains)(&c.decl_name))
+    }
+
+    #[cfg(feature = "instrument-faults")]
+    fn fault(&self) -> Option<super::CommandFault> {
+        self.fault
+    }
+}
+
+/// The check of `elabSyntax` and `elabParserName?` on a category under exporting
+/// (`Lean/Elab/Syntax.lean`, lines 93-95 and 433-436): "unknown category `cat`, must be
+/// imported publicly" when [`CommandEnv::category_needs_public_import`] holds.
+///
+/// ```
+/// use oxilean_syntax::command::env::check_category_public;
+/// use oxilean_syntax::command::ModuleContextEnv;
+/// use oxilean_syntax::frontend::{FileConfig, Frontend};
+/// use oxilean_syntax::name::Name;
+/// let frontend = Frontend::toolchain().expect("shipped data");
+/// let text = "module\nimport Lean.Data.Json.Elab\n";
+/// let out = frontend.parse_file(text, &FileConfig::plain("A.lean"));
+/// let context = out.header.after.module_context();
+/// // `Lean.Data.Json.Elab` is imported without `public`: its category `json` is a
+/// // constant of the private part only.
+/// let contains = |n: &Name| n.to_string() == "Lean.Parser.Category.json";
+/// let public_contains = |_: &Name| false;
+/// let env = ModuleContextEnv::new(&context, Name::mk_simple("A"), &contains);
+/// let json = Name::mk_simple("json");
+/// assert!(check_category_public(&env, &json).is_ok()); // exporting off
+/// let env = env.with_exporting(&public_contains);
+/// assert!(check_category_public(&env, &json).is_err());
+/// ```
+pub fn check_category_public(env: &dyn CommandEnv, cat: &Name) -> HandlerResult<()> {
+    if env.category_needs_public_import(cat) {
+        return super::outcome::elab_error(format!(
+            "unknown category `{cat}`, must be imported publicly"
+        ));
+    }
+    Ok(())
+}
+
+/// The alias information a parser environment holds.
+pub fn alias_info_of(env: &dyn ParserEnv, alias: &Name) -> Option<AliasInfo> {
+    env.alias(alias).map(|a| AliasInfo {
+        decl_name: a.decl_name.clone(),
+        arity: match a.value {
+            AliasValue::Const(_) => 0,
+            AliasValue::Unary(_) => 1,
+            AliasValue::Binary(_) => 2,
+        },
+        stack_sz: a.stack_sz,
+        auto_group_args: a.auto_group_args,
+    })
+}
+
+/// `ParserAttribute.add`, the part that depends on the compiled parser: compiles the
+/// registration's description. The caller's compiler decides where referenced constants come
+/// from ([`crate::grammar::ConstSource`]).
+pub fn realize<C: GrammarCompiler>(
+    compiler: &C,
+    reg: &ParserRegistration,
+) -> Result<C::Parser, CompileError> {
+    compiler.compile_descr(&reg.tree)
+}
+
+/// What a registration adds to an environment's tables.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TableDelta {
+    /// Tokens that were not in the token table (sorted).
+    pub tokens: BTreeSet<String>,
+    /// `category:decl` entries that were not in the category's kinds (`addLeadingParser` and
+    /// `addTrailingParser` insert the declaration name).
+    pub kinds: BTreeSet<String>,
+    /// Categories added.
+    pub categories: BTreeSet<String>,
+}
+
+/// The change one parser registration makes to `env`'s tables, given whether it is in force
+/// (a scoped registration whose namespace is not active changes nothing until it is
+/// activated). `info` is the compiled parser ([`realize`]).
+pub fn table_delta(
+    env: &dyn ParserEnv,
+    reg: &ParserRegistration,
+    info: &ParserInfo,
+    in_force: bool,
+) -> TableDelta {
+    let mut delta = TableDelta::default();
+    if !in_force {
+        return delta;
+    }
+    let table = env.token_table();
+    for token in info.tokens() {
+        if !table.contains(&token) {
+            delta.tokens.insert(token.to_string());
+        }
+    }
+    let known = env
+        .category(&reg.cat)
+        .is_some_and(|c| c.kinds.contains(&reg.decl));
+    if !known {
+        delta.kinds.insert(format!("{}:{}", reg.cat, reg.decl));
+    }
+    delta
+}
+
+/// The change a category declaration makes: the category itself.
+pub fn category_delta(env: &dyn ParserEnv, cat: &CategoryRegistration) -> TableDelta {
+    let mut delta = TableDelta::default();
+    if env.category(&cat.name).is_none() {
+        delta.categories.insert(cat.name.to_string());
+    }
+    delta
+}
+
+/// Whether a registration of this kind is in force right after the command, given the active
+/// namespaces (`addEntryFn`: global and local entries always, scoped ones when their namespace
+/// is active).
+pub fn in_force(attr_kind: &AttrKind, active: &dyn Fn(&Name) -> bool) -> bool {
+    match attr_kind {
+        AttrKind::Global | AttrKind::Local => true,
+        AttrKind::Scoped(ns) => active(ns),
+    }
+}
+
+/// The entry specification of an in-file registration.
+pub fn entry_spec(
+    reg: &ParserRegistration,
+    reg_module: &Name,
+    reg_index: Option<u32>,
+) -> EntrySpec {
+    EntrySpec {
+        cat: reg.cat.clone(),
+        decl: reg.decl.clone(),
+        leading: reg.leading,
+        prio: reg.prio,
+        scope: reg.attr_kind.entry_scope(),
+        reg_module: reg_module.clone(),
+        reg_index: match reg.attr_kind {
+            AttrKind::Local => None,
+            _ => reg_index,
+        },
+        builtin: false,
+    }
+}
+
+/// Where an in-file registration goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InFilePlace {
+    /// The number of the command.
+    pub step: u32,
+    /// The number of the scope operation within the command that adds the entry (activations
+    /// and registrations counted together, in the order they happen; 0 when the caller does
+    /// not count them).
+    pub activation: u32,
+    /// The place among the file's registrations.
+    pub index: u32,
+    /// The position of the file in the module order (after every imported module).
+    pub file_module: u32,
+}
+
+/// **Enters a registration into the state stack** (`ParserAttribute.add` →
+/// `parserExtension.add entry attrKind` → `ScopedEnvExtension.addCore`,
+/// `Lean/ScopedEnvExtension.lean:289-293`) at [`EntryTier::InFile`] `{ step, activation,
+/// module: 0, index }`:
+///
+/// * global: into every scope's state ([`ParserStateStack::add_entry`]);
+/// * scoped in `ns`: at the end of `ns`'s list in the scoped index (place `(file_module,
+///   index)`), and into the states where `ns` is active ([`ParserStateStack::add_scoped_entry`]);
+/// * local: into the innermost scope's state, and below it across levels whose
+///   `delimitsLocal` is off ([`ParserStateStack::add_local_entry`]); popped with the scope.
+///
+/// `build` compiles the parser the state files (the engine's parser of the description).
+pub fn insert_registration(
+    stack: &mut ParserStateStack,
+    spec: EntrySpec,
+    place: InFilePlace,
+    build: &dyn Fn(&EntrySpec) -> Result<Parser, ParserConstError>,
+) -> Result<StackReport, StackError> {
+    let tier = EntryTier::InFile {
+        step: place.step,
+        activation: place.activation,
+        module: 0,
+        index: place.index,
+    };
+    stack.add_core(
+        Arc::new(spec),
+        (place.file_module, place.index),
+        tier,
+        build,
+    )
+}
+
+/// Adds a declared category to every scope's state (`addParserCategory`,
+/// `Lean/Parser/Extension.lean:430-434`: a global entry, [`ParserStateStack::add_category`]).
+pub fn insert_category(stack: &mut ParserStateStack, cat: &CategoryRegistration) {
+    stack.add_category(
+        cat.name.clone(),
+        CategoryDecl {
+            decl_name: cat.decl_name.clone(),
+            behavior: cat.behavior,
+        },
+    );
+}

@@ -1,0 +1,39 @@
+# The sites of the verdict (tests/verdict_sites.rs): every call outside src/verdict/ that asks for a
+# certificate, and the fixture declaration where real Lean 4.37 reports the error it certifies.
+# file	function	callee	kind	fixture	declaration	lean_head
+elab_decl/functions.rs	elaborate_definition	elaborate_body	-	r3e_distinct_terms	dp	Type mismatch
+elab_decl/functions.rs	elaborate_theorem	elaborate_body	-	r3e_d4_kernel	t7	Type mismatch
+elaborate/anon_ctor.rs	elaborate_anonymous_ctor_with_expected	ensure_argument	-	r3e_distinct_terms	ed	Application type mismatch: The last
+elaborate/app_expected.rs	elaborate_app_with_expected	ensure_argument	-	r3e_d4_kernel	t1	Application type mismatch: The argument
+elaborate/functions.rs	elaborate_app	ensure_argument	-	r3e_distinct_terms	ea	Application type mismatch: The argument
+elaborate/functions.rs	elaborate_lambda	ensure_type	-	r3e_distinct_terms	eb	Type mismatch
+elaborate/mismatch.rs	certified	certify_distinct	Expected	r3e_d4_kernel	t9	Type mismatch
+elaborate/mismatch.rs	ensure_rfl	certify_distinct	Unify	r3e_d2_numerals	zw1	Type mismatch
+elaborate/tactic_block.rs	elaborate_by_tactic	certify_confirmed	ByCutByComment	r3_comment_after_by	t	elaboration function for `by` has not been implemented
+frontend/admitted.rs	push_admitted_diagnostics	certify_written_sorry	-	r3e_d5_status	h14	declaration uses `sorry`
+frontend/commands.rs	scope_variable_error	certify_confirmed	ScopeVariable	r3e_scope_variable	@8	invalid 'include', variable `hq` has not been declared
+frontend/pipeline.rs	duplicate_error	certify_duplicate	-	r3e_duplicate_name	@4	`a` has already been declared
+tactic/trace/leaf_apply.rs	apply_expr	apply_failure	-	r3e_distinct_tactics	a1	Tactic `apply` failed: could not unify the conclusion of
+tactic/trace/leaf_apply.rs	mismatch	mismatch_failure	Expected	r3e_distinct_tactics	e1	Type mismatch
+tactic/trace/leaf_apply.rs	target_inductive	shape_failure	NotInductive	r3e_tactic_sites	ctor_not_inductive	Tactic `constructor` failed: target is not an inductive datatype
+tactic/trace/leaf_cases.rs	not_inductive_major	shape_failure	NotInductive	r3e_d1b_blame_wrong	w17	Tactic `cases` failed: major premise type is not an inductive type
+tactic/trace/leaf_distinct.rs	charge	certify_distinct	-	r3e_distinct_tactics	s1	Tactic `assumption` failed
+tactic/trace/leaf_distinct.rs	contradiction_failure	certify_confirmed	ContradictionAtomsOnly	r3e_rfl_shapes	tc1	Tactic `contradiction` failed
+tactic/trace/leaf_intro.rs	intro_one	shape_failure	NoBinder	r3e_d1b_blame_wrong	w16	Tactic `introN` failed: There are no additional binders
+tactic/trace/leaf_misc.rs	tac_assumption	assumption_failure	-	r3e_distinct_tactics	s1	Tactic `assumption` failed
+tactic/trace/leaf_misc.rs	tac_rfl	mismatch_failure	Unify	r3e_distinct_tactics	r1	Tactic `rfl` failed: The left-hand side
+tactic/trace/leaf_misc.rs	tac_rfl	shape_failure	NotRelation	r3e_rfl_shapes	rn1	Tactic `rfl` failed: Expected the goal to be a binary relation
+tactic/trace/walker.rs	confirmed	certify_confirmed	-	r3e_tactic_sites	tag_many	Case tag `nope` not found.
+tactic/trace/walker.rs	dispatch	confirmed	UnexpectedTactic	r3e_cut_semicolon	semicolon_cut	Unexpected tactic
+tactic/trace/walker.rs	goal_shape	certify_goal_shape	-	r3e_d1b_blame_wrong	w13	No goals to be solved
+tactic/trace/walker.rs	run_block	confirmed	ByCutByComment	r3e_cut_by_body	body_cut	elaboration function for `by` has not been implemented
+tactic/trace/walker.rs	run_call	goal_shape	NoGoals	r3e_tactic_sites	extra_exact	No goals to be solved
+tactic/trace/walker.rs	run_case	confirmed	CaseTagNotFound	r3e_tactic_sites	tag_one	Case tag `nope` not found.
+tactic/trace/walker.rs	run_focus	goal_shape	NoGoals	r3e_tactic_sites	focus_none	No goals to be solved
+tactic/trace/walker.rs	run_next	goal_shape	NoGoals	r3e_tactic_sites	next_none	No goals to be solved
+tactic/trace/walker.rs	run_then	confirmed	UnexpectedTactic	r3_comment_combinator	t	Unexpected tactic
+tactic/trace/walker.rs	run_then	goal_shape	NoGoals	r3e_tactic_sites	then_none	No goals to be solved
+tactic/trace/walker.rs	run_unfinished	certify_confirmed	UnfinishedSequence	r3e_cut_seq	open_seq	unsolved goals
+tactic/trace/walker.rs	run_unfinished	goal_shape	NoGoals	r3e_cut_no_goals	nested_unfinished	No goals to be solved
+tactic/trace/walker.rs	shape_failure	certify_goal_shape	-	r3e_tactic_sites	left_not_inductive	Tactic `left` failed: target is not an inductive datatype
+tactic/trace/walker.rs	unsolved	certify_goals_remain	-	r3e_d1b_blame_wrong	w10	unsolved goals

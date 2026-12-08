@@ -2,12 +2,15 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use crate::lsp::document::{span_start, span_utf16_len};
 use crate::lsp::{
     analyze_document, format_json_value, parse_json_value, Diagnostic, Document, InitializeResult,
     JsonRpcError, JsonRpcMessage, JsonValue, Location, LspConfig, LspServer, Position,
     PublishDiagnosticsParams, Range, ServerCapabilities, SymbolInformation, SymbolKind,
 };
+use oxilean_elab::frontend::FileElab;
 use oxilean_kernel::{Environment, Name};
+use oxilean_parse::PositionMap;
 use oxilean_parse::{Lexer, TokenKind};
 use std::io::{self, BufRead, Write as IoWrite};
 
@@ -74,20 +77,12 @@ pub fn compute_semantic_tokens_data(content: &str, env: &Environment) -> Vec<u32
     let mut data = Vec::new();
     let mut lexer = Lexer::new(content);
     let tokens = lexer.tokenize();
+    let positions = PositionMap::new(content);
     let mut prev_line: u32 = 0;
     let mut prev_col: u32 = 0;
     for token in &tokens {
-        let line = if token.span.line > 0 {
-            token.span.line as u32 - 1
-        } else {
-            0
-        };
-        let col = if token.span.column > 0 {
-            token.span.column as u32 - 1
-        } else {
-            0
-        };
-        let length = (token.span.end - token.span.start) as u32;
+        let (line, col) = span_start(&positions, &token.span);
+        let length = span_utf16_len(&positions, &token.span);
         if length == 0 {
             continue;
         }
@@ -181,53 +176,41 @@ fn classify_token(kind: &TokenKind, env: &Environment) -> SemanticTokenType {
         _ => SemanticTokenType::Variable,
     }
 }
-/// Compute inlay hints for a document.
-pub fn compute_inlay_hints(doc: &Document, env: &Environment) -> Vec<JsonValue> {
+/// Inlay hints of an elaborated document: `: <type>` after the name of every declaration
+/// written without a type whose type the elaborator found (within `range` when given).
+pub fn compute_inlay_hints(file: &FileElab, range: Option<&Range>) -> Vec<JsonValue> {
     let mut hints = Vec::new();
-    let mut lexer = Lexer::new(&doc.content);
-    let tokens = lexer.tokenize();
-    let mut i = 0;
-    while i < tokens.len() {
-        if matches!(tokens[i].kind, TokenKind::Definition | TokenKind::Let) && i + 2 < tokens.len()
-        {
-            if let TokenKind::Ident(name) = &tokens[i + 1].kind {
-                let mut has_colon = false;
-                let mut j = i + 2;
-                while j < tokens.len() {
-                    match &tokens[j].kind {
-                        TokenKind::Colon => {
-                            has_colon = true;
-                            break;
-                        }
-                        TokenKind::Assign => break,
-                        _ => {}
-                    }
-                    j += 1;
-                }
-                if !has_colon {
-                    let kernel_name = Name::str(name);
-                    if let Some(ci) = env.find(&kernel_name) {
-                        let ty_str = format!("{:?}", ci.ty());
-                        let name_token = &tokens[i + 1];
-                        let line = if name_token.span.line > 0 {
-                            name_token.span.line as u32 - 1
-                        } else {
-                            0
-                        };
-                        let col_end = if name_token.span.column > 0 {
-                            name_token.span.column as u32 - 1
-                                + (name_token.span.end - name_token.span.start) as u32
-                        } else {
-                            (name_token.span.end - name_token.span.start) as u32
-                        };
-                        hints.push(make_inlay_hint(line, col_end, &format!(" : {}", ty_str), 1));
-                    }
-                }
+    for decl in &file.decls {
+        let (Some(name_bytes), Some(ty)) = (decl.name_bytes, decl.ty.as_ref()) else {
+            continue;
+        };
+        if decl_type_is_written(&decl.surface) {
+            continue;
+        }
+        let end = file.positions.byte_to_lsp(name_bytes.end);
+        let position = Position::new(end.line, end.character);
+        if let Some(r) = range {
+            let key = |p: &Position| (p.line, p.character);
+            if key(&position) < key(&r.start) || key(&position) > key(&r.end) {
+                continue;
             }
         }
-        i += 1;
+        hints.push(make_inlay_hint(
+            position.line,
+            position.character,
+            &format!(" : {}", ty),
+            1,
+        ));
     }
     hints
+}
+/// Whether a declaration's type is written in the source (then no hint is needed).
+fn decl_type_is_written(decl: &oxilean_parse::Decl) -> bool {
+    use oxilean_parse::Decl;
+    match decl {
+        Decl::Definition { ty, .. } => ty.is_some(),
+        _ => true,
+    }
 }
 /// Create a single inlay hint JSON value.
 fn make_inlay_hint(line: u32, character: u32, label: &str, kind: u32) -> JsonValue {
@@ -241,182 +224,6 @@ fn make_inlay_hint(line: u32, character: u32, label: &str, kind: u32) -> JsonVal
         ("paddingLeft".to_string(), JsonValue::Bool(false)),
         ("paddingRight".to_string(), JsonValue::Bool(false)),
     ])
-}
-/// Compute the goal state at a position in a proof.
-pub fn compute_goal_state(doc: &Document, pos: &Position, env: &Environment) -> JsonValue {
-    let analysis = analyze_document(&doc.uri, &doc.content, env);
-    let mut in_proof = false;
-    let mut line_idx = pos.line as usize;
-    while line_idx > 0 {
-        if let Some(line) = doc.get_line(line_idx as u32) {
-            let trimmed = line.trim();
-            if trimmed == "by" || trimmed.starts_with("by ") {
-                in_proof = true;
-                break;
-            }
-            if ["def", "theorem", "lemma", "axiom", "inductive"]
-                .iter()
-                .any(|kw| trimmed.starts_with(kw))
-            {
-                break;
-            }
-        }
-        line_idx -= 1;
-    }
-    if !in_proof {
-        return JsonValue::Null;
-    }
-    let mut theorem_name = String::new();
-    let mut theorem_type = String::new();
-    for def in &analysis.definitions {
-        if def.range.start.line <= pos.line {
-            theorem_name = def.name.clone();
-            if let Some(ref ty) = def.ty {
-                theorem_type = ty.clone();
-            } else {
-                let kn = Name::str(&def.name);
-                if let Some(ci) = env.find(&kn) {
-                    theorem_type = format!("{:?}", ci.ty());
-                }
-            }
-        }
-    }
-    JsonValue::Object(vec![
-        (
-            "goals".to_string(),
-            JsonValue::Array(vec![JsonValue::Object(vec![
-                ("hyps".to_string(), JsonValue::Array(Vec::new())),
-                (
-                    "type".to_string(),
-                    JsonValue::String(if theorem_type.is_empty() {
-                        "?goal".to_string()
-                    } else {
-                        theorem_type
-                    }),
-                ),
-            ])]),
-        ),
-        ("theoremName".to_string(), JsonValue::String(theorem_name)),
-    ])
-}
-/// Compute a proof tree for a document.
-pub fn compute_proof_tree(doc: &Document, env: &Environment) -> JsonValue {
-    let analysis = analyze_document(&doc.uri, &doc.content, env);
-    let mut nodes = Vec::new();
-    for def in &analysis.definitions {
-        if def.kind == SymbolKind::Method {
-            let ty = def.ty.as_deref().unwrap_or("?").to_string();
-            nodes.push(JsonValue::Object(vec![
-                ("name".to_string(), JsonValue::String(def.name.clone())),
-                ("type".to_string(), JsonValue::String(ty)),
-                (
-                    "status".to_string(),
-                    JsonValue::String("proven".to_string()),
-                ),
-                ("children".to_string(), JsonValue::Array(Vec::new())),
-                ("range".to_string(), def.range.to_json()),
-            ]));
-        }
-    }
-    JsonValue::Object(vec![
-        ("nodes".to_string(), JsonValue::Array(nodes)),
-        ("uri".to_string(), JsonValue::String(doc.uri.clone())),
-    ])
-}
-/// Run the LSP server main loop reading from stdin and writing to stdout.
-pub fn run_server_stdio() -> Result<(), String> {
-    let stdin = io::stdin();
-    let stdout = io::stdout();
-    let mut reader = stdin.lock();
-    let mut writer = stdout.lock();
-    let mut session = LspSession::new();
-    loop {
-        let raw = match read_lsp_message(&mut reader) {
-            Ok(s) => s,
-            Err(e) => {
-                if e.kind() == io::ErrorKind::UnexpectedEof {
-                    break;
-                }
-                return Err(format!("I/O error: {}", e));
-            }
-        };
-        let msg = match parse_message(&raw) {
-            Ok(m) => m,
-            Err(e) => {
-                let err_response =
-                    JsonRpcMessage::error_response(JsonValue::Null, JsonRpcError::parse_error(e));
-                let out = serialize_message(&err_response);
-                let _ = write_lsp_message(&mut writer, &out);
-                continue;
-            }
-        };
-        let mut dispatcher = RequestDispatcher::new(&mut session);
-        let result = dispatcher.dispatch(&msg);
-        match result {
-            DispatchResult::Response(response) => {
-                let out = serialize_message(&response);
-                let _ = write_lsp_message(&mut writer, &out);
-            }
-            DispatchResult::Handled => {}
-            DispatchResult::Exit => break,
-            DispatchResult::Error(e) => {
-                return Err(e);
-            }
-        }
-        let notifications = session.drain_notifications();
-        for notif in notifications {
-            let out = serialize_message(&notif);
-            let _ = write_lsp_message(&mut writer, &out);
-        }
-    }
-    Ok(())
-}
-/// Run the LSP server with custom reader and writer (for testing).
-pub fn run_server_with_io<R: BufRead, W: IoWrite>(
-    reader: &mut R,
-    writer: &mut W,
-) -> Result<(), String> {
-    let mut session = LspSession::new();
-    loop {
-        let raw = match read_lsp_message(reader) {
-            Ok(s) => s,
-            Err(e) => {
-                if e.kind() == io::ErrorKind::UnexpectedEof {
-                    break;
-                }
-                return Err(format!("I/O error: {}", e));
-            }
-        };
-        let msg = match parse_message(&raw) {
-            Ok(m) => m,
-            Err(e) => {
-                let err_response =
-                    JsonRpcMessage::error_response(JsonValue::Null, JsonRpcError::parse_error(e));
-                let out = serialize_message(&err_response);
-                let _ = write_lsp_message(writer, &out);
-                continue;
-            }
-        };
-        let mut dispatcher = RequestDispatcher::new(&mut session);
-        let result = dispatcher.dispatch(&msg);
-        match result {
-            DispatchResult::Response(response) => {
-                let out = serialize_message(&response);
-                let _ = write_lsp_message(writer, &out);
-            }
-            DispatchResult::Handled => {}
-            DispatchResult::Exit => break,
-            DispatchResult::Error(e) => {
-                return Err(e);
-            }
-        }
-        let notifications = session.drain_notifications();
-        for notif in notifications {
-            let out = serialize_message(&notif);
-            let _ = write_lsp_message(writer, &out);
-        }
-    }
-    Ok(())
 }
 #[cfg(test)]
 mod tests {
@@ -549,10 +356,9 @@ mod tests {
         assert_ne!(format_json_value(&id1), format_json_value(&id2));
     }
 }
-/// Return the server module version.
-#[allow(dead_code)]
+/// The server's version ([`crate::lsp::SERVER_VERSION`]).
 pub fn server_module_version() -> &'static str {
-    "0.1.1"
+    crate::lsp::SERVER_VERSION
 }
 /// Return the list of LSP capabilities supported.
 #[allow(dead_code)]

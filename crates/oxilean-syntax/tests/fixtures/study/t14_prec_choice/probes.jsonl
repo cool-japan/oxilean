@@ -1,0 +1,13 @@
+{"msg":0,"cmd":7,"class":"syn"}
+{"msg":1,"cmd":8,"class":"print"}
+{"msg":2,"cmd":9,"class":"syn"}
+{"msg":3,"cmd":10,"class":"syn"}
+{"msg":4,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"f @lq 1 %%","ok":"(Lean.Parser.Term.app f [(«term@lq_%%» \"@lq\" (num \"1\") \"%%\")])"}
+{"msg":5,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"f @lq 1","fail":{"line":1,"col":7,"byte":7,"msg":"unexpected end of input; expected '%%'"}}
+{"msg":6,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"@lq 1","ok":"(«term@lq_» \"@lq\" (num \"1\"))"}
+{"msg":7,"cmd":12,"class":"syn"}
+{"msg":8,"cmd":13,"class":"syn"}
+{"msg":9,"cmd":14,"class":"parse","harness":"runCat","cat":"term","input":"@co","ok":"(choice («term_@co» \"@co\") («term@co» \"@co\"))"}
+{"msg":10,"cmd":15,"class":"syn"}
+{"msg":11,"cmd":16,"class":"syn"}
+{"msg":12,"cmd":17,"class":"parse","harness":"runCat","cat":"term","input":"@cA","ok":"(choice (w7B \"@cA\") (w7A \"@cA\"))"}

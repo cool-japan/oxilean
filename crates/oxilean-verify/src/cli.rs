@@ -127,6 +127,10 @@ pub struct RunConfig {
     /// `--decl-timeout`: the per-declaration wall-clock deadline, overriding
     /// the preset's (`Some(None)`: no deadline).
     pub decl_timeout_override: Option<Option<std::time::Duration>>,
+    /// `--require-pinned-header`: refuse (exit 2) a file whose header was not
+    /// written by the pinned exporter of the pinned Lean
+    /// (`oxilean_export::check_header`).
+    pub require_pinned_header: bool,
 }
 
 impl RunConfig {
@@ -191,6 +195,7 @@ pub fn parse_args(args: &[String], color_default: bool) -> Result<Command, Usage
     let mut no_color = false;
     let mut limits = LimitsPreset::Default;
     let mut fail_fast = false;
+    let mut require_pinned_header = false;
     let mut stack_size_mib = DEFAULT_STACK_SIZE_MIB;
     let mut positional_only = false;
     let mut compare_path: Option<String> = None;
@@ -273,6 +278,7 @@ pub fn parse_args(args: &[String], color_default: bool) -> Result<Command, Usage
             "--quiet" | "-q" => quiet = true,
             "--no-color" => no_color = true,
             "--fail-fast" => fail_fast = true,
+            "--require-pinned-header" => require_pinned_header = true,
             "--json-full" => json_full = true,
             "--json" => {
                 i += 1;
@@ -434,6 +440,7 @@ pub fn parse_args(args: &[String], color_default: bool) -> Result<Command, Usage
         compare,
         decl_fuel_override,
         decl_timeout_override,
+        require_pinned_header,
     }))
 }
 
@@ -464,6 +471,9 @@ deadline (likewise reported as unsupported, never rejected)\n    \
 (default 512; deep reduction chains in real corpora need\n                       \
 far more than the 8 MiB OS default — no ulimit needed)\n    \
 --fail-fast        stop at the first rejected declaration\n    \
+--require-pinned-header\n                       \
+refuse (exit 2) a file whose header was not written by the\n                       \
+pinned exporter (bin/leanexport of Lean v4.37.0-rc1)\n    \
 --decl-fuel <N>    per-declaration resource budget in units of kernel work\n                       \
 (N or 2^K), overriding the preset's (2^24 / 2^26)\n    \
 --decl-timeout <S> per-declaration wall-clock deadline in seconds, or\n                       \
@@ -495,10 +505,13 @@ establish the challenge statements (see the compare section)\n",
 pub fn version_text() -> String {
     format!(
         "oxilean-verify {version}\n\
+exporter:           {exporter} {exporter_version} (bin/leanexport, bundled with Lean)\n\
 lean4export commit: {commit}\n\
 Lean toolchain:     {toolchain}\n\
 NDJSON format:      {format}\n",
         version = crate::VERSION,
+        exporter = oxilean_export::EXPORTER_NAME,
+        exporter_version = oxilean_export::EXPORTER_VERSION,
         commit = crate::LEAN4EXPORT_COMMIT,
         toolchain = crate::LEAN_TOOLCHAIN,
         format = crate::NDJSON_FORMAT_VERSION,
@@ -871,6 +884,23 @@ mod tests {
             panic!("expected Run");
         };
         assert!(!cfg.color);
+    }
+
+    #[test]
+    fn require_pinned_header_flag() {
+        assert!(!run_cfg(&["a.ndjson"]).require_pinned_header);
+        assert!(run_cfg(&["--require-pinned-header", "a.ndjson"]).require_pinned_header);
+    }
+
+    #[test]
+    fn version_names_the_bundled_exporter_and_its_toolchain() {
+        let v = version_text();
+        assert!(v.contains("lean4export 3.1.0"), "{v}");
+        assert!(v.contains("v4.37.0-rc1"), "{v}");
+        assert!(
+            v.contains("0b77e12952ad39077d80d8bd6b66d601f225c321"),
+            "{v}"
+        );
     }
 
     #[test]

@@ -1,0 +1,14 @@
+{"rec":"file","format":1,"file":"r3h_lit_char_eof.lean","lean":"4.37.0-rc1","bytes":137}
+{"rec":"binder","cmd":0,"decl":"char_eof_before","name":"char_eof_before","kind":"const","range":{"byte":[72,87],"start":{"line":1,"character":8},"end":{"line":1,"character":23}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":0,"decl":"char_eof_before","name":"p","kind":"local","range":{"byte":[89,90],"start":{"line":1,"character":25},"end":{"line":1,"character":26}},"pattern":false,"in_tactic":false,"type":"Prop"}
+{"rec":"binder","cmd":0,"decl":"char_eof_before","name":"hp","kind":"local","range":{"byte":[100,102],"start":{"line":1,"character":36},"end":{"line":1,"character":38}},"pattern":false,"in_tactic":false,"type":"p"}
+{"rec":"binder","cmd":1,"decl":"c3","name":"c3","kind":"const","range":{"byte":[123,125],"start":{"line":3,"character":4},"end":{"line":3,"character":6}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"scope","cmd":0,"decl":"char_eof_before","range":{"byte":[93,97],"start":{"line":1,"character":29},"end":{"line":1,"character":33}},"kind":"Lean.Parser.Term.prop","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":0,"decl":"char_eof_before","range":{"byte":[105,106],"start":{"line":1,"character":41},"end":{"line":1,"character":42}},"kind":"ident","in_tactic":false,"locals":["p"]}
+{"rec":"scope","cmd":0,"decl":"char_eof_before","range":{"byte":[110,111],"start":{"line":1,"character":46},"end":{"line":1,"character":47}},"kind":"ident","in_tactic":false,"locals":["p","hp"]}
+{"rec":"scope","cmd":0,"decl":"char_eof_before","range":{"byte":[115,117],"start":{"line":1,"character":51},"end":{"line":1,"character":53}},"kind":"ident","in_tactic":false,"locals":["p","hp"]}
+{"rec":"scope","cmd":1,"decl":"c3","range":{"byte":[128,132],"start":{"line":3,"character":9},"end":{"line":3,"character":13}},"kind":"ident","in_tactic":false,"locals":[]}
+{"rec":"ref","cmd":0,"decl":"char_eof_before","kind":"local","name":"p","const":null,"range":{"byte":[105,106],"start":{"line":1,"character":41},"end":{"line":1,"character":42}},"in_tactic":false,"def":{"byte":[89,90],"start":{"line":1,"character":25},"end":{"line":1,"character":26}}}
+{"rec":"ref","cmd":0,"decl":"char_eof_before","kind":"local","name":"p","const":null,"range":{"byte":[110,111],"start":{"line":1,"character":46},"end":{"line":1,"character":47}},"in_tactic":false,"def":{"byte":[89,90],"start":{"line":1,"character":25},"end":{"line":1,"character":26}}}
+{"rec":"ref","cmd":0,"decl":"char_eof_before","kind":"local","name":"hp","const":null,"range":{"byte":[115,117],"start":{"line":1,"character":51},"end":{"line":1,"character":53}},"in_tactic":false,"def":{"byte":[100,102],"start":{"line":1,"character":36},"end":{"line":1,"character":38}}}
+{"rec":"summary","binders":4,"local_binders":2,"pattern_binders":0,"scopes":5,"multi_scope_ranges":0,"refs":3,"local_refs":3,"const_refs":0}

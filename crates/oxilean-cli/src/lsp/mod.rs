@@ -19,14 +19,21 @@ pub mod hover;
 pub mod hover_adv;
 pub mod semantic_tokens;
 pub mod server;
-pub mod widgets;
 
 // ── New submodules (refactored from this file) ────────────────────────────────
 pub mod analysis;
 pub mod document;
+pub mod infoview;
 pub mod json_rpc;
 pub mod lsp_server;
 pub mod lsp_types;
+
+/// The server's name, in `initialize`'s `serverInfo` and on the infoview side channel.
+pub const SERVER_NAME: &str = "oxilean-lsp";
+
+/// The server's version: the version of the `oxilean` program (one string for every place
+/// that reports it).
+pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // ── Re-exports: JSON-RPC ──────────────────────────────────────────────────────
 pub use json_rpc::{
@@ -48,12 +55,17 @@ pub use document::{Document, DocumentStore};
 
 // ── Re-exports: Analysis engine ───────────────────────────────────────────────
 pub use analysis::{
-    analyze_document, find_references_in_document, format_document, get_keyword_hover,
-    make_code_action, AnalysisCache, AnalysisResult, DefinitionInfo,
+    analyze_document, format_document, get_keyword_hover, make_code_action, AnalysisCache,
+    AnalysisResult, DefinitionInfo,
 };
 
 // ── Re-exports: LSP server ────────────────────────────────────────────────────
 pub use lsp_server::{LspConfig, LspServer};
+
+#[cfg(test)]
+mod gate;
+#[cfg(test)]
+mod position_tests;
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 #[cfg(test)]
@@ -291,29 +303,57 @@ mod tests {
 
     // --- Message dispatch tests ---
 
+    /// Dispatch one message through the production dispatcher.
+    fn dispatch(
+        session: &mut super::server::LspSession,
+        msg: &JsonRpcMessage,
+    ) -> Option<JsonRpcMessage> {
+        match super::server::RequestDispatcher::new(session).dispatch(msg) {
+            super::server::DispatchResult::Response(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    /// A session after `initialize` / `initialized`.
+    fn initialized_session() -> super::server::LspSession {
+        let mut session = super::server::LspSession::new();
+        let init = JsonRpcMessage::request(
+            JsonValue::Number(1.0),
+            "initialize",
+            JsonValue::Object(Vec::new()),
+        );
+        assert!(dispatch(&mut session, &init).is_some());
+        let done = JsonRpcMessage::notification("initialized", JsonValue::Object(Vec::new()));
+        assert!(dispatch(&mut session, &done).is_none());
+        session
+    }
+
     #[test]
     fn test_handle_message_initialize() {
-        let mut server = LspServer::new();
+        let mut session = super::server::LspSession::new();
         let msg = JsonRpcMessage::request(
             JsonValue::Number(1.0),
             "initialize",
             JsonValue::Object(Vec::new()),
         );
-        let resp = server
-            .handle_message(&msg)
-            .expect("test operation should succeed");
+        let resp = dispatch(&mut session, &msg).expect("initialize is answered");
         assert!(resp.result.is_some());
         assert!(resp.error.is_none());
+        let info = resp
+            .result
+            .as_ref()
+            .and_then(|r| r.get("serverInfo"))
+            .and_then(|i| i.get("version"))
+            .and_then(|v| v.as_str());
+        assert_eq!(info, Some(SERVER_VERSION));
     }
 
     #[test]
     fn test_handle_message_unknown_method() {
-        let mut server = LspServer::new();
+        let mut session = initialized_session();
         let msg =
-            JsonRpcMessage::request(JsonValue::Number(1.0), "unknown/method", JsonValue::Null);
-        let resp = server
-            .handle_message(&msg)
-            .expect("test operation should succeed");
+            JsonRpcMessage::request(JsonValue::Number(2.0), "unknown/method", JsonValue::Null);
+        let resp = dispatch(&mut session, &msg).expect("an error response");
         assert!(resp.error.is_some());
         assert_eq!(
             resp.error.expect("test operation should succeed").code,
@@ -481,9 +521,21 @@ mod tests {
 
     #[test]
     fn test_find_references() {
-        let content = "def foo := 1\ndef bar := foo";
-        let refs = find_references_in_document("test", content, "foo");
-        assert_eq!(refs.len(), 2); // declaration name + usage
+        // From the term information: the declared name and its use (not the word `foo` inside
+        // the string or the comment).
+        let content =
+            "def foo : Nat := 1\n-- foo\ndef bar : String := \"foo\"\ndef baz : Nat := foo";
+        let mut server = LspServer::new();
+        server
+            .document_store
+            .open_document("file:///r.lean", 1, content);
+        let _ = server.ensure_elaborated("file:///r.lean");
+        let refs = server.references_at("file:///r.lean", &Position::new(3, 17), true);
+        let lines: Vec<(u32, u32)> = refs
+            .iter()
+            .map(|l| (l.range.start.line, l.range.start.character))
+            .collect();
+        assert_eq!(lines, vec![(0, 4), (3, 17)]);
     }
 
     // --- Document formatting test ---
@@ -651,18 +703,7 @@ mod tests {
 
     #[test]
     fn test_full_lsp_session() {
-        let mut server = LspServer::new();
-
-        // Initialize
-        let init_msg = JsonRpcMessage::request(
-            JsonValue::Number(1.0),
-            "initialize",
-            JsonValue::Object(Vec::new()),
-        );
-        let resp = server
-            .handle_message(&init_msg)
-            .expect("test operation should succeed");
-        assert!(resp.result.is_some());
+        let mut session = initialized_session();
 
         // Open document
         let open_params = JsonValue::Object(vec![(
@@ -680,7 +721,7 @@ mod tests {
             ]),
         )]);
         let open_msg = JsonRpcMessage::notification("textDocument/didOpen", open_params);
-        assert!(server.handle_message(&open_msg).is_none());
+        assert!(dispatch(&mut session, &open_msg).is_none());
 
         // Document symbol
         let sym_params = JsonValue::Object(vec![(
@@ -695,9 +736,7 @@ mod tests {
             "textDocument/documentSymbol",
             sym_params,
         );
-        let sym_resp = server
-            .handle_message(&sym_msg)
-            .expect("test operation should succeed");
+        let sym_resp = dispatch(&mut session, &sym_msg).expect("symbols are answered");
         let symbols = sym_resp.result.expect("test operation should succeed");
         assert!(!symbols
             .as_array()
@@ -707,11 +746,9 @@ mod tests {
         // Shutdown
         let shutdown_msg =
             JsonRpcMessage::request(JsonValue::Number(3.0), "shutdown", JsonValue::Null);
-        let shutdown_resp = server
-            .handle_message(&shutdown_msg)
-            .expect("test operation should succeed");
+        let shutdown_resp = dispatch(&mut session, &shutdown_msg).expect("shutdown is answered");
         assert_eq!(shutdown_resp.result, Some(JsonValue::Null));
-        assert!(server.shutdown_requested);
+        assert!(session.server.shutdown_requested);
     }
 
     // ── In-process JSON-RPC integration tests ─────────────────────────────────
@@ -779,8 +816,12 @@ mod tests {
         let mut reader = std::io::BufReader::new(std::io::Cursor::new(input_bytes));
         let mut output: Vec<u8> = Vec::new();
 
-        super::server::run_server_with_io(&mut reader, &mut output)
-            .expect("server should run without error");
+        super::server::run_server_with_io(
+            &mut reader,
+            &mut output,
+            &super::server::ServerOptions::default(),
+        )
+        .expect("server should run without error");
 
         let bodies = collect_output_bodies(&output);
         assert!(
@@ -824,8 +865,12 @@ mod tests {
         let mut reader = std::io::BufReader::new(std::io::Cursor::new(input_bytes));
         let mut output: Vec<u8> = Vec::new();
 
-        super::server::run_server_with_io(&mut reader, &mut output)
-            .expect("server should run without error");
+        super::server::run_server_with_io(
+            &mut reader,
+            &mut output,
+            &super::server::ServerOptions::default(),
+        )
+        .expect("server should run without error");
 
         let bodies = collect_output_bodies(&output);
         // Find the publishDiagnostics notification
@@ -870,8 +915,12 @@ mod tests {
         let mut reader = std::io::BufReader::new(std::io::Cursor::new(input_bytes));
         let mut output: Vec<u8> = Vec::new();
 
-        super::server::run_server_with_io(&mut reader, &mut output)
-            .expect("server should run without error");
+        super::server::run_server_with_io(
+            &mut reader,
+            &mut output,
+            &super::server::ServerOptions::default(),
+        )
+        .expect("server should run without error");
 
         let bodies = collect_output_bodies(&output);
         let pub_diag: Vec<&String> = bodies
@@ -945,8 +994,12 @@ mod tests {
         let mut reader = std::io::BufReader::new(std::io::Cursor::new(input_bytes));
         let mut output: Vec<u8> = Vec::new();
 
-        super::server::run_server_with_io(&mut reader, &mut output)
-            .expect("server should run without error");
+        super::server::run_server_with_io(
+            &mut reader,
+            &mut output,
+            &super::server::ServerOptions::default(),
+        )
+        .expect("server should run without error");
 
         let bodies = collect_output_bodies(&output);
         // Must have initialize response (id=1) and shutdown response (id=2)

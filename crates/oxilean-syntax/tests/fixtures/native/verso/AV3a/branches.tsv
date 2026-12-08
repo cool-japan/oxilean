@@ -1,0 +1,234 @@
+label	where	what
+RPE-noerr	Lean/DocString/Parser.lean:842-843,853	recoverPendingError: the state has no error: returned unchanged (no recovered error, recover not run)
+RPE-recovered	Lean/DocString/Parser.lean:843-852	recoverPendingError: error present: recover runs on the state with the error cleared; on success pos, stack are recover's, the error is cleared and (errPos, stack, msg) is appended to the recovered errors
+RPE-recover-fails	Lean/DocString/Parser.lean:846	recoverPendingError: recover itself fails: the ORIGINAL state s (error, position, stack) is returned, nothing recorded
+RPE-errpos-after-consume	Lean/DocString/Parser.lean:844	recoverPendingError: errPos is the position of the error state (after p consumed input), not where p started and not where recovery stopped
+RPE-keeps-recorded	Lean/DocString/Parser.lean:851	recoverPendingError: earlier recovered errors stay, the new one is appended (also when the state arrives with errors before p)
+RPE-pending-state	Lean/DocString/Parser.lean:843	recoverPendingError / recoverAtErrPos on a state that already carries an error before p runs (pending=true)
+RPE-stack-seen-by-recover	Lean/DocString/Parser.lean:845,850-851	recoverPendingError: recover sees the stack p left behind (partial pushes, <missing>); the stack after recovery and the recorded stack are recover's
+RAE-p-ok	Lean/DocString/Parser.lean:860-861	recoverAtErrPos: p succeeds: unchanged, nothing recorded
+RAE-p-fails	Lean/DocString/Parser.lean:860-861	recoverAtErrPos: p fails: recover runs, error recorded at p's stop position
+RBAE-p-ok	Lean/DocString/Parser.lean:864	recoverBlockAtErrPos: p succeeds
+RBAE-skip-to-newline	Lean/DocString/Parser.lean:864,829-830	recoverBlockAtErrPos: recovery skips to the next newline (skipToNewline), then the continuation lines of the block (manyFn nonEmptyLine), then every following newline
+RBAE-continuation-lines	Lean/DocString/Parser.lean:829-836	recoverBlockAtErrPos: following non-blank lines belong to the block (nonEmptyLine: newline, optional whitespace, one non-whitespace character, rest of the line)
+RBAE-blank-line-stops	Lean/DocString/Parser.lean:829-836	recoverBlockAtErrPos: a blank line (two newlines in a row) ends the block; all the newlines of the gap are skipped by takeWhileFn (== newline)
+RBAE-ws-only-line-stops	Lean/DocString/Parser.lean:832-836	recoverBlockAtErrPos: a line holding only spaces (or tabs, CR) is not a non-empty line (satisfyFn non-whitespace fails; atomicFn' restores): the block ends before it
+RBAE-eoi	Lean/DocString/Parser.lean:829-836	recoverBlockAtErrPos: the input ends in the first line / after a line / after newlines; nothing more to skip
+RBAE-indented-continuation	Lean/DocString/Parser.lean:832-836	recoverBlockAtErrPos: a continuation line that begins with spaces or other whitespace before text is part of the block
+RWAE-skip-to-space	Lean/DocString/Parser.lean:867-868	recoverWsAtErrPos: recovery skips to the next space
+RWAE-skip-to-newline	Lean/DocString/Parser.lean:867-868	recoverWsAtErrPos: recovery skips to the next newline (a tab is NOT a stop)
+RWAE-eoi	Lean/DocString/Parser.lean:867-868	recoverWsAtErrPos: recovery runs to the end of the input
+RWAE-at-stop	Lean/DocString/Parser.lean:867-868	recoverWsAtErrPos: the error position is already at a space or newline: nothing skipped
+RWAE-p-ok	Lean/DocString/Parser.lean:867	recoverWsAtErrPos: p succeeds
+RNSAE-p-ok	Lean/DocString/Parser.lean:871-874	recoverNonSpaceAtErrPos: p succeeds (withCurrentStackSize does not change anything)
+RNSAE-skip-spaces	Lean/DocString/Parser.lean:873	recoverNonSpaceAtErrPos: recovery skips the spaces at the error position (takeUntilFn (c != ' '))
+RNSAE-shrink-stack	Lean/DocString/Parser.lean:874	recoverNonSpaceAtErrPos: everything p pushed (and anything above the initial size) is removed from the stack: shrinkStack iniSz
+RNSAE-ini-size	Lean/DocString/Parser.lean:872	recoverNonSpaceAtErrPos: the initial size is the size when the function starts (elements below stay)
+RNSAE-no-space	Lean/DocString/Parser.lean:873	recoverNonSpaceAtErrPos: no spaces at the error position: position unchanged
+RNSAE-eoi	Lean/DocString/Parser.lean:873	recoverNonSpaceAtErrPos: spaces up to the end of the input
+REOL-p-ok	Lean/DocString/Parser.lean:876-877	recoverEol: p succeeds
+REOL-skip	Lean/DocString/Parser.lean:877	recoverEol: p fails: skip to the newline (not past it); the error is recorded at the position AFTER the skip (recoverFn records s'.pos)
+REOL-eoi	Lean/DocString/Parser.lean:877	recoverEol: no newline: skip to the end of the input
+REOL-stack	Lean/DocString/Parser.lean:877	recoverEol: ignoreFn drops what recovery pushed; the stack is the failing p's partial stack
+REOL-already-at-nl	Lean/DocString/Parser.lean:877	recoverEol: the failure is at a newline already: no input skipped
+REOLAE-p-ok	Lean/DocString/Parser.lean:880	recoverEolAtErrPos: p succeeds
+REOLAE-skip	Lean/DocString/Parser.lean:880	recoverEolAtErrPos: skip to the newline; the error is recorded at the position of p's failure (before the skip)
+REOLAE-eoi	Lean/DocString/Parser.lean:880	recoverEolAtErrPos: no newline in the rest
+RLAE-p-ok	Lean/DocString/Parser.lean:883	recoverLineAtErrPos: p succeeds
+RLAE-skip-newline	Lean/DocString/Parser.lean:883,826-827	recoverLineAtErrPos: skipRestOfLine: skip to the newline AND consume it (nl)
+RLAE-eoi	Lean/DocString/Parser.lean:826-827	recoverLineAtErrPos: skipRestOfLine at the end of the input: eoiFn succeeds
+RLAE-nl-first	Lean/DocString/Parser.lean:826-827	recoverLineAtErrPos: the error position is at the newline: only the newline consumed
+CRN-eoi	Lean/DocString/Parser.lean:889-897	closeRefNameWith: at the end of the input the name is not cut short: strFn closer fails with its own end-of-input error
+CRN-closer-ok	Lean/DocString/Parser.lean:896-897	closeRefNameWith: at the closer: strFn consumes it as a token
+CRN-closer-multi	Lean/DocString/Parser.lean:896-897	closeRefNameWith: a multi-character closer (strFn reads each character)
+CRN-closer-partial	Lean/DocString/Parser.lean:896-897	closeRefNameWith: the closer matches in part then fails: the error is at the first non-matching character, naming that expected character
+CRN-newline	Lean/DocString/Parser.lean:893-897	closeRefNameWith: a newline is not cut short: the closer is expected (error from strFn)
+CRN-cut-short	Lean/DocString/Parser.lean:893-896	closeRefNameWith: any other character: error 'a character other than ...' (mkError, position unchanged)
+CRN-cut-short-unicode	Lean/DocString/Parser.lean:893-896	closeRefNameWith: a multi-byte character is cut short too
+CRN-closer-is-bracket-default	Lean/DocString/Parser.lean:900	closeRefName is closeRefNameWith "]"
+CRN-closer-other-than-bracket	Lean/DocString/Parser.lean:893-897	closeRefNameWith with a closer that is not ']': the ']' / newline test is still on the fixed characters
+RARG-p-ok	Lean/DocString/Parser.lean:906-907	recoverArgAtErrPos: p succeeds
+RARG-stop-space	Lean/DocString/Parser.lean:907	recoverArgAtErrPos: recovery stops at a space
+RARG-stop-newline	Lean/DocString/Parser.lean:907	recoverArgAtErrPos: recovery stops at a newline
+RARG-stop-closes	Lean/DocString/Parser.lean:907	recoverArgAtErrPos: recovery stops at a character the predicate accepts
+RARG-eoi	Lean/DocString/Parser.lean:907	recoverArgAtErrPos: recovery runs to the end of the input
+RARG-already-stopped	Lean/DocString/Parser.lean:907	recoverArgAtErrPos: the error position is at a stop character
+RARG-closes-false	Lean/DocString/Parser.lean:907	recoverArgAtErrPos: a predicate that accepts nothing (only space/newline stop)
+REWAP-p-ok	Lean/DocString/Parser.lean:914-916,924	recoverEolWithAtErrPos: p succeeds: unchanged, stxs not pushed
+REWAP-replace	Lean/DocString/Parser.lean:917-923	recoverEolWithAtErrPos: p fails: skip to newline, the stack is shrunk to the size at the start and the items stxs are pushed; the error is recorded with the NEW stack at p's stop position
+REWAP-empty-stxs	Lean/DocString/Parser.lean:922	recoverEolWithAtErrPos: empty stxs: stack is just shrunk
+REWAP-prior-stack	Lean/DocString/Parser.lean:915	recoverEolWithAtErrPos: the initial size is the stack size at the start: elements below stay
+REWAP-eoi	Lean/DocString/Parser.lean:919	recoverEolWithAtErrPos: no newline: skip to the end of the input
+REWAP-skip-fails-unreachable	Lean/DocString/Parser.lean:920	UNREACHABLE: (ignoreFn skipToNewline) runs on a state with the error cleared and takeUntilFn never fails, so s'.hasError is always false
+RSKIP-p-ok	Lean/DocString/Parser.lean:926-927	recoverSkip: p succeeds
+RSKIP-recovered	Lean/DocString/Parser.lean:927	recoverSkip: p fails: nothing skipped; the error is recorded as recovered at the position where p stopped (after p consumed input) with p's stack
+RHW-p-ok	Lean/DocString/Parser.lean:930-933	recoverHereWith: p succeeds
+RHW-restore-push	Lean/DocString/Parser.lean:931-933	recoverHereWith: p fails: position and stack are restored to the initial ones and stxs pushed; the error is recorded at the INITIAL position (s'.pos) with the new stack
+RHW-empty	Lean/DocString/Parser.lean:933	recoverHereWith: empty stxs
+RHW-prior-stack	Lean/DocString/Parser.lean:933	recoverHereWith: elements below the initial stack size stay
+RHW-consumed-then-fail	Lean/DocString/Parser.lean:931-933	recoverHereWith: p consumed input before failing: the position goes back to where p started
+NEL-ok	Lean/DocString/Parser.lean:831-836	skipBlock.nonEmptyLine: a newline, spaces/tabs/CR (whitespace but a newline), a non-whitespace character, then the rest of the line (skipToNewline, newline not consumed)
+NEL-ws-prefix	Lean/DocString/Parser.lean:834-835	nonEmptyLine: whitespace other than a newline between the newline and the first non-whitespace character is skipped
+NEL-unicode	Lean/DocString/Parser.lean:835	nonEmptyLine: the non-whitespace test is Char.isWhitespace (ASCII only): NBSP and other Unicode characters count as non-whitespace; multi-byte characters
+NEL-fail-no-newline	Lean/DocString/Parser.lean:833	nonEmptyLine: no newline at the position (end of input or another character): chFn error
+NEL-fail-blank	Lean/DocString/Parser.lean:834-835	nonEmptyLine: newline then another newline (blank line): satisfyFn non-whitespace fails
+NEL-fail-eoi	Lean/DocString/Parser.lean:835	nonEmptyLine: newline then the end of the input
+NEL-fail-ws-only	Lean/DocString/Parser.lean:834-835	nonEmptyLine: newline then whitespace then newline or end (whitespace-only line)
+NEL-atomic-reset	Lean/DocString/Parser.lean:832	atomicFn' on nonEmptyLine: on failure the position is reset to the start (the newline stays unconsumed)
+EL-node	Lean/DocString/Parser.lean:1112	emphLike: nodeFn name around everything: success node Inline.emph / Inline.bold with delimiter, content list, closer
+EL-opener-none-ok	Lean/DocString/Parser.lean:1127	opener: getter none: many1Fn of the delimiter character (a run of 1 or more)
+EL-opener-none-err-char	Lean/DocString/Parser.lean:1127	opener: getter none and the first character is not the delimiter: error 'unexpected c' expecting '<plural> to open <noun>'
+EL-opener-none-err-eoi	Lean/DocString/Parser.lean:1127	opener: getter none at the end of the input: end-of-input error with the expected text
+EL-opener-run-long	Lean/DocString/Parser.lean:1127	opener: a long run of delimiters (count = run length, delimiter text = the run)
+EL-opener-some01	Lean/DocString/Parser.lean:1128	opener: getter some 1 / some 0: error 'no room left to <what> here' (mkUnexpectedError, no input read)
+EL-opener-nested-ok	Lean/DocString/Parser.lean:1131-1133	opener: getter some d (d >= 2): one delimiter then atMostFn (d-2): a nested opener shorter than d
+EL-opener-nested-d2	Lean/DocString/Parser.lean:1133	opener: d = 2: atMostFn 0 = notFollowedByFn: exactly one delimiter
+EL-opener-nested-d3	Lean/DocString/Parser.lean:1133	opener: d = 3: up to two delimiters
+EL-opener-nested-long	Lean/DocString/Parser.lean:1133	opener: d >= 5: runs of 1..d-1
+EL-opener-nested-err-first	Lean/DocString/Parser.lean:1132	opener: nested, first character is not the delimiter: error expecting '<char>' to open nested <noun>
+EL-opener-nested-err-eoi	Lean/DocString/Parser.lean:1132	opener: nested at the end of the input
+EL-opener-nested-toolong	Lean/DocString/Parser.lean:1133	opener: nested run of d or more delimiters: atMostFn error 'at most d-1 <plural>'
+EL-notfollowed-space	Lean/DocString/Parser.lean:1114	after the opener: a space follows: error 'unexpected space or newline after opener'
+EL-notfollowed-newline	Lean/DocString/Parser.lean:1114	after the opener: a newline follows: the same error
+EL-notfollowed-eoi	Lean/DocString/Parser.lean:1114	after the opener: end of input: notFollowedBy succeeds, the content is empty and the end is unterminated
+EL-notfollowed-other-ws	Lean/DocString/Parser.lean:1114	after the opener: a tab / CR / NBSP follows: not a space or newline, accepted
+EL-atomic-reset	Lean/DocString/Parser.lean:1114	atomicFn' on the opener: on failure the position is reset to the start of the element and the stack is shrunk (error position = start)
+EL-count-delimiter	Lean/DocString/Parser.lean:1116-1118	count = byte distance of the opener, delimiter = the opener text; used in the closer's expected message and repFn count
+EL-content-empty	Lean/DocString/Parser.lean:1119	manyFn inlineFn: no inline at all before the end
+EL-content-text	Lean/DocString/Parser.lean:1119	content: text
+EL-content-multi	Lean/DocString/Parser.lean:1119	content: several inlines (text, code, nested element, linebreak)
+EL-content-linebreak	Lean/DocString/Parser.lean:1119	content: a newline followed by text is a linebreak inline (allowNewlines true)
+EL-content-linebreak-denied	Lean/DocString/Parser.lean:1119	content: allowNewlines false in the context: 'Newlines not allowed here' stops the many; closer error follows
+EL-content-stops-at-closer	Lean/DocString/Parser.lean:1119	manyFn stops when inlineFn fails without consuming (at the closer, at a '_' with no room, at ']')
+EL-inner-ctxt	Lean/DocString/Parser.lean:1119	setter ctxt (some count) then .inner: tail := skipFn for the contents, depth := count, other fields kept (baseColumn, inLink, allowNewlines, the other depth)
+EL-other-depth-kept	Lean/DocString/Parser.lean:1119,1146,1152	emphFn only changes emphDepth, boldFn only boldDepth: the other getter is not consulted
+EL-nested-same-kind	Lean/DocString/Parser.lean:1119,1131-1133	an element nested in the same kind (3 delimiters outside, 2 or 1 inside)
+EL-nested-other-kind	Lean/DocString/Parser.lean:1119	emphasis inside bold and bold inside emphasis
+EL-no-room-inside	Lean/DocString/Parser.lean:1119,1128	same kind directly nested at depth 1: 'no room' error, manyFn stops, the delimiter is read as a closer
+EL-unterminated-eoi	Lean/DocString/Parser.lean:1120	unterminatedAtEnd: at the end of the input without closer: error 'unterminated <noun>' expecting the delimiter, <missing> pushed, then recoverSkip records it
+EL-unterminated-not-eoi	Lean/DocString/Parser.lean:1120	unterminatedAtEnd not at the end of the input: succeeds, consumes nothing; the closer is then tried
+EL-close-ok	Lean/DocString/Parser.lean:1121-1122	closer: count delimiters after content, node delimKind with trailing = ctxt.tail
+EL-close-longer-run	Lean/DocString/Parser.lean:1121-1122	closer: the run is longer than count: exactly count are the closer, the rest is left
+EL-close-short	Lean/DocString/Parser.lean:1122	closer: fewer delimiters than count: repFn expectFn error "'<delimiter>' to close <noun>" ; atomicFn' resets; recoverSkip records
+EL-close-wrong-char	Lean/DocString/Parser.lean:1122	closer: another character where the closer should be (after content stops at an inline that fails)
+EL-close-space-before	Lean/DocString/Parser.lean:1134-1139	noSpaceBefore: the previous character is whitespace: error 'unexpected space before the closing <char>'
+EL-close-newline-before	Lean/DocString/Parser.lean:1138	noSpaceBefore: the previous character is a newline
+EL-close-tab-before	Lean/DocString/Parser.lean:1138	noSpaceBefore: the previous character is a tab
+EL-close-cr-before	Lean/DocString/Parser.lean:1138	noSpaceBefore: the previous character is an isolated carriage return
+EL-close-nonascii-ws-before	Lean/DocString/Parser.lean:1138	noSpaceBefore: NBSP / other Unicode spaces are NOT whitespace for Char.isWhitespace: closer accepted
+EL-close-prev-multibyte	Lean/DocString/Parser.lean:1137	noSpaceBefore: c.prev of a multi-byte previous character (2-, 3-, 4-byte) is the previous code point
+EL-close-pos0	Lean/DocString/Parser.lean:1135	noSpaceBefore: position 0 (direct call of the local function): accepted without reading
+EL-close-tail-ok	Lean/DocString/Parser.lean:1122	ctxt.tail runs after the closer as its trailing whitespace
+EL-close-tail-fail-first	Lean/DocString/Parser.lean:1122	ctxt.tail fails without consuming: the element fails (asTokenFn error)
+EL-close-tail-fail-after	Lean/DocString/Parser.lean:1122	ctxt.tail fails after consuming input
+EL-close-tail-short	Lean/DocString/Parser.lean:1122	ctxt.tail stops short (reads one of several spaces)
+EL-recover-skip	Lean/DocString/Parser.lean:1115	recoverSkip around everything after the opener: any error after a successful opener becomes a recovered error at the failure position, the stack is the failing state's, the element continues (position not moved)
+EL-recover-keeps-content	Lean/DocString/Parser.lean:1115	recoverSkip: the content parsed before the failure stays in the stack
+EL-end-moved	Lean/DocString/Parser.lean:1120,1121	end= moved before the closer: atEnd uses the moved end, the closer is not seen
+EL-end-moved-prev	Lean/DocString/Parser.lean:1137	end= moved: c.get (c.prev pos) reads real text before the end
+EL-start-offset	Lean/DocString/Parser.lean:1113	start not 0: openPos is the start
+EL-pending	Lean/DocString/Parser.lean:1112	state arrives with a pending error
+EL-ctx-ignored	Lean/DocString/Parser.lean:1112	prec / quot / forbid / saved in the context do not change emphasis
+EL-multibyte-content	Lean/DocString/Parser.lean:1119	multi-byte characters in the content and after the opener
+EL-long	Lean/DocString/Parser.lean:1119	a 10,000-character content
+EL-count-large	Lean/DocString/Parser.lean:1117	a very long opener (hundreds of delimiters) and its closer
+CD-node	Lean/DocString/Parser.lean:1161	codeFn: nodeFn Inline.code around opener and content/closer
+CD-opener-ok	Lean/DocString/Parser.lean:1167-1169	opener: a run of backticks as one codeDelimiter token
+CD-opener-err-char	Lean/DocString/Parser.lean:1169	opener: not a backtick: error expecting 'backticks to open inline code' at the element's start
+CD-opener-err-eoi	Lean/DocString/Parser.lean:1169	opener: end of input
+CD-opener-count	Lean/DocString/Parser.lean:1195	count = number of opening backticks: 1, 2, 3, 5, 50
+CD-atomic-opener	Lean/DocString/Parser.lean:1163	atomicFn' on the opener: failure resets position/stack
+CD-atomic-content-unreachable	Lean/DocString/Parser.lean:1164	UNREACHABLE: atomicFn' around contentAndCloser would reset on an unrecovered failure, but recoverFn catches every error of p and restOfLine (the recovery) only fails through the internal errors of codeBoundarySpacesToWs, whose preconditions (a versoCode node on top, original line tokens, a token below) always hold when codeFn runs it; the same failure is reached only by direct calls (CD-restofline-fails-direct). Not a proof: no input found
+CD-restofline-fails-direct	Lean/DocString/Parser.lean:1199,1206,272-300	codeBoundarySpacesToWs fails with its internal error ('expected a token below the inline code content', empty stack) inside contentAndCloser / restOfLine called directly: recoverFn cannot recover (the recovery fails too) and the error state is returned
+CD-content-single	Lean/DocString/Parser.lean:1198	content: one line, one versoCodeLine token
+CD-content-multiline	Lean/DocString/Parser.lean:1198,1218	content: several lines, one token per line; the newline is part of each token and the next line's indent (up to baseColumn) is the trailing whitespace
+CD-content-unicode	Lean/DocString/Parser.lean:1223	content: multi-byte characters
+CD-line-eoi-content	Lean/DocString/Parser.lean:1216-1217	codeLine: end of input after content: ok (i != startPos)
+CD-line-eoi-empty	Lean/DocString/Parser.lean:1217	codeLine: end of input at the start of a line: codeContentsFn error at the end of input
+CD-line-newline	Lean/DocString/Parser.lean:1218	codeLine: a newline after the content is consumed into the token
+CD-line-newline-empty	Lean/DocString/Parser.lean:1218	codeLine: a line with no content (empty line): the newline alone is the token
+CD-line-stop-at-run	Lean/DocString/Parser.lean:1220	codeLine: content stopped by a backtick run that is too long (a closer or longer run): the line token ends before it
+CD-line-start-at-run	Lean/DocString/Parser.lean:1219	codeLine: the line starts at a backtick run of >= count: codeContentsFn fails at the start (many1 stops, or the opener's first line fails)
+CD-line-many-err-unreachable	Lean/DocString/Parser.lean:1213	UNREACHABLE: codeLine returns s when manyFn codeContentsFn left an error; manyFn only returns an error state after a consuming failure, codeContentsFn cannot fail after consuming (atomicFn first alternative, one character second alternative), and a pending error is cleared by manyFn (av3a-cline-pending answers ok). Not a proof: no input found
+CD-line-tail-indent	Lean/DocString/Parser.lean:1210,327-330	trailing whitespace of a line: codeLineTailWs baseColumn: up to baseColumn spaces after a newline
+CD-line-tail-indent-more	Lean/DocString/Parser.lean:1210	indentation past baseColumn stays in the code
+CD-line-tail-no-newline	Lean/DocString/Parser.lean:1210	no newline before the tail: nothing eaten (afterLineEnd false)
+CD-contents-run-short	Lean/DocString/Parser.lean:1222	codeContentsFn: a backtick run shorter than count inside the content (1..count-1 backticks)
+CD-contents-run-max	Lean/DocString/Parser.lean:1222	codeContentsFn: run of exactly count-1 backticks (the maximum)
+CD-contents-run-toolong	Lean/DocString/Parser.lean:1222	codeContentsFn: run of count or more: atMostFn fails (atomicFn' resets) and expectFn fails: no consumption
+CD-contents-count1	Lean/DocString/Parser.lean:1222	codeContentsFn: count = 1 (maxCount 0): satisfyFn never matches; no backtick is content
+CD-contents-char	Lean/DocString/Parser.lean:1223	codeContentsFn: any other character except backtick and newline
+CD-contents-newline-stops	Lean/DocString/Parser.lean:1223	codeContentsFn: a newline is not content
+CD-contents-direct	Lean/DocString/Parser.lean:1221-1223	the local function codeContentsFn called directly with a maxCount
+CD-codeline-direct	Lean/DocString/Parser.lean:1207-1220	the local function codeLine called directly (maxCount, ctxt)
+CD-closing-ok	Lean/DocString/Parser.lean:1171-1173,1200	closingBackticks: exactly count backticks, not followed by another
+CD-closing-short	Lean/DocString/Parser.lean:1172	closingBackticks: fewer backticks than count: repFn error 'backtick', atomicFn' resets
+CD-closing-longer	Lean/DocString/Parser.lean:1173	closingBackticks: a longer run: notFollowedByFn error 'unexpected backtick' (the 'too many backticks' message replaces it)
+CD-closing-direct	Lean/DocString/Parser.lean:1171-1173	closingBackticks called directly
+CD-closing-tail	Lean/DocString/Parser.lean:1200	ctxt.tail after the closing token
+CD-closing-tail-fail	Lean/DocString/Parser.lean:1200	ctxt.tail fails after the closing backticks: error recovered as an unclosed code (restOfLine)
+CD-or-unclosed-ok	Lean/DocString/Parser.lean:1178-1182	orUnclosedAt: p succeeds: state unchanged
+CD-or-unclosed-direct	Lean/DocString/Parser.lean:1178-1182	orUnclosedAt called directly with positions, count and a parser
+CD-unclosed-eoi	Lean/DocString/Parser.lean:1181,537-551	unclosed code at the end of the input: error 'unterminated inline code' at the opener, expecting the opener text; recovered by restOfLine
+CD-unclosed-too-many	Lean/DocString/Parser.lean:1181,537-551	a backtick run longer than the opener on the opener's line: error 'too many backticks: expected N but got M' with the run as unexpected token
+CD-unclosed-too-many-later-line	Lean/DocString/Parser.lean:1181	a longer run on a LATER line is not reported (search is the opener's line only): unterminated
+CD-unclosed-run-shorter	Lean/DocString/Parser.lean:1181	runs shorter than the opener on the opener's line are skipped by the search
+CD-unclosed-run-equal-skipped	Lean/DocString/Parser.lean:1181	a run of exactly count on the opener's line ends the search without error (guard): unterminated
+CD-unclosed-error-from-closer	Lean/DocString/Parser.lean:1200	the error comes from the closer (closingBackticks) instead of the content
+CD-unclosed-error-from-content	Lean/DocString/Parser.lean:1198	the error comes from the content (first line at a run of count backticks, or EOI)
+CD-restofline	Lean/DocString/Parser.lean:1202-1206	restOfLine: position and stack restored to after the opener; one versoCodeLine token with the rest of the line (to the newline, not consumed); <missing> closer pushed
+CD-restofline-empty	Lean/DocString/Parser.lean:1205	restOfLine: nothing after the opener on its line (the newline or end follows)
+CD-restofline-boundary	Lean/DocString/Parser.lean:1206	restOfLine: the rest of the line starts and ends with a space: boundary spaces moved to whitespace
+CD-recorded-error-pos	Lean/DocString/Parser.lean:1197	recoverFn: the recovered error is recorded at the position AFTER restOfLine (at the newline / end), with the recovered stack
+CD-boundary-both	Lean/DocString/Parser.lean:1199,272-300	codeBoundarySpacesToWs: the content begins and ends with a space and has another character: both spaces become whitespace
+CD-boundary-single-line	Lean/DocString/Parser.lean:1199	boundary spaces on one line (that line receives both edits)
+CD-boundary-multi-line	Lean/DocString/Parser.lean:1199	boundary spaces on different lines
+CD-boundary-only-spaces	Lean/DocString/Parser.lean:1199	content of spaces only: not boundary spaces (unchanged)
+CD-boundary-one-side	Lean/DocString/Parser.lean:1199	a space only at the start, or only at the end: unchanged
+CD-boundary-backtick	Lean/DocString/Parser.lean:1199	the escaping use: content ' ` ' (space, backtick, space)
+CD-boundary-two-spaces	Lean/DocString/Parser.lean:1199	content with two spaces at each end: only one is taken
+CD-crlf	Lean/DocString/Parser.lean:1218	CRLF is normalized by mkInputContext: lines end with a single LF
+CD-lone-cr	Lean/DocString/Parser.lean:1223	an isolated CR is an ordinary code character
+CD-ctx-tail-baseColumn	Lean/DocString/Parser.lean:1160,1200,1210	ctxt.tail and ctxt.baseColumn are the only context fields codeFn reads
+CD-end-moved	Lean/DocString/Parser.lean:1216,1218	end= moved: atEnd uses the moved end: the closer beyond is unseen
+CD-pending	Lean/DocString/Parser.lean:1161	state arrives with a pending error
+CD-long	Lean/DocString/Parser.lean:1223	a 10,000-character line / 500 lines / a 5,000-backtick opener
+CD-start-offset	Lean/DocString/Parser.lean:1162	start not 0
+MA-display-ok	Lean/DocString/Parser.lean:1229-1230	mathFn: '$$' then inline code: node Inline.display_math with displayMathMarker and the code
+MA-inline-ok	Lean/DocString/Parser.lean:1231-1232	mathFn: '$' then inline code: Inline.inline_math
+MA-display-then-inline	Lean/DocString/Parser.lean:1229-1232	'$$' without a following backtick: display fails (atomicFn' resets), inline tried: '$' read, code fails at the second '$'
+MA-both-fail	Lean/DocString/Parser.lean:1229-1232	neither alternative reads: the merged error at the start
+MA-eoi-after-marker	Lean/DocString/Parser.lean:1230,1232	marker at the end of the input
+MA-marker-err	Lean/DocString/Parser.lean:1230,1232	no '$' at all / EOI / other character
+MA-code-fails-display	Lean/DocString/Parser.lean:1230	'$$' then code fails (opener missing): atomicFn' resets and the inline alternative is tried
+MA-code-unclosed-recovered	Lean/DocString/Parser.lean:1229-1232	unclosed code after the marker: recovered error from codeFn, the math element succeeds
+MA-ctxt-passed	Lean/DocString/Parser.lean:1230,1232	ctxt passed to codeFn (tail, baseColumn)
+MA-multiline	Lean/DocString/Parser.lean:1232	multi-line math
+MA-three-dollars	Lean/DocString/Parser.lean:1229-1232	'$$$`': display marker then the code opener fails on '$'
+MA-pending	Lean/DocString/Parser.lean:1228	pending error state
+MA-direct-default	Lean/DocString/Parser.lean:1228	mathFn with default argument
+INL-via-inlineFn	Lean/DocString/Parser.lean:1338	emphasis / bold / code / math reached through inlineFn (the dispatcher of step V2)
+INL-via-delimited	Lean/DocString/Parser.lean:1329-1334	reached through delimitedInlineFn (expectedFn wrappers: errors at the start become 'expected ...')
+INL-via-textline	Lean/DocString/Parser.lean:1346	reached through textLineFn
+INL-via-para	Lean/DocString/Parser.lean:1749	reached through paraFn / headerFn
+DOC-via-documentFn	Lean/DocString/Parser.lean:2159	reached through documentFn (wrapper-less)
+DOC-via-docComment	Lean/Parser/Term.lean:61-120	reached through docComment / moduleDoc (the parseFailure rewrite)
+DOC-text-around	Lean/DocString/Parser.lean:1235	elements between text, at the start / end of a line, after punctuation, adjacent to each other
+EXH-emph	Lean/DocString/Parser.lean:1107-1152	exhaustive strings over a small alphabet through emphFn
+EXH-bold	Lean/DocString/Parser.lean:1107-1152	exhaustive strings over a small alphabet through boldFn
+EXH-code	Lean/DocString/Parser.lean:1154-1223	exhaustive strings over a small alphabet through codeFn
+EXH-math	Lean/DocString/Parser.lean:1228-1232	exhaustive strings over a small alphabet through mathFn
+STUB-roleFn	Lean/DocString/Parser.lean:1290	a pending part of the native after step V3a (Partial): one case reaches roleFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-imageFn	Lean/DocString/Parser.lean:1279	a pending part of the native after step V3a (Partial): one case reaches imageFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-linkFn	Lean/DocString/Parser.lean:1241	a pending part of the native after step V3a (Partial): one case reaches linkFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-footnoteFn	Lean/DocString/Parser.lean:1249	a pending part of the native after step V3a (Partial): one case reaches footnoteFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-blockCommandFn	Lean/DocString/Parser.lean:1932	a pending part of the native after step V3a (Partial): one case reaches blockCommandFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-unorderedListFn	Lean/DocString/Parser.lean:1728	a pending part of the native after step V3a (Partial): one case reaches unorderedListFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-orderedListFn	Lean/DocString/Parser.lean:1734	a pending part of the native after step V3a (Partial): one case reaches orderedListFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-definitionListFn	Lean/DocString/Parser.lean:1740	a pending part of the native after step V3a (Partial): one case reaches definitionListFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-codeBlockFn	Lean/DocString/Parser.lean:1813	a pending part of the native after step V3a (Partial): one case reaches codeBlockFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-directiveFn	Lean/DocString/Parser.lean:1865	a pending part of the native after step V3a (Partial): one case reaches directiveFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-blockquoteFn	Lean/DocString/Parser.lean:1720	a pending part of the native after step V3a (Partial): one case reaches blockquoteFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-linkRefFn	Lean/DocString/Parser.lean:1954	a pending part of the native after step V3a (Partial): one case reaches linkRefFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-footnoteRefFn	Lean/DocString/Parser.lean:2031	a pending part of the native after step V3a (Partial): one case reaches footnoteRefFn (next to the V3a elements); expected: the named part gap on the Rust side
+STUB-metadataBlockFn	Lean/DocString/Parser.lean:1567	a pending part of the native after step V3a (Partial): one case reaches metadataBlockFn (next to the V3a elements); expected: the named part gap on the Rust side

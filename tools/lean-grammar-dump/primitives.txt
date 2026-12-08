@@ -1,0 +1,84 @@
+# Primitive parser combinators: parser-typed constants of Lean.Parser.* modules whose
+# definition works at the level of parser functions (computed by `grammardump prims`, see FORMAT.md).
+# name	module	arity	reason
+Lean.Parser.Command.commentBody	Lean.Parser.Term	0	builds Parser.mk {info, fn}
+Lean.Parser.Command.docCommentOpen	Lean.Parser.Term	1	builds Parser.mk {info, fn}
+Lean.Parser.Command.versoCommentBody	Lean.Parser.Term	0	builds Parser.mk {info, fn}
+Lean.Parser.Parser.mk	Lean.Parser.Types	2	no definition
+Lean.Parser.Parser.mk._flat_ctor	Lean.Parser.Types	2	builds Parser.mk {info, fn}
+Lean.Parser.adaptCacheableContext	Lean.Parser.Types	2	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.andthen	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.atomic	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.categoryParser	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.charLitNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.checkColEq	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.checkColGe	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.checkColGt	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.checkLhsPrec	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.checkLineEq	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.checkLinebreakBefore	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.checkNoImmediateColon	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.checkNoWsBefore	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.checkPrec	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.checkStackTop	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.checkWsBefore	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.dbgTraceState	Lean.Parser.Basic	2	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.eoi	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.error	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.errorAtSavedPos	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.evalInsideQuot	Lean.Parser.Extension	2	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.fieldIdx	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.hexnumNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.hygieneInfoNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.identEq	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.identNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.instInhabitedParser.default	Lean.Parser.Types	0	builds Parser.mk {info, fn}
+Lean.Parser.interpolatedStrNoAntiquot	Lean.Parser.StrInterpolation	1	builds Parser.mk {info, fn}
+Lean.Parser.lookahead	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.many1NoAntiquot	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.manyNoAntiquot	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.nameLitNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.node	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.nonReservedSymbolNoAntiquot	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.notFollowedBy	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.numLitNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.optionalNoAntiquot	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.orelse	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.parserOfStack	Lean.Parser.Extension	2	builds Parser.mk {info, fn}
+Lean.Parser.pushNone	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.rawCh	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.rawIdentNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.recover'	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.scientificLitNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.sepBy1NoAntiquot	Lean.Parser.Basic	3	builds Parser.mk {info, fn}
+Lean.Parser.sepByNoAntiquot	Lean.Parser.Basic	3	builds Parser.mk {info, fn}
+Lean.Parser.setExpected	Lean.Parser.Basic	2	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.setLhsPrec	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.skip	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.strLitNoAntiquot	Lean.Parser.Basic	0	builds Parser.mk {info, fn}
+Lean.Parser.suppressInsideQuot	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.adaptCacheableContext
+Lean.Parser.symbolNoAntiquot	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.tokenWithAntiquot	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.trailingNodeAux	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.unicodeSymbolNoAntiquot	Lean.Parser.Basic	3	builds Parser.mk {info, fn}
+Lean.Parser.withAntiquot	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.withAntiquotAcceptLhs	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.withAntiquotSuffixSplice	Lean.Parser.Basic	3	builds Parser.mk {info, fn}
+Lean.Parser.withCache	Lean.Parser.Types	2	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.withFn	Lean.Parser.Types	2	builds Parser.mk {info, fn}
+Lean.Parser.withForbidden	Lean.Parser.Basic	2	passes a parser-function argument to Lean.Parser.adaptCacheableContext
+Lean.Parser.withForbiddens	Lean.Parser.Basic	3	passes a parser-function argument to Lean.Parser.adaptCacheableContext
+Lean.Parser.withOpen	Lean.Parser.Extension	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.withOpenDecl	Lean.Parser.Extension	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.withPosition	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.withPositionAfterLinebreak	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.withResetCache	Lean.Parser.Types	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.withResultOf	Lean.Parser.Basic	2	builds Parser.mk {info, fn}
+Lean.Parser.withSetOption	Lean.Parser.Extension	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.withSetOptionValue	Lean.Parser.Extension	1	passes a parser-function argument to Lean.Parser.withFn
+Lean.Parser.withoutForbidden	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.adaptCacheableContext
+Lean.Parser.withoutInfo	Lean.Parser.Basic	1	builds Parser.mk {info, fn}
+Lean.Parser.withoutPosition	Lean.Parser.Basic	1	passes a parser-function argument to Lean.Parser.adaptCacheableContext
+_private.Lean.Parser.Basic.0.Lean.Parser.addQuotDepth	Lean.Parser.Basic	2	passes a parser-function argument to Lean.Parser.adaptCacheableContext
+_private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntil	Lean.Parser.Command	1	builds Parser.mk {info, fn}
+_private.Lean.Parser.Extension.0.Lean.Parser.mkLazyImportedParser	Lean.Parser.Extension	6	builds Parser.mk {info, fn}

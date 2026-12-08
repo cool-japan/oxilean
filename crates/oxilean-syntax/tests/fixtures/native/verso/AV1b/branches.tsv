@@ -1,0 +1,158 @@
+label	where	what
+CC-column	Lean/DocString/Parser.lean:396-398	currentColumn: the column of s.pos from the file map (codepoints, not bytes; lines end at '\n' only); seen through checkIndent n (ok iff column >= n, the message names n), checkIndentGe/Eq (the message names the column of the saved position)
+WCC-pass-column	Lean/DocString/Parser.lean:400-401	withCurrentColumn p: p receives the current column (reached through callers only: its parameter is a function Nat -> ParserFn; codeBlockFn 1817, paraFn/headerFn/list items)
+CI-ok	Lean/DocString/Parser.lean:433-434	checkIndent col: column >= col: the state as it is (nothing consumed or pushed)
+CI-fail	Lean/DocString/Parser.lean:433-435	checkIndent col: column < col: mkErrorAt "indentation at {col}" s.pos (error at the current position, 'expected indentation at N')
+CIG-none	Lean/DocString/Parser.lean:442	checkIndentGe: no saved position: succeeds whatever the column
+CIG-ok	Lean/DocString/Parser.lean:443-445	checkIndentGe: the column of the saved position (file map) <= current column: the state as it is
+CIG-fail	Lean/DocString/Parser.lean:443-446	checkIndentGe: current column < saved column: s.mkError "{what} with indentation at least {col}" (position not moved)
+CIE-none	Lean/DocString/Parser.lean:454	checkIndentEq: no saved position: succeeds whatever the column
+CIE-eq	Lean/DocString/Parser.lean:455-457	checkIndentEq: columns equal: the state as it is
+CIE-fail	Lean/DocString/Parser.lean:455-458	checkIndentEq: columns differ (smaller or greater): s.mkError "{what} at column {col}"
+WPA-set	Lean/DocString/Parser.lean:407-408	withPositionAt pos p: p runs with savedPos? := pos (the column checks compare against the column of pos); the outer saved position is back after p (adaptCacheableContextFn)
+WPH-here	Lean/DocString/Parser.lean:411	withPositionHere p: withPositionAt s.pos p: the position saved is the one where p starts (not where the marker or whitespace ends)
+WNP-clear	Lean/DocString/Parser.lean:429-430	withNoPosition p: p runs with savedPos? := none: the column checks succeed
+AM-ok	Lean/DocString/Parser.lean:422-423	afterMarker: marker (atomic) then withPositionHere (withTrailing ws >> contents): the position saved is right after the marker, before ws
+AM-marker-fail	Lean/DocString/Parser.lean:423	afterMarker: atomicFn' marker fails: position and stack reset, the error stays (ws and contents never run)
+AM-ws-fail	Lean/DocString/Parser.lean:423	afterMarker: the marker succeeded but ws fails inside withTrailing: error after the marker (not reset: only the marker is atomic)
+AM-contents-fail	Lean/DocString/Parser.lean:423	afterMarker: marker and ws succeeded, contents fails: error after the ws
+AA-atom	Lean/DocString/Parser.lean:467-471	atomAt: an atom with the text of [startPos, stopPos) (c.extract) and original info with empty substrings at both ends; seen through the 'expected' quote of unterminatedError (the info itself is not printed by the harness)
+UE-plain	Lean/DocString/Parser.lean:478-489	unterminatedError nameOpenerLine=false: unexpected "unterminated {what}", expected ['{opener text}']
+UE-opener-line	Lean/DocString/Parser.lean:478-489	unterminatedError nameOpenerLine=true: the what becomes "{what} opened on line {line of openPos}" (1-based, from the file map)
+UAE-end	Lean/DocString/Parser.lean:491-496	unterminatedAtEnd: at the end (c.atEnd s.pos): setError (unterminatedError ...) and push .missing; the position stays
+UAE-not-end	Lean/DocString/Parser.lean:491-496	unterminatedAtEnd: not at the end: the state as it is (nothing consumed, nothing pushed)
+UDE-delim	Lean/DocString/Parser.lean:550-551	unterminatedDelimiterAtEnd openPos delimiter what: unterminatedAtEnd openPos (openPos + delimiter) what (nameOpenerLine := true): the opener text is the delimiter, its extent is its byte size
+FCS-stop-other	Lean/DocString/Parser.lean:498-500	findCharSeqEnd: the character at pos is not ch: the result is pos (through longerBackticks? inside codeFn: only the count of the run is printed)
+FCS-end	Lean/DocString/Parser.lean:498-500	findCharSeqEnd: atEnd pos: the result is pos (a run of backticks that ends the input, or the moved end)
+FCS-step	Lean/DocString/Parser.lean:498-500	findCharSeqEnd: ictx.get pos == ch: recursion on ictx.next pos: the run is counted in bytes (backticks are single bytes)
+LB-longer	Lean/DocString/Parser.lean:516-535	longerBackticks?: the first run with n >= count on the opener's line has n > count: some (i, seqStop): 'too many backticks: expected {count} but got {n}'
+LB-equal-unreachable	Lean/DocString/Parser.lean:516-535	UNREACHABLE: longerBackticks? finds a run of exactly `count` backticks on the opener's line (guard fails, none). The caller codeFn only reaches unclosedCodeError when content or closer failed; the content (codeContentsFn accepts at most count-1 backticks in a row, so a run of >= count always ends it) can only fail at the end of the input right after the opener, and a run of exactly count then matches closingBackticks (repFn count, notFollowedBy a backtick: the run is maximal), so the code CLOSES instead of failing; any run longer than count gives LB-longer. Evidence: a sweep of 1,638 codeFn inputs (v1b-fz-code-*: every string over backtick, a, space, newline of length <= 6 starting with a backtick, and 300 random ones): 297 inputs have an exact run first and ALL parse successfully, none fails with it
+LB-shorter-skip	Lean/DocString/Parser.lean:516-535	longerBackticks?: a run with n < count is skipped (i := seqStop) and the search goes on
+LB-other-char	Lean/DocString/Parser.lean:516-535	longerBackticks?: a character that is not a backtick: i := c.next i (by characters, multi-byte included)
+LB-stop-newline	Lean/DocString/Parser.lean:516-535	longerBackticks?: the search stops at the newline (a longer run on a later line is not reported): none
+LB-stop-end	Lean/DocString/Parser.lean:516-535	longerBackticks?: the search stops at the end of the input (or the moved end): none
+UCE-longer	Lean/DocString/Parser.lean:537-548	unclosedCodeError: longerBackticks? gives some: unexpected 'too many backticks: expected {count} but got {n}' (no expected list)
+UCE-none	Lean/DocString/Parser.lean:537-548	unclosedCodeError: none: unterminatedError c openPos openStop "inline code": 'unterminated inline code', expected the opener
+ABS-line-start	Lean/DocString/Parser.lean:559-562	atBlockStart: the scan starts at the beginning of the line of s.pos (file map), not at 0
+ABS-true-pos	Lean/DocString/Parser.lean:563,576	atBlockStart: the loop ends because iter.offset >= s.pos: true
+ABS-true-end	Lean/DocString/Parser.lean:563,576	atBlockStart: the loop ends because the input (or the moved end c.endPos) is reached before s.pos: true
+ABS-space	Lean/DocString/Parser.lean:570	atBlockStart: ' ' is skipped
+ABS-gt	Lean/DocString/Parser.lean:571	atBlockStart: '>' is skipped
+ABS-star	Lean/DocString/Parser.lean:572	atBlockStart: '*' is skipped
+ABS-plus	Lean/DocString/Parser.lean:573	atBlockStart: '+' is skipped
+ABS-dash	Lean/DocString/Parser.lean:574	atBlockStart: '-' is skipped
+ABS-other	Lean/DocString/Parser.lean:575	atBlockStart: any other character (letter, tab, CR, non-ASCII, '#', '`', ':', ...) before s.pos: false
+ABS-digit-dot	Lean/DocString/Parser.lean:565-569	atBlockStart: digits (ASCII, bounded by s.pos) followed by '.': the '.' is skipped
+ABS-digit-paren	Lean/DocString/Parser.lean:565-569	atBlockStart: digits followed by ')': the ')' is skipped
+ABS-digit-neither	Lean/DocString/Parser.lean:565-569	atBlockStart: digits followed by another character: nothing skipped, the loop goes on at that character (a space is skipped, a letter gives false)
+ABS-digit-eoi	Lean/DocString/Parser.lean:568	atBlockStart: the digits run up to the end of the input (IsAtEnd, tested after the digit loop, which also stops at s.pos): false, even if s.pos is the end
+ABS-digit-bounded	Lean/DocString/Parser.lean:566-567	atBlockStart: the digit loop stops at s.pos though more digits follow
+OBO-ok	Lean/DocString/Parser.lean:579	onlyBlockOpeners: atBlockStart true: the state as it is
+OBO-err	Lean/DocString/Parser.lean:580	onlyBlockOpeners: atBlockStart false: mkErrorAt "beginning of line or sequence of nestable block openers" s.pos
+NL-ok	Lean/DocString/Parser.lean:582	nl = satisfyFn (· == '\n') "newline": a newline is consumed (nothing pushed)
+NL-err	Lean/DocString/Parser.lean:582	nl: another character: unexpected-character error (message "newline" as unexpected text, mkUnexpectedError), position not moved
+NL-eoi	Lean/DocString/Parser.lean:582	nl at the end of the input: mkEOIError (no expected list)
+LE-eoi	Lean/DocString/Parser.lean:588	lineEnd: at the end (c.atEnd, the moved end counts): the state as it is
+LE-nl	Lean/DocString/Parser.lean:589	lineEnd: not at the end, a newline: expectFn consumes it (nothing pushed)
+LE-err	Lean/DocString/Parser.lean:589	lineEnd: not at the end, another character: expectFn's error 'unexpected {describeChar}; expected newline'
+PM-push	Lean/DocString/Parser.lean:591-592	pushMissing: pushes .missing and nothing else
+STR-ok	Lean/DocString/Parser.lean:594-600	strFn str: every character of str matches (satisfyFn per character): an atom with the text (asTokenFn, trailing skipFn)
+STR-fail-first	Lean/DocString/Parser.lean:601-604	strFn: the first character does not match: the error becomes mkErrorAt "'{str}'" iniPos (some iniSz): expected 'str' at the start, stack shrunk then missing pushed
+STR-fail-later	Lean/DocString/Parser.lean:601-604	strFn: a later character does not match: the same error at the start position (not at the failing character), the matched part is dropped
+STR-eoi	Lean/DocString/Parser.lean:601-604	strFn: the input ends inside str: same error 'str' at the start
+STR-empty	Lean/DocString/Parser.lean:594-600	strFn "": go ends at once: an empty atom is pushed
+STR-pending	Lean/DocString/Parser.lean:603-604	strFn: a pending error makes s.hasError true after the matching: the error 'str' at the start even when every character matched
+ULM-asterisk	Lean/DocString/Parser.lean:657-664	unorderedListMarker .asterisk: node listMarker over asTokenFn (chFn '*') trailing
+ULM-dash	Lean/DocString/Parser.lean:657-664	unorderedListMarker .dash: chFn '-'
+ULM-plus	Lean/DocString/Parser.lean:657-664	unorderedListMarker .plus: chFn '+'
+ULM-fail	Lean/DocString/Parser.lean:657-664	unorderedListMarker: the character differs / end of input: the error from chFn, the listMarker node is built over the missing (nodeFn builds on error)
+ULM-trailing	Lean/DocString/Parser.lean:657-664	unorderedListMarker: the trailing parser's consumed input is the atom's trailing whitespace; a failing trailing makes the whole fail after the marker
+OLM-numdot	Lean/DocString/Parser.lean:666-672	orderedListMarker .numDot: takeWhile1Fn isDigit "digits" then chFn '.', listMarker node
+OLM-paren	Lean/DocString/Parser.lean:666-672	orderedListMarker .parenAfter: digits then chFn ')'
+OLM-no-digits	Lean/DocString/Parser.lean:666-672	orderedListMarker: no digit first: error "digits" (mkUnexpectedError with the message, position not moved)
+OLM-sep-fail	Lean/DocString/Parser.lean:666-672	orderedListMarker: digits read, the separator is the other one / missing: the chFn error after the digits (position after the digits)
+OLM-trailing	Lean/DocString/Parser.lean:666-672	orderedListMarker: the trailing parser consumed input / failed after the separator
+UMF-first	Lean/DocString/Parser.lean:674-679	unorderedMarkersFn: '*' matches the first alternative
+UMF-second	Lean/DocString/Parser.lean:674-679	unorderedMarkersFn: '-' matches the second alternative (after the first fails: atomic reset)
+UMF-third	Lean/DocString/Parser.lean:674-679	unorderedMarkersFn: '+' matches the last alternative (go [x])
+UMF-all-fail	Lean/DocString/Parser.lean:674-679	unorderedMarkersFn: no marker: the merged error of the three alternatives (orelseFn merges 'expected' lists)
+UMF-go-nil	Lean/DocString/Parser.lean:677	unorderedMarkersFn.go []: s.mkError "no list type" (reached only by a direct call: go is only applied to the non-empty .all)
+UMF-go-single	Lean/DocString/Parser.lean:678	unorderedMarkersFn.go [x]: atomicFn' (unorderedListMarker x)
+UMF-go-cons	Lean/DocString/Parser.lean:679	unorderedMarkersFn.go (x :: xs): atomicFn' (unorderedListMarker x) <|> go xs (the order of the list decides)
+NUM-first	Lean/DocString/Parser.lean:681-686	numberingFn: 'n.' matches the first alternative
+NUM-second	Lean/DocString/Parser.lean:681-686	numberingFn: 'n)' matches the last alternative (after the first fails)
+NUM-all-fail	Lean/DocString/Parser.lean:681-686	numberingFn: neither: the merged error
+NUM-go-nil	Lean/DocString/Parser.lean:684	numberingFn.go []: s.mkError "no list type" (direct call only)
+NUM-go-single	Lean/DocString/Parser.lean:685	numberingFn.go [x]: atomicFn' (orderedListMarker x)
+NUM-go-cons	Lean/DocString/Parser.lean:686	numberingFn.go (x :: xs): alternatives in the list's order
+ITC-eoi	Lean/DocString/Parser.lean:694	inlineTextCharFn: at the end (c.atEnd, the moved end counts): mkEOIError (no expected list)
+ITC-backslash-char	Lean/DocString/Parser.lean:698-702	inlineTextCharFn: '\\' then any character (newline, multi-byte, CR, another backslash, a special): both consumed, nothing pushed
+ITC-backslash-eoi	Lean/DocString/Parser.lean:699-701	inlineTextCharFn: '\\' at the very end: the backslash is consumed (s.next') and then mkEOIError at the position after it
+ITC-newline	Lean/DocString/Parser.lean:703	inlineTextCharFn: '\n': mkUnexpectedErrorAt "unexpected newline" i (position stays at the newline, no expected list)
+ITC-special	Lean/DocString/Parser.lean:704-705	inlineTextCharFn: one of * _ [ ] { } `: (s.setPos i).mkUnexpectedError "unexpected '{c}' (use '\\{c}' to escape)" ["text"]
+ITC-bang-eoi	Lean/DocString/Parser.lean:709	inlineTextCharFn: '!' at the end: consumed, success
+ITC-bang-bracket	Lean/DocString/Parser.lean:710-711	inlineTextCharFn: '![' follows: mkUnexpectedErrorAt "![" i: error at the '!' (position of the '!', not after it)
+ITC-bang-other	Lean/DocString/Parser.lean:712	inlineTextCharFn: '!' followed by anything else: only the '!' consumed
+ITC-dollar-eoi	Lean/DocString/Parser.lean:716-717	inlineTextCharFn: '$' at the end: consumed, success
+ITC-dollar-backtick	Lean/DocString/Parser.lean:718-719	inlineTextCharFn: '$`': mkUnexpectedErrorAt "$`" i (error at the '$')
+ITC-dollar-dollar-eoi	Lean/DocString/Parser.lean:723-724	inlineTextCharFn: '$$' at the end: both consumed, success
+ITC-dollar-dollar-backtick	Lean/DocString/Parser.lean:725-726	inlineTextCharFn: '$$`': mkUnexpectedErrorAt "$$`" i (error at the first '$')
+ITC-dollar-dollar-other	Lean/DocString/Parser.lean:727	inlineTextCharFn: '$$' followed by another character: both '$' consumed
+ITC-dollar-other	Lean/DocString/Parser.lean:728	inlineTextCharFn: '$' followed by another character: only the '$' consumed
+ITC-other	Lean/DocString/Parser.lean:729	inlineTextCharFn: any other character: consumed (s.next'): multi-byte as one character, CR, tab, NUL, ')' and '(' ...
+BO-spaces	Lean/DocString/Parser.lean:735-736	blockOpenerFn: atomicFn' (eatSpaces >> alternatives): leading spaces (only ' ') are consumed before the alternatives; on failure everything is reset
+BO-unordered	Lean/DocString/Parser.lean:737	blockOpenerFn alternative 1: atomicFn' (unorderedMarkersFn >> chFn ' '): a marker * - + and a space (the space is a token without trailing)
+BO-ordered	Lean/DocString/Parser.lean:738	blockOpenerFn alternative 2: atomicFn' (numberingFn >> chFn ' '): digits, '.' or ')' and a space
+BO-desc	Lean/DocString/Parser.lean:739	blockOpenerFn alternative 3: atomicFn' (strFn ": "): colon and space
+BO-directive	Lean/DocString/Parser.lean:740	blockOpenerFn alternative 4: atomicFn' (atLeastFn 3 (chFn ':')): three or more colons
+BO-fence	Lean/DocString/Parser.lean:741	blockOpenerFn alternative 5: atomicFn' (atLeastFn 3 (chFn '`')): three or more backticks
+BO-meta	Lean/DocString/Parser.lean:742	blockOpenerFn alternative 6: atomicFn' (strFn "%%%")
+BO-quote	Lean/DocString/Parser.lean:743	blockOpenerFn alternative 7: atomicFn' (chFn '>') (no space needed)
+BO-none	Lean/DocString/Parser.lean:735-743	blockOpenerFn: no alternative matches: error (position reset to the start incl. the spaces, stack back to its size)
+LC-eoi	Lean/DocString/Parser.lean:754	lineContinues: at the end (c.atEnd): false
+LC-not-nl	Lean/DocString/Parser.lean:755	lineContinues: the character at s.pos is not '\n': false
+LC-end-after-nl	Lean/DocString/Parser.lean:759	lineContinues: the newline is the last character: after it atEnd: true
+LC-spaces-end	Lean/DocString/Parser.lean:759-760	lineContinues: only spaces after the newline up to the end: true
+LC-blank-line	Lean/DocString/Parser.lean:761	lineContinues: a second newline after the newline and the spaces (blank line): false
+LC-opener	Lean/DocString/Parser.lean:763	lineContinues: the line begins (after spaces) with a block opener (blockOpenerFn without error): false
+LC-content	Lean/DocString/Parser.lean:763	lineContinues: the line begins with other content (blockOpenerFn has an error): true
+LC-pending	Lean/DocString/Parser.lean:763	lineContinues: the state already has an error (pending): (blockOpenerFn c s).hasError is true whatever the line begins with: true
+LBF-ok	Lean/DocString/Parser.lean:1086-1089	linebreakFn {}: allowNewlines, lineContinues true: skipChFn '\n' as token, trailing eatSpaces, node Inline.linebreak (reached for lineContinues)
+LBF-err	Lean/DocString/Parser.lean:1086-1090	linebreakFn {}: lineContinues false: s.mkError "newline" ('expected newline', position not moved, node built over missing)
+BTW-eoi	Lean/DocString/Parser.lean:776	blockTailWs: at the end: the state as it is
+BTW-not-nl	Lean/DocString/Parser.lean:777	blockTailWs: not a newline: nothing consumed
+BTW-continues	Lean/DocString/Parser.lean:778	blockTailWs true: a newline and lineContinues: nothing consumed (the next line continues the block)
+BTW-tail-no-newlines	Lean/DocString/Parser.lean:779	blockTailWs false: a newline: lineTailWsFn consumes the newline, blank lines and spaces whatever the next line holds
+BTW-tail-not-continues	Lean/DocString/Parser.lean:779	blockTailWs true: a newline that does not continue (blank line / opener): lineTailWsFn
+VF-eoi	Lean/DocString/Parser.lean:786-787	valFn: at the end (c.atEnd): mkEOIError
+VF-str-ok	Lean/DocString/Parser.lean:793-797	valFn: '"' starts a string literal (strLitFnAux, no whitespace), checked to be on one line, finish (trailing), node ArgVal.str over the stack from the entry size
+VF-str-error	Lean/DocString/Parser.lean:795-797	valFn: the string literal itself fails (unterminated, bad escape): its error stays, finish does nothing, the ArgVal.str node is built over the stack with the error
+VF-str-multiline	Lean/DocString/Parser.lean:796,807-814	valFn: the literal contains a newline (also a string gap): onOneLine gives mkUnexpectedTokenError "a string argument on one line" with the position after the literal
+VF-ident	Lean/DocString/Parser.lean:798-800	valFn: isIdFirst / isIdBeginEscape start: rawIdentFn without whitespace, finish, node ArgVal.ident
+VF-num	Lean/DocString/Parser.lean:801-803	valFn: an ASCII digit starts numberFnAux (no whitespace), finish, node ArgVal.num
+VF-other	Lean/DocString/Parser.lean:804-805	valFn: any other first character: s.mkError "identifier, string, or number" (position not moved)
+VF-finish-trailing	Lean/DocString/Parser.lean:791-792	valFn: finish: no error: withTrailing trailing: the consumed input is the value token's trailing whitespace; with an error finish leaves the state
+VF-trailing-error	Lean/DocString/Parser.lean:792	valFn: the trailing parser fails: the error stays and the node is built
+OL-ok	Lean/DocString/Parser.lean:814	valFn.onOneLine: no newline between the start and the end of the literal: the state as it is
+OL-newline	Lean/DocString/Parser.lean:809-813	valFn.onOneLine: a newline in [startPos, s.pos): the error, the position stays at the end of the literal
+SCH-ok	Lean/DocString/Parser.lean:820-821	skipChFn c: expectFn (· == c) "'c'": the character is consumed, nothing pushed
+SCH-mismatch	Lean/DocString/Parser.lean:820-821	skipChFn c: another character: "unexpected {describeChar}" with expected "'c'" (position not moved)
+SCH-eoi	Lean/DocString/Parser.lean:820-821	skipChFn c at the end: mkEOIError ["'c'"]
+STN-stop-nl	Lean/DocString/Parser.lean:823-824	skipToNewline = takeUntilFn (· == '\n'): stops AT the newline (not consumed), multi-byte characters passed whole
+STN-eoi	Lean/DocString/Parser.lean:823-824	skipToNewline: runs to the end of the input (or the moved end); never fails; nothing pushed
+SRL-nl	Lean/DocString/Parser.lean:826-827	skipRestOfLine: skipToNewline, eoiFn fails (not at the end), nl consumes the newline
+SRL-eoi	Lean/DocString/Parser.lean:826-827	skipRestOfLine: skipToNewline reaches the end: eoiFn succeeds
+SRL-pending-nl	Lean/DocString/Parser.lean:826-827	skipRestOfLine with a pending error at a newline: the pending error stays, the position is the end of the line (the newline is NOT consumed: eoiFn's failure is not turned into nl running on the errored state)
+SB-first-line	Lean/DocString/Parser.lean:829-830	skipBlock: skipToNewline over the first line (to the first newline or the end)
+SB-more-lines	Lean/DocString/Parser.lean:830	skipBlock: manyFn nonEmptyLine: each following line that has a non-whitespace character is skipped (to its newline)
+SB-stop-blank	Lean/DocString/Parser.lean:830	skipBlock: a blank line (or a whitespace-only line, an end) makes nonEmptyLine fail without consuming (atomicFn'), manyFn stops there
+SB-newlines	Lean/DocString/Parser.lean:830	skipBlock: takeWhileFn (· == '\n'): the newlines that remain are consumed (only newlines: the spaces of a whitespace-only line stay)
+NEL-ok	Lean/DocString/Parser.lean:832-836	skipBlock.nonEmptyLine: newline, optional non-newline whitespace, a non-whitespace character, then skipToNewline
+NEL-no-newline	Lean/DocString/Parser.lean:834	nonEmptyLine: the first character is not a newline: error (atomic, position reset)
+NEL-only-ws	Lean/DocString/Parser.lean:835-836	nonEmptyLine: after the newline and the whitespace there is a newline or the end instead of a non-whitespace character: error 'non-whitespace' (reset)
+NEL-ws-kinds	Lean/DocString/Parser.lean:835	nonEmptyLine: the skipped indentation is any whitespace except newline (space, tab, CR); NBSP is not whitespace for Char.isWhitespace and counts as the non-whitespace character
+WCS-pass-size	Lean/DocString/Parser.lean:816-817	withCurrentStackSize p: p receives the size of the syntax stack at that moment (reached only through callers: roleFn 1291, codeBlockFn 1814, directiveFn 1866, descItemFn, blockquoteFn, argFn)
+WSP-pass-pos	Lean/DocString/Parser.lean:461	withStartPos p: p receives s.pos at that moment (reached only through callers: emphLike 1113, codeFn 1162/1165, headerFn 1782, directiveFn, paraFn.guardContent 1760)
+OLT-ord-unreachable	Lean/DocString/Parser.lean:616-621	UNREACHABLE: the Ord OrderedListType instance (compare numDot < parenAfter): no function of Lean/DocString/Parser.lean calls compare on a list type (grep: no `compare`; the lists are matched in the markers' `go` by position only), so no parser input can run it; it is library API
+ULT-ord-unreachable	Lean/DocString/Parser.lean:641-649	UNREACHABLE: the Ord UnorderedListType instance (asterisk < dash < plus): never called by a parser of the file (same reason)
+LT-all-order	Lean/DocString/Parser.lean:623-624,651-652	OrderedListType.all = [numDot, parenAfter], UnorderedListType.all = [asterisk, dash, plus]: the order of the alternatives of numberingFn / unorderedMarkersFn (seen through them: the merged error names the last alternative, the first match wins)

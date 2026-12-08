@@ -18,3 +18,6 @@ pub mod types;
 // Re-export all types
 pub use commandparser_type::*;
 pub use types::*;
+
+#[cfg(test)]
+mod decl_forms_tests;

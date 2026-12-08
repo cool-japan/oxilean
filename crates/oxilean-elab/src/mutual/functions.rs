@@ -413,7 +413,12 @@ mod tests {
         let proof = wfr
             .generate_termination_proof()
             .expect("test operation should succeed");
-        assert!(matches!(proof, Expr::Const(_, _)));
+        let found = crate::admit::sorries_in(&proof);
+        assert_eq!(found.len(), 1, "{proof:?}");
+        assert_eq!(
+            found[0].placeholder,
+            Some(crate::admit::Placeholder::TerminationProof)
+        );
     }
     #[test]
     fn test_mutual_elab_error_display() {

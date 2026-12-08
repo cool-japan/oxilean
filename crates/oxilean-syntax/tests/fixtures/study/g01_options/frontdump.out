@@ -1,0 +1,86 @@
+CMD 2 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- A plain (default) -/ 
+CMD 3 Lean.Parser.Command.moduleDoc
+  DOC Lean.Parser.Command.moduleDoc PLAIN /-! M1 plain module doc (default) -/⏎
+CMD 4 Lean.Parser.Command.set_option
+CMD 5 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment VERSO /-- B verso *b* -/ 
+CMD 6 Lean.Parser.Command.moduleDoc
+  DOC Lean.Parser.Command.moduleDoc VERSO /-! M2 verso -/⏎
+CMD 7 Lean.Parser.Command.section
+CMD 8 Lean.Parser.Command.set_option
+CMD 9 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- C plain -/ 
+CMD 10 Lean.Parser.Command.end
+CMD 11 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment VERSO /-- D verso after end -/ 
+CMD 12 Lean.Parser.Command.namespace
+CMD 13 Lean.Parser.Command.set_option
+CMD 14 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- E plain -/ 
+CMD 15 Lean.Parser.Command.end
+CMD 16 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment VERSO /-- F verso: end X.Y popped both scopes -/ 
+CMD 17 Lean.Parser.Command.namespace
+CMD 18 Lean.Parser.Command.set_option
+CMD 19 Lean.Parser.Command.end
+CMD 20 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment VERSO /-- G verso: inside P, only scope Q popped -/ 
+CMD 21 Lean.Parser.Command.end
+CMD 22 Lean.Parser.Command.section
+CMD 23 Lean.Parser.Command.set_option
+CMD 24 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment VERSO /-- H verso: ill-typed standalone value rejected, option unc
+CMD 25 Lean.Parser.Command.end
+CMD 26 Lean.Parser.Command.set_option
+CMD 27 Lean.Parser.Command.in
+  DOC Lean.Parser.Command.docComment VERSO /-- I verso via command in -/ 
+CMD 29 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- J plain: the in form ended -/ 
+CMD 30 Lean.Parser.Command.in
+  DOC Lean.Parser.Command.docComment VERSO /-- K verso: nested in -/ 
+CMD 33 Lean.Parser.Command.in
+  DOC Lean.Parser.Command.docComment VERSO /-- K2 verso: open in, then set_option in -/ 
+CMD 36 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment VERSO /-- L verso term-level -/ 
+CMD 37 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- M plain -/ 
+CMD 38 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- N plain: Nat value reads false -/ 
+CMD 39 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- O plain: String value -/ 
+CMD 40 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment VERSO /-- P verso tactic-level -/ 
+CMD 43 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- Q plain -/ 
+CMD 45 Lean.Parser.Command.set_option
+CMD 46 Lean.guardMsgsCmd
+  DOC Lean.Parser.Command.docComment PLAIN /-- R plain: #guard_msgs uses plainDocComment -/⏎
+CMD 49 Lean.Parser.Command.set_option
+CMD 50 Lean.Parser.Command.moduleDoc
+  DOC Lean.Parser.Command.moduleDoc PLAIN /-! M3 plain: doc.verso.module explicitly false beats doc.ve
+CMD 51 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment VERSO /-- S verso: doc comments do not read doc.verso.module -/ 
+CMD 52 Lean.Parser.Command.set_option
+CMD 53 Lean.Parser.Command.set_option
+CMD 54 Lean.Parser.Command.moduleDoc
+  DOC Lean.Parser.Command.moduleDoc VERSO /-! M4 verso: doc.verso.module true with doc.verso false -/⏎
+CMD 55 Lean.Parser.Command.section
+CMD 56 Lean.Parser.Command.set_option
+CMD 57 Lean.Parser.Command.in
+  DOC Lean.Parser.Command.moduleDoc PLAIN /-! M5 plain: doc.verso.module present with a Nat value read
+CMD 59 Lean.Parser.Command.end
+CMD 60 Lean.Parser.Command.mutual
+  DOC Lean.Parser.Command.docComment PLAIN /-- T plain: doc.verso false here -/ 
+CMD 63 Lean.Parser.Command.declaration
+  DOC Lean.Parser.Command.docComment PLAIN /-- U plain -/ 
+CMD 64 Lean.Parser.Command.eoi
+MSG 6:0 error Can't add Verso-format module docs because there is already Markdown-format content present.
+MSG 23:0 error set_option value type mismatch: The value⏎  1⏎has type⏎  Nat⏎but the option `doc.verso` expects a value of type⏎  Bool
+MSG 35:31 error unterminated emphasis; expected '_'
+MSG 38:16 error set_option value type mismatch: The value⏎  1⏎has type⏎  Nat⏎but the option `doc.verso` expects a value of type⏎  Bool
+MSG 39:16 error set_option value type mismatch: The value⏎  "true"⏎has type⏎  String⏎but the option `doc.verso` expects a value of type⏎  Bool
+MSG 48:0 info 1 : Nat
+MSG 47:0 error ❌️ Docstring on `#guard_msgs` does not match generated message:⏎⏎- R plain: #guard_msgs uses plainDocComment⏎+ info: 1 : Nat⏎
+MSG 54:0 error Can't add Verso-format module docs because there is already Markdown-format content present.
+MSG 57:0 error set_option value type mismatch: The value⏎  0⏎has type⏎  Nat⏎but the option `doc.verso.module` expects a value of type⏎  Bool

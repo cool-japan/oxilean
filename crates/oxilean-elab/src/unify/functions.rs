@@ -4,7 +4,7 @@
 
 use oxilean_kernel::FVarId;
 use oxilean_kernel::Node;
-use oxilean_kernel::{Expr, Level, LevelView, Name};
+use oxilean_kernel::{Expr, Level, LevelView, Literal, Name};
 use std::collections::HashMap;
 
 use super::types::{
@@ -608,10 +608,47 @@ pub fn apply_meta_assignments(expr: &Expr, assignments: &HashMap<u64, Expr>) -> 
                 expr.clone()
             }
         }
-        Expr::App(f, a) => Expr::App(
-            Node::new(apply_meta_assignments(f, assignments)),
-            Node::new(apply_meta_assignments(a, assignments)),
-        ),
+        Expr::App(f, a) => {
+            // Lean's `instantiateMVars`: an application whose head is an assigned metavariable
+            // is beta-reduced after the head is instantiated (`?p 0` with `?p := fun n => n = n`
+            // becomes `0 = 0`, not `(fun n => n = n) 0`).
+            let mut head: &Expr = f;
+            let mut rev_args: Vec<&Expr> = vec![a];
+            while let Expr::App(g, b) = head {
+                rev_args.push(b);
+                head = g;
+            }
+            let assigned_head = matches!(head, Expr::FVar(fv)
+                if fv.0 >= MVAR_OFFSET && assignments.contains_key(&(fv.0 - MVAR_OFFSET)));
+            if assigned_head {
+                let mut fun = apply_meta_assignments(head, assignments);
+                let mut args = rev_args
+                    .into_iter()
+                    .rev()
+                    .map(|x| apply_meta_assignments(x, assignments))
+                    .collect::<Vec<_>>()
+                    .into_iter();
+                let mut rest = Vec::new();
+                for arg in args.by_ref() {
+                    match fun {
+                        Expr::Lam(_, _, _, body) => fun = oxilean_kernel::instantiate(&body, &arg),
+                        other => {
+                            fun = other;
+                            rest.push(arg);
+                            break;
+                        }
+                    }
+                }
+                rest.extend(args);
+                return rest
+                    .into_iter()
+                    .fold(fun, |acc, x| Expr::App(Node::new(acc), Node::new(x)));
+            }
+            Expr::App(
+                Node::new(apply_meta_assignments(f, assignments)),
+                Node::new(apply_meta_assignments(a, assignments)),
+            )
+        }
         Expr::Lam(bi, name, ty, body) => Expr::Lam(
             *bi,
             name.clone(),
@@ -717,12 +754,19 @@ fn unify_meta_aware_impl(
         (false, false) => unify_rigid_rigid(lhs, rhs, assignments),
     }
 }
-/// Structural decomposition for two rigid terms.
+/// Structural decomposition for two rigid terms. A beta-redex at the head of either side is
+/// reduced first (`(fun x => x) a` is `a`, as Lean's `isDefEq` reduces with `whnfCore`).
 fn unify_rigid_rigid(
     lhs: &Expr,
     rhs: &Expr,
     assignments: &mut HashMap<u64, Expr>,
 ) -> Result<(), UnifyError> {
+    if let Some(l) = head_beta_step(lhs) {
+        return unify_meta_aware_impl(&l, rhs, assignments);
+    }
+    if let Some(r) = head_beta_step(rhs) {
+        return unify_meta_aware_impl(lhs, &r, assignments);
+    }
     match (lhs, rhs) {
         (Expr::Sort(l1), Expr::Sort(l2)) => {
             if l1 == l2 {
@@ -794,7 +838,106 @@ fn unify_rigid_rigid(
                 Err(UnifyError::TypeMismatch(lhs.clone(), rhs.clone()))
             }
         }
+        (Expr::Lit(Literal::Nat(n)), other) | (other, Expr::Lit(Literal::Nat(n))) => {
+            match nat_literal_equation(n, other) {
+                Some((lit, arg)) => unify_meta_aware_impl(&lit, arg, assignments),
+                None if n.is_zero() && is_nat_zero(other) => Ok(()),
+                None => Err(UnifyError::TypeMismatch(lhs.clone(), rhs.clone())),
+            }
+        }
         _ => Err(UnifyError::TypeMismatch(lhs.clone(), rhs.clone())),
+    }
+}
+/// `e` with the beta-redex at its head reduced, when it has one.
+fn head_beta_step(e: &Expr) -> Option<Expr> {
+    let mut args = Vec::new();
+    let mut head = e;
+    while let Expr::App(f, a) = head {
+        args.push(a.as_ref());
+        head = f;
+    }
+    let Expr::Lam(_, _, _, body) = head else {
+        return None;
+    };
+    let first = args.pop()?;
+    let reduced = oxilean_kernel::instantiate(body, first);
+    Some(args.into_iter().rev().fold(reduced, |f, a| {
+        Expr::App(Node::new(f), Node::new(a.clone()))
+    }))
+}
+/// `Nat.zero` itself.
+fn is_nat_zero(e: &Expr) -> bool {
+    matches!(e, Expr::Const(name, _) if *name == Name::str("Nat.zero"))
+}
+/// The literal equations of `Nat` (the kernel's `nat_lit_eq_term`, Lean's
+/// `Expr.toCtorIfLit`, `Lean/Meta/WHNF.lean`): the literal `n + 1` against `Nat.succ t` is
+/// the equation `n = t`, returned as `(Lit n, t)`. `Lit 0` against `Nat.zero` is decided by
+/// [`is_nat_zero`]; `Lit 0` against `Nat.succ _` and `Lit (n + 1)` against `Nat.zero` have no
+/// equation (they differ), nor has a literal against any other term.
+fn nat_literal_equation<'e>(
+    n: &oxilean_kernel::bignat::BigNat,
+    other: &'e Expr,
+) -> Option<(Expr, &'e Expr)> {
+    if n.is_zero() {
+        return None;
+    }
+    match other {
+        Expr::App(f, arg) => match f.as_ref() {
+            Expr::Const(name, _) if *name == Name::str("Nat.succ") => {
+                Some((Expr::Lit(Literal::Nat(n.pred())), arg.as_ref()))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+#[cfg(test)]
+mod nat_literal_tests {
+    use super::*;
+    use crate::unify::*;
+    fn lit(n: u64) -> Expr {
+        Expr::Lit(Literal::nat(n))
+    }
+    fn zero() -> Expr {
+        Expr::Const(Name::str("Nat.zero"), vec![])
+    }
+    fn succ(e: Expr) -> Expr {
+        Expr::App(
+            Node::new(Expr::Const(Name::str("Nat.succ"), vec![])),
+            Node::new(e),
+        )
+    }
+    fn mvar(id: u64) -> Expr {
+        Expr::FVar(FVarId(MVAR_OFFSET + id))
+    }
+    fn unifies(a: &Expr, b: &Expr) -> bool {
+        unify_meta_aware(a, b, &mut HashMap::new()).is_ok()
+    }
+    #[test]
+    fn zero_is_the_literal_zero_both_ways() {
+        assert!(unifies(&lit(0), &zero()));
+        assert!(unifies(&zero(), &lit(0)));
+    }
+    #[test]
+    fn a_successor_is_the_next_literal_both_ways() {
+        assert!(unifies(&lit(1), &succ(zero())));
+        assert!(unifies(&succ(zero()), &lit(1)));
+        assert!(unifies(&lit(2), &succ(succ(zero()))));
+        assert!(unifies(&succ(lit(1)), &lit(2)));
+        assert!(!unifies(&lit(2), &succ(zero())));
+    }
+    #[test]
+    fn zero_and_a_successor_differ() {
+        assert!(!unifies(&lit(0), &succ(mvar(0))));
+        assert!(!unifies(&succ(mvar(0)), &lit(0)));
+        assert!(!unifies(&lit(3), &zero()));
+        assert!(!unifies(&zero(), &lit(3)));
+    }
+    #[test]
+    fn the_equation_solves_a_metavariable() {
+        let mut asgn = HashMap::new();
+        assert!(unify_meta_aware(&lit(5), &succ(mvar(7)), &mut asgn).is_ok());
+        assert_eq!(asgn.get(&7), Some(&lit(4)));
     }
 }
 #[cfg(test)]

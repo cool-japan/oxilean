@@ -1,0 +1,7 @@
+ns=[anonymous] depth=1 opens=[] anon_is_ns=true
+ns=[anonymous] depth=1 opens=[[anonymous]] anon_is_ns=true
+"ok-open-root"
+ns=[anonymous] depth=3 opens=[[anonymous], [anonymous]] anon_is_ns=true
+ns=[anonymous] depth=2 opens=[A, [anonymous]] anon_is_ns=true
+ns=[anonymous] depth=1 opens=[A, [anonymous]] anon_is_ns=true
+r5_open_root exit 0

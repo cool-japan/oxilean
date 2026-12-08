@@ -14,7 +14,9 @@ use oxilean_parse::{Lexer, TokenKind};
 use std::process;
 use std::sync::mpsc;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use super::document_sync::ServerFaults;
+use crate::lsp::infoview::SideChannel;
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Client capabilities parsed from the initialize request.
 #[derive(Clone, Debug, Default)]
@@ -165,7 +167,7 @@ pub struct WorkspaceConfig {
 /// Advanced request dispatcher with session management.
 pub struct RequestDispatcher<'a> {
     /// Reference to the session.
-    session: &'a mut LspSession,
+    pub(super) session: &'a mut LspSession,
 }
 impl<'a> RequestDispatcher<'a> {
     /// Create a new dispatcher.
@@ -176,7 +178,11 @@ impl<'a> RequestDispatcher<'a> {
     pub fn dispatch(&mut self, msg: &JsonRpcMessage) -> DispatchResult {
         let method = match &msg.method {
             Some(m) => m.clone(),
-            None => return DispatchResult::Handled,
+            None => {
+                // A response of the editor to a request of this server.
+                self.handle_response(msg);
+                return DispatchResult::Handled;
+            }
         };
         let params = msg.params.clone().unwrap_or(JsonValue::Null);
         let id = msg.id.clone();
@@ -235,18 +241,29 @@ impl<'a> RequestDispatcher<'a> {
             }
             "textDocument/willSave" => DispatchResult::Handled,
             "textDocument/completion" => {
+                self.request_cursor(&params);
                 let result = self.session.server.handle_completion(&params);
                 respond(id, result)
             }
             "textDocument/hover" => {
-                let result = self.session.server.handle_hover(&params);
+                self.request_cursor(&params);
+                let params = self.term_query_params(&params);
+                let after_state = self.session.faults.hover_goals_after();
+                let result = self.session.server.handle_hover_with(&params, after_state);
+                respond(id, result)
+            }
+            "textDocument/documentHighlight" => {
+                self.request_cursor(&params);
+                let result = self.handle_document_highlight(&params);
                 respond(id, result)
             }
             "textDocument/definition" => {
+                let params = self.term_query_params(&params);
                 let result = self.session.server.handle_goto_definition(&params);
                 respond(id, result)
             }
             "textDocument/references" => {
+                let params = self.term_query_params(&params);
                 let result = self.session.server.handle_references(&params);
                 respond(id, result)
             }
@@ -263,6 +280,7 @@ impl<'a> RequestDispatcher<'a> {
                 respond(id, result)
             }
             "textDocument/codeAction" => {
+                self.request_cursor(&params);
                 let result = self.session.server.handle_code_action(&params);
                 respond(id, result)
             }
@@ -290,13 +308,19 @@ impl<'a> RequestDispatcher<'a> {
                 let result = self.handle_workspace_symbol(&params);
                 respond(id, result)
             }
-            "oxilean/goalState" => {
-                let result = self.handle_goal_state(&params);
+            "oxilean/plainGoal" => {
+                self.request_cursor(&params);
+                let result = self.handle_plain_goal(&params);
                 respond(id, result)
             }
-            "oxilean/proofTree" => {
-                let result = self.handle_proof_tree(&params);
+            "oxilean/tacticState" => {
+                self.request_cursor(&params);
+                let result = self.handle_tactic_state(&params);
                 respond(id, result)
+            }
+            "oxilean/cursorMoved" => {
+                self.handle_cursor_moved(&params);
+                DispatchResult::Handled
             }
             "$/cancelRequest" => {
                 self.handle_cancel_request(&params);
@@ -332,14 +356,45 @@ impl<'a> RequestDispatcher<'a> {
                 }
             }
         }
-        let capabilities = ServerCapabilities::oxilean_defaults();
-        let result = InitializeResult {
-            capabilities,
-            server_name: "oxilean-lsp".to_string(),
-            server_version: "0.2.0".to_string(),
-        };
-        self.session.server.initialized = true;
-        respond(id, result.to_json())
+        self.session.show_document_support = params
+            .get("capabilities")
+            .and_then(|c| c.get("window"))
+            .and_then(|w| w.get("showDocument"))
+            .and_then(|s| s.get("support"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let folders = editor_workspace_folders(&self.session.workspace_config);
+        let mut published = None;
+        let mut fallback = None;
+        if let Some(side) = self.session.side_channel.as_mut() {
+            let editor = params
+                .get("clientInfo")
+                .and_then(|c| c.get("name"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            side.set_editor(editor);
+            published = Some(side.publish(folders));
+            fallback = side.fallback_notice();
+        }
+        if let Some(notice) = fallback {
+            // Sent after the `initialize` response (notifications are written after it).
+            self.session.queue_notification(
+                "window/showMessage",
+                JsonValue::Object(vec![
+                    ("type".to_string(), JsonValue::Number(2.0)),
+                    ("message".to_string(), JsonValue::String(notice)),
+                ]),
+            );
+        }
+        match published {
+            Some(Ok(path)) => self
+                .session
+                .log(format!("infoview discovery record {}", path.display())),
+            Some(Err(e)) => eprintln!("oxilean lsp: infoview discovery record not written: {e}"),
+            None => {}
+        }
+        let result = self.session.server.handle_initialize(params);
+        respond(id, result)
     }
     /// Handle the shutdown request.
     fn handle_shutdown(&mut self, id: Option<JsonValue>) -> DispatchResult {
@@ -347,169 +402,19 @@ impl<'a> RequestDispatcher<'a> {
         self.session.server.shutdown_requested = true;
         respond(id, JsonValue::Null)
     }
-    /// Handle textDocument/didOpen.
-    fn handle_did_open(&mut self, params: &JsonValue) {
-        self.session.server.handle_text_document_did_open(params);
-        if let Some(uri) = params
-            .get("textDocument")
-            .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str())
-        {
-            let diagnostics = self.session.server.validate_document(uri);
-            self.session.publish_diagnostics(uri, diagnostics, None);
-        }
-    }
-    /// Handle textDocument/didChange.
-    fn handle_did_change(&mut self, params: &JsonValue) {
-        let uri = params
-            .get("textDocument")
-            .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str())
-            .map(String::from);
-        let version = params
-            .get("textDocument")
-            .and_then(|td| td.get("version"))
-            .and_then(|v| v.as_i64());
-        if let Some(changes) = params.get("contentChanges").and_then(|v| v.as_array()) {
-            if let Some(ref uri_str) = uri {
-                for change in changes {
-                    if let Some(range_val) = change.get("range") {
-                        if let (Ok(range), Some(text)) = (
-                            Range::from_json(range_val),
-                            change.get("text").and_then(|v| v.as_str()),
-                        ) {
-                            self.apply_incremental_change(uri_str, &range, text);
-                        }
-                    } else if let Some(text) = change.get("text").and_then(|v| v.as_str()) {
-                        if let Some(ver) = version {
-                            self.session
-                                .server
-                                .document_store
-                                .update_document(uri_str, ver, text);
-                            self.session.server.cache.invalidate(uri_str);
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(uri_str) = uri {
-            let diagnostics = self.session.server.validate_document(&uri_str);
-            self.session
-                .publish_diagnostics(&uri_str, diagnostics, version);
-        }
-    }
-    /// Apply an incremental text change to a document.
-    ///
-    /// Converts LSP Range (UTF-16 code units, 0-indexed) to byte offsets, then
-    /// splices the new text into the document content. Handles out-of-range
-    /// positions gracefully without panicking.
-    ///
-    /// After updating the content string, this function computes a char-index
-    /// [`TextChange`] from the pre-edit content and triggers an incremental
-    /// re-lex via [`analyze_document_incremental`], updating `doc.cached_tokens`.
-    /// This avoids a full O(n) tokenize of the entire document on every keystroke.
-    fn apply_incremental_change(&mut self, uri: &str, range: &Range, new_text: &str) {
-        // --- Step 1: compute new content + char-index TextChange ---------------
-        // We need the old content to compute char offsets *before* applying the
-        // edit, so clone it here.
-        let (new_content, text_change, new_version) = {
-            let doc = match self.session.server.document_store.get_document(uri) {
-                Some(d) => d,
-                None => return,
-            };
-            let old_content = doc.content.as_str();
-            let content_len = old_content.len();
-
-            // Byte offsets (for splicing the UTF-8 string)
-            let start_byte = doc
-                .position_to_offset(&range.start)
-                .unwrap_or(0)
-                .min(content_len);
-            let end_byte = doc
-                .position_to_offset(&range.end)
-                .unwrap_or(content_len)
-                .min(content_len)
-                .max(start_byte);
-
-            // Char-index offsets (for the incremental re-lex)
-            // Convert byte offset to number of Unicode scalar values that precede it.
-            let start_char = old_content[..start_byte].chars().count();
-            let end_char = old_content[..end_byte].chars().count();
-
-            // Build the new content string
-            let delete_len = end_byte - start_byte;
-            let mut nc =
-                String::with_capacity(content_len.saturating_sub(delete_len) + new_text.len());
-            nc.push_str(&old_content[..start_byte]);
-            nc.push_str(new_text);
-            nc.push_str(&old_content[end_byte..]);
-
-            let tc = TextChange::new(start_char, end_char, new_text);
-            let nv = doc.version + 1;
-            (nc, tc, nv)
-        };
-
-        // --- Step 2: write the new content into the document store -------------
-        // `update_document` clears `cached_tokens`, so we must save/restore them
-        // (or perform the incremental re-lex before updating).  We use a two-step
-        // approach: take the old cached tokens, update the document (content +
-        // line_offsets), then re-attach the tokens and run the incremental re-lex.
-        let old_cached_tokens = self
-            .session
-            .server
-            .document_store
-            .get_document(uri)
-            .map(|d| d.cached_tokens.clone())
-            .unwrap_or_default();
-
-        self.session
-            .server
-            .document_store
-            .update_document(uri, new_version, new_content);
-
-        // Restore the old tokens so analyze_document_incremental has a baseline.
-        if let Some(doc) = self.session.server.document_store.get_document_mut(uri) {
-            doc.cached_tokens = old_cached_tokens;
-        }
-
-        // --- Step 3: incremental re-lex ----------------------------------------
-        if let Some(doc) = self.session.server.document_store.get_document_mut(uri) {
-            let env = &self.session.server.env;
-            let _ = analyze_document_incremental(doc, &text_change, env);
-        }
-
-        self.session.server.cache.invalidate(uri);
-    }
-    /// Handle textDocument/didClose.
-    fn handle_did_close(&mut self, params: &JsonValue) {
-        self.session.server.handle_text_document_did_close(params);
-    }
-    /// Handle textDocument/didSave.
-    fn handle_did_save(&mut self, params: &JsonValue) {
-        if !self.session.workspace_config.check_on_save {
-            return;
-        }
-        if let Some(uri) = params
-            .get("textDocument")
-            .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str())
-        {
-            let diagnostics = self.session.server.validate_document(uri);
-            self.session.publish_diagnostics(uri, diagnostics, None);
-            let dependents = self.session.dependency_graph.get_dependents(uri);
-            for dep_uri in dependents {
-                let dep_diags = self.session.server.validate_document(&dep_uri);
-                self.session.publish_diagnostics(&dep_uri, dep_diags, None);
-            }
-        }
-    }
     /// Handle workspace/didChangeConfiguration.
     fn handle_did_change_configuration(&mut self, params: &JsonValue) {
         if let Some(settings) = params.get("settings") {
             if let Some(oxilean) = settings.get("oxilean") {
-                if let Some(max_diag) = oxilean.get("maxDiagnostics").and_then(|v| v.as_i64()) {
-                    self.session.workspace_config.max_diagnostics_per_file = max_diag as usize;
-                    self.session.server.config.max_diagnostics = max_diag as usize;
+                // A zero, negative or fractional setting is refused; the value in force stays.
+                if let Some(max_diag) = oxilean
+                    .get("maxDiagnostics")
+                    .and_then(|v| v.as_i64())
+                    .filter(|n| *n >= 1)
+                    .and_then(|n| usize::try_from(n).ok())
+                {
+                    self.session.workspace_config.max_diagnostics_per_file = max_diag;
+                    self.session.server.config.max_diagnostics = max_diag;
                 }
                 if let Some(check_on_save) = oxilean.get("checkOnSave").and_then(|v| v.as_bool()) {
                     self.session.workspace_config.check_on_save = check_on_save;
@@ -544,7 +449,7 @@ impl<'a> RequestDispatcher<'a> {
                     if query.is_empty() || def.name.contains(query) {
                         symbols.push(
                             SymbolInformation {
-                                name: def.name.clone(),
+                                name: oxilean_parse::lean_name::to_lean_string(&def.name),
                                 kind: def.kind,
                                 location: Location::new(uri.as_str(), def.range.clone()),
                             }
@@ -566,7 +471,7 @@ impl<'a> RequestDispatcher<'a> {
                 };
                 symbols.push(
                     SymbolInformation {
-                        name: name_str,
+                        name: oxilean_parse::lean_name::to_lean_string(&name_str),
                         kind,
                         location: Location::new(
                             "kernel://environment",
@@ -584,6 +489,9 @@ impl<'a> RequestDispatcher<'a> {
     }
     /// Handle semantic tokens full request.
     fn handle_semantic_tokens_full(&self, params: &JsonValue) -> JsonValue {
+        if !self.session.workspace_config.semantic_tokens_enabled {
+            return JsonValue::Object(vec![("data".to_string(), JsonValue::Array(Vec::new()))]);
+        }
         let uri = params
             .get("textDocument")
             .and_then(|td| td.get("uri"))
@@ -604,6 +512,9 @@ impl<'a> RequestDispatcher<'a> {
     /// Computes full semantic tokens for the document, then filters to those
     /// within the requested range, re-encoding in delta format.
     fn handle_semantic_tokens_range(&self, params: &JsonValue) -> JsonValue {
+        if !self.session.workspace_config.semantic_tokens_enabled {
+            return JsonValue::Object(vec![("data".to_string(), JsonValue::Array(Vec::new()))]);
+        }
         let uri = params
             .get("textDocument")
             .and_then(|td| td.get("uri"))
@@ -630,16 +541,22 @@ impl<'a> RequestDispatcher<'a> {
         }
         JsonValue::Object(vec![("data".to_string(), JsonValue::Array(Vec::new()))])
     }
-    /// Handle inlay hints request.
-    fn handle_inlay_hints(&self, params: &JsonValue) -> JsonValue {
+    /// Handle inlay hints request: the elaborated type after the name of every declaration
+    /// written without one (from the document's elaboration), when inlay hints are enabled.
+    fn handle_inlay_hints(&mut self, params: &JsonValue) -> JsonValue {
+        if !self.session.workspace_config.inlay_hints_enabled {
+            return JsonValue::Array(Vec::new());
+        }
         let uri = params
             .get("textDocument")
             .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str());
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
         if let Some(uri) = uri {
-            if let Some(doc) = self.session.server.document_store.get_document(uri) {
-                let hints = compute_inlay_hints(doc, &self.session.server.env);
-                return JsonValue::Array(hints);
+            self.ensure_fresh(&uri);
+            if let Some(session) = self.session.server.elaboration(&uri) {
+                let range = params.get("range").and_then(|r| Range::from_json(r).ok());
+                return JsonValue::Array(compute_inlay_hints(session.file(), range.as_ref()));
             }
         }
         JsonValue::Array(Vec::new())
@@ -650,35 +567,6 @@ impl<'a> RequestDispatcher<'a> {
             let id_str = format_json_value(id);
             self.session.pending_requests.remove(&id_str);
         }
-    }
-    /// Handle custom oxilean/goalState request.
-    fn handle_goal_state(&self, params: &JsonValue) -> JsonValue {
-        let uri = params
-            .get("textDocument")
-            .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str());
-        let position = params
-            .get("position")
-            .and_then(|p| Position::from_json(p).ok());
-        if let (Some(uri), Some(pos)) = (uri, position) {
-            if let Some(doc) = self.session.server.document_store.get_document(uri) {
-                return compute_goal_state(doc, &pos, &self.session.server.env);
-            }
-        }
-        JsonValue::Null
-    }
-    /// Handle custom oxilean/proofTree request.
-    fn handle_proof_tree(&self, params: &JsonValue) -> JsonValue {
-        let uri = params
-            .get("textDocument")
-            .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str());
-        if let Some(uri) = uri {
-            if let Some(doc) = self.session.server.document_store.get_document(uri) {
-                return compute_proof_tree(doc, &self.session.server.env);
-            }
-        }
-        JsonValue::Null
     }
 }
 /// Negotiates capabilities between client and server.
@@ -1264,6 +1152,21 @@ pub struct LspSession {
     pub dependency_graph: DependencyGraph,
     /// Request counter for generating unique IDs.
     request_counter: u64,
+    /// Documents whose text changed since their last elaboration (elaborated, and their
+    /// diagnostics published, when the dispatcher flushes or a request needs them).
+    pub pending_elaboration: BTreeSet<String>,
+    /// The infoview side channel, when it runs.
+    pub side_channel: Option<SideChannel>,
+    /// Planted faults (gate tests only).
+    pub faults: ServerFaults,
+    /// Whether the editor declared `window.showDocument.support`.
+    pub show_document_support: bool,
+    /// The pending `window/showDocument` requests.
+    pub show_documents: super::show_document::ShowDocuments,
+    /// Log to stderr too (`--verbose`).
+    pub verbose: bool,
+    /// The last lines of the log (see [`LspSession::log`]).
+    pub log_lines: Vec<String>,
 }
 impl LspSession {
     /// Create a new session.
@@ -1278,6 +1181,13 @@ impl LspSession {
             notification_queue: Vec::new(),
             dependency_graph: DependencyGraph::new(),
             request_counter: 0,
+            pending_elaboration: BTreeSet::new(),
+            side_channel: None,
+            faults: ServerFaults::default(),
+            show_document_support: false,
+            show_documents: Default::default(),
+            verbose: false,
+            log_lines: Vec::new(),
         }
     }
     /// Create with custom configuration.
@@ -1292,6 +1202,13 @@ impl LspSession {
             notification_queue: Vec::new(),
             dependency_graph: DependencyGraph::new(),
             request_counter: 0,
+            pending_elaboration: BTreeSet::new(),
+            side_channel: None,
+            faults: ServerFaults::default(),
+            show_document_support: false,
+            show_documents: Default::default(),
+            verbose: false,
+            log_lines: Vec::new(),
         }
     }
     /// Generate a unique request ID.
@@ -1312,6 +1229,13 @@ impl LspSession {
         self.notification_queue
             .push(JsonRpcMessage::notification(method, params));
     }
+    /// Queue a request to the client; its response is ignored (`window/showDocument` goes
+    /// through [`super::show_document`], which matches the answer).
+    pub fn queue_request(&mut self, method: &str, params: JsonValue) {
+        let id = self.next_request_id();
+        self.notification_queue
+            .push(JsonRpcMessage::request(id, method, params));
+    }
     /// Queue a diagnostics notification for a document.
     pub fn publish_diagnostics(
         &mut self,
@@ -1326,6 +1250,38 @@ impl LspSession {
         };
         self.queue_notification("textDocument/publishDiagnostics", params.to_json());
     }
+}
+/// The editor's workspace folders as file URIs: `workspaceFolders`, else `rootUri`, else
+/// `rootPath` (empty when the editor named none).
+pub fn editor_workspace_folders(config: &WorkspaceConfig) -> Vec<String> {
+    if !config.workspace_folders.is_empty() {
+        return config
+            .workspace_folders
+            .iter()
+            .map(|f| f.uri.clone())
+            .collect();
+    }
+    if let Some(uri) = &config.root_uri {
+        return vec![uri.clone()];
+    }
+    config
+        .root_path
+        .as_deref()
+        .map(|p| vec![path_to_file_uri(p)])
+        .unwrap_or_default()
+}
+
+/// A local path as a `file://` URI (bytes outside the unreserved set percent-encoded).
+pub fn path_to_file_uri(path: &str) -> String {
+    let mut out = String::from("file://");
+    for b in path.bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 /// Tracks dependencies between files for incremental checking.
 #[derive(Clone, Debug, Default)]

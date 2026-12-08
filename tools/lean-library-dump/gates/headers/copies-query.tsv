@@ -1,0 +1,13 @@
+# The constants realized in several modules whose served form the loader test
+# (crates/oxilean-library/tests/full_init.rs) checks per header: header name, constant.
+# expected_copies.py turns this list into expected-copies.tsv from the probe's output.
+by-cases	ite.congr_simp
+ne-zero	ite.congr_simp
+forward-pattern	String.Slice.Pattern.Internal.memcmpSlice.congr_simp
+string-slice	String.Slice.Pattern.Internal.memcmpSlice.congr_simp
+copies-takedrop-impl	List.take.eq_def
+copies-impl-takedrop	List.take.eq_def
+copies-slice	Std.Slice.size.eq_1
+module-init	Std.Slice.size.eq_1
+module-init	List.take.eq_def
+module-init	List.takeWhile.eq_def

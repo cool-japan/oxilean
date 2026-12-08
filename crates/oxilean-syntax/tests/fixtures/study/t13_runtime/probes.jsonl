@@ -1,0 +1,49 @@
+{"msg":0,"cmd":7,"class":"diagnostic","severity":"error"}
+{"msg":1,"cmd":8,"class":"syn"}
+{"msg":2,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"@lo 1","ok":"(«term@lo_» \"@lo\" (num \"1\"))"}
+{"msg":3,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"f @lo 1","fail":{"line":1,"col":2,"byte":2,"msg":"expected end of input"}}
+{"msg":4,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"f (@lo 1)","ok":"(Lean.Parser.Term.app f [(Lean.Parser.Term.paren (Lean.Parser.Term.hygienicLParen \"(\" (hygieneInfo [anonymous])) («term@lo_» \"@lo\" (num \"1\")) \")\")])"}
+{"msg":5,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"@lo 1 + 2","fail":{"line":1,"col":6,"byte":6,"msg":"expected end of input"}}
+{"msg":6,"cmd":9,"class":"parse","harness":"runCat","cat":"term","input":"1 + @lo 2","fail":{"line":1,"col":4,"byte":4,"msg":"unexpected token at this precedence level; consider parenthesizing the term"}}
+{"msg":7,"cmd":10,"class":"syn"}
+{"msg":8,"cmd":11,"class":"syn"}
+{"msg":9,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@lm 1","ok":"(«term@lm_» \"@lm\" (num \"1\"))"}
+{"msg":10,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@lm 1 ! 2","ok":"(«term@lm_!_» \"@lm\" (num \"1\") \"!\" (num \"2\"))"}
+{"msg":11,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@lm 1 ! x","fail":{"line":1,"col":8,"byte":8,"msg":"expected numeral"}}
+{"msg":12,"cmd":12,"class":"parse","harness":"runCat","cat":"term","input":"@lm 1 !","fail":{"line":1,"col":7,"byte":7,"msg":"unexpected end of input; expected numeral"}}
+{"msg":13,"cmd":13,"class":"syn"}
+{"msg":14,"cmd":14,"class":"syn"}
+{"msg":15,"cmd":15,"class":"syn"}
+{"msg":16,"cmd":16,"class":"parse","harness":"runCat","cat":"term","input":"@lb\nzz","fail":{"line":2,"col":0,"byte":4,"msg":"expected line break"}}
+{"msg":17,"cmd":16,"class":"parse","harness":"runCat","cat":"term","input":"@lb 1\nzz","ok":"(«term@lb___» \"@lb\" [(num \"1\")] zz)"}
+{"msg":18,"cmd":16,"class":"parse","harness":"runCat","cat":"term","input":"@lc\nzz","ok":"(«term@lc__» \"@lc\" zz)"}
+{"msg":19,"cmd":16,"class":"parse","harness":"runCat","cat":"term","input":"@lc zz","fail":{"line":1,"col":4,"byte":4,"msg":"expected line break"}}
+{"msg":20,"cmd":16,"class":"parse","harness":"runCat","cat":"term","input":"@ld zz","ok":"(«term@ld___» \"@ld\" [] zz)"}
+{"msg":21,"cmd":16,"class":"parse","harness":"runCat","cat":"term","input":"@ld 1 zz","ok":"(«term@ld___» \"@ld\" [(num \"1\")] zz)"}
+{"msg":22,"cmd":16,"class":"parse","harness":"runCat","cat":"term","input":"@ldzz","fail":{"line":1,"col":3,"byte":3,"msg":"expected space before"}}
+{"msg":23,"cmd":17,"class":"syn"}
+{"msg":24,"cmd":18,"class":"parse","harness":"runCat","cat":"term","input":"@αβγ 1\n      5","ok":"(«term@αβγ___» \"@αβγ\" (num \"1\") [(num \"5\")])"}
+{"msg":25,"cmd":18,"class":"parse","harness":"runCat","cat":"term","input":"@αβγ 1\n     5","fail":{"line":2,"col":5,"byte":15,"msg":"expected end of input"}}
+{"msg":26,"cmd":18,"class":"parse","harness":"runCat","cat":"term","input":"@αβγ 1 2 3","ok":"(«term@αβγ___» \"@αβγ\" (num \"1\") [(num \"2\") (num \"3\")])"}
+{"msg":27,"cmd":19,"class":"syn"}
+{"msg":28,"cmd":20,"class":"syn"}
+{"msg":29,"cmd":21,"class":"parse","harness":"runCat","cat":"term","input":"@cp 1","fail":{"line":1,"col":4,"byte":4,"msg":"expected checkColGt"}}
+{"msg":30,"cmd":21,"class":"parse","harness":"runCat","cat":"term","input":"@cg\n1","ok":"(«term@cg__» \"@cg\" (num \"1\"))"}
+{"msg":31,"cmd":21,"class":"parse","harness":"runCat","cat":"term","input":"@cg 1","ok":"(«term@cg__» \"@cg\" (num \"1\"))"}
+{"msg":32,"cmd":22,"class":"syn"}
+{"msg":33,"cmd":23,"class":"syn"}
+{"msg":34,"cmd":24,"class":"parse","harness":"runCat","cat":"term","input":"@sb 1 @s1 @x","ok":"(«term@sb_@s1@s1@s2@s1@x» \"@sb\" [(num \"1\")] [\"@s1\" \"@x\"])"}
+{"msg":35,"cmd":24,"class":"parse","harness":"runCat","cat":"term","input":"@sb 1 @s1 @s2 2","ok":"(«term@sb_@s1@s1@s2@s1@x» \"@sb\" [(num \"1\") (group \"@s1\" \"@s2\") (num \"2\")] [])"}
+{"msg":36,"cmd":24,"class":"parse","harness":"runCat","cat":"term","input":"@sb 1","ok":"(«term@sb_@s1@s1@s2@s1@x» \"@sb\" [(num \"1\")] [])"}
+{"msg":37,"cmd":24,"class":"parse","harness":"runCat","cat":"term","input":"@sm @s1 @x","fail":{"line":1,"col":8,"byte":8,"msg":"expected '@s2'"}}
+{"msg":38,"cmd":24,"class":"parse","harness":"runCat","cat":"term","input":"@sm @s1 @s2 @s1 @x","fail":{"line":1,"col":16,"byte":16,"msg":"expected '@s2'"}}
+{"msg":39,"cmd":25,"class":"syn"}
+{"msg":40,"cmd":26,"class":"syn"}
+{"msg":41,"cmd":27,"class":"parse","harness":"runCat","cat":"term","input":"@fw do 1","fail":{"line":1,"col":4,"byte":4,"msg":"expected forbidden token"}}
+{"msg":42,"cmd":27,"class":"parse","harness":"runCat","cat":"term","input":"@fz do 1","ok":"(«term@fzDo_» \"@fz\" (Lean.Parser.Term.do \"do\" (Lean.Parser.Term.doSeqIndent [(Lean.Parser.Term.doSeqItem (Lean.Parser.Term.doExpr (num \"1\")) [])])))"}
+{"msg":43,"cmd":27,"class":"parse","harness":"runCat","cat":"term","input":"@fw x","ok":"(«term@fw_» \"@fw\" x)"}
+{"msg":44,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"%%sco 1","fail":{"line":1,"col":0,"byte":0,"msg":"expected term"}}
+{"msg":45,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"open W7S in %%sco 1","ok":"(Lean.Parser.Term.open \"open\" (Lean.Parser.Command.openSimple [W7S]) \"in\" (W7S.«term%%sco_» \"%%sco\" (num \"1\")))"}
+{"msg":46,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"open W7S (foo) in %%sco 1","fail":{"line":1,"col":18,"byte":18,"msg":"expected term"}}
+{"msg":47,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"open scoped W7S in %%sco 1","ok":"(Lean.Parser.Term.open \"open\" (Lean.Parser.Command.openScoped \"scoped\" [W7S]) \"in\" (W7S.«term%%sco_» \"%%sco\" (num \"1\")))"}
+{"msg":48,"cmd":32,"class":"parse","harness":"runCat","cat":"term","input":"open W7S hiding foo in %%sco 1","fail":{"line":1,"col":23,"byte":23,"msg":"expected term"}}

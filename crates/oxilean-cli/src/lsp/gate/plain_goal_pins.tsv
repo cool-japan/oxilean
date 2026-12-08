@@ -1,0 +1,388 @@
+# The pinned classes of plain_goal_tests.rs: plainGoal at every position of every step fixture
+# against real Lean. Columns: fixture, declaration, kind (equal / differ / lean_only / oxi_only),
+# cause (read from OxiLean's state at the position), count, note (required for oxi_only and for
+# every difference before any unsupported or failed step: what the class is).
+# Measured 2026-12-07 (tui-r2-server) over 63 fixtures: equal 11572, differ 686, lean_only 1213,
+# oxi_only 68. Positions where neither shows goals are not counted. Exact pins: a change in either direction fails.
+# Re-measured 2026-12-07 (tui-r3-parse, the r3_ fixtures added) over 70 fixtures: equal 12084, differ 741,
+# lean_only 1376, oxi_only 68; no class of the earlier fixtures moved.
+# Re-measured 2026-12-07 (tui-r3-parse2, five more r3_ fixtures) over 75 fixtures: equal 12309, differ 741,
+# lean_only 1386, oxi_only 68; no class of the earlier fixtures moved.
+# Re-measured 2026-12-07 (tui-r3-fix1, steps 1-3 of the verdict design; the r3e_ fixtures added) over 91
+# fixtures (77 with goals): equal 13932, differ 940, lean_only 1396, oxi_only 85. No class of the earlier fixtures
+# moved (s08 try_then stays equal: its `try contradiction` fails with a certificate, which `try` catches).
+# With r3e_duplicate_name (92 fixtures, a name declared again: no goals anywhere, as in Lean) the figures are unchanged.
+# Re-measured 2026-12-07 (tui-r3-fix2: steps 4-6 of the verdict design, the r3f_ class fixtures added) over 107
+# fixtures: equal 14494, differ 1044, lean_only 1396, oxi_only 85. Step 5 (D2, the zero case is `0`) moved 80 positions
+# of r3e_d2_numerals from differ to equal; the r3f_ fixtures add 482 equal and 184 differ positions (the successor
+# case `m + 1` / `m.succ`, or after a named unsupported or failed step). No other class moved.
+# Re-measured 2026-12-07 (tui-r3-fix3: steps 7 and 8, the r3g_ class fixtures added) over 112 fixtures: the
+# r3g_ fixtures add 570 equal and 23 differ positions (r3g_specialize sp3: Lean elides a proof inside a type as `⋯`,
+# `pp.proofs`). No class of an earlier fixture moved.
+# Re-measured 2026-12-07 (tui-r3-parse3: S2-02, S2-03, S2-09; the r3h_ class fixtures added) over 121 fixtures:
+# v10_unterminated_string also_fine is read since S2-03 (the unterminated string before it no longer swallows the
+# file): its 20 positions moved from lean_only to equal. The r3h_ fixtures add one class: r3h_lit_tactic t_str
+# (24 lean_only positions, an unterminated string inside its tactic block: Lean keeps the partial command).
+# No other class moved.
+# Re-measured 2026-12-08 (tui-r3-fix4: R4-S1, S2-01, S2-04 to S2-08; the r3i_ class fixtures added) over 128
+# fixtures: equal 14085, differ 475, lean_only 3445, oxi_only 14 (before: 15084, 1067, 1400, 85 over 121 fixtures).
+# S2-04 (the orchestrator's decision): after a step OxiLean did not run, or that failed, and on the later steps of the
+# block it stopped, plainGoal answers no goals, where Lean, recovering from the error, shows the goals from before the
+# step. So every class "after the unsupported step" / "after the failed step" of kind differ became lean_only (592
+# positions), 1343 equal positions there became lean_only, and 71 oxi_only positions there are now counted nowhere
+# (neither shows goals: gk01 k_absurd, k_trans, v07 unknown_name, whose deferred note on Lean's parse error no longer
+# applies to a counted position). No class before any unsupported or failed step moved. S2-07: the paren of
+# `repeat (constructor; exact hp)` selects as Lean's tacticSeq1Indented inside it does, so r3i_repeat_runs rr1 is
+# equal at every position. The r3i_ fixtures add 359 equal and 95 lean_only positions (all after a stopped step).
+# The last part of a failed `intro` (its one part `intro h`, where it stopped) is marked too: its goals after are the
+# failed step's, so 15 more positions inside a failed `intro` moved from equal to lean_only (p02 t_intro_extra 7,
+# r3e_d1b_blame_wrong w16 8); the figures above include them.
+# Re-measured 2026-12-08 (tui-r3-release: the release fixer of round 3; the r3j_ class fixtures added) over 130
+# fixtures: equal 14357, differ 425, lean_only 3571, oxi_only 13. Where the cursor selects several runs of a step and one
+# failed (`all_goals exact hp` on three goals), the answer was "no goals" (the empty goal list of the runs that
+# closed their goals): a false success, pinned as `differ` after the failed step (gk10 t1, p1 t1, r3f rp2, v03
+# all_goals_fail, repeat_constructor: 50 positions). plainGoal now answers null there, as the protocol crate's cursor
+# decides (the goals at a failed run are not known); those positions moved to lean_only. A `by` cut by a comment that
+# never ends is not elaborated and selects nothing (r3e_cut_by_body: its one oxi_only position is now counted
+# nowhere, as in Lean). An answer of "no goals" where Lean shows goals is a class of its own that can never be
+# pinned (FALSE_NO_GOALS in plain_goal_tests.rs). The r3j_ fixtures add 272 equal and 76 lean_only positions (all
+# at or after a failed step). No other class moved.
+# Re-measured 2026-12-08 (tui-r3-release, all_goals keeps the goals of its last run on an abort, fixture
+# r3j_aborted_runs added): 91 fixtures with goals, equal 14725, differ 425, lean_only 4103, oxi_only 13. The new
+# fixture adds 368 equal and 532 lean_only positions, every lean_only one at or after a failed step (no goal is
+# shown there, S2-04); fr6's cause is now named after its failed step `intro` (the run that failed inside
+# all_goals) instead of the block. No other class moved.
+gk01_legacy	*	equal	-	212	
+gk01_legacy	k_absurd	lean_only	after the unsupported step `absurd`	6	
+gk01_legacy	k_and_comm	lean_only	after the unsupported step `simp`	9	
+gk01_legacy	k_change	lean_only	after the unsupported step `change`	20	
+gk01_legacy	k_clear	lean_only	after the unsupported step `clear`	20	
+gk01_legacy	k_congr	lean_only	after the unsupported step `congr`	6	
+gk01_legacy	k_decide	lean_only	after the unsupported step `decide`	7	
+gk01_legacy	k_done	lean_only	after the unsupported step `done`	5	
+gk01_legacy	k_exact_q	lean_only	after the unsupported step `exact?`	7	
+gk01_legacy	k_exfalso	lean_only	after the failed step `exact`	9	
+gk01_legacy	k_ext	lean_only	after the unsupported step `ext`	14	
+gk01_legacy	k_funext	lean_only	after the unsupported step `funext`	21	
+gk01_legacy	k_grind	lean_only	after the unsupported step `grind`	6	
+gk01_legacy	k_native	lean_only	after the unsupported step `native_decide`	14	
+gk01_legacy	k_omega	lean_only	after the unsupported step `omega`	6	
+gk01_legacy	k_or_false	lean_only	after the unsupported step `simpa`	13	
+gk01_legacy	k_revert	lean_only	after the unsupported step `revert`	30	
+gk01_legacy	k_simp_all	lean_only	after the unsupported step `simp_all`	9	
+gk01_legacy	k_simp_at	lean_only	after the unsupported step `simp`	21	
+gk01_legacy	k_simp_none	lean_only	after the unsupported step `simp`	5	
+gk01_legacy	k_split	lean_only	after the unsupported step `split`	6	
+gk01_legacy	k_subst	lean_only	after the unsupported step `subst`	19	
+gk01_legacy	k_symm	lean_only	after the unsupported step `symm`	15	
+gk01_legacy	k_trans	lean_only	after the unsupported step `trans`	5	
+gk02_user	*	equal	-	602	
+gk02_user	nat_cases	differ	before any unsupported or failed step	20	gatekeeper deferred entry 4 (goal text where notation is missing: `n✝.succ` for `n✝ + 1`): Lean's `cases`/`induction` on Nat use the `@[induction_eliminator]` with `n + 1`, which needs the core's `+`; OxiLean shows `m.succ`
+gk03_env	*	equal	-	460	
+gk03_env	n1	differ	before any unsupported or failed step	15	gatekeeper deferred entry 4 (goal text where notation is missing: `n✝.succ` for `n✝ + 1`): Lean's `cases`/`induction` on Nat use the `@[induction_eliminator]` with `n + 1`, which needs the core's `+`; OxiLean shows `m.succ`
+gk03_env	n2	differ	before any unsupported or failed step	16	gatekeeper deferred entry 4 (goal text where notation is missing: `n✝.succ` for `n✝ + 1`): Lean's `cases`/`induction` on Nat use the `@[induction_eliminator]` with `n + 1`, which needs the core's `+`; OxiLean shows `m.succ`
+gk03_env	o1	lean_only	untraced (unsupported): not_reached_by_elaborator	30	
+gk03_env	pr	differ	before any unsupported or failed step	10	gatekeeper deferred entries 0 (Lean's pretty printer) and 4 (notation missing): Lean prints `(a, b)`, OxiLean `Prod.mk a b`
+gk03_env	u1	differ	before any unsupported or failed step	16	gatekeeper deferred entries 0 (Lean's pretty printer) and 4 (notation missing): Lean prints `()` and `PUnit.unit`, OxiLean `Unit.unit`
+gk04_syntax	*	equal	-	378	
+gk05_state	*	equal	-	487	
+gk05_state	k_simp_at	lean_only	after the unsupported step `simp`	35	
+gk05_state	k_subst	lean_only	after the unsupported step `subst`	33	
+gk05_state	nat_cases	differ	before any unsupported or failed step	33	gatekeeper deferred entry 4 (goal text where notation is missing: `n✝.succ` for `n✝ + 1`): Lean's `cases`/`induction` on Nat use the `@[induction_eliminator]` with `n + 1`, which needs the core's `+`; OxiLean shows `m.succ`
+gk05_state	pr	differ	before any unsupported or failed step	24	gatekeeper deferred entries 0 (Lean's pretty printer) and 4 (notation missing): Lean prints `(a, b)`, OxiLean `Prod.mk a b`
+gk05_state	u1	differ	before any unsupported or failed step	30	gatekeeper deferred entries 0 (Lean's pretty printer) and 4 (notation missing): Lean prints `()` and `PUnit.unit`, OxiLean `Unit.unit`
+gk09_orelse	*	equal	-	39	
+gk09_orelse	o1	lean_only	after the unsupported step `fail`	4	
+gk09_orelse	o3	lean_only	after the failed step `exact`	22	
+gk10_combinators	*	equal	-	277	
+gk10_combinators	t1	lean_only	after the failed step `by`	12	
+gk10_combinators	t2	lean_only	after the failed step `exact`	18	
+gk11_unknown_field	*	equal	-	32	
+gk11_unknown_field	u1	lean_only	untraced (elab_error): not_reached_by_elaborator	10	
+gk11_unknown_field	u2	lean_only	after the failed step `exact`	20	
+gk11_unknown_field	u4	lean_only	after the failed step `exact`	20	
+gk12_misc	*	equal	-	558	
+gk12_misc	m17	lean_only	after the unsupported step `done`	5	
+gk12_misc	m18	lean_only	after the failed step `exact`	8	
+gk13_private	*	equal	-	137	
+p01_heuristic_close	*	equal	-	44	
+p01_heuristic_close	decide_noproof	lean_only	after the unsupported step `decide`	6	
+p01_heuristic_close	decide_on_prop	lean_only	after the unsupported step `decide`	7	
+p01_heuristic_close	omega_false	lean_only	after the unsupported step `omega`	6	
+p01_heuristic_close	omega_on_prop	lean_only	after the unsupported step `omega`	6	
+p01_heuristic_close	simp_uses_hyp	lean_only	after the unsupported step `simp`	5	
+p02_logic_tactics	*	equal	-	182	
+p02_logic_tactics	t_assumption_none	lean_only	after the failed step `assumption`	11	
+p02_logic_tactics	t_contradiction_none	lean_only	after the failed step `contradiction`	14	
+p02_logic_tactics	t_exact_wrong	lean_only	after the failed step `exact`	9	
+p02_logic_tactics	t_exfalso_then_exact	lean_only	after the failed step `exact`	9	
+p02_logic_tactics	t_intro_extra	lean_only	after the failed step `intro`	7	
+p02_logic_tactics	t_linarith	lean_only	after the unsupported step `linarith`	9	
+p02_logic_tactics	t_norm_num	lean_only	after the unsupported step `norm_num`	9	
+p02_logic_tactics	t_simp_all	lean_only	after the unsupported step `simp_all`	9	
+p02_logic_tactics	t_simp_and	lean_only	after the unsupported step `simp`	14	
+p02_logic_tactics	t_simp_only_none	lean_only	after the unsupported step `simp`	13	
+p10_simp2	*	equal	-	18	
+p10_simp2	g7	lean_only	after the unsupported step `simp`	5	
+p10_simp2	g8	lean_only	after the unsupported step `simp`	21	
+p10_simp2	g9	lean_only	after the unsupported step `simp`	18	
+p11_ppgoal	*	equal	-	136	
+p12_ppgoal	*	equal	-	106	
+p13_steppable	*	equal	-	108	
+p14_decl_heads	*	equal	-	801	
+p14_decl_heads	h17	lean_only	untraced (unsupported): not_reached_by_elaborator	17	
+p14_decl_heads	h18	lean_only	untraced (unsupported): not_reached_by_elaborator	19	
+p1_allgoals_abort	*	equal	-	30	
+p1_allgoals_abort	t1	lean_only	after the failed step `by`	11	
+p2_anygoals_recover	*	equal	-	30	
+p2_anygoals_recover	t2	lean_only	after the failed step `exact`	17	
+p3_first_nested_by	*	equal	-	44	
+p4_shadow	*	equal	-	101	
+p5_steps	*	equal	-	193	
+p7_layout	*	equal	-	89	
+p7_layout	l1	lean_only	after the failed step `by`	2	
+p8_fake	*	equal	-	60	
+p8_fake	f1	lean_only	after the unsupported step `simp`	5	
+p8_fake	f10	lean_only	after the unsupported step `linarith`	8	
+p8_fake	f2	lean_only	after the unsupported step `decide`	7	
+p8_fake	f3	lean_only	after the unsupported step `omega`	6	
+p8_fake	f4	lean_only	after the unsupported step `tauto`	6	
+p8_fake	f5	lean_only	after the unsupported step `aesop`	6	
+p8_fake	f6	lean_only	after the failed step `contradiction`	14	
+p8_fake	f7	lean_only	after the unsupported step `exact?`	7	
+p8_fake	f8	lean_only	after the unsupported step `simp_all`	9	
+p8_fake	f9	lean_only	after the unsupported step `norm_num`	9	
+p9_simp	*	equal	-	149	
+p9_simp	g1	lean_only	after the unsupported step `simp`	10	
+p9_simp	g2	lean_only	after the unsupported step `simp`	25	
+r2_binder_goals	*	equal	-	347	
+r3_attribute_command	*	equal	-	24	
+r3_binder_notations	*	equal	-	200	
+r3_binder_notations	e15	lean_only	untraced (unsupported): not_reached_by_elaborator	44	
+r3_binder_notations	e6	lean_only	untraced (unsupported): not_reached_by_elaborator	45	
+r3_binder_notations	e7	lean_only	untraced (unsupported): not_reached_by_elaborator	10	
+r3_comment_after_by	*	equal	-	6	
+r3_comment_after_by	t	lean_only	after the failed step `exact`	22	
+r3_comment_combinator	*	equal	-	21	
+r3_comment_combinator	t	lean_only	after the failed step `<;>`	27	
+r3_comment_later_tactic	*	equal	-	30	
+r3_cut_declarations	*	equal	-	27	
+r3_cut_declarations	r1	lean_only	after the unsupported step `exact`	14	
+r3_cut_declarations	r7	lean_only	after the unsupported step `exact`	15	
+r3_error_position	*	equal	-	59	
+r3_local_layout	*	equal	-	141	
+r3_local_layout	m2	lean_only	after the unsupported step `suffices`	33	
+r3_local_layout	m3	lean_only	after the unsupported step `let`	17	
+r3_scope_errors	*	equal	-	60	
+r3_scope_errors	Geo.len_self	lean_only	untraced (unsupported): not_reached_by_elaborator	10	
+r3_unclosed_bracket	*	equal	-	14	
+r3_unclosed_bracket	a	lean_only	no declaration at the cursor	45	an unclosed bracket in a tactic before a doc comment: Lean reports the error at the doc comment and elaborates the partial syntax; OxiLean's command does not parse (fixer round 3)
+r3_unclosed_bracket	c	lean_only	no declaration at the cursor	19	an unclosed bracket in a tactic before `theorem` on its own line: Lean reports the error there and elaborates the partial syntax; OxiLean's command does not parse (fixer round 3)
+r3_unread_commands	*	equal	-	46	
+r3_variable_commands	*	equal	-	36	
+r3e_cut_no_goals	*	equal	-	17	
+r3e_cut_no_goals	nested_unfinished	lean_only	after the failed step `first`	26	
+r3e_cut_semicolon	*	equal	-	12	
+r3e_cut_semicolon	semicolon_cut	lean_only	after the failed step `assumption`	26	
+r3e_cut_seq	*	equal	-	29	
+r3e_d1b_blame_wrong	*	equal	-	119	
+r3e_d1b_blame_wrong	w11	lean_only	after the failed step `exact`	9	
+r3e_d1b_blame_wrong	w12	lean_only	after the failed step `assumption`	11	
+r3e_d1b_blame_wrong	w13	lean_only	after the failed step `exact`	9	
+r3e_d1b_blame_wrong	w14	lean_only	after the failed step `exact`	9	
+r3e_d1b_blame_wrong	w16	lean_only	after the failed step `intro`	24	
+r3e_d1b_blame_wrong	w17	lean_only	after the failed step `cases`	42	
+r3e_d1b_blame_wrong	w9	lean_only	after the failed step `exact`	8	
+r3e_d2_numerals	*	equal	-	334	
+r3e_d2_numerals	z13	differ	before any unsupported or failed step	15	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3e_d2_numerals	z5	differ	after the unsupported step `exact`	1	the successor case of a `Nat` eliminator (`m.succ` where Lean shows `m + 1`), at the first character of the step that failed or did not run: the goals before it, which OxiLean knows (tui-r3-release, R3-R4)
+r3e_d2_numerals	z5	differ	before any unsupported or failed step	12	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3e_d2_numerals	z5	lean_only	after the unsupported step `exact`	33	
+r3e_d2_numerals	z6	differ	before any unsupported or failed step	13	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3e_d2_numerals	z7	differ	before any unsupported or failed step	16	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3e_d2_numerals	z8	differ	before any unsupported or failed step	13	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3e_d2_numerals	zw3	differ	after the failed step `rfl`	1	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3e_d2_numerals	zw3	differ	before any unsupported or failed step	12	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3e_d2_numerals	zw3	lean_only	after the failed step `rfl`	3	
+r3e_d5_status	*	equal	-	94	
+r3e_d5_status	h12	lean_only	after the unsupported step `simp`	16	
+r3e_d5_status	h13	lean_only	after the failed step `exact`	9	
+r3e_d6_classes	*	equal	-	185	
+r3e_d6_classes	a1	lean_only	after the failed step `apply`	8	
+r3e_d6_classes	a2	lean_only	after the failed step `apply`	8	
+r3e_d6_classes	a3	lean_only	after the failed step `apply`	8	
+r3e_distinct_tactics	*	equal	-	133	
+r3e_distinct_tactics	a1	lean_only	after the failed step `apply`	8	
+r3e_distinct_tactics	e1	lean_only	after the failed step `exact`	8	
+r3e_distinct_tactics	e3	lean_only	after the failed step `exact`	19	
+r3e_distinct_tactics	r1	lean_only	after the failed step `rfl`	4	
+r3e_distinct_tactics	r2	lean_only	after the failed step `rfl`	4	
+r3e_distinct_tactics	r3	lean_only	untraced (unsupported): not_reached_by_elaborator	10	the statement needs `+`, which OxiLean does not elaborate yet (not traced)
+r3e_distinct_tactics	s1	lean_only	after the failed step `assumption`	11	
+r3e_rfl_shapes	*	equal	-	118	
+r3e_rfl_shapes	rn1	lean_only	after the failed step `rfl`	4	
+r3e_rfl_shapes	rn2	lean_only	after the failed step `rfl`	4	
+r3e_rfl_shapes	rn3	lean_only	after the failed step `rfl`	4	
+r3e_rfl_shapes	rn4	lean_only	after the failed step `rfl`	4	
+r3e_rfl_shapes	rn5	lean_only	after the failed step `rfl`	4	
+r3e_rfl_shapes	rn8	lean_only	after the failed step `rfl`	4	
+r3e_rfl_shapes	tc1	lean_only	after the failed step `contradiction`	13	
+r3e_tactic_sites	*	equal	-	191	
+r3e_tactic_sites	ctor_not_inductive	lean_only	after the failed step `constructor`	12	
+r3e_tactic_sites	extra_exact	lean_only	after the failed step `exact`	9	
+r3e_tactic_sites	focus_none	lean_only	after the failed step `·`	11	
+r3e_tactic_sites	left_not_inductive	lean_only	after the failed step `left`	5	
+r3e_tactic_sites	next_none	lean_only	after the failed step `next`	17	
+r3e_tactic_sites	tag_many	lean_only	after the failed step `case`	47	
+r3e_tactic_sites	tag_none	lean_only	after the failed step `case`	22	
+r3e_tactic_sites	tag_one	lean_only	after the failed step `case`	22	
+r3e_tactic_sites	then_none	lean_only	after the failed step `<;>`	22	
+r3f_cases_literal	*	equal	-	201	
+r3f_cases_literal	c1	differ	before any unsupported or failed step	13	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3f_cases_literal	c6	differ	before any unsupported or failed step	16	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3f_cases_literal	c8	differ	after the unsupported step `exact`	1	the successor case of a `Nat` eliminator (`m.succ` where Lean shows `m + 1`), at the first character of the step that failed or did not run: the goals before it, which OxiLean knows (tui-r3-release, R3-R4)
+r3f_cases_literal	c8	differ	before any unsupported or failed step	12	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3f_cases_literal	c8	lean_only	after the unsupported step `exact`	23	
+r3f_cases_literal	cw2	differ	after the failed step `rfl`	1	the successor case of a `Nat` eliminator (`m.succ` where Lean shows `m + 1`), at the first character of the step that failed or did not run: the goals before it, which OxiLean knows (tui-r3-release, R3-R4)
+r3f_cases_literal	cw2	differ	before any unsupported or failed step	12	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3f_cases_literal	cw2	lean_only	after the failed step `rfl`	3	
+r3f_other_eliminators	*	equal	-	100	
+r3f_other_eliminators	r1	differ	before any unsupported or failed step	27	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3f_other_eliminators	r3	lean_only	after the unsupported step `match`	43	
+r3f_other_eliminators	r4	differ	before any unsupported or failed step	15	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3f_other_eliminators	r5	differ	before any unsupported or failed step	19	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3f_repeat_ok	*	equal	-	37	
+r3f_repeat_ok	rp2	lean_only	after the failed step `assumption`	10	
+r3f_scopes_nested	*	equal	-	40	
+r3f_scopes_nested	A.a2	differ	before any unsupported or failed step	13	the successor case of a `Nat` eliminator: Lean's custom eliminator shows `m + 1`, OxiLean `m.succ` (OxiLean's prelude has no `+` notation, `HAdd`; the zero case is `0` in both since round 3, D2)
+r3f_section_vars	*	equal	-	80	
+r3g_apply_fail	*	equal	-	104	
+r3g_apply_fail	ap1	lean_only	after the failed step `apply`	8	
+r3g_apply_fail	ap10	lean_only	after the failed step `apply`	8	
+r3g_apply_fail	ap2	lean_only	after the failed step `apply`	8	
+r3g_apply_fail	ap3	lean_only	after the failed step `apply`	8	
+r3g_apply_fail	ap4	lean_only	after the failed step `apply`	16	
+r3g_apply_fail	ap5	lean_only	after the failed step `apply`	8	
+r3g_apply_fail	ap6	lean_only	after the failed step `apply`	8	
+r3g_apply_fail	ap7	lean_only	after the failed step `apply`	8	
+r3g_apply_fail	ap9	lean_only	after the failed step `apply`	8	
+r3g_decl_heads	*	equal	-	15	
+r3g_specialize	*	equal	-	318	
+r3g_specialize	sp3	differ	before any unsupported or failed step	23	Lean's printer elides a proof inside a type as `⋯` (`pp.proofs`, the hypothesis `z : Z ⋯` after `specialize h 1`); OxiLean prints the proof `(h 0)`. The hypotheses and their order are Lean's (MVarId.replace).
+r3g_unknown_names	*	equal	-	18	
+r3g_unknown_names	un3	lean_only	after the failed step `exact`	16	
+r3g_unknown_names	un5	lean_only	after the failed step `exact`	10	
+r3g_unknown_names	un7	lean_only	after the failed step `apply`	9	
+r3h_lit_tactic	t_str	lean_only	no declaration at the cursor	24	gatekeeper deferred entry 3 (Lean keeps a partial command): an unterminated string inside the tactic block, reported at its quote as in Lean (S2-03); Lean elaborates the block cut there, OxiLean's command does not parse
+r3i_guillemets	*	equal	-	15	
+r3i_not_run	*	equal	-	192	
+r3i_not_run	nr_bullet	lean_only	after the unsupported step `omega`	5	
+r3i_not_run	nr_case	lean_only	after the failed step `exact`	21	
+r3i_not_run	nr_failed	lean_only	after the failed step `exact`	20	
+r3i_not_run	nr_nested	lean_only	after the unsupported step `simp`	17	
+r3i_not_run	nr_try	lean_only	after the unsupported step `simp`	16	
+r3i_not_run	nr_unsupported	lean_only	after the unsupported step `simp`	16	
+r3i_repeat_runs	*	equal	-	152	
+r3j_aborted_runs	*	equal	-	368	
+r3j_aborted_runs	ar1	lean_only	after the failed step `constructor`	76	
+r3j_aborted_runs	ar2	lean_only	after the failed step `by`	64	
+r3j_aborted_runs	ar3	lean_only	after the failed step `constructor`	65	
+r3j_aborted_runs	ar4	lean_only	after the failed step `by`	48	
+r3j_aborted_runs	ar5	lean_only	after the failed step `any_goals`	13	
+r3j_aborted_runs	ar6	lean_only	after the failed step `exact`	91	
+r3j_aborted_runs	ar7	lean_only	after the failed step `exact`	108	
+r3j_aborted_runs	ar8	lean_only	after the failed step `exact`	56	
+r3j_aborted_runs	ar9	lean_only	after the failed step `constructor`	11	
+r3j_failed_run	*	equal	-	272	
+r3j_failed_run	fr1	lean_only	after the failed step `exact`	9	
+r3j_failed_run	fr2	lean_only	after the failed step `exact`	9	
+r3j_failed_run	fr3	lean_only	after the failed step `exact`	9	
+r3j_failed_run	fr4	lean_only	after the failed step `any_goals`	1	
+r3j_failed_run	fr5	lean_only	after the failed step `exact`	9	
+r3j_failed_run	fr6	lean_only	after the failed step `intro`	29	
+r3j_failed_run	fr8	lean_only	after the failed step `assumption`	10	
+s03_intro_exact_apply	*	equal	-	179	
+s03_intro_exact_apply	eq_rfl_tac	lean_only	untraced (unsupported): not_reached_by_elaborator	10	
+s04_cases_rcases_obtain	*	equal	-	187	
+s04_cases_rcases_obtain	exists_obtain	lean_only	untraced (unsupported): not_reached_by_elaborator	40	
+s04_cases_rcases_obtain	or_cases_plain	lean_only	untraced (unsupported): not_reached_by_elaborator	33	
+s05_induction_simp_omega	*	equal	-	18	
+s05_induction_simp_omega	length_append_ind	lean_only	untraced (unsupported): not_reached_by_elaborator	125	
+s05_induction_simp_omega	lin_arith	lean_only	untraced (unsupported): not_reached_by_elaborator	12	
+s05_induction_simp_omega	simp_hyp	lean_only	untraced (unsupported): not_reached_by_elaborator	25	
+s05_induction_simp_omega	small_decide	lean_only	untraced (unsupported): not_reached_by_elaborator	13	
+s05_induction_simp_omega	zero_add_ind	lean_only	untraced (unsupported): not_reached_by_elaborator	81	
+s06_have_show_specialize	*	equal	-	219	
+s06_have_show_specialize	have_this	lean_only	untraced (unsupported): not_reached_by_elaborator	79	
+s06_have_show_specialize	show_goal	lean_only	untraced (unsupported): not_reached_by_elaborator	23	
+s07_structure_combinators	*	equal	-	221	
+s07_structure_combinators	next_blocks	lean_only	untraced (unsupported): not_reached_by_elaborator	59	
+s08_first_try_repeat	*	equal	-	252	
+s09_unicode	*	equal	-	235	
+s09_unicode	ne_le	lean_only	untraced (unsupported): not_reached_by_elaborator	12	
+s10_fail_mid	*	equal	-	47	
+s10_fail_mid	fail_mid	lean_only	after the failed step `exact`	20	
+s10_fail_mid	fail_then_more	lean_only	untraced (unsupported): not_reached_by_elaborator	59	
+s11_fail_nested	*	equal	-	137	
+s11_fail_nested	fail_in_bullet	lean_only	after the failed step `exact`	8	
+s11_fail_nested	fail_in_case	lean_only	after the failed step `rfl`	3	
+s11_fail_nested	fail_in_have	lean_only	after the failed step `exact`	8	
+s12_unsolved_sorry	*	equal	-	68	
+s12_unsolved_sorry	with_sorry_tactic	lean_only	untraced (unsupported): not_reached_by_elaborator	38	
+s14_do_state	tick_run	lean_only	untraced (unsupported): not_reached_by_elaborator	9	
+s15_defs_match	fib_five	lean_only	untraced (unsupported): not_reached_by_elaborator	13	
+s15_defs_match	headOr_cons	lean_only	untraced (unsupported): not_reached_by_elaborator	9	
+s15_defs_match	sumList_append	lean_only	untraced (unsupported): not_reached_by_elaborator	104	
+s16_structures	Point.add_origin	lean_only	untraced (unsupported): not_reached_by_elaborator	35	
+s16_structures	double_eq	lean_only	untraced (unsupported): not_reached_by_elaborator	28	
+s16_structures	next_next_next	lean_only	untraced (unsupported): not_reached_by_elaborator	22	
+s17_term_in_tactic	*	equal	-	46	
+s17_term_in_tactic	calc_tactic	lean_only	untraced (unsupported): not_reached_by_elaborator	39	
+s17_term_in_tactic	nested_by_in_term	lean_only	untraced (unsupported): not_reached_by_elaborator	33	
+s17_term_in_tactic	show_from_tactic	lean_only	untraced (unsupported): not_reached_by_elaborator	31	
+v01_linear_long	*	equal	-	451	
+v01_linear_long	_example	lean_only	after the unsupported step `symm`	14	
+v02_nested_focus	*	equal	-	463	
+v03_combinators	*	equal	-	342	
+v03_combinators	all_goals_fail	lean_only	after the failed step `exact`	8	
+v03_combinators	repeat_constructor	lean_only	after the failed step `assumption`	11	
+v04_have_nested	*	equal	-	276	
+v05_calc_induction	*	equal	-	183	
+v05_calc_induction	add_zero'	lean_only	untraced (unsupported): not_reached_by_elaborator	60	
+v05_calc_induction	calc_eq	lean_only	after the unsupported step `calc`	33	
+v05_calc_induction	cases_named	differ	after the unsupported step `exact`	1	the successor case of a `Nat` eliminator (`m.succ` where Lean shows `m + 1`), at the first character of the step that failed or did not run: the goals before it, which OxiLean knows (tui-r3-release, R3-R4)
+v05_calc_induction	cases_named	differ	before any unsupported or failed step	19	gatekeeper deferred entry 4 (goal text where notation is missing: `n✝.succ` for `n✝ + 1`): Lean's `cases`/`induction` on Nat use the `@[induction_eliminator]` with `n + 1`, which needs the core's `+`; OxiLean shows `m.succ`
+v05_calc_induction	cases_named	lean_only	after the unsupported step `exact`	24	
+v05_calc_induction	list_len	lean_only	untraced (unsupported): not_reached_by_elaborator	55	
+v05_calc_induction	zero_add'	lean_only	untraced (unsupported): not_reached_by_elaborator	70	
+v06_fail_positions	*	equal	-	344	
+v06_fail_positions	fail_first	lean_only	after the failed step `exact`	34	
+v06_fail_positions	fail_in_case	lean_only	after the failed step `exact`	8	
+v06_fail_positions	fail_in_deep_bullet	lean_only	after the failed step `exact`	8	
+v06_fail_positions	fail_in_first	lean_only	after the failed step `exact`	15	
+v06_fail_positions	fail_in_have3	lean_only	after the failed step `exact`	8	
+v06_fail_positions	fail_in_nested_by	lean_only	after the failed step `exact`	13	
+v06_fail_positions	fail_in_next	lean_only	after the failed step `exact`	8	
+v06_fail_positions	fail_last	lean_only	after the failed step `exact`	9	
+v07_unknown_unsolved	*	equal	-	198	
+v07_unknown_unsolved	unknown_name	lean_only	after the unsupported step `frobnicate`	10	
+v07_unknown_unsolved	unsolved_in_bullet	lean_only	after the failed step `exact`	8	
+v07_unknown_unsolved	uses_funext	lean_only	after the unsupported step `funext`	21	
+v07_unknown_unsolved	uses_subst	lean_only	after the unsupported step `subst`	19	
+v08_parse_errors	*	equal	-	113	
+v08_parse_errors	after_oops	lean_only	after the failed step `intro`	17	
+v09_unterminated_comment	*	equal	-	144	
+v10_unterminated_string	*	equal	-	35	
+v13_unicode_text	*	equal	-	188	
+v13_unicode_text	after_tab	oxi_only	before any unsupported or failed step	13	gatekeeper deferred entry 3 (accepted although Lean rejects them: tabs): Lean refuses a tab ('tabs are not allowed') and elaborates no `by` block there; the legacy parser accepts tabs
+v14_crlf_bom	*	equal	-	71	
+v15_long_line	*	equal	-	519	
+v15_long_line	wide	differ	before any unsupported or failed step	6	gatekeeper deferred entry 0 (Lean's pretty printer): Lean breaks a goal wider than its width (120) into lines, OxiLean prints one line
+v19_lsp_edited	*	equal	-	361	
+v19_lsp_edited	fail_first	lean_only	after the failed step `exact`	34	
+v19_lsp_edited	fail_in_case	lean_only	after the failed step `exact`	8	
+v19_lsp_edited	fail_in_deep_bullet	lean_only	after the failed step `exact`	8	
+v19_lsp_edited	fail_in_first	lean_only	after the failed step `exact`	15	
+v19_lsp_edited	fail_in_have3	lean_only	after the failed step `exact`	8	
+v19_lsp_edited	fail_in_nested_by	lean_only	after the failed step `exact`	13	
+v19_lsp_edited	fail_in_next	lean_only	after the failed step `exact`	8	

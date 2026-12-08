@@ -3,9 +3,10 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use oxilean_elab::elaborate_decl;
-use oxilean_elab::{
-    eval_tactic_block, tactic_cases, tactic_induction, tactic_intro, Goal, TacticState,
-};
+// The leaf dispatcher's arms (GK-B01: the public `eval_tactic_block` admits only tactics
+// compared with Lean; these tests exercise the arms themselves).
+use oxilean_elab::tactic::eval_leaf_block as eval_tactic_block;
+use oxilean_elab::{tactic_cases, tactic_induction, tactic_intro, Goal, TacticState};
 use oxilean_kernel::env::Environment;
 use oxilean_kernel::Node;
 use oxilean_kernel::{BinderInfo, Expr, Level, Name};

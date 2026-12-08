@@ -107,19 +107,6 @@ impl PrettyConfig {
         self
     }
 }
-/// A registered notation for notation-aware printing.
-#[derive(Clone, Debug)]
-#[allow(dead_code)]
-struct NotationEntry {
-    /// The function name this notation applies to (e.g. "HAdd.hAdd").
-    func_name: String,
-    /// The operator symbol to display (e.g. "+").
-    symbol: String,
-    /// Precedence of this operator.
-    precedence: u32,
-    /// Whether this is a binary infix operator.
-    is_infix: bool,
-}
 /// Pretty printer for surface expressions.
 pub struct PrettyPrinter {
     /// Indentation level
@@ -128,9 +115,6 @@ pub struct PrettyPrinter {
     buffer: String,
     /// Configuration
     pub(super) config: PrettyConfig,
-    /// Registered notations for notation-aware printing
-    #[allow(dead_code)]
-    notations: Vec<NotationEntry>,
 }
 impl PrettyPrinter {
     /// Create a new pretty printer with default configuration.
@@ -139,7 +123,6 @@ impl PrettyPrinter {
             indent: 0,
             buffer: String::new(),
             config: PrettyConfig::default(),
-            notations: Vec::new(),
         }
     }
     /// Create a pretty printer with the given configuration.
@@ -149,7 +132,6 @@ impl PrettyPrinter {
             indent: 0,
             buffer: String::new(),
             config,
-            notations: Vec::new(),
         }
     }
     /// Get the output buffer.
@@ -168,22 +150,6 @@ impl PrettyPrinter {
             Some(idx) => self.buffer.len() - idx - 1,
             None => self.buffer.len(),
         }
-    }
-    /// Register a notation for notation-aware printing.
-    #[allow(dead_code)]
-    pub fn register_notation(
-        &mut self,
-        func_name: &str,
-        symbol: &str,
-        precedence: u32,
-        is_infix: bool,
-    ) {
-        self.notations.push(NotationEntry {
-            func_name: func_name.to_string(),
-            symbol: symbol.to_string(),
-            precedence,
-            is_infix,
-        });
     }
     /// Return the arrow symbol based on configuration.
     fn arrow(&self) -> &str {
@@ -248,7 +214,6 @@ impl PrettyPrinter {
     #[allow(dead_code)]
     pub fn try_single_line(&mut self, expr: &SurfaceExpr) -> Option<String> {
         let mut sub = PrettyPrinter::with_config(self.config.clone());
-        sub.notations = self.notations.clone();
         if sub.print_expr(expr).is_err() {
             return None;
         }
@@ -318,45 +283,24 @@ impl PrettyPrinter {
             _ => self.print_expr(expr),
         }
     }
-    /// Print a single binder.
+    /// Print a single binder (an implicit one only with `show_implicit`).
     pub(super) fn print_binder(&mut self, binder: &Binder) -> fmt::Result {
-        let (open, close) = match binder.info {
-            BinderKind::Default => ("(", ")"),
-            BinderKind::Implicit => {
-                if !self.config.show_implicit {
-                    return Ok(());
-                }
-                ("{", "}")
-            }
-            BinderKind::Instance => ("[", "]"),
-            BinderKind::StrictImplicit => ("{{", "}}"),
-        };
-        write!(self.buffer, " {}{}", open, binder.name)?;
-        if let Some(ty) = &binder.ty {
-            write!(self.buffer, " : ")?;
-            self.print_expr(&ty.value)?;
+        if binder.info == BinderKind::Implicit && !self.config.show_implicit {
+            return Ok(());
         }
-        write!(self.buffer, "{}", close)
+        self.print_block_binder(binder)
     }
-    /// Print a binder always, regardless of implicit settings.
+    /// Print a binder always, regardless of implicit settings: the binder
+    /// printer of declaration heads, so an anonymous instance binder comes
+    /// out as `[C a]` and a default as `(x : T := v)`.
     fn print_binder_always(&mut self, binder: &Binder) -> fmt::Result {
-        let (open, close) = match binder.info {
-            BinderKind::Default => ("(", ")"),
-            BinderKind::Implicit => ("{", "}"),
-            BinderKind::Instance => ("[", "]"),
-            BinderKind::StrictImplicit => ("{{", "}}"),
-        };
-        write!(self.buffer, " {}{}", open, binder.name)?;
-        if let Some(ty) = &binder.ty {
-            write!(self.buffer, " : ")?;
-            self.print_expr(&ty.value)?;
-        }
-        write!(self.buffer, "{}", close)
+        self.print_block_binder(binder)
     }
     /// Get the precedence of an expression.
     #[allow(dead_code)]
     fn expr_prec(&self, expr: &SurfaceExpr) -> u32 {
         match expr {
+            SurfaceExpr::Sort(SortKind::TypeU(_) | SortKind::SortU(_)) => prec::APP,
             SurfaceExpr::Sort(_)
             | SurfaceExpr::Var(_)
             | SurfaceExpr::Lit(_)
@@ -368,7 +312,7 @@ impl PrettyPrinter {
             SurfaceExpr::App(_, _) => prec::APP,
             SurfaceExpr::Ann(_, _) => prec::ATOM,
             SurfaceExpr::Pi(binders, _) => {
-                if binders.len() == 1 && binders[0].name == "_" {
+                if is_arrow_binders(binders) {
                     prec::ARROW
                 } else {
                     prec::LAMBDA
@@ -388,6 +332,12 @@ impl PrettyPrinter {
             SurfaceExpr::Range(_, _) => prec::LET,
             SurfaceExpr::ByTactic(_) => prec::LET,
             SurfaceExpr::Calc(_) => prec::LET,
+            SurfaceExpr::CalcFrom(_, _)
+            | SurfaceExpr::MultiMatch(_)
+            | SurfaceExpr::LamAlts(_)
+            | SurfaceExpr::LetPattern(_) => prec::LET,
+            SurfaceExpr::NestedAction(_) => prec::ATOM,
+            SurfaceExpr::Notation(_) => prec::LET,
         }
     }
     /// Print an expression with precedence-aware parenthesization.
@@ -420,6 +370,11 @@ impl PrettyPrinter {
         match pat {
             Pattern::Wild => write!(self.buffer, "_"),
             Pattern::Var(name) => write!(self.buffer, "{}", name),
+            Pattern::Ctor(name, args) if name == "+" && args.len() == 2 => {
+                self.print_pattern_atom(&args[0].value)?;
+                write!(self.buffer, " + ")?;
+                self.print_pattern_atom(&args[1].value)
+            }
             Pattern::Ctor(name, args) => {
                 if args.is_empty() {
                     write!(self.buffer, "{}", name)
@@ -436,14 +391,28 @@ impl PrettyPrinter {
             Pattern::Or(left, right) => {
                 self.print_pattern(&left.value)?;
                 write!(self.buffer, " | ")?;
-                self.print_pattern(&right.value)
+                if matches!(right.value, Pattern::Or(_, _)) {
+                    write!(self.buffer, "(")?;
+                    self.print_pattern(&right.value)?;
+                    write!(self.buffer, ")")
+                } else {
+                    self.print_pattern(&right.value)
+                }
+            }
+            Pattern::Tuple(_) | Pattern::AnonCtor(_) | Pattern::Typed(_, _) => {
+                self.print_product_pattern(pat)
             }
         }
     }
     /// Print an atomic pattern (parenthesize compound patterns).
     fn print_pattern_atom(&mut self, pat: &Pattern) -> fmt::Result {
         match pat {
-            Pattern::Wild | Pattern::Var(_) | Pattern::Lit(_) => self.print_pattern(pat),
+            Pattern::Wild
+            | Pattern::Var(_)
+            | Pattern::Lit(_)
+            | Pattern::Tuple(_)
+            | Pattern::AnonCtor(_)
+            | Pattern::Typed(_, _) => self.print_pattern(pat),
             Pattern::Ctor(_, args) if args.is_empty() => self.print_pattern(pat),
             _ => {
                 write!(self.buffer, "(")?;
@@ -468,7 +437,8 @@ impl PrettyPrinter {
                 self.print_expr(&guard.value)?;
             }
             write!(self.buffer, " => ")?;
-            self.print_expr(&arm.rhs.value)?;
+            let last = std::ptr::eq(arm, &arms[arms.len() - 1]);
+            self.print_block_operand(&arm.rhs.value, last)?;
         }
         Ok(())
     }
@@ -477,31 +447,45 @@ impl PrettyPrinter {
     pub fn print_do(&mut self, actions: &[DoAction]) -> fmt::Result {
         writeln!(self.buffer, "do")?;
         self.increase_indent();
-        for action in actions {
+        for (index, action) in actions.iter().enumerate() {
+            let last = index + 1 == actions.len();
             self.write_indent();
             match action {
                 DoAction::Let(name, expr) => {
                     write!(self.buffer, "let {} := ", name)?;
-                    self.print_expr(&expr.value)?;
+                    self.print_block_operand(&expr.value, last)?;
                 }
                 DoAction::LetTyped(name, ty, expr) => {
                     write!(self.buffer, "let {} : ", name)?;
                     self.print_expr(&ty.value)?;
                     write!(self.buffer, " := ")?;
-                    self.print_expr(&expr.value)?;
+                    self.print_block_operand(&expr.value, last)?;
                 }
                 DoAction::Bind(name, expr) => {
                     let la = self.left_arrow().to_string();
                     write!(self.buffer, "let {} {} ", name, la)?;
-                    self.print_expr(&expr.value)?;
+                    self.print_block_operand(&expr.value, last)?;
                 }
                 DoAction::Expr(expr) => {
-                    self.print_expr(&expr.value)?;
+                    self.print_block_operand(&expr.value, last)?;
                 }
                 DoAction::Return(expr) => {
                     write!(self.buffer, "return ")?;
-                    self.print_expr(&expr.value)?;
+                    self.print_block_operand(&expr.value, last)?;
                 }
+                DoAction::BindTyped(..) | DoAction::BindPattern(..) | DoAction::LetPattern(..) => {
+                    self.print_do_binding(action, last)?;
+                }
+                DoAction::Unread(what) => {
+                    write!(
+                        self.buffer,
+                        "{}",
+                        crate::ast_impl::unread_do_comment(&what.value)
+                    )?;
+                }
+            }
+            if !last {
+                write!(self.buffer, ";")?;
             }
             writeln!(self.buffer)?;
         }
@@ -523,26 +507,10 @@ impl PrettyPrinter {
         name: &str,
         univ_params: &[String],
         params: &[Binder],
-        ty: &SurfaceExpr,
+        ty: Option<&Located<SurfaceExpr>>,
         ctors: &[Constructor],
     ) -> fmt::Result {
-        write!(self.buffer, "inductive {}", name)?;
-        if !univ_params.is_empty() {
-            write!(self.buffer, ".{{{}}}", univ_params.join(", "))?;
-        }
-        for param in params {
-            self.print_binder_always(param)?;
-        }
-        write!(self.buffer, " : ")?;
-        self.print_expr(ty)?;
-        write!(self.buffer, " where")?;
-        for ctor in ctors {
-            writeln!(self.buffer)?;
-            self.write_indent();
-            write!(self.buffer, "| {} : ", ctor.name)?;
-            self.print_expr(&ctor.ty.value)?;
-        }
-        Ok(())
+        self.print_inductive_decl(false, name, univ_params, params, ty, ctors, &[])
     }
     /// Pretty print a surface expression.
     pub fn print_expr(&mut self, expr: &SurfaceExpr) -> fmt::Result {
@@ -560,9 +528,12 @@ impl PrettyPrinter {
                     write!(self.buffer, "{}", sort)
                 }
             }
-            SurfaceExpr::Var(name) => write!(self.buffer, "{}", name),
+            SurfaceExpr::Var(name) => write!(self.buffer, "{}", signatures::quoted_term_name(name)),
             SurfaceExpr::App(fun, arg) => {
-                self.print_expr(&fun.value)?;
+                if let Some(result) = self.print_symbolic_binop(&fun.value, &arg.value) {
+                    return result;
+                }
+                self.print_function_part(&fun.value)?;
                 write!(self.buffer, " ")?;
                 self.print_atom(&arg.value)
             }
@@ -576,7 +547,7 @@ impl PrettyPrinter {
                 self.print_expr(&body.value)
             }
             SurfaceExpr::Pi(binders, body) => {
-                if binders.len() == 1 && binders[0].name == "_" {
+                if is_arrow_binders(binders) {
                     if let Some(ty) = &binders[0].ty {
                         self.print_atom(&ty.value)?;
                     }
@@ -614,9 +585,10 @@ impl PrettyPrinter {
                 write!(self.buffer, ")")
             }
             SurfaceExpr::Hole => write!(self.buffer, "_"),
+            SurfaceExpr::Notation(n) => self.print_notation(n),
             SurfaceExpr::Proj(expr, field) => {
                 self.print_atom(&expr.value)?;
-                write!(self.buffer, ".{}", field)
+                write!(self.buffer, ".{}", signatures::quoted_term_name(field))
             }
             SurfaceExpr::If(c, t, e) => {
                 write!(self.buffer, "if ")?;
@@ -632,24 +604,27 @@ impl PrettyPrinter {
                 write!(self.buffer, "have {} : ", name)?;
                 self.print_expr(&ty.value)?;
                 write!(self.buffer, " := ")?;
-                self.print_expr(&proof.value)?;
+                self.print_block_operand(&proof.value, false)?;
                 write!(self.buffer, "; ")?;
                 self.print_expr(&body.value)
             }
+            // The right-hand side is `from e`, or a `by` block that prints its own `by`.
             SurfaceExpr::Suffices(name, ty, body) => {
                 write!(self.buffer, "suffices {} : ", name)?;
                 self.print_expr(&ty.value)?;
-                write!(self.buffer, " from ")?;
+                let sep = show_rhs_separator(&body.value);
+                write!(self.buffer, "{sep}")?;
                 self.print_expr(&body.value)
             }
             SurfaceExpr::Show(ty, proof) => {
                 write!(self.buffer, "show ")?;
                 self.print_expr(&ty.value)?;
-                write!(self.buffer, " from ")?;
+                let sep = show_rhs_separator(&proof.value);
+                write!(self.buffer, "{sep}")?;
                 self.print_expr(&proof.value)
             }
             SurfaceExpr::NamedArg(func, name, arg) => {
-                self.print_expr(&func.value)?;
+                self.print_function_part(&func.value)?;
                 write!(self.buffer, " ({} := ", name)?;
                 self.print_expr(&arg.value)?;
                 write!(self.buffer, ")")
@@ -699,34 +674,39 @@ impl PrettyPrinter {
                 }
                 Ok(())
             }
-            SurfaceExpr::ByTactic(tactics) => {
-                write!(self.buffer, "by")?;
-                for (i, t) in tactics.iter().enumerate() {
-                    if i > 0 {
-                        write!(self.buffer, ";")?;
-                    }
-                    write!(self.buffer, " {}", t.value)?;
-                }
-                Ok(())
+            SurfaceExpr::ByTactic(block) => {
+                let column = self
+                    .buffer
+                    .rsplit('\n')
+                    .next()
+                    .map_or(0, |l| l.chars().count())
+                    + 1;
+                write!(self.buffer, "{}", block.text_at_column(column))
             }
-            SurfaceExpr::Calc(steps) => {
-                write!(self.buffer, "calc")?;
-                for step in steps {
-                    write!(self.buffer, "\n  ")?;
-                    self.print_expr(&step.lhs.value)?;
-                    write!(self.buffer, " {} ", step.rel)?;
-                    self.print_expr(&step.rhs.value)?;
-                    write!(self.buffer, " := ")?;
-                    self.print_expr(&step.proof.value)?;
-                }
-                Ok(())
+            SurfaceExpr::Calc(steps) => self.print_calc(None, steps),
+            SurfaceExpr::CalcFrom(head, steps) => self.print_calc(Some(&head.value), steps),
+            SurfaceExpr::MultiMatch(m) => self.print_multi_match(m),
+            SurfaceExpr::LamAlts(alts) => {
+                let sym = self.lambda_sym().to_string();
+                write!(self.buffer, "{}", sym)?;
+                self.print_match_alts(alts)
+            }
+            SurfaceExpr::LetPattern(binding) => self.print_pattern_let(binding),
+            SurfaceExpr::NestedAction(action) => {
+                let la = self.left_arrow().to_string();
+                write!(self.buffer, "({} ", la)?;
+                self.print_expr(&action.value)?;
+                write!(self.buffer, ")")
             }
         }
     }
     /// Print an atomic expression (parenthesize if needed).
     fn print_atom(&mut self, expr: &SurfaceExpr) -> fmt::Result {
         match expr {
-            SurfaceExpr::Sort(_)
+            // `Type u` / `Sort u` take their level only where an application
+            // could stand (Lean: at precedence `lead` or lower), so as an
+            // argument they need brackets.
+            SurfaceExpr::Sort(SortKind::Type | SortKind::Prop)
             | SurfaceExpr::Var(_)
             | SurfaceExpr::Lit(_)
             | SurfaceExpr::Hole => self.print_expr(expr),
@@ -743,49 +723,58 @@ impl PrettyPrinter {
             Decl::Axiom {
                 name,
                 univ_params,
+                binders,
                 ty,
                 ..
-            } => {
-                write!(self.buffer, "axiom {}", name)?;
-                if !univ_params.is_empty() {
-                    write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
-                }
-                write!(self.buffer, " : ")?;
-                self.print_expr(&ty.value)
-            }
+            } => self.print_signature(signatures::SignatureParts {
+                keyword: if decl.is_opaque() { "opaque" } else { "axiom" },
+                name: Some(name),
+                univ_params,
+                binders,
+                ty: Some(ty),
+            }),
             Decl::Definition {
                 name,
                 univ_params,
+                binders,
                 ty,
                 val,
                 ..
             } => {
-                write!(self.buffer, "definition {}", name)?;
-                if !univ_params.is_empty() {
-                    write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
-                }
-                if let Some(ty) = ty {
-                    write!(self.buffer, " : ")?;
-                    self.print_expr(&ty.value)?;
-                }
-                write!(self.buffer, " := ")?;
-                self.print_expr(&val.value)
+                let (keyword, name) = if decl.is_example() {
+                    ("example", None)
+                } else if decl.is_abbrev() {
+                    ("abbrev", Some(name.as_str()))
+                } else if decl.is_opaque() {
+                    ("opaque", Some(name.as_str()))
+                } else {
+                    ("definition", Some(name.as_str()))
+                };
+                self.print_signature(signatures::SignatureParts {
+                    keyword,
+                    name,
+                    univ_params,
+                    binders,
+                    ty: ty.as_ref(),
+                })?;
+                self.print_value(val)
             }
             Decl::Theorem {
                 name,
                 univ_params,
+                binders,
                 ty,
                 proof,
                 ..
             } => {
-                write!(self.buffer, "theorem {}", name)?;
-                if !univ_params.is_empty() {
-                    write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
-                }
-                write!(self.buffer, " : ")?;
-                self.print_expr(&ty.value)?;
-                write!(self.buffer, " := ")?;
-                self.print_expr(&proof.value)
+                self.print_signature(signatures::SignatureParts {
+                    keyword: "theorem",
+                    name: Some(name),
+                    univ_params,
+                    binders,
+                    ty: Some(ty),
+                })?;
+                self.print_value(proof)
             }
             Decl::Inductive {
                 name,
@@ -793,43 +782,144 @@ impl PrettyPrinter {
                 params,
                 ty,
                 ctors,
+                deriving,
+                is_class,
                 ..
-            } => self.print_inductive(name, univ_params, params, &ty.value, ctors),
+            } => self.print_inductive_decl(
+                *is_class,
+                name,
+                univ_params,
+                params,
+                ty.as_ref(),
+                ctors,
+                deriving,
+            ),
             Decl::Import { path } => write!(self.buffer, "import {}", path.join(".")),
             Decl::Namespace { name, .. } => write!(self.buffer, "namespace {} ...", name),
             Decl::Structure {
                 name,
                 univ_params,
+                params,
+                ty,
                 extends,
+                ctor,
                 fields,
-            } => self.print_structure(name, univ_params, extends, fields),
-            Decl::ClassDecl {
+                deriving,
+            }
+            | Decl::ClassDecl {
                 name,
                 univ_params,
+                params,
+                ty,
                 extends,
+                ctor,
                 fields,
-            } => self.print_class(name, univ_params, extends, fields),
-            Decl::InstanceDecl { class_name, .. } => {
-                write!(self.buffer, "instance {} ...", class_name)
-            }
+                deriving,
+            } => self.print_structure_parts(decl_blocks::StructureParts {
+                keyword: if matches!(decl, Decl::ClassDecl { .. }) {
+                    "class"
+                } else {
+                    "structure"
+                },
+                name,
+                univ_params,
+                params,
+                ty: ty.as_ref(),
+                extends,
+                ctor: ctor.as_ref(),
+                fields,
+                deriving,
+            }),
+            Decl::ClassAbbrev {
+                name,
+                univ_params,
+                params,
+                ty,
+                parents,
+            } => self.print_class_abbrev(name, univ_params, params, ty.as_ref(), parents),
+            Decl::Alias { names, target } => self.print_alias(names, target),
+            Decl::InstanceDecl {
+                name,
+                univ_params,
+                binders,
+                priority,
+                ty,
+                val,
+                defs,
+                ..
+            } => self.print_instance(
+                name.as_deref(),
+                univ_params,
+                binders,
+                priority.as_deref(),
+                ty,
+                val.as_ref(),
+                defs,
+            ),
             Decl::SectionDecl { name, .. } => write!(self.buffer, "section {} ...", name),
             Decl::Variable { binders } => {
                 write!(self.buffer, "variable")?;
                 for b in binders {
-                    self.print_binder_always(b)?;
+                    self.print_block_binder(b)?;
                 }
                 Ok(())
             }
-            Decl::Open { path, names } => {
-                write!(self.buffer, "open {}", path.join("."))?;
+            Decl::Open { path, names, extra } => {
+                write!(self.buffer, "open ")?;
+                if extra.scoped {
+                    write!(self.buffer, "scoped ")?;
+                }
+                write!(self.buffer, "{}", path.join("."))?;
+                for more in &extra.more {
+                    write!(self.buffer, " {}", more.join("."))?;
+                }
                 if !names.is_empty() {
-                    write!(self.buffer, " ({})", names.join(", "))?;
+                    write!(self.buffer, " ({})", names.join(" "))?;
+                }
+                if !extra.hiding.is_empty() {
+                    write!(self.buffer, " hiding {}", extra.hiding.join(" "))?;
+                }
+                if !extra.renaming.is_empty() {
+                    let pairs: Vec<String> = extra
+                        .renaming
+                        .iter()
+                        .map(|(from, to)| format!("{from} \u{2192} {to}"))
+                        .collect();
+                    write!(self.buffer, " renaming {}", pairs.join(", "))?;
                 }
                 Ok(())
             }
             Decl::Attribute { attrs, decl } => {
                 write!(self.buffer, "@[{}] ", attrs.join(", "))?;
                 self.print_decl(&decl.value)
+            }
+            Decl::AttributeCommand { attrs, names } => {
+                let names: Vec<&str> = names.iter().map(|n| n.value.as_str()).collect();
+                write!(
+                    self.buffer,
+                    "attribute [{}] {}",
+                    attrs.join(", "),
+                    names.join(" ")
+                )
+            }
+            Decl::Include { omit, targets } => {
+                write!(self.buffer, "{}", if *omit { "omit" } else { "include" })?;
+                for t in targets {
+                    match (&t.ty, t.name.as_str()) {
+                        (None, name) => write!(self.buffer, " {name}")?,
+                        (Some(ty), "_") => {
+                            write!(self.buffer, " [")?;
+                            self.print_expr(&ty.value)?;
+                            write!(self.buffer, "]")?;
+                        }
+                        (Some(ty), name) => {
+                            write!(self.buffer, " [{name} : ")?;
+                            self.print_expr(&ty.value)?;
+                            write!(self.buffer, "]")?;
+                        }
+                    }
+                }
+                Ok(())
             }
             Decl::HashCmd { cmd, arg } => {
                 write!(self.buffer, "#{} ", cmd)?;
@@ -872,66 +962,43 @@ impl PrettyPrinter {
             }
         }
     }
-    /// Pretty print a structure declaration.
-    #[allow(dead_code)]
-    fn print_structure(
+    /// Pretty print an instance declaration:
+    /// `instance (priority := p) name.{u} binders : type := value` or the
+    /// `where` form with one method per line.
+    #[allow(clippy::too_many_arguments)]
+    fn print_instance(
         &mut self,
-        name: &str,
+        name: Option<&str>,
         univ_params: &[String],
-        extends: &[String],
-        fields: &[FieldDecl],
+        binders: &[Binder],
+        priority: Option<&Located<SurfaceExpr>>,
+        ty: &Located<SurfaceExpr>,
+        val: Option<&Located<SurfaceExpr>>,
+        defs: &[(String, Located<SurfaceExpr>)],
     ) -> fmt::Result {
-        write!(self.buffer, "structure {}", name)?;
-        if !univ_params.is_empty() {
-            write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
+        let mut keyword = String::from("instance");
+        if let Some(prio) = priority {
+            let mut sub = PrettyPrinter::with_config(self.config.clone());
+            sub.print_expr(&prio.value)?;
+            keyword.push_str(&format!(" (priority := {})", sub.buffer));
         }
-        if !extends.is_empty() {
-            write!(self.buffer, " extends {}", extends.join(", "))?;
-        }
-        write!(self.buffer, " where")?;
-        self.increase_indent();
-        for field in fields {
-            writeln!(self.buffer)?;
-            self.write_indent();
-            write!(self.buffer, "{} : ", field.name)?;
-            self.print_expr(&field.ty.value)?;
-            if let Some(default) = &field.default {
-                write!(self.buffer, " := ")?;
-                self.print_expr(&default.value)?;
+        self.print_signature(signatures::SignatureParts {
+            keyword: &keyword,
+            name,
+            univ_params,
+            binders,
+            ty: Some(ty),
+        })?;
+        if let Some(v) = val {
+            write!(self.buffer, " := ")?;
+            self.print_expr(&v.value)?;
+        } else if !defs.is_empty() {
+            write!(self.buffer, " where")?;
+            for (method, body) in defs {
+                write!(self.buffer, "\n  {} := ", method)?;
+                self.print_expr(&body.value)?;
             }
         }
-        self.decrease_indent();
-        Ok(())
-    }
-    /// Pretty print a class declaration.
-    #[allow(dead_code)]
-    fn print_class(
-        &mut self,
-        name: &str,
-        univ_params: &[String],
-        extends: &[String],
-        fields: &[FieldDecl],
-    ) -> fmt::Result {
-        write!(self.buffer, "class {}", name)?;
-        if !univ_params.is_empty() {
-            write!(self.buffer, " {{{}}}", univ_params.join(", "))?;
-        }
-        if !extends.is_empty() {
-            write!(self.buffer, " extends {}", extends.join(", "))?;
-        }
-        write!(self.buffer, " where")?;
-        self.increase_indent();
-        for field in fields {
-            writeln!(self.buffer)?;
-            self.write_indent();
-            write!(self.buffer, "{} : ", field.name)?;
-            self.print_expr(&field.ty.value)?;
-            if let Some(default) = &field.default {
-                write!(self.buffer, " := ")?;
-                self.print_expr(&default.value)?;
-            }
-        }
-        self.decrease_indent();
         Ok(())
     }
 }
@@ -1270,5 +1337,27 @@ impl DocNode {
         let mut out = String::new();
         render_doc(self, 0, width, &mut out);
         out
+    }
+}
+
+mod decl_blocks;
+pub(crate) mod signatures;
+mod term_forms;
+
+/// Whether a Pi over `binders` is printed as an arrow `A -> B`: one
+/// explicit binder named `_`. Any other kind (`∀ [Monoid α], P`,
+/// `∀ {_ : A}, P`) keeps its brackets, so that it reads back as written.
+fn is_arrow_binders(binders: &[Binder]) -> bool {
+    matches!(binders, [binder] if binder.name == "_" && binder.info == BinderKind::Default)
+}
+
+/// What separates the type of `show T …` / `suffices h : T …` from its right-hand side (Lean's
+/// `showRhs := fromTerm <|> byTactic'`): a space before a `by` block, which prints its own `by`,
+/// and ` from ` before a term.
+fn show_rhs_separator(rhs: &SurfaceExpr) -> &'static str {
+    if matches!(rhs, SurfaceExpr::ByTactic(_)) {
+        " "
+    } else {
+        " from "
     }
 }

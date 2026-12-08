@@ -1,18 +1,33 @@
 {
   "name": "oxilean",
   "displayName": "OxiLean",
-  "description": "OxiLean proof assistant for VS Code — Lean4-like type-checked proofs",
-  "version": "0.1.6",
-  "engines": { "vscode": "^1.85.0" },
-  "categories": ["Programming Languages", "Linters", "Formatters"],
-  "activationEvents": ["onLanguage:oxilean", "workspaceContains:**/*.oxilean"],
+  "description": "OxiLean proof assistant for VS Code: diagnostics, hover with tactic states, goals and the oxilean-tui infoview",
+  "version": "0.1.7",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "activationEvents": [
+    "onLanguage:oxilean",
+    "workspaceContains:**/*.oxilean"
+  ],
   "main": "./out/extension.js",
   "contributes": {
     "languages": [
       {
         "id": "oxilean",
-        "aliases": ["OxiLean", "oxilean"],
-        "extensions": [".oxilean", ".lean"],
+        "aliases": [
+          "OxiLean",
+          "oxilean"
+        ],
+        "extensions": [
+          ".oxilean",
+          ".lean"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
@@ -22,16 +37,54 @@
         "oxilean.serverPath": {
           "type": "string",
           "default": "oxilean",
-          "description": "Path to the oxilean binary (must support --lsp flag)"
+          "description": "Path to the oxilean binary (started as `oxilean lsp`)"
         },
         "oxilean.serverArgs": {
           "type": "array",
-          "default": ["--lsp"],
-          "description": "Arguments passed to the oxilean binary"
+          "default": [
+            "lsp"
+          ],
+          "description": "Arguments passed to the oxilean binary (`lsp` starts the language server; add `--no-infoview` to start it without the side channel of `oxilean-tui --attach`)"
+        },
+        "oxilean.maxDiagnostics": {
+          "type": "number",
+          "default": 100,
+          "minimum": 1,
+          "description": "Maximum number of diagnostics reported per file"
+        },
+        "oxilean.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Re-check a file and the open files that import it when it is saved"
+        },
+        "oxilean.semanticTokens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Semantic highlighting from the language server"
+        },
+        "oxilean.inlayHints": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the elaborated type after declarations written without one"
+        },
+        "oxilean.infoview.cursorEvents": {
+          "type": "boolean",
+          "default": true,
+          "description": "Send the cursor position to the language server (`oxilean/cursorMoved`) so that `oxilean-tui --attach` follows the editor"
+        },
+        "oxilean.infoview.debounceMs": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "description": "Wait this many milliseconds after the last selection change before sending the cursor position"
         },
         "oxilean.trace.server": {
           "type": "string",
-          "enum": ["off", "messages", "verbose"],
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
           "default": "off",
           "description": "LSP message tracing level"
         }
@@ -47,15 +100,16 @@
   "scripts": {
     "compile": "tsc -p tsconfig.json",
     "watch": "tsc -p tsconfig.json --watch",
-    "package": "vsce package"
+    "package": "vsce package",
+    "test": "tsc -p tsconfig.json && node out/test/extension.test.js"
   },
   "dependencies": {
-    "vscode-languageclient": "^9.0.1"
+    "vscode-languageclient": "^12.0.0"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "@types/vscode": "^1.85.0",
-    "typescript": "^5.3.0",
-    "@vscode/vsce": "^2.22.0"
+    "@types/node": "^26.6.11",
+    "@types/vscode": "^1.91.0",
+    "typescript": "^7.0.2",
+    "@vscode/vsce": "^4.1.1"
   }
 }

@@ -144,10 +144,7 @@ pub fn check_recursor_compatibility(
             return Ok(false);
         }
     }
-    if rec_info.constructor_rules.is_empty() {
-        return Ok(false);
-    }
-    Ok(true)
+    Ok(!rec_info.constructor_rules.is_empty())
 }
 /// Build minor premises from constructor information.
 pub(super) fn build_minor_premises(
@@ -1119,12 +1116,12 @@ pub(super) fn lookup_recursor(recursor_name: &Name, ctx: &MetaContext) -> Option
                 universe_levels: vec![Level::zero()],
                 constructor_rules: vec![
                     ConstructorRuleInfo {
-                        ctor_name: Name::str("Bool.true"),
+                        ctor_name: Name::str("Bool.false"),
                         num_fields: 0,
                         num_recursive: 0,
                     },
                     ConstructorRuleInfo {
-                        ctor_name: Name::str("Bool.false"),
+                        ctor_name: Name::str("Bool.true"),
                         num_fields: 0,
                         num_recursive: 0,
                     },

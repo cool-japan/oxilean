@@ -2,16 +2,18 @@
 
 use std::collections::HashMap;
 
+use oxilean_elab::frontend::{
+    self, DeclStatus, DiagnosticCause, EnvSetup, FileElab, FrontendOptions, Severity,
+};
 use oxilean_elab::info_tree::{InfoData, InfoTree, InfoTreeBuilder};
-use oxilean_elab::{elaborate_decl as elab_decl_impl, PendingDecl};
-use oxilean_kernel::{check_declaration, Declaration, Environment, Name, ReducibilityHint};
+use oxilean_kernel::{Environment, Name};
 use oxilean_parse::incremental::{parse_incremental_change, TextChange};
-use oxilean_parse::{Lexer, Parser, TokenKind};
+use oxilean_parse::{Lexer, LspRange, Parser, PositionMap, TokenKind};
 
 use super::document::Document;
 
 use super::lsp_types::{
-    Diagnostic, DiagnosticSeverity, DocumentSymbol, Location, Range, SymbolKind, TextEdit,
+    Diagnostic, DiagnosticSeverity, DocumentSymbol, Location, Position, Range, SymbolKind, TextEdit,
 };
 
 // ── DefinitionInfo / AnalysisResult ──────────────────────────────────────────
@@ -52,7 +54,7 @@ pub struct AnalysisResult {
 pub fn analyze_document(uri: &str, content: &str, env: &Environment) -> AnalysisResult {
     let mut lexer = Lexer::new(content);
     let tokens = lexer.tokenize();
-    analyze_from_tokens(uri, tokens, env)
+    analyze_from_tokens(uri, content, tokens, env)
 }
 
 /// Analyze a document and update both its cached token stream and its cached
@@ -66,7 +68,7 @@ pub fn analyze_document(uri: &str, content: &str, env: &Environment) -> Analysis
 pub fn analyze_document_and_cache(doc: &mut Document, env: &Environment) -> AnalysisResult {
     let mut lexer = Lexer::new(&doc.content);
     let tokens = lexer.tokenize();
-    let result = analyze_from_tokens(&doc.uri, tokens.clone(), env);
+    let result = analyze_from_tokens(&doc.uri, &doc.content, tokens.clone(), env);
     doc.cached_tokens = tokens;
     // Also refresh the declaration cache so incremental-decl analysis has a
     // valid baseline after a full analysis pass.
@@ -93,7 +95,7 @@ pub fn analyze_document_incremental(
 
     let result = parse_incremental_change(&doc.cached_tokens, &doc.content, change);
     let tokens = result.tokens;
-    let analysis = analyze_from_tokens(&doc.uri, tokens.clone(), env);
+    let analysis = analyze_from_tokens(&doc.uri, &doc.content, tokens.clone(), env);
     doc.cached_tokens = tokens;
     analysis
 }
@@ -105,10 +107,10 @@ pub fn analyze_document_incremental(
 /// input.  Non-EOF errors cause the current declaration to be skipped
 /// after advancing one token to prevent an infinite loop.
 pub fn parse_decls_from_source(source: &str) -> Vec<oxilean_parse::Located<oxilean_parse::Decl>> {
-    use oxilean_parse::{Lexer, Parser};
+    use oxilean_parse::Parser;
 
-    let tokens = Lexer::new(source).tokenize();
-    let mut parser = Parser::new(tokens);
+    // From the source: a notation command applies to the rest of the file.
+    let mut parser = Parser::from_source(source);
     let mut decls = Vec::new();
 
     loop {
@@ -196,33 +198,28 @@ pub fn analyze_document_incremental_decls(doc: &mut Document, env: &Environment)
 
 /// Internal helper: produce an [`AnalysisResult`] from an already-computed
 /// token stream.  This avoids duplicating error/symbol-extraction logic.
+///
+/// `content` is the text the tokens were read from: every range is converted from the tokens'
+/// character spans to LSP positions (UTF-16 columns) through its [`PositionMap`].
 fn analyze_from_tokens(
     uri: &str,
+    content: &str,
     tokens: Vec<oxilean_parse::tokens::Token>,
     env: &Environment,
 ) -> AnalysisResult {
     let mut result = AnalysisResult::default();
+    let positions = PositionMap::new(content);
     for token in &tokens {
         if let TokenKind::Error(msg) = &token.kind {
-            let line = if token.span.line > 0 {
-                token.span.line as u32 - 1
-            } else {
-                0
-            };
-            let col = if token.span.column > 0 {
-                token.span.column as u32 - 1
-            } else {
-                0
-            };
             result.diagnostics.push(Diagnostic::error(
-                Range::single_line(line, col, col + 1),
+                span_range(&positions, &token.span),
                 format!("lexer error: {}", msg),
             ));
         }
     }
 
     // Extract symbols and definitions from tokens
-    extract_symbols_from_tokens(uri, &tokens, &mut result);
+    extract_symbols_from_tokens(uri, &positions, &tokens, &mut result);
 
     // Check environment for name collisions
     for def in &result.definitions {
@@ -241,6 +238,7 @@ fn analyze_from_tokens(
 /// Extract symbols from token stream.
 fn extract_symbols_from_tokens(
     _uri: &str,
+    positions: &PositionMap,
     tokens: &[oxilean_parse::tokens::Token],
     result: &mut AnalysisResult,
 ) {
@@ -266,30 +264,16 @@ fn extract_symbols_from_tokens(
         // The next token should be the name
         if i + 1 < tokens.len() {
             if let TokenKind::Ident(name) = &tokens[i + 1].kind {
-                let line = if token.span.line > 0 {
-                    token.span.line as u32 - 1
-                } else {
-                    0
-                };
-                let col = if token.span.column > 0 {
-                    token.span.column as u32 - 1
-                } else {
-                    0
-                };
                 let name_token = &tokens[i + 1];
-                let name_col = if name_token.span.column > 0 {
-                    name_token.span.column as u32 - 1
-                } else {
-                    0
-                };
-                let name_end = name_col + (name_token.span.end - name_token.span.start) as u32;
+                let keyword = span_range(positions, &token.span);
+                let selection_range = span_range(positions, &name_token.span);
+                let range = Range::new(keyword.start, selection_range.end.clone());
 
-                let range = Range::single_line(line, col, name_end);
-                let selection_range = Range::single_line(line, name_col, name_end);
-
+                // Shown as Lean's `Name.toString` prints it (S2-08 of round 3).
+                let shown = oxilean_parse::lean_name::to_lean_string(name);
                 result.symbols.push(DocumentSymbol {
-                    name: name.clone(),
-                    detail: Some(format!("{} {}", decl_keyword, name)),
+                    detail: Some(format!("{} {}", decl_keyword, shown)),
+                    name: shown,
                     kind: sym_kind,
                     range: range.clone(),
                     selection_range,
@@ -309,174 +293,106 @@ fn extract_symbols_from_tokens(
     }
 }
 
-/// Find all references to a name in a token stream.
-pub fn find_references_in_document(uri: &str, content: &str, name: &str) -> Vec<Location> {
-    let mut locations = Vec::new();
-    let mut lexer = Lexer::new(content);
-    let tokens = lexer.tokenize();
-    for token in &tokens {
-        if let TokenKind::Ident(ident) = &token.kind {
-            if ident == name {
-                let line = if token.span.line > 0 {
-                    token.span.line as u32 - 1
-                } else {
-                    0
-                };
-                let col = if token.span.column > 0 {
-                    token.span.column as u32 - 1
-                } else {
-                    0
-                };
-                let end_col = col + (token.span.end - token.span.start) as u32;
-                locations.push(Location::new(uri, Range::single_line(line, col, end_col)));
-            }
-        }
-    }
-    locations
+/// The LSP range (UTF-16 columns) of a token span (character offsets).
+fn span_range(positions: &PositionMap, span: &oxilean_parse::Span) -> Range {
+    lsp_range(positions.span_to_lsp(span))
 }
 
 // ── elaborate_document ────────────────────────────────────────────────────────
 
-/// Elaborate a source document through the real parser and elaborator pipeline.
+/// Elaborate a source document through the frontend
+/// ([`oxilean_elab::frontend::elaborate_source`]), in the prelude environment with the std
+/// helpers, exactly as `oxilean check` does.
 ///
-/// Runs each declaration in `content` through lexing, parsing, elaboration,
-/// and kernel type-checking.  Failures for individual declarations are recorded
-/// as error diagnostics and do not abort processing of subsequent declarations.
+/// Failures for individual declarations are recorded as error diagnostics and do not abort
+/// processing of subsequent declarations.
 ///
 /// Returns a triple:
-/// - `decls`: list of `(name, pretty-type)` for every successfully elaborated
-///   declaration.
-/// - `info_trees`: one `InfoTree` per elaborated declaration, representing the
-///   semantic information collected during elaboration.
-/// - `diagnostics`: all errors (parse / elaboration / kernel) encountered.
+/// - `decls`: list of `(name, pretty-type)` for every declaration the kernel accepted (checked
+///   in full, or with admitted proofs: the user's `sorry`, a failed proof, a tactic proof
+///   without a proof term).
+/// - `info_trees`: the info tree of the document: one `CommandInfo` root per parsed command,
+///   at the command's byte range.
+/// - `diagnostics`: all errors (parse / elaboration / kernel) encountered, each at its range:
+///   the expression an elaboration error came from when the elaborator knows it, otherwise the
+///   command (positions are LSP positions: 0-based lines, UTF-16 columns); and the warnings of
+///   admitted proofs at the declaration's name: Lean's `declaration uses \`sorry\`` and
+///   OxiLean's own `unverified proof: …` (the kernel did not check a tactic proof). The analysis
+///   shows them and does not fail on them.
 pub fn elaborate_document(
     content: &str,
 ) -> (Vec<(String, String)>, Vec<InfoTree>, Vec<Diagnostic>) {
-    let trimmed = content.trim();
-    if trimmed.is_empty() {
-        return (Vec::new(), Vec::new(), Vec::new());
-    }
-
-    let mut decls: Vec<(String, String)> = Vec::new();
-    let mut info_trees: Vec<InfoTree> = Vec::new();
-    let mut diagnostics: Vec<Diagnostic> = Vec::new();
-    let mut env = Environment::new();
-
-    let mut lexer = Lexer::new(content);
-    let tokens = lexer.tokenize();
-    let mut parser = Parser::new(tokens);
-
-    loop {
-        if parser.is_eof() {
-            break;
-        }
-        let surface_decl = match parser.parse_decl() {
-            Ok(located) => located,
-            Err(e) => {
-                let msg = e.to_string();
-                if msg.contains("end of file") || msg.contains("EOF") {
-                    break;
-                }
-                diagnostics.push(Diagnostic::new(
-                    Range::single_line(0, 0, 0),
-                    DiagnosticSeverity::Error,
-                    format!("parse error: {}", msg),
-                ));
-                // Advance one token to prevent infinite loop when parser is stuck.
-                parser.advance();
-                continue;
-            }
-        };
-
-        let inner_decl = &surface_decl.value;
-
-        // Elaborate: surface syntax → PendingDecl
-        let pending = match elab_decl_impl(&env, inner_decl) {
-            Ok(p) => p,
-            Err(e) => {
-                diagnostics.push(Diagnostic::new(
-                    Range::single_line(0, 0, 0),
-                    DiagnosticSeverity::Error,
-                    format!("elaboration error: {}", e),
-                ));
-                continue;
-            }
-        };
-
-        // Extract the name and type string from the PendingDecl before consuming it.
-        let (decl_name_str, decl_ty_str) = match &pending {
-            PendingDecl::Definition { name, ty, .. } => (format!("{}", name), format!("{}", ty)),
-            PendingDecl::Theorem { name, ty, .. } => (format!("{}", name), format!("{}", ty)),
-            PendingDecl::Axiom { name, ty, .. } => (format!("{}", name), format!("{}", ty)),
-            PendingDecl::Inductive { name, ty, .. } => (format!("{}", name), format!("{}", ty)),
-            PendingDecl::Opaque { name, ty, .. } => (format!("{}", name), format!("{}", ty)),
-        };
-
-        // Convert PendingDecl → kernel Declaration for type-checking.
-        let kernel_decl = pending_to_declaration(pending);
-
-        // Kernel type-check
-        match check_declaration(&mut env, kernel_decl) {
-            Ok(()) => {
-                decls.push((decl_name_str.clone(), decl_ty_str.clone()));
-
-                // Build a minimal InfoTree recording this declaration's name and type.
-                let mut builder = InfoTreeBuilder::new();
-                let name_kernel = Name::str(&decl_name_str);
-                builder.push_command_info(0, content.len(), decl_name_str, Some(name_kernel));
-                let trees = builder.finish();
-                info_trees.extend(trees);
-            }
-            Err(e) => {
-                diagnostics.push(Diagnostic::new(
-                    Range::single_line(0, 0, 0),
-                    DiagnosticSeverity::Error,
-                    format!("type error in '{}': {}", decl_name_str, e),
-                ));
-            }
-        }
-    }
-
-    (decls, info_trees, diagnostics)
+    let (mut env, _) = frontend::environment(EnvSetup::Prelude);
+    elaborate_document_in(content, &mut env, &FrontendOptions::default())
 }
 
-/// Convert a [`PendingDecl`] into a kernel [`Declaration`] suitable for
-/// [`check_declaration`].  Inductive declarations are approximated as axioms
-/// (the same strategy used in the command checker).
-fn pending_to_declaration(pending: PendingDecl) -> Declaration {
-    match pending {
-        PendingDecl::Definition { name, ty, val, .. } => Declaration::Definition {
-            name,
-            univ_params: vec![],
-            ty,
-            val,
-            hint: ReducibilityHint::Regular(0),
-        },
-        PendingDecl::Theorem {
-            name, ty, proof, ..
-        } => Declaration::Theorem {
-            name,
-            univ_params: vec![],
-            ty,
-            val: proof,
-        },
-        PendingDecl::Axiom { name, ty, .. } => Declaration::Axiom {
-            name,
-            univ_params: vec![],
-            ty,
-        },
-        PendingDecl::Inductive { name, ty, .. } => Declaration::Axiom {
-            name,
-            univ_params: vec![],
-            ty,
-        },
-        PendingDecl::Opaque { name, ty, val } => Declaration::Opaque {
-            name,
-            univ_params: vec![],
-            ty,
-            val,
-        },
+/// [`elaborate_document`] in a given environment and with given frontend options.
+pub fn elaborate_document_in(
+    content: &str,
+    env: &mut Environment,
+    opts: &FrontendOptions,
+) -> (Vec<(String, String)>, Vec<InfoTree>, Vec<Diagnostic>) {
+    let file = frontend::elaborate_source(content, env, opts);
+    let decls = declaration_types(&file);
+    let diagnostics = lsp_diagnostics(&file);
+    (decls, file.info_trees, diagnostics)
+}
+
+/// `(name, pretty-type)` of every declaration of `file` the kernel accepted (checked in full,
+/// or with admitted proofs).
+pub fn declaration_types(file: &FileElab) -> Vec<(String, String)> {
+    file.decls
+        .iter()
+        .filter(|d| matches!(d.status, DeclStatus::Checked | DeclStatus::Admitted(_)))
+        .filter_map(|d| {
+            let name = d.kernel_name.as_ref()?;
+            let ty = d.ty.as_ref()?;
+            Some((format!("{}", name), format!("{}", ty)))
+        })
+        .collect()
+}
+
+/// The diagnostics of `file` as LSP diagnostics (source `oxilean`), each at its range (LSP
+/// positions: 0-based lines, UTF-16 columns): the expression an elaboration error came from
+/// when the elaborator knows it, the tactic step of a tactic error, otherwise the command; the
+/// warnings of admitted proofs at the declaration's name.
+pub fn lsp_diagnostics(file: &FileElab) -> Vec<Diagnostic> {
+    file.diagnostics
+        .iter()
+        .map(|d| {
+            // The surface text is final: `oxilean_elab::verdict::present` made it from who the
+            // failure is charged to.
+            let message = d.message.clone();
+            let severity = match d.severity {
+                Severity::Error => DiagnosticSeverity::Error,
+                Severity::Warning => DiagnosticSeverity::Warning,
+                Severity::Information => DiagnosticSeverity::Information,
+                // A severity of a newer oxilean-elab: shown as an error (never hidden).
+                _ => DiagnosticSeverity::Error,
+            };
+            let mut diagnostic = Diagnostic::new(lsp_range(d.range), severity, message);
+            diagnostic.source = Some("oxilean".to_string());
+            diagnostic.code = Some(d.cause.stage().to_string());
+            diagnostic
+        })
+        .collect()
+}
+
+/// `text` with `prefix` in front, unless it already starts with it.
+fn prefixed(prefix: &str, text: &str) -> String {
+    if text.starts_with(prefix) {
+        text.to_string()
+    } else {
+        format!("{prefix}{text}")
     }
+}
+
+/// The LSP range of a frontend range.
+fn lsp_range(range: LspRange) -> Range {
+    Range::new(
+        Position::new(range.start.line, range.start.character),
+        Position::new(range.end.line, range.end.character),
+    )
 }
 
 // ── AnalysisCache ─────────────────────────────────────────────────────────────

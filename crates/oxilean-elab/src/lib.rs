@@ -188,7 +188,7 @@
 //! | Module | Purpose |
 //! |--------|---------|
 //! | `error_msg` | Error message formatting |
-//! | `notation` | Notation expansion |
+//! | `oxilean_parse::notation_system` | Notation expansion (`NotationApp::expand`; the one notation model) |
 //! | `macro_expand` | Macro expansion |
 //! | `attribute` | Attribute processing (e.g., `@[simp]`) |
 //! | `derive` | Deriving instances (e.g., `Eq`, `Show`) |
@@ -386,6 +386,7 @@
 #![allow(non_snake_case)]
 
 use oxilean_kernel::{Expr, Literal, Name};
+pub mod admit;
 pub mod attribute;
 pub mod bench_support;
 pub mod binder;
@@ -400,6 +401,7 @@ pub mod elaborate;
 pub mod equation;
 /// Error message formatting and reporting infrastructure.
 pub mod error_msg;
+pub mod frontend;
 pub mod implicit;
 pub mod infer;
 /// Info tree for IDE integration (hover, go-to-def, type-on-hover).
@@ -409,7 +411,6 @@ pub mod macro_expand;
 pub mod metaprog;
 pub mod metavar;
 pub mod mutual;
-pub mod notation;
 pub mod parallel;
 pub mod pattern_match;
 /// Pre-definition analysis: well-foundedness, structural recursion, termination.
@@ -422,6 +423,7 @@ pub mod tactic_auto;
 pub mod trace;
 pub mod typeclass;
 pub mod unify;
+pub mod verdict;
 
 pub mod command_elab;
 pub mod completion_provider;
@@ -444,7 +446,10 @@ pub use binder::{BinderElabResult, BinderTypeResult};
 pub use coercion::{Coercion, CoercionRegistry};
 pub use context::{ElabContext, LocalEntry};
 pub use derive::{DerivableClass, DeriveRegistry, Deriver};
-pub use elab_decl::{elaborate_decl, DeclElabError, DeclElaborator, PendingDecl};
+pub use elab_decl::{
+    elaborate_decl, elaborate_decl_located, DeclElabError, DeclElaborator, LocatedDeclElabError,
+    PendingDecl,
+};
 pub use elaborate::elaborate_expr;
 pub use equation::{DecisionTree, Equation, EquationCompiler, Pattern};
 pub use implicit::{resolve_implicits, resolve_instance, ImplicitArg};
@@ -456,7 +461,6 @@ pub use mutual::{
     CallGraph, MutualBlock, MutualChecker, MutualElabError, StructuralRecursion, TerminationKind,
     WellFoundedRecursion,
 };
-pub use notation::{expand_do_notation, expand_list_literal, Notation, NotationRegistry};
 pub use pattern_match::{
     check_exhaustive, check_redundant, elaborate_match, ElabPattern, ExhaustivenessResult,
     MatchEquation, PatternCompiler,

@@ -1042,3 +1042,46 @@ mod tests {
         assert_eq!(r.info, BinderInfo::Default);
     }
 }
+
+#[cfg(test)]
+mod notation_expansion_tests {
+    use super::*;
+    use oxilean_kernel::Environment;
+    /// The value of `def t := {term}` after the notation command `cmd`
+    /// (a `Notation` node).
+    fn notation_value(cmd: &str, term: &str) -> oxilean_parse::Located<oxilean_parse::SurfaceExpr> {
+        let src = format!("{cmd}\ndef t := {term}\n");
+        let mut parser = oxilean_parse::Parser::from_source(&src);
+        let mut value = None;
+        while !parser.is_eof() {
+            match parser.parse_decl() {
+                Ok(d) => {
+                    if let oxilean_parse::Decl::Definition { val, .. } = d.value {
+                        value = Some(val);
+                    }
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
+        let Some(value) = value else {
+            panic!("no definition in {src}");
+        };
+        assert!(matches!(
+            value.value,
+            oxilean_parse::SurfaceExpr::Notation(_)
+        ));
+        value
+    }
+    #[test]
+    fn the_names_of_the_expansion_are_looked_at() {
+        // `K y` is `konst y y`: as for the source `konst y y`, both names
+        // are unbound in an empty context (this collector does not track
+        // binders; it sees what the expansion uses).
+        let env = Environment::new();
+        let ctx = ElabContext::new(&env);
+        let val = notation_value("notation \"K\" a => konst a a", "K y");
+        let unbound = collect_unbound_vars(&ctx, &val);
+        assert!(unbound.contains(&"konst".to_string()), "{unbound:?}");
+        assert!(unbound.contains(&"y".to_string()), "{unbound:?}");
+    }
+}

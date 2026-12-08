@@ -1,7 +1,7 @@
 # oxilean-cli — TODO
 
 > Task list for the CLI crate.
-> Last updated: 2026-11-27
+> Last updated: 2026-12-09
 
 ## ✅ Completed
 
@@ -9,7 +9,7 @@
 - [x] Version display
 - [x] Help / usage display
 - [x] Subcommand dispatch
-- [x] **~73,609 SLOC implemented across 298 source files**
+- [x] **~71,989 SLOC implemented across 303 source files**
 
 ---
 
@@ -97,7 +97,8 @@
 ### LSP Server (`lsp/` directory — multiple files)
 - [x] Language Server Protocol implementation
 - [x] Completion support (`completion.rs`, `completion_adv.rs`)
-- [x] Hover information (`hover.rs`, `hover_adv.rs`)
+- [x] Hover information (`hover.rs`, `hover_adv.rs`); hover, go-to-definition, references and
+  document highlight answered from the term information of the info tree (`lsp_server/term_queries.rs`, step 3a)
 - [x] Diagnostics (`diagnostics.rs`, `diagnostics_adv.rs`)
 - [x] Semantic tokens (`semantic_tokens.rs`)
 - [x] Server implementation (`server.rs`)

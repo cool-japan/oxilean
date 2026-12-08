@@ -2,6 +2,7 @@
 
 pub mod completer_traits;
 pub mod errorrecovery_traits;
+pub mod frontend_eval;
 pub mod functions;
 pub mod history_search;
 pub mod history_traits;

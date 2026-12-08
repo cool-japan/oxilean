@@ -12,8 +12,8 @@
 use oxilean_kernel::{Expr, Level, Name};
 use std::fmt;
 
+use super::functions::references_name;
 use super::functions::InfoTreeWalker;
-use super::functions::{expr_references_name, references_name};
 use super::types::{DefinitionCollector, Info, InfoData, LocalContextEntry};
 
 impl Default for DefinitionCollector {

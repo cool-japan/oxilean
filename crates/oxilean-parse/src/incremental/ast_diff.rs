@@ -79,6 +79,12 @@ pub enum DeclKind {
     Notation,
     /// `universe`
     Universe,
+    /// `class abbrev`
+    ClassAbbrev,
+    /// `alias`
+    Alias,
+    /// `include` / `omit`
+    Include,
     /// Any other / anonymous declaration
     Other,
 }
@@ -99,12 +105,15 @@ impl DeclKind {
             Decl::Import { .. } => DeclKind::Import,
             Decl::Variable { .. } => DeclKind::Variable,
             Decl::Open { .. } => DeclKind::Open,
-            Decl::Attribute { .. } => DeclKind::Attribute,
+            Decl::Attribute { .. } | Decl::AttributeCommand { .. } => DeclKind::Attribute,
+            Decl::Include { .. } => DeclKind::Include,
             Decl::HashCmd { .. } => DeclKind::HashCmd,
             Decl::Mutual { .. } => DeclKind::Mutual,
             Decl::Derive { .. } => DeclKind::Derive,
             Decl::NotationDecl { .. } => DeclKind::Notation,
             Decl::Universe { .. } => DeclKind::Universe,
+            Decl::ClassAbbrev { .. } => DeclKind::ClassAbbrev,
+            Decl::Alias { .. } => DeclKind::Alias,
         }
     }
 }

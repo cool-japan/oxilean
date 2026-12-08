@@ -1,0 +1,139 @@
+//! **`Lean.Elab.Command.elabDeclareSyntaxCat`** (`Lean/Elab/Syntax.lean`, lines 308-323) with
+//! **`declareSyntaxCatQuotParser`** (lines 294-306).
+//!
+//! `declare_syntax_cat c (behavior := b)`:
+//!
+//! 1. `registerParserCategory env (c ++ "_parser") c b (Lean.Parser.Category ++ c)`: a global
+//!    category entry (an error if the category exists) and the attribute `c_parser`;
+//! 2. the quotation parser: `@[term_parser] public meta def c.quot : ParserDescr :=
+//!    node Lean.Parser.Term.quot maxPrec (node (c ++ quot) maxPrec ("`(" ++ last c ++ "| " >>
+//!    cat c 0 >> ")"))`, declared in the current namespace, registered globally at the default
+//!    priority (only when the last component of `c` is a string);
+//! 3. `public meta def _root_.Lean.Parser.Category.c : Lean.Parser.Category := {}`.
+
+use super::env::CommandEnv;
+use super::names::name_prefixes;
+use super::outcome::{
+    elab_error, AttrKind, CategoryRegistration, CommandEffect, ConstValue, DeclaredConst,
+    HandlerResult, Outcome, ParserRegistration,
+};
+use crate::grammar::DescrTree;
+use crate::name::{Name, NameView};
+use crate::parser::{LeadingIdentBehavior, MAX_PREC};
+use crate::syntax::Syntax;
+use std::sync::Arc;
+
+/// The node kind of `declare_syntax_cat`.
+pub fn syntax_cat_kind() -> Name {
+    Name::dotted("Lean.Parser.Command.syntaxCat")
+}
+
+fn behavior_of(stx: &Syntax) -> LeadingIdentBehavior {
+    // `optional (" (" nonReservedSymbol "behavior" " := " (catBehaviorBoth <|> catBehaviorSymbol)
+    // ")")`.
+    if stx.is_none() {
+        LeadingIdentBehavior::Default
+    } else if stx
+        .get_arg(3)
+        .is_of_kind(&Name::dotted("Lean.Parser.Command.catBehaviorBoth"))
+    {
+        LeadingIdentBehavior::Both
+    } else {
+        LeadingIdentBehavior::Symbol
+    }
+}
+
+/// `declareSyntaxCatQuotParser catName`, in the current namespace.
+pub fn quot_parser(env: &dyn CommandEnv, cat_name: &Name) -> Option<ParserRegistration> {
+    let NameView::Str(_, suffix) = cat_name.view() else {
+        return None;
+    };
+    let quot_symbol = format!("`({suffix}| ");
+    let name = cat_name.append(&Name::mk_simple("quot"));
+    let andthen = |p: DescrTree, q: DescrTree| DescrTree::Binary {
+        alias: Name::mk_simple("andthen"),
+        p: Box::new(p),
+        q: Box::new(q),
+    };
+    let quot_kind = Name::dotted("Lean.Parser.Term.quot");
+    let tree = DescrTree::Node {
+        kind: quot_kind.clone(),
+        prec: MAX_PREC,
+        p: Box::new(DescrTree::Node {
+            kind: name.clone(),
+            prec: MAX_PREC,
+            p: Box::new(andthen(
+                DescrTree::Symbol { val: quot_symbol },
+                andthen(
+                    DescrTree::Cat {
+                        cat: cat_name.clone(),
+                        prec: 0,
+                    },
+                    DescrTree::Symbol { val: ")".into() },
+                ),
+            )),
+        }),
+    };
+    Some(ParserRegistration {
+        cat: Name::mk_simple("term"),
+        decl: env.curr_namespace().append(&name),
+        kind: quot_kind,
+        leading: true,
+        prec: MAX_PREC,
+        lhs_prec: None,
+        prio: 1000,
+        attr_kind: AttrKind::Global,
+        tree: Arc::new(tree),
+    })
+}
+
+/// The registrations of `declare_syntax_cat`.
+pub fn syntax_cat_effect(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<CommandEffect> {
+    if !(stx.is_of_kind(&syntax_cat_kind()) && stx.get_num_args() == 4) {
+        return elab_error("unsupported syntax (not `declare_syntax_cat`)");
+    }
+    let cat_name = stx.get_arg(2).get_id().clone();
+    if env.category(&cat_name).is_some() {
+        return elab_error(format!(
+            "parser category '{cat_name}' has already been defined"
+        ));
+    }
+    let category = CategoryRegistration {
+        name: cat_name.clone(),
+        decl_name: Name::dotted("Lean.Parser.Category").append(&cat_name),
+        behavior: behavior_of(stx.get_arg(3)),
+        attr_name: cat_name.append_after("_parser"),
+    };
+    let mut effect = CommandEffect::default();
+    if let Some(quot) = quot_parser(env, &cat_name) {
+        effect.constants.push(DeclaredConst {
+            name: quot.decl.clone(),
+            value: ConstValue::Descr {
+                trailing: false,
+                tree: quot.tree.clone(),
+            },
+        });
+        effect.parsers.push(quot);
+    }
+    effect.constants.push(DeclaredConst {
+        name: category.decl_name.clone(),
+        value: ConstValue::Category,
+    });
+    for c in &effect.constants {
+        for ns in name_prefixes(&c.name).into_iter().rev() {
+            if !effect.namespaces.contains(&ns) {
+                effect.namespaces.push(ns);
+            }
+        }
+    }
+    effect.categories.push(category);
+    Ok(effect)
+}
+
+/// **`elabDeclareSyntaxCat`**.
+pub fn elab_declare_syntax_cat(env: &dyn CommandEnv, stx: &Syntax) -> Outcome {
+    match syntax_cat_effect(env, stx) {
+        Ok(effect) => Outcome::Registered(effect),
+        Err(e) => e.into_outcome(),
+    }
+}

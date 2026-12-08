@@ -100,7 +100,7 @@ pub(crate) fn base64url_decode(s: &str) -> Result<Vec<u8>, String> {
 /// Compress `source` with DEFLATE (level 6) and return a base64url-encoded
 /// string safe for embedding in a URL fragment (`#<result>`).
 ///
-/// Called from JavaScript as `compress_share(sourceCode)`.
+/// Called from JavaScript as `compressShare(sourceCode)`.
 #[cfg(feature = "wasm")]
 #[wasm_bindgen(js_name = "compressShare")]
 pub fn compress_share(source: &str) -> Result<String, JsValue> {
@@ -111,7 +111,8 @@ pub fn compress_share(source: &str) -> Result<String, JsValue> {
 
 /// Decompress a base64url-encoded URL fragment back to the original source text.
 ///
-/// Called from JavaScript as `decompress_share(fragment)`.
+/// Called from JavaScript as `decompressShare(fragment)`. Throws when the
+/// fragment is not base64url, not DEFLATE data, or not UTF-8.
 #[cfg(feature = "wasm")]
 #[wasm_bindgen(js_name = "decompressShare")]
 pub fn decompress_share(encoded: &str) -> Result<String, JsValue> {

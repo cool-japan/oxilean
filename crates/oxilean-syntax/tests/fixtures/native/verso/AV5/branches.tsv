@@ -1,0 +1,146 @@
+label	where	what
+WP-token-inserted	Lean/DocString/Parser.lean:1393	withPercents: the token table gains '%%%' for p: a token read inside p at '%%%' is the atom '%%%' (longest match) where without it '%' is read
+WP-table-restored	Lean/DocString/Parser.lean:1393	withPercents: after p the token table is the old one again (adaptUncacheableContextFn restores the context): '%%%' is not a token after the call
+WP-cache-dropped	Lean/DocString/Parser.lean:1393	withPercents: the token cache is dropped by adaptUncacheableContextFn: a token cached at the position before the call is not reused inside p, one cached inside is not reused after (R-5)
+WP-p-fails	Lean/DocString/Parser.lean:1393	withPercents: p fails: the error passes through, the table is restored
+MC-empty	Lean/DocString/Parser.lean:1389	metadataContents: structInstFields (sepByIndent ...) on no field: the empty field list node
+MC-one-field	Lean/DocString/Parser.lean:1389	metadataContents: one `name := value` field
+MC-many-comma	Lean/DocString/Parser.lean:1389	metadataContents: several fields separated by ', '
+MC-trailing-comma	Lean/DocString/Parser.lean:1389	metadataContents: allowTrailingSep := true: a trailing ','
+MC-newline-sep	Lean/DocString/Parser.lean:1389	metadataContents: sepByIndent: fields on separate lines at the same column need no separator
+MC-newline-misaligned	Lean/DocString/Parser.lean:1389	metadataContents: sepByIndent: a field line at another column (checkColGe) ends the list or fails
+MC-field-error	Lean/DocString/Parser.lean:1389	metadataContents: a field that is not `x := v` (structInstField errors of Lean's term parser)
+MC-percent-op	Lean/DocString/Parser.lean:1389	metadataContents: without withPercents '%' is the modulo operator, '%%%' is not a token here
+MB-node	Lean/DocString/Parser.lean:1568	metadataBlockFn: nodeFn Block.metadata_block wraps opener, contents, closer
+MB-bol-ok	Lean/DocString/Parser.lean:1577	metadataBlockFn.atLineStart: atBol true: nothing consumed
+MB-misplaced	Lean/DocString/Parser.lean:1582	metadataBlockFn.atLineStart: not at bol but eatSpaces + '%%%' reads: error with unexpectedTk = the atom and the message 'unexpected metadata block opener ...'
+MB-notbol-other	Lean/DocString/Parser.lean:1580	metadataBlockFn.atLineStart: not at bol and no '%%%' after the spaces: atomicFn' error of strFn (restored position)
+MB-opener-fails-notpercents	Lean/DocString/Parser.lean:1585	metadataBlockFn.opener: at bol, text is not '%%%' (including '%%'): bolThen error '%%% (at line beginning)'
+MB-opener-indented	Lean/DocString/Parser.lean:1585	metadataBlockFn.opener: eatSpaces before '%%%': an indented opener at line start
+MB-opener-newline-missing	Lean/DocString/Parser.lean:1587	metadataBlockFn.opener: the opener is not followed (after spaces) by a newline: chFn '\n' error
+MB-opener-newline-eoi	Lean/DocString/Parser.lean:1587	metadataBlockFn.opener: '%%%' then the end of the input
+MB-opener-spaces-after	Lean/DocString/Parser.lean:1587	metadataBlockFn.opener: spaces between '%%%' and the newline are trailing whitespace of the opener
+MB-opener-indent-after	Lean/DocString/Parser.lean:1587	metadataBlockFn.opener: the eatSpaces after the newline (indentation of the first field line)
+MB-base-column-ok	Lean/DocString/Parser.lean:1589	metadataBlockFn.atBaseColumn: the contents' column equals baseColumn
+MB-base-column-fails	Lean/DocString/Parser.lean:1591	metadataBlockFn.atBaseColumn: another column: error 'metadata contents at column N' at the position
+MB-contents	Lean/DocString/Parser.lean:1571	metadataBlockFn: withPercents metadataContents.fn between opener and closer
+MB-contents-multiline	Lean/DocString/Parser.lean:1571	metadataBlockFn: fields on several lines
+MB-contents-empty	Lean/DocString/Parser.lean:1571	metadataBlockFn: no field between the delimiters
+MB-contents-error	Lean/DocString/Parser.lean:1571	metadataBlockFn: the contents fail to parse (error from Lean's term parser)
+MB-percent-in-contents	Lean/DocString/Parser.lean:1571	metadataBlockFn: '%' in a value is the modulo operator; the token table has '%%%' as longest match
+MB-closer-ok	Lean/DocString/Parser.lean:1593	metadataBlockFn.closer: bolThen strFn '%%%' at bol
+MB-closer-missing	Lean/DocString/Parser.lean:1593	metadataBlockFn.closer: no closing '%%%' (end of input or other text): error '%%% (at line beginning)'
+MB-closer-not-bol	Lean/DocString/Parser.lean:1593	metadataBlockFn.closer: '%%%' after content on the same line: bolThen fails
+MB-closer-indented	Lean/DocString/Parser.lean:1593	metadataBlockFn.closer: indented '%%%' (only spaces before it)
+MB-closer-trailing-eoi	Lean/DocString/Parser.lean:1594	metadataBlockFn.closer: '%%%' then the end of the input (eoiFn)
+MB-closer-trailing-newline	Lean/DocString/Parser.lean:1594	metadataBlockFn.closer: '%%%' then newline
+MB-closer-trailing-junk	Lean/DocString/Parser.lean:1594	metadataBlockFn.closer: other text after the closer: chFn '\n' <|> eoiFn error
+MB-closer-trailing-spaces	Lean/DocString/Parser.lean:1594	metadataBlockFn.closer: spaces after the closer
+MB-closer-blockTrailingWs	Lean/DocString/Parser.lean:1595	metadataBlockFn.closer: blockTrailingWs ctxt: lineTailWsFn when recordTrailing, skipFn else
+MB-closer-extra-percent	Lean/DocString/Parser.lean:1593	metadataBlockFn.closer: '%%%%' (a fourth '%') after the delimiter
+BC-ok	Lean/DocString/Parser.lean:1932	blockCommandFn: node Block.command with '{', name, args, '}'
+BC-open-brace-missing	Lean/DocString/Parser.lean:1945	blockCommandFn.intro: atomicFn' (chFn '{') fails without consuming: error, position unchanged
+BC-restore-pos	Lean/DocString/Parser.lean:1936	blockCommandFn: restorePosOnErr: a failure after the brace puts the position back to the start and keeps the message
+BC-restore-errors	Lean/DocString/Parser.lean:1936	blockCommandFn: restorePosOnErr resets recoveredErrors to the initial ones: recovered errors of the failed attempt are dropped
+BC-recovered-kept	Lean/DocString/Parser.lean:1941	blockCommandFn: success with recovered errors inside the arguments keeps them
+BC-space-after-brace	Lean/DocString/Parser.lean:1946	blockCommandFn.intro: withTrailing eatSpaces after '{'
+BC-name-missing	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: no identifier after '{' (nameAndArgsFn: 'identifier' expected)
+BC-name-dotted	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: dotted name
+BC-name-escaped	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: name with guillemets
+BC-name-newline	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: newline after '{' (guardSameLine / argument on the same line)
+BC-args-anon-ident	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: positional identifier argument
+BC-args-anon-num	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: numeral argument
+BC-args-anon-str	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: string argument
+BC-args-named	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: name := value (no parens)
+BC-args-named-paren	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: (name := value)
+BC-args-flag-on	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: +flag
+BC-args-flag-off	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: -flag
+BC-args-many	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: several arguments of mixed forms
+BC-args-closes-brace	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: recovery inside an argument stops at '}' (closes)
+BC-args-error	Lean/DocString/Parser.lean:1947	blockCommandFn.intro: an argument error (recovered or not)
+BC-close-missing	Lean/DocString/Parser.lean:1948	blockCommandFn.intro: no '}' (end of input / other character): chFn '}' error
+BC-close-after-spaces	Lean/DocString/Parser.lean:1948	blockCommandFn.intro: spaces before '}' (nameArgWhitespace / argEndWs)
+BC-close-newline-before	Lean/DocString/Parser.lean:1948	blockCommandFn.intro: newline before '}' (nameArgWhitespace at a new line)
+BC-trailing-spaces	Lean/DocString/Parser.lean:1949	blockCommandFn.intro: eatSpaces after '}' as the brace's trailing whitespace
+BC-trailing-newline	Lean/DocString/Parser.lean:1949	blockCommandFn.intro: lineEnd consumes the newline after '}'
+BC-trailing-eoi	Lean/DocString/Parser.lean:1949	blockCommandFn.intro: lineEnd accepts the end of the input
+BC-trailing-junk	Lean/DocString/Parser.lean:1949	blockCommandFn.intro: text after '}' on the line: lineEnd error
+BC-trailing-ws-record	Lean/DocString/Parser.lean:1950	blockCommandFn.intro: blockTrailingWs c with recordTrailing: following blank lines and indentation consumed
+BC-trailing-ws-skip	Lean/DocString/Parser.lean:1950	blockCommandFn.intro: blockTrailingWs c without recordTrailing: skipFn
+LR-node	Lean/DocString/Parser.lean:1955	linkRefFn: nodeFn Block.link_ref
+LR-bol-ok	Lean/DocString/Parser.lean:1968	linkRefFn.atLineStart: atBol: pass
+LR-notbol-noshape	Lean/DocString/Parser.lean:1970	linkRefFn.atLineStart: not at bol and bracketedName (after eatSpaces) fails: error 'link reference definition' at the start
+LR-misplaced	Lean/DocString/Parser.lean:1973	linkRefFn.atLineStart: not at bol but the shape matches: unexpectedTk '[' and misplacedMsg
+LR-shape-fails	Lean/DocString/Parser.lean:1957	linkRefFn: at bol but definitionShape fails: atomicFn' restores, error 'link reference definition'
+LR-shape-bol	Lean/DocString/Parser.lean:1984	linkRefFn.definitionShape: bol c (the ignoreFn'd bol is inside the atomic)
+LR-bn-eoi-at-start	Lean/DocString/Parser.lean:1993	bracketedName: end of input at the start
+LR-bn-not-bracket	Lean/DocString/Parser.lean:1994	bracketedName: first character is not '['
+LR-bn-eoi-after-bracket	Lean/DocString/Parser.lean:1996	bracketedName: end of input right after '['
+LR-bn-caret	Lean/DocString/Parser.lean:1997	bracketedName: '[^' is a footnote: false
+LR-bn-newline-in-name	Lean/DocString/Parser.lean:2003	bracketedName: newline before ']'
+LR-bn-eoi-in-name	Lean/DocString/Parser.lean:2001	bracketedName: end of input before ']'
+LR-bn-close-eoi	Lean/DocString/Parser.lean:2006	bracketedName: ']' is the last character: false
+LR-bn-close-no-colon	Lean/DocString/Parser.lean:2006	bracketedName: ']' not followed by ':'
+LR-bn-ok	Lean/DocString/Parser.lean:2006	bracketedName: '[name]:' true
+LR-bn-first-bracket	Lean/DocString/Parser.lean:2005	bracketedName: the first ']' decides, a later '[' or ']' does not matter
+LR-bn-multibyte	Lean/DocString/Parser.lean:2006	bracketedName: multibyte characters inside the brackets and after ']'
+LR-open-bracket	Lean/DocString/Parser.lean:1958	linkRefFn: chFn '['
+LR-name-ok	Lean/DocString/Parser.lean:1960	linkRefFn: refNameFn 'a reference name' reads the name (versoRef token)
+LR-name-empty	Lean/DocString/Parser.lean:1960	linkRefFn: '[]:' passes the shape, refNameFn fails (a reference name): recovered to the end of the line
+LR-name-badchar	Lean/DocString/Parser.lean:1960	linkRefFn: a character a name may not contain (space, '^', '\', tab, '[') inside the brackets: closeRefNameWith error 'a character other than ...' recovered
+LR-name-special-char	Lean/DocString/Parser.lean:1960	linkRefFn: name characters outside ASCII letters (digits, punctuation, unicode)
+LR-close-recover	Lean/DocString/Parser.lean:1961	linkRefFn: closeRefNameWith ']:' failing: recoverLineAtErrPos skips the rest of the line, error recorded at the failure position
+LR-recover-eoi	Lean/DocString/Parser.lean:1959	linkRefFn: recovery at the end of the input (skipRestOfLine accepts it)
+LR-recover-then-next-line	Lean/DocString/Parser.lean:1959	linkRefFn: recovery leaves the following lines
+LR-url-ok	Lean/DocString/Parser.lean:1963	linkRefFn: urlFn reads to the last non-space character of the line: versoLinkRefUrl token
+LR-url-trailing-spaces	Lean/DocString/Parser.lean:2024	linkRefFn.urlFn: spaces after the URL are not part of the token (trailing whitespace of it)
+LR-url-inner-spaces	Lean/DocString/Parser.lean:2024	linkRefFn.urlFn: spaces inside the URL are part of it
+LR-url-empty	Lean/DocString/Parser.lean:2016	linkRefFn.urlFn: no URL (end of line or input): empty token
+LR-url-eoi	Lean/DocString/Parser.lean:2019	linkRefFn.urlFn: the URL runs to the end of the input
+LR-url-newline	Lean/DocString/Parser.lean:2022	linkRefFn.urlFn: the URL ends at the newline
+LR-url-multibyte	Lean/DocString/Parser.lean:2024	linkRefFn.urlFn: multibyte characters in the URL (stop is a byte position after the character)
+LR-url-cr	Lean/DocString/Parser.lean:2022	linkRefFn.urlFn: an isolated CR is a URL character
+LR-spaces-after-colon	Lean/DocString/Parser.lean:1962	linkRefFn: withTrailing eatSpaces after ']:'
+LR-trailing-newline	Lean/DocString/Parser.lean:1964	linkRefFn: eatSpaces >> ignoreFn lineEnd after the URL: consumes the newline
+LR-trailing-junk-unreachable	Lean/DocString/Parser.lean:1964	UNREACHABLE: lineEnd after urlFn cannot fail: urlFn stops at the first newline or the end of the input, and the only characters between its stop position and there are spaces, which eatSpaces consumes (urlFn:2015-2028)
+LR-trailing-ws-record	Lean/DocString/Parser.lean:1965	linkRefFn: blockTrailingWs c with recordTrailing
+LR-trailing-ws-skip	Lean/DocString/Parser.lean:1965	linkRefFn: blockTrailingWs c without recordTrailing
+FR-node	Lean/DocString/Parser.lean:2032	footnoteRefFn: nodeFn Block.footnote_ref
+FR-bol-fails	Lean/DocString/Parser.lean:2033	footnoteRefFn: ignoreFn (bol c) fails inside the atomic: error 'beginning of line', position restored
+FR-open-missing	Lean/DocString/Parser.lean:2033	footnoteRefFn: strFn '[^' fails (text is not '[^')
+FR-name-missing	Lean/DocString/Parser.lean:2034	footnoteRefFn: refNameFn 'a footnote name' fails ('[^]:', '[^ a]:')
+FR-name-ok	Lean/DocString/Parser.lean:2034	footnoteRefFn: name read as versoRef token
+FR-close-missing	Lean/DocString/Parser.lean:2035	footnoteRefFn: strFn ']:' fails (no ']' or no ':')
+FR-atomic-restore	Lean/DocString/Parser.lean:2033	footnoteRefFn: a failure inside the atomic block restores the position to the start
+FR-spaces	Lean/DocString/Parser.lean:2036	footnoteRefFn: withTrailing eatSpaces after ']:'
+FR-notfollowed-opener	Lean/DocString/Parser.lean:2037	footnoteRefFn: notFollowedByFn blockOpenerFn: the text is a block opener: error 'block opener'
+FR-notfollowed-ok	Lean/DocString/Parser.lean:2037	footnoteRefFn: text that is no block opener passes
+FR-indent-fails	Lean/DocString/Parser.lean:2037	footnoteRefFn: checkIndentGe 'footnote text': column below the saved position: error
+FR-indent-ok	Lean/DocString/Parser.lean:2037	footnoteRefFn: column at or above the saved position
+FR-text-single	Lean/DocString/Parser.lean:2038	footnoteRefFn: textLineFn reads one line of inline text
+FR-text-multi	Lean/DocString/Parser.lean:2038	footnoteRefFn: the text continues on following lines
+FR-text-empty	Lean/DocString/Parser.lean:2038	footnoteRefFn: empty footnote text (end of input / newline after ']:')
+FR-text-inline	Lean/DocString/Parser.lean:2038	footnoteRefFn: inline elements (bold, code, links, math) in the text
+FR-text-base-column	Lean/DocString/Parser.lean:2038	footnoteRefFn: baseColumn of the context passed to textLineFn (continuation lines below it)
+FR-text-record-trailing	Lean/DocString/Parser.lean:2038	footnoteRefFn: recordTrailing of the context passed to textLineFn
+FR-text-error	Lean/DocString/Parser.lean:2038	footnoteRefFn: an error inside the inline text
+ALT-order-command	Lean/DocString/Parser.lean:2056	blockFn: blockCommandFn is the first alternative
+ALT-linkref-vs-footnote	Lean/DocString/Parser.lean:2058	blockFn: '[^a]: x' fails linkRefFn atomically and is read by footnoteRefFn; '[a]: x' by linkRefFn
+ALT-para-fallback	Lean/DocString/Parser.lean:2059	blockFn: a construct that fails without committing falls back to paraFn
+ALT-committed-error	Lean/DocString/Parser.lean:2056	blockFn: a construct that commits (consumed input) before failing reports its error
+ALT-meta-last	Lean/DocString/Parser.lean:2058	blockFn: metadataBlockFn is the last block alternative
+DOC-wrapper	Lean/DocString/Parser.lean:2123	documentFn / docComment / moduleDoc over the V5 blocks
+GEN-context-variants	Lean/DocString/Parser.lean:1407	the same text under several BlockCtxt values
+GEN-via-blocksFn	Lean/DocString/Parser.lean:2092	the construct reached through blockFn / blocksFn / documentFn
+GEN-wrapper-docc	Lean/DocString/Parser.lean:2123	through Command.docComment / moduleDoc
+GEN-crlf	Lean/DocString/Parser.lean:1	CRLF normalized by mkInputContext
+GEN-cr-isolated	Lean/DocString/Parser.lean:1	an isolated CR reaches the native
+GEN-start-not-zero	Lean/DocString/Parser.lean:1	start position other than 0
+GEN-sweep-start	Lean/DocString/Parser.lean:1	start at every character boundary
+GEN-sweep-end	Lean/DocString/Parser.lean:1	end at every character boundary
+GEN-exh	Lean/DocString/Parser.lean:1	every string over a small alphabet
+GEN-fuzz	Lean/DocString/Parser.lean:1	seeded random strings
+GEN-pending	Lean/DocString/Parser.lean:1	pending error in the state
+GEN-prior-stack	Lean/DocString/Parser.lean:1	elements already on the stack below the construct
+GEN-deep	Lean/DocString/Parser.lean:1	nested documents
+GEN-unicode	Lean/DocString/Parser.lean:1	multibyte characters at comparisons and columns

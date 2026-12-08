@@ -151,7 +151,9 @@ impl Module {
     fn declared_names(&self) -> Vec<String> {
         let mut names = Vec::new();
         for decl in &self.decls {
-            if let Some(name) = Self::decl_name(decl) {
+            if let Decl::Alias { names: aliases, .. } = decl {
+                names.extend(aliases.introduced().into_iter().map(str::to_string));
+            } else if let Some(name) = Self::decl_name(decl) {
                 names.push(name);
             }
         }
@@ -167,6 +169,8 @@ impl Module {
             Decl::Namespace { name, .. } => Some(name.clone()),
             Decl::Structure { name, .. } => Some(name.clone()),
             Decl::ClassDecl { name, .. } => Some(name.clone()),
+            Decl::ClassAbbrev { name, .. } => Some(name.clone()),
+            Decl::Alias { names, .. } => names.introduced().first().map(|n| n.to_string()),
             Decl::InstanceDecl {
                 name, class_name, ..
             } => name.clone().or_else(|| Some(class_name.clone())),
@@ -179,6 +183,8 @@ impl Module {
             | Decl::Variable { .. }
             | Decl::Open { .. }
             | Decl::Attribute { .. }
+            | Decl::AttributeCommand { .. }
+            | Decl::Include { .. }
             | Decl::HashCmd { .. } => None,
         }
     }

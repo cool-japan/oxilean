@@ -1,0 +1,22 @@
+kind	item	meaning
+module_prefix	Init.Grind.Tactics	D15 "Lean modules not ported: Grind": the module that defines the grind tactic syntax; every `Lean.Parser.Tactic*` syntax-kind constant it defines is an out-of-scope tactic kind
+module_prefix	Init.Grind.Interactive	same module family: the interactive grind tactics
+module_prefix	Init.Grind.Attr	D15 Grind: the module that defines the grind attribute and command syntax (`@[grind]`, grind_pattern)
+module_prefix	Init.Grind.Annotated	D15 Grind: defines the grind_annotated command
+module_prefix	Init.Grind.Norm	D15 Grind: defines the init_grind_norm command
+module_prefix	Std.Tactic.BVDecide.Syntax	D15 "BVDecide": the module that defines the bv_decide tactic syntax
+module_prefix	Std.Tactic.Do.Syntax	D15 "mvcgen": the module that defines the mvcgen tactic syntax
+token	grind	D15 Grind (cross-check of the derived kinds)
+token	grind?	D15 Grind
+token	mvcgen	D15 mvcgen
+token	bv_decide	D15 BVDecide
+token	bv_decide?	D15 BVDecide
+token	bv_normalize	D15 BVDecide
+token	bv_check	D15 BVDecide
+token	exact?	D15 exact?/LibrarySearch
+token	apply?	D15 exact?/LibrarySearch
+token	rw?	D15 exact?/LibrarySearch
+token	native_decide	D15 native_decide
+config	native	D15 `decide +native` (a `posConfigItem "+" native` inside a `decide` tactic)
+builtin_kind	Lean.Parser.Command.grindPattern	D15 Grind: builtin command parser Lean/Meta/Tactic/Grind/Parser.lean:140, elaborated by Lean/Elab/Tactic/Grind/Main.lean:23 (the `where` constraints, kind grindPatternCnstrs, are part of this command)
+builtin_kind	Lean.Parser.Command.initGrindNorm	D15 Grind: builtin command parser Lean/Meta/Tactic/Grind/Parser.lean:143, elaborated by Lean/Elab/Tactic/Grind/Main.lean:154

@@ -93,33 +93,55 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
             SurfaceExpr::Return(e) => collect_expr(&e.value, out),
             SurfaceExpr::Do(actions) => {
                 for action in actions {
-                    match action {
-                        oxilean_parse::DoAction::Bind(_, e) => collect_expr(&e.value, out),
-                        oxilean_parse::DoAction::Expr(e) => collect_expr(&e.value, out),
-                        oxilean_parse::DoAction::Return(e) => collect_expr(&e.value, out),
-                        oxilean_parse::DoAction::Let(_, e) => collect_expr(&e.value, out),
-                        oxilean_parse::DoAction::LetTyped(_, e, ty) => {
-                            collect_expr(&e.value, out);
-                            collect_expr(&ty.value, out);
-                        }
+                    for e in action.exprs() {
+                        collect_expr(&e.value, out);
                     }
                 }
             }
             SurfaceExpr::StringInterp(_parts) => {}
+            SurfaceExpr::Notation(n) => match n.expand() {
+                // The names a notation uses are those of its expansion: the
+                // arguments substituted into the right-hand side, whose own
+                // binders are hygienic (`x✝`). Without a usable expansion, the
+                // arguments (an elaboration of the node reports the error).
+                Ok(e) => collect_expr(&e.value, out),
+                Err(_) => {
+                    for a in &n.args {
+                        collect_expr(&a.value, out);
+                    }
+                }
+            },
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    collect_expr(&c.value, out);
+                }
+            }
             _ => {}
         }
     }
     fn collect_located(e: &oxilean_parse::Located<SurfaceExpr>, out: &mut HashSet<String>) {
         collect_expr(&e.value, out);
     }
+    fn collect_binders(binders: &[oxilean_parse::Binder], out: &mut HashSet<String>) {
+        for b in binders {
+            if let Some(t) = &b.ty {
+                collect_located(t, out);
+            }
+        }
+    }
     match decl {
-        D::Axiom { ty, .. } => collect_located(ty, out),
+        D::Axiom { binders, ty, .. } => {
+            collect_binders(binders, out);
+            collect_located(ty, out);
+        }
         D::Definition {
+            binders,
             ty,
             val,
             where_clauses,
             ..
         } => {
+            collect_binders(binders, out);
             if let Some(t) = ty {
                 collect_located(t, out);
             }
@@ -132,11 +154,13 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
             }
         }
         D::Theorem {
+            binders,
             ty,
             proof,
             where_clauses,
             ..
         } => {
+            collect_binders(binders, out);
             collect_located(ty, out);
             collect_located(proof, out);
             for w in where_clauses {
@@ -146,46 +170,87 @@ pub fn collect_decl_refs(decl: &Decl, out: &mut HashSet<String>) {
                 collect_located(&w.val, out);
             }
         }
-        D::Inductive { ty, ctors, .. } => {
-            collect_located(ty, out);
+        D::Inductive {
+            params, ty, ctors, ..
+        } => {
+            collect_binders(params, out);
+            if let Some(t) = ty {
+                collect_located(t, out);
+            }
             for ctor in ctors {
-                collect_located(&ctor.ty, out);
+                collect_binders(&ctor.binders, out);
+                if let Some(t) = &ctor.ty {
+                    collect_located(t, out);
+                }
             }
         }
         D::Structure {
-            extends, fields, ..
+            params,
+            ty,
+            extends,
+            fields,
+            ..
+        }
+        | D::ClassDecl {
+            params,
+            ty,
+            extends,
+            fields,
+            ..
         } => {
+            collect_binders(params, out);
+            if let Some(t) = ty {
+                collect_located(t, out);
+            }
             for e in extends {
-                out.insert(e.clone());
+                if let Some(head) = e.head_name() {
+                    out.insert(head);
+                }
+                collect_located(&e.ty, out);
             }
             for f in fields {
-                collect_located(&f.ty, out);
+                collect_binders(&f.binders, out);
+                if let Some(t) = &f.ty {
+                    collect_located(t, out);
+                }
                 if let Some(d) = &f.default {
                     collect_located(d, out);
                 }
             }
         }
-        D::ClassDecl {
-            extends, fields, ..
+        D::ClassAbbrev {
+            params,
+            ty,
+            parents,
+            ..
         } => {
-            for e in extends {
-                out.insert(e.clone());
+            collect_binders(params, out);
+            if let Some(t) = ty {
+                collect_located(t, out);
             }
-            for f in fields {
-                collect_located(&f.ty, out);
-                if let Some(d) = &f.default {
-                    collect_located(d, out);
-                }
+            for p in parents {
+                collect_located(p, out);
             }
+        }
+        D::Alias { target, .. } => {
+            out.insert(target.clone());
         }
         D::InstanceDecl {
+            binders,
             ty,
+            val,
             defs,
             class_name,
             ..
         } => {
-            out.insert(class_name.clone());
+            if class_name != "_" {
+                out.insert(class_name.clone());
+            }
+            collect_binders(binders, out);
             collect_located(ty, out);
+            if let Some(v) = val {
+                collect_located(v, out);
+            }
             for (_, e) in defs {
                 collect_located(e, out);
             }
@@ -839,5 +904,55 @@ mod parallel_batch_tests {
             task_id: TaskId::new(42),
         };
         assert_eq!(o.task_id(), TaskId::new(42));
+    }
+}
+
+#[cfg(test)]
+mod notation_expansion_tests {
+    use super::*;
+    /// The value of `def t := {term}` after the notation command `cmd`
+    /// (a `Notation` node).
+    fn notation_value(cmd: &str, term: &str) -> oxilean_parse::Located<oxilean_parse::SurfaceExpr> {
+        let src = format!("{cmd}\ndef t := {term}\n");
+        let mut parser = oxilean_parse::Parser::from_source(&src);
+        let mut value = None;
+        while !parser.is_eof() {
+            match parser.parse_decl() {
+                Ok(d) => {
+                    if let oxilean_parse::Decl::Definition { val, .. } = d.value {
+                        value = Some(val);
+                    }
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
+        let Some(value) = value else {
+            panic!("no definition in {src}");
+        };
+        assert!(matches!(
+            value.value,
+            oxilean_parse::SurfaceExpr::Notation(_)
+        ));
+        value
+    }
+    #[test]
+    fn decl_refs_include_the_names_of_the_expansion() {
+        // `K` stands for `konst a a`: the reference to `konst` is in the
+        // expansion only.
+        assert!(matches!(
+            notation_value("notation \"K\" a => konst a a", "K y").value,
+            oxilean_parse::SurfaceExpr::Notation(_)
+        ));
+        let mut parser =
+            oxilean_parse::Parser::from_source("notation \"K\" a => konst a a\ndef t := K y\n");
+        let mut refs = HashSet::new();
+        while !parser.is_eof() {
+            match parser.parse_decl() {
+                Ok(d) => collect_decl_refs(&d.value, &mut refs),
+                Err(e) => panic!("{e}"),
+            }
+        }
+        assert!(refs.contains("konst"), "{refs:?}");
+        assert!(refs.contains("y"), "{refs:?}");
     }
 }

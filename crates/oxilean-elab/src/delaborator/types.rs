@@ -105,67 +105,31 @@ impl NotationTable {
     pub fn new() -> Self {
         Self::default()
     }
-    /// Create with standard notations.
+    /// The operator notations of the core syntax environment
+    /// ([`oxilean_parse::SyntaxEnv::core`]): every mixfix command that stands
+    /// for a constant (`infixl:65 " + " => HAdd.hAdd`), with its symbol and
+    /// precedence. The parser's table is the only source; a later command
+    /// for the same constant replaces an earlier one (Lean tries the most
+    /// recent unexpander first).
     pub fn standard() -> Self {
         let mut table = Self::new();
-        table.add_infix("HAdd.hAdd", "+", 65, true, 6);
-        table.add_infix("HSub.hSub", "-", 65, true, 6);
-        table.add_infix("HMul.hMul", "*", 70, true, 6);
-        table.add_infix("HDiv.hDiv", "/", 70, true, 6);
-        table.add_infix("HMod.hMod", "%", 70, true, 6);
-        table.add_infix("HPow.hPow", "^", 75, false, 6);
-        table.add_infix("HAnd.hAnd", "&&", 35, false, 6);
-        table.add_infix("HOr.hOr", "||", 30, false, 6);
-        table.add_infix("BEq.beq", "==", 50, false, 4);
-        table.add_infix("Eq", "=", 50, false, 3);
-        table.add_infix("LT.lt", "<", 50, false, 4);
-        table.add_infix("LE.le", "<=", 50, false, 4);
-        table.add_infix("GT.gt", ">", 50, false, 4);
-        table.add_infix("GE.ge", ">=", 50, false, 4);
-        table.add_infix("And", "/\\", 35, false, 2);
-        table.add_infix("Or", "\\/", 30, false, 2);
-        table.add_prefix("Not", "!", 40, 1);
-        table.add_prefix("Neg.neg", "-", 100, 2);
+        for op in core_operator_notations() {
+            let entry = NotationEntry {
+                const_name: op.const_name.clone(),
+                symbol: op.symbol.clone(),
+                precedence: op.precedence,
+                left_assoc: op.kind == OperatorKind::InfixLeft,
+                arity: op.arity,
+                is_infix: matches!(
+                    op.kind,
+                    OperatorKind::InfixLeft | OperatorKind::InfixRight | OperatorKind::InfixNone
+                ),
+                is_prefix: op.kind == OperatorKind::Prefix,
+                is_postfix: op.kind == OperatorKind::Postfix,
+            };
+            table.entries.insert(op.const_name, entry);
+        }
         table
-    }
-    /// Add an infix notation.
-    fn add_infix(
-        &mut self,
-        const_name: &str,
-        symbol: &str,
-        precedence: u32,
-        left_assoc: bool,
-        arity: usize,
-    ) {
-        self.entries.insert(
-            const_name.to_string(),
-            NotationEntry {
-                const_name: const_name.to_string(),
-                symbol: symbol.to_string(),
-                precedence,
-                left_assoc,
-                arity,
-                is_infix: true,
-                is_prefix: false,
-                is_postfix: false,
-            },
-        );
-    }
-    /// Add a prefix notation.
-    fn add_prefix(&mut self, const_name: &str, symbol: &str, precedence: u32, arity: usize) {
-        self.entries.insert(
-            const_name.to_string(),
-            NotationEntry {
-                const_name: const_name.to_string(),
-                symbol: symbol.to_string(),
-                precedence,
-                left_assoc: false,
-                arity,
-                is_infix: false,
-                is_prefix: true,
-                is_postfix: false,
-            },
-        );
     }
     /// Look up a notation for a constant name.
     pub fn get(&self, name: &str) -> Option<&NotationEntry> {
@@ -469,66 +433,24 @@ impl NotationRegistry {
             by_name: HashMap::new(),
         }
     }
-    /// Create a registry pre-populated with standard arithmetic notations.
+    /// A registry of the operator notations of the core syntax environment
+    /// (see [`NotationTable::standard`]), each with the template its items
+    /// give (`{0} + {1}`).
     #[allow(dead_code)]
     pub fn with_standard_notations() -> Self {
         let mut reg = Self::new();
-        reg.register(NotationEntryExt {
-            kernel_name: "HAdd.hAdd".to_owned(),
-            arity: 2,
-            template: "{0} + {1}".to_owned(),
-            precedence: 65,
-            is_infix: true,
-        });
-        reg.register(NotationEntryExt {
-            kernel_name: "HSub.hSub".to_owned(),
-            arity: 2,
-            template: "{0} - {1}".to_owned(),
-            precedence: 65,
-            is_infix: true,
-        });
-        reg.register(NotationEntryExt {
-            kernel_name: "HMul.hMul".to_owned(),
-            arity: 2,
-            template: "{0} * {1}".to_owned(),
-            precedence: 70,
-            is_infix: true,
-        });
-        reg.register(NotationEntryExt {
-            kernel_name: "HDiv.hDiv".to_owned(),
-            arity: 2,
-            template: "{0} / {1}".to_owned(),
-            precedence: 70,
-            is_infix: true,
-        });
-        reg.register(NotationEntryExt {
-            kernel_name: "Eq".to_owned(),
-            arity: 2,
-            template: "{0} = {1}".to_owned(),
-            precedence: 50,
-            is_infix: true,
-        });
-        reg.register(NotationEntryExt {
-            kernel_name: "Ne".to_owned(),
-            arity: 2,
-            template: "{0} != {1}".to_owned(),
-            precedence: 50,
-            is_infix: true,
-        });
-        reg.register(NotationEntryExt {
-            kernel_name: "And".to_owned(),
-            arity: 2,
-            template: "{0} && {1}".to_owned(),
-            precedence: 35,
-            is_infix: true,
-        });
-        reg.register(NotationEntryExt {
-            kernel_name: "Or".to_owned(),
-            arity: 2,
-            template: "{0} || {1}".to_owned(),
-            precedence: 30,
-            is_infix: true,
-        });
+        for op in core_operator_notations() {
+            reg.register(NotationEntryExt {
+                kernel_name: op.const_name,
+                arity: op.arity,
+                template: op.template,
+                precedence: i32::try_from(op.precedence).unwrap_or(i32::MAX),
+                is_infix: matches!(
+                    op.kind,
+                    OperatorKind::InfixLeft | OperatorKind::InfixRight | OperatorKind::InfixNone
+                ),
+            });
+        }
         reg
     }
     /// Register a new notation.
@@ -801,6 +723,10 @@ impl SurfacePrinter {
                 self.write("return ");
                 self.print_expr(&e.value);
             }
+            SurfaceExpr::Notation(n) => {
+                let text = n.render(|a| format!("({})", a.value));
+                self.write(&text);
+            }
             _ => self.write("<?>"),
         }
     }
@@ -906,6 +832,28 @@ impl SurfacePrinter {
                 self.write(" | ");
                 self.print_pattern(&b.value);
             }
+            oxilean_parse::Pattern::Typed(inner, ty) => {
+                self.write("(");
+                self.print_pattern(&inner.value);
+                self.write(" : ");
+                self.print_expr(&ty.value);
+                self.write(")");
+            }
+            oxilean_parse::Pattern::Tuple(elems) | oxilean_parse::Pattern::AnonCtor(elems) => {
+                let (open, close) = if matches!(pat, oxilean_parse::Pattern::Tuple(_)) {
+                    ("(", ")")
+                } else {
+                    ("\u{27e8}", "\u{27e9}")
+                };
+                self.write(open);
+                for (i, elem) in elems.iter().enumerate() {
+                    if i > 0 {
+                        self.write(", ");
+                    }
+                    self.print_pattern(&elem.value);
+                }
+                self.write(close);
+            }
         }
     }
 }
@@ -927,6 +875,7 @@ impl DeclDelaborator {
         mk_located_decl(oxilean_parse::Decl::Definition {
             name: format!("{}", name),
             univ_params: up,
+            binders: vec![],
             ty: Some(delab_ty),
             val: delab_val,
             where_clauses: Vec::new(),
@@ -953,6 +902,7 @@ impl DeclDelaborator {
         mk_located_decl(oxilean_parse::Decl::Theorem {
             name: format!("{}", name),
             univ_params: up,
+            binders: vec![],
             ty: delab_ty,
             proof: delab_proof,
             where_clauses: Vec::new(),
@@ -972,6 +922,7 @@ impl DeclDelaborator {
         mk_located_decl(oxilean_parse::Decl::Axiom {
             name: format!("{}", name),
             univ_params: up,
+            binders: vec![],
             ty: delab_ty,
             attrs: Vec::new(),
         })
@@ -1407,4 +1358,114 @@ impl DelabContextExt {
     pub fn at_max_depth(&self) -> bool {
         self.depth >= self.max_depth
     }
+}
+
+/// The kind of an operator notation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OperatorKind {
+    InfixLeft,
+    InfixRight,
+    InfixNone,
+    Prefix,
+    Postfix,
+}
+
+/// An operator notation of the core syntax environment.
+#[derive(Clone, Debug)]
+pub(crate) struct CoreOperator {
+    pub(crate) const_name: String,
+    pub(crate) symbol: String,
+    pub(crate) precedence: u32,
+    pub(crate) kind: OperatorKind,
+    /// The number of terms the notation takes (its explicit arguments).
+    pub(crate) arity: usize,
+    /// The items as a template: atoms as written (with their spacing), `{i}`
+    /// for the i-th term.
+    pub(crate) template: String,
+    /// The precedence each term is parsed at, in order.
+    pub(crate) arg_precs: Vec<u32>,
+}
+
+/// The mixfix commands of [`oxilean_parse::SyntaxEnv::core`] that stand for
+/// a constant, in registration order.
+pub(crate) fn core_operator_notations() -> Vec<CoreOperator> {
+    use oxilean_parse::notation_system::{Expansion, NotationItem, NotationKind};
+    let mut out = Vec::new();
+    for def in oxilean_parse::SyntaxEnv::core().active_notations() {
+        let shape: Vec<bool> = def
+            .items
+            .iter()
+            .map(|i| matches!(i, NotationItem::Term { .. }))
+            .collect();
+        let (const_name, kind) = match (&def.expansion, def.kind) {
+            (Expansion::Apply(c), NotationKind::Infixl) => (c.clone(), OperatorKind::InfixLeft),
+            (Expansion::Apply(c), NotationKind::Infixr) => (c.clone(), OperatorKind::InfixRight),
+            (Expansion::Apply(c), NotationKind::Infix) => (c.clone(), OperatorKind::InfixNone),
+            (Expansion::Apply(c), NotationKind::Prefix) => (c.clone(), OperatorKind::Prefix),
+            (Expansion::Apply(c), NotationKind::Postfix) => (c.clone(), OperatorKind::Postfix),
+            // `notation:max "¬" p:40 => Not p`: a notation whose right-hand
+            // side is a constant applied to the placeholders in order is an
+            // operator too.
+            (Expansion::Term(rhs), _) => {
+                let placeholders: Vec<&str> = def
+                    .items
+                    .iter()
+                    .filter_map(|i| match i {
+                        NotationItem::Term { name, .. } => Some(name.as_str()),
+                        NotationItem::Atom(_) => None,
+                    })
+                    .collect();
+                let words: Vec<&str> = rhs.split_whitespace().collect();
+                let applies = words.len() == placeholders.len() + 1
+                    && words[1..] == placeholders[..]
+                    && words[0]
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || c == '.' || c == '_');
+                let kind = match shape.as_slice() {
+                    [false, true] => OperatorKind::Prefix,
+                    [true, false] => OperatorKind::Postfix,
+                    [true, false, true] => OperatorKind::InfixNone,
+                    _ => continue,
+                };
+                if !applies {
+                    continue;
+                }
+                (words[0].to_string(), kind)
+            }
+            (Expansion::Apply(_), NotationKind::Notation) | (Expansion::Builtin(_), _) => continue,
+        };
+        let mut symbol = None;
+        let mut template = String::new();
+        let mut arity = 0usize;
+        let mut arg_precs = Vec::new();
+        for item in &def.items {
+            match item {
+                NotationItem::Atom(atom) => {
+                    // As written, spacing kept (`" + "`, `"¬"`).
+                    template.push_str(&atom.spelling);
+                    if symbol.is_none() {
+                        symbol = Some(atom.text().trim().to_string());
+                    }
+                }
+                NotationItem::Term { prec, .. } => {
+                    template.push_str(&format!("{{{arity}}}"));
+                    arg_precs.push(*prec);
+                    arity += 1;
+                }
+            }
+        }
+        let Some(symbol) = symbol else {
+            continue;
+        };
+        out.push(CoreOperator {
+            const_name,
+            symbol,
+            precedence: def.prec,
+            kind,
+            arity,
+            template,
+            arg_precs,
+        });
+    }
+    out
 }

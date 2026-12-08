@@ -1,0 +1,2 @@
+{"file":"w9c_e11_tactics.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"w9c_e11_tactics","rerun_reasons":[],"stats":{"commands":39,"defs":0,"errors":[{"line":14,"msg":"Case tag `left` not found.\n\nHint: Available tags:\n  • `refine_1`: l̵e̵f̵t̵r̲e̲f̲i̲n̲e̲_̲1̲\n  • `refine_2`: l̵e̵f̵t̵r̲e̲f̲i̲n̲e̲_̲2̲","phase":"elab"},{"line":92,"msg":"No goals to be solved","phase":"elab"}],"parsers":0},"type":"header"}
+{"module":"w9c_e11_tactics","names":["t27"],"type":"namespaces"}

@@ -155,9 +155,36 @@ pub(super) fn parse_pkg_info_text(text: &str) -> Option<PackageInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A registry cache directory of one test below the temporary directory, removed when the
+    /// test ends: the tests never write `.oxilean/registry-cache` into the source tree (R3-m7).
+    struct TempCache(PathBuf);
+    impl TempCache {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "oxilean_registry_test_{}_{tag}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            TempCache(dir)
+        }
+        /// A file name inside the directory (an archive the upload does not read).
+        fn file(&self, name: &str) -> PathBuf {
+            self.0.join(name)
+        }
+    }
+    impl Drop for TempCache {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    /// The default registry with its cache in `cache`.
+    fn registry(cache: &TempCache) -> RegistryConfig {
+        RegistryConfig::default_registry().with_cache_dir(&cache.0)
+    }
     #[test]
     fn test_registry_config() {
-        let config = RegistryConfig::default_registry();
+        let cache = TempCache::new("test_registry_config");
+        let config = registry(&cache);
         assert!(config.is_default);
         assert!(!config.is_authenticated());
     }
@@ -225,7 +252,8 @@ mod tests {
     }
     #[test]
     fn test_dependency_mirror() {
-        let mut mirror = DependencyMirror::new(Path::new("/tmp/mirror"));
+        let cache = TempCache::new("test_dependency_mirror");
+        let mut mirror = DependencyMirror::new(&cache.file("mirror"));
         mirror.add_package("foo", Version::new(1, 0, 0));
         mirror.add_package("foo", Version::new(1, 1, 0));
         mirror.add_package("bar", Version::new(2, 0, 0));
@@ -235,19 +263,22 @@ mod tests {
     }
     #[test]
     fn test_registry_client_create() {
-        let config = RegistryConfig::default_registry();
+        let cache = TempCache::new("test_registry_client_create");
+        let config = registry(&cache);
         let _client = RegistryClient::new(config);
     }
     #[test]
     fn test_registry_download_url() {
-        let config = RegistryConfig::default_registry();
+        let cache = TempCache::new("test_registry_download_url");
+        let config = registry(&cache);
         let url = config.package_download_url("mathlib", &Version::new(4, 0, 0));
         assert!(url.contains("mathlib"));
         assert!(url.contains("4.0.0"));
     }
     #[test]
     fn test_credential_store() {
-        let mut store = CredentialStore::new(Path::new("/tmp/creds"));
+        let cache = TempCache::new("test_credential_store");
+        let mut store = CredentialStore::new(&cache.file("creds"));
         store.store("https://registry.example.com", AuthToken::bearer("secret"));
         assert!(store.retrieve("https://registry.example.com").is_some());
         assert!(store.retrieve("https://other.com").is_none());
@@ -257,7 +288,8 @@ mod tests {
     }
     #[test]
     fn test_credential_store_list() {
-        let mut store = CredentialStore::new(Path::new("/tmp/creds"));
+        let cache = TempCache::new("test_credential_store_list");
+        let mut store = CredentialStore::new(&cache.file("creds"));
         store.store("https://a.com", AuthToken::bearer("t1"));
         store.store("https://b.com", AuthToken::bearer("t2"));
         let registries = store.list_registries();
@@ -304,6 +336,7 @@ mod tests {
     }
     #[test]
     fn test_download_queue() {
+        let cache = TempCache::new("test_download_queue");
         let mut queue = DownloadQueue::new(2);
         queue.enqueue(DownloadRequest {
             name: "foo".to_string(),
@@ -330,8 +363,8 @@ mod tests {
         queue.mark_completed(DownloadResult {
             name: "foo".to_string(),
             version: Version::new(1, 0, 0),
-            archive_path: PathBuf::from("/tmp/foo.tar.gz"),
-            extracted_path: PathBuf::from("/tmp/foo"),
+            archive_path: cache.file("foo.tar.gz"),
+            extracted_path: cache.file("foo"),
             checksum: "abc".to_string(),
             size: 1024,
         });
@@ -386,11 +419,11 @@ mod tests {
     }
     #[test]
     fn test_registry_client_upload() {
-        let config = RegistryConfig::default_registry()
-            .with_auth(AuthToken::bearer("secret").with_scope("publish"));
+        let cache = TempCache::new("test_registry_client_upload");
+        let config = registry(&cache).with_auth(AuthToken::bearer("secret").with_scope("publish"));
         let mut client = RegistryClient::new(config);
         let v1 = Version::new(1, 0, 0);
-        let result = client.upload("my-pkg", &v1, Path::new("/tmp/my-pkg-1.0.0.tar.gz"));
+        let result = client.upload("my-pkg", &v1, &cache.file("my-pkg-1.0.0.tar.gz"));
         assert!(result.is_ok());
         let up = result.expect("test operation should succeed");
         assert_eq!(up.name, "my-pkg");
@@ -402,39 +435,40 @@ mod tests {
     }
     #[test]
     fn test_registry_client_upload_duplicate_version() {
-        let config = RegistryConfig::default_registry()
-            .with_auth(AuthToken::bearer("secret").with_scope("publish"));
+        let cache = TempCache::new("test_registry_client_upload_duplicate_version");
+        let config = registry(&cache).with_auth(AuthToken::bearer("secret").with_scope("publish"));
         let mut client = RegistryClient::new(config);
         let v1 = Version::new(1, 0, 0);
         client
-            .upload("my-pkg", &v1, Path::new("/tmp/x.tar.gz"))
+            .upload("my-pkg", &v1, &cache.file("x.tar.gz"))
             .expect("test operation should succeed");
         let err = client
-            .upload("my-pkg", &v1, Path::new("/tmp/x.tar.gz"))
+            .upload("my-pkg", &v1, &cache.file("x.tar.gz"))
             .unwrap_err();
         assert!(matches!(err, RegistryError::VersionExists { .. }));
     }
     #[test]
     fn test_registry_client_upload_requires_auth() {
-        let config = RegistryConfig::default_registry();
+        let cache = TempCache::new("test_registry_client_upload_requires_auth");
+        let config = registry(&cache);
         let mut client = RegistryClient::new(config);
         let err = client
-            .upload("pkg", &Version::new(1, 0, 0), Path::new("/tmp/x.tar.gz"))
+            .upload("pkg", &Version::new(1, 0, 0), &cache.file("x.tar.gz"))
             .unwrap_err();
         assert!(matches!(err, RegistryError::AuthRequired));
     }
     #[test]
     fn test_registry_client_yank_and_unyank() {
-        let config = RegistryConfig::default_registry()
-            .with_auth(AuthToken::bearer("secret").with_scope("publish"));
+        let cache = TempCache::new("test_registry_client_yank_and_unyank");
+        let config = registry(&cache).with_auth(AuthToken::bearer("secret").with_scope("publish"));
         let mut client = RegistryClient::new(config);
         let v1 = Version::new(1, 0, 0);
         let v2 = Version::new(2, 0, 0);
         client
-            .upload("foo", &v1, Path::new("/tmp/x.tar.gz"))
+            .upload("foo", &v1, &cache.file("x.tar.gz"))
             .expect("test operation should succeed");
         client
-            .upload("foo", &v2, Path::new("/tmp/x.tar.gz"))
+            .upload("foo", &v2, &cache.file("x.tar.gz"))
             .expect("test operation should succeed");
         client
             .yank("foo", &v2)
@@ -465,8 +499,8 @@ mod tests {
     }
     #[test]
     fn test_registry_client_yank_unknown_package() {
-        let config = RegistryConfig::default_registry()
-            .with_auth(AuthToken::bearer("secret").with_scope("publish"));
+        let cache = TempCache::new("test_registry_client_yank_unknown_package");
+        let config = registry(&cache).with_auth(AuthToken::bearer("secret").with_scope("publish"));
         let mut client = RegistryClient::new(config);
         let err = client
             .yank("nonexistent", &Version::new(1, 0, 0))
@@ -475,36 +509,29 @@ mod tests {
     }
     #[test]
     fn test_registry_client_yank_requires_auth() {
-        let config = RegistryConfig::default_registry();
+        let cache = TempCache::new("test_registry_client_yank_requires_auth");
+        let config = registry(&cache);
         let mut client = RegistryClient::new(config);
         let err = client.yank("any", &Version::new(1, 0, 0)).unwrap_err();
         assert!(matches!(err, RegistryError::AuthRequired));
     }
     #[test]
     fn test_registry_client_search() {
-        let config = RegistryConfig::default_registry()
-            .with_auth(AuthToken::bearer("secret").with_scope("publish"));
+        let cache = TempCache::new("test_registry_client_search");
+        let config = registry(&cache).with_auth(AuthToken::bearer("secret").with_scope("publish"));
         let mut client = RegistryClient::new(config);
         client
-            .upload(
-                "mathlib",
-                &Version::new(4, 0, 0),
-                Path::new("/tmp/x.tar.gz"),
-            )
+            .upload("mathlib", &Version::new(4, 0, 0), &cache.file("x.tar.gz"))
             .expect("test operation should succeed");
         client
             .upload(
                 "math-extra",
                 &Version::new(1, 0, 0),
-                Path::new("/tmp/x.tar.gz"),
+                &cache.file("x.tar.gz"),
             )
             .expect("test operation should succeed");
         client
-            .upload(
-                "topology",
-                &Version::new(1, 0, 0),
-                Path::new("/tmp/x.tar.gz"),
-            )
+            .upload("topology", &Version::new(1, 0, 0), &cache.file("x.tar.gz"))
             .expect("test operation should succeed");
         let results = client
             .search("math", usize::MAX)
@@ -534,14 +561,14 @@ mod tests {
     }
     #[test]
     fn test_registry_client_find_best_version_skips_yanked() {
-        let config = RegistryConfig::default_registry()
-            .with_auth(AuthToken::bearer("secret").with_scope("publish"));
+        let cache = TempCache::new("test_registry_client_find_best_version_skips_yanked");
+        let config = registry(&cache).with_auth(AuthToken::bearer("secret").with_scope("publish"));
         let mut client = RegistryClient::new(config);
         client
-            .upload("pkg", &Version::new(1, 0, 0), Path::new("/tmp/x.tar.gz"))
+            .upload("pkg", &Version::new(1, 0, 0), &cache.file("x.tar.gz"))
             .expect("test operation should succeed");
         client
-            .upload("pkg", &Version::new(2, 0, 0), Path::new("/tmp/x.tar.gz"))
+            .upload("pkg", &Version::new(2, 0, 0), &cache.file("x.tar.gz"))
             .expect("test operation should succeed");
         client
             .yank("pkg", &Version::new(2, 0, 0))

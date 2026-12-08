@@ -1,0 +1,74 @@
+True : Prop
+True.intro : True
+False : Prop
+@False.elim.{u_1} : {C : Sort u_1} → False → C
+And : Prop → Prop → Prop
+@And.intro : ∀ {a b : Prop}, a → b → a ∧ b
+@And.left : ∀ {a b : Prop}, a ∧ b → a
+@And.right : ∀ {a b : Prop}, a ∧ b → b
+Or : Prop → Prop → Prop
+@Or.inl : ∀ {a b : Prop}, a → a ∨ b
+@Or.inr : ∀ {a b : Prop}, b → a ∨ b
+@Or.elim : ∀ {a b c : Prop}, a ∨ b → (a → c) → (b → c) → c
+Iff : Prop → Prop → Prop
+@Iff.intro : ∀ {a b : Prop}, (a → b) → (b → a) → (a ↔ b)
+@Iff.mp : ∀ {a b : Prop}, (a ↔ b) → a → b
+@Iff.mpr : ∀ {a b : Prop}, (a ↔ b) → b → a
+@Exists.{u_1} : {α : Sort u_1} → (α → Prop) → Prop
+@Exists.intro.{u_1} : ∀ {α : Sort u_1} {p : α → Prop} (w : α), p w → Exists.{u_1} p
+Not : Prop → Prop
+@Ne.{u_1} : {α : Sort u_1} → α → α → Prop
+@rfl.{u_1} : ∀ {α : Sort u_1} {a : α}, Eq.{u_1} a a
+@absurd.{u_1} : {a : Prop} → {b : Sort u_1} → a → ¬a → b
+sorryAx.{u_1} : (α : Sort u_1) → Bool → α
+Lean.Name : Type
+Lean.Name.anonymous : Lean.Name
+Lean.Name.str : Lean.Name → String → Lean.Name
+Lean.Name.num : Lean.Name → Nat → Lean.Name
+@Eq.symm.{u_1} : ∀ {α : Sort u_1} {a b : α}, Eq.{u_1} a b → Eq.{u_1} b a
+@Eq.trans.{u_1} : ∀ {α : Sort u_1} {a b c : α}, Eq.{u_1} a b → Eq.{u_1} b c → Eq.{u_1} a c
+@congrArg.{u_1, u_2} : ∀ {α : Sort u_1} {β : Sort u_2} {a₁ a₂ : α} (f : α → β), Eq.{u_1} a₁ a₂ → Eq.{u_2} (f a₁) (f a₂)
+@id.{u_1} : {α : Sort u_1} → α → α
+@[implicit_reducible] def Not : Prop → Prop :=
+fun (a : Prop) => a → False
+@[reducible] def Ne.{u} : {α : Sort u} → α → α → Prop :=
+fun {α : Sort u} (a b : α) => ¬Eq.{u} a b
+def rfl.{u} : ∀ {α : Sort u} {a : α}, Eq.{u} a a :=
+fun {α : Sort u} {a : α} => Eq.refl.{u} a
+inductive True : Prop
+number of parameters: 0
+constructors:
+True.intro : True
+inductive False : Prop
+number of parameters: 0
+constructors:
+structure And (a b : Prop) : Prop
+number of parameters: 2
+fields:
+  And.left : a
+  And.right : b
+constructor:
+  And.intro {a b : Prop} (left : a) (right : b) : a ∧ b
+inductive Or : Prop → Prop → Prop
+number of parameters: 2
+constructors:
+Or.inl : ∀ {a b : Prop}, a → a ∨ b
+Or.inr : ∀ {a b : Prop}, b → a ∨ b
+structure Iff (a b : Prop) : Prop
+number of parameters: 2
+fields:
+  Iff.mp : a → b
+  Iff.mpr : b → a
+constructor:
+  Iff.intro {a b : Prop} (mp : a → b) (mpr : b → a) : a ↔ b
+inductive Exists.{u} : {α : Sort u} → (α → Prop) → Prop
+number of parameters: 2
+constructors:
+Exists.intro : ∀ {α : Sort u} {p : α → Prop} (w : α), p w → Exists.{u} p
+axiom sorryAx.{u} : (α : Sort u) → Bool → α
+inductive Lean.Name : Type
+number of parameters: 0
+constructors:
+Lean.Name.anonymous : Lean.Name
+Lean.Name.str : Lean.Name → String → Lean.Name
+Lean.Name.num : Lean.Name → Nat → Lean.Name

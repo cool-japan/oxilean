@@ -285,6 +285,44 @@ fn close(binders: &[Binder], body: &Expr, lam: bool, bi_override: Option<BinderI
 // Small syntactic helpers.
 // ---------------------------------------------------------------------------
 
+/// Lean's `infer_implicit(t, strict = true)` (`kernel/expr.cpp`): every explicit binder of the
+/// telescope `t` that a later binder's domain mentions becomes implicit; a binder that is
+/// already implicit stays so.
+pub(crate) fn infer_implicit_strict(t: &Expr) -> Expr {
+    match t {
+        Expr::Pi(bi, name, dom, body) => {
+            let new_body = infer_implicit_strict(body);
+            let bi = if *bi != BinderInfo::Default {
+                *bi
+            } else if loose_bvar_in_domain(&new_body, 0) {
+                BinderInfo::Implicit
+            } else {
+                BinderInfo::Default
+            };
+            Expr::Pi(bi, name.clone(), dom.clone(), Node::new(new_body))
+        }
+        _ => t.clone(),
+    }
+}
+
+/// Lean's `has_loose_bvars_in_domain(b, vidx, strict = true)`: whether bound variable `vidx`
+/// occurs in the domain of a binder of the telescope `b` (an occurrence in an implicit binder's
+/// domain counts when that binder in turn occurs in a later domain); the final body does not
+/// count.
+fn loose_bvar_in_domain(b: &Expr, vidx: u32) -> bool {
+    match b {
+        Expr::Pi(bi, _, dom, body) => {
+            if crate::expr_util::has_loose_bvar(dom, vidx)
+                && (*bi == BinderInfo::Default || loose_bvar_in_domain(body, 0))
+            {
+                return true;
+            }
+            loose_bvar_in_domain(body, vidx + 1)
+        }
+        _ => false,
+    }
+}
+
 pub(crate) fn has_const_occ(e: &Expr, names: &[Name]) -> bool {
     match e {
         Expr::Const(n, _) => names.contains(n),
@@ -1017,11 +1055,16 @@ fn derive_family_core(
         concl_args.push(fv(&major));
         let concl = mk_app(fv(&motives[j]), &concl_args);
 
+        // Lean builds the type with explicit indices, motives, minors and major, then lets
+        // `infer_implicit(rec_ty, strict)` decide: a binder becomes implicit when a later
+        // binder's domain mentions it. So a motive no minor premise mentions (`False.rec`,
+        // `Empty.rec`) stays explicit, every other motive and every index is implicit.
         let mut rec_ty = close(std::slice::from_ref(&major), &concl, false, None);
-        rec_ty = close(&pre.indices[j], &rec_ty, false, Some(BinderInfo::Implicit));
+        rec_ty = close(&pre.indices[j], &rec_ty, false, Some(BinderInfo::Default));
         rec_ty = close(&minor_binders, &rec_ty, false, Some(BinderInfo::Default));
-        rec_ty = close(&motives, &rec_ty, false, Some(BinderInfo::Implicit));
+        rec_ty = close(&motives, &rec_ty, false, Some(BinderInfo::Default));
         rec_ty = close(&pre.params, &rec_ty, false, Some(BinderInfo::Implicit));
+        let rec_ty = infer_implicit_strict(&rec_ty);
 
         // Rules: one per own constructor; RHS is a closed lambda over
         // params ++ motives ++ minors ++ fields (Lean's convention).

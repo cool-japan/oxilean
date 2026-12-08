@@ -10,27 +10,23 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use super::types::ElabError;
-use oxilean_kernel::*;
-use std::fmt;
 
+/// A rejection by OxiLean's kernel inside the term elaborator is a limit of OxiLean, never the
+/// user's error, and never printed in the kernel's words (decision D4, [`crate::verdict::kernel`]).
 impl From<oxilean_kernel::KernelError> for ElabError {
     fn from(e: oxilean_kernel::KernelError) -> Self {
-        ElabError::Kernel(e)
+        ElabError::limit(
+            crate::verdict::LimitKind::KernelRejected,
+            format!(
+                "OxiLean's kernel rejected a term the legacy elaborator built ({})",
+                crate::verdict::kernel_reason(&e)
+            ),
+        )
     }
 }
 
 impl std::fmt::Display for ElabError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ElabError::Kernel(e) => write!(f, "kernel error: {:?}", e),
-            ElabError::NameNotFound(n) => write!(f, "name not found: {}", n),
-            ElabError::TypeError(s) => write!(f, "type error: {}", s),
-            ElabError::Ambiguous(s) => write!(f, "ambiguous: {}", s),
-            ElabError::ImplicitArgFailed(s) => write!(f, "implicit arg failed: {}", s),
-            ElabError::OverloadAmbiguity(s) => write!(f, "overload ambiguity: {}", s),
-            ElabError::CoercionFailed(s) => write!(f, "coercion failed: {}", s),
-            ElabError::TacticFailed(s) => write!(f, "tactic failed: {}", s),
-            ElabError::Other(s) => write!(f, "{}", s),
-        }
+        f.write_str(self.text())
     }
 }

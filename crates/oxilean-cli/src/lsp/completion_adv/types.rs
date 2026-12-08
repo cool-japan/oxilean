@@ -2,6 +2,7 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use crate::lsp::document::{line_byte, name_start};
 use crate::lsp::{
     analyze_document, CompletionItem, CompletionItemKind, Document, MarkupContent, Position,
 };
@@ -417,7 +418,7 @@ impl<'a> ContextAnalyzer<'a> {
     /// Get the text before the cursor on the current line.
     fn get_line_before(&self, pos: &Position) -> String {
         if let Some(line) = self.doc.get_line(pos.line) {
-            let col = (pos.character as usize).min(line.len());
+            let col = line_byte(line, pos.character);
             line[..col].to_string()
         } else {
             String::new()
@@ -425,12 +426,8 @@ impl<'a> ContextAnalyzer<'a> {
     }
     /// Extract the prefix (partial identifier) from text before cursor.
     fn extract_prefix(&self, line_before: &str) -> String {
-        let bytes = line_before.as_bytes();
-        let end = bytes.len();
-        let mut start = end;
-        while start > 0 && is_ident_char(bytes[start - 1]) {
-            start -= 1;
-        }
+        let end = line_before.len();
+        let start = name_start(line_before, end);
         if start < end {
             line_before[start..end].to_string()
         } else {

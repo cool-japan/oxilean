@@ -1,0 +1,359 @@
+id	covers	expr	input	start	ctx	pending
+sym-ok	symbolNoAntiquot,tokenWithAntiquot	(symbol "(")	"( x"	0	-	false
+sym-bad	symbolNoAntiquot,tokenWithAntiquot	(symbol "(")	"x"	0	-	false
+sym-eoi	symbolNoAntiquot,tokenWithAntiquot	(symbol "(")	""	0	-	false
+sym-trim	symbolNoAntiquot	(symbolNoAntiquot " ( ")	"("	0	-	false
+sym-pct-ws	tokenWithAntiquot	(symbol "(")	"( %$x"	0	-	false
+sym-pct-noquot	tokenWithAntiquot	(symbol "(")	"(%x"	0	-	false
+sym-pct-antiquot	tokenWithAntiquot	(symbol "(")	"(%$x"	0	-	false
+nrs-ident	nonReservedSymbolNoAntiquot	(nonReservedSymbol "foo" false)	"foo bar"	0	-	false
+nrs-other	nonReservedSymbolNoAntiquot	(nonReservedSymbol "foo" false)	"bar"	0	-	false
+nrs-atom	nonReservedSymbolNoAntiquot	(nonReservedSymbol "fun" false)	"fun"	0	-	false
+uni-ascii	unicodeSymbolNoAntiquot	(unicodeSymbol "→" "->" false)	"-> x"	0	-	false
+uni-uni	unicodeSymbolNoAntiquot	(unicodeSymbol "→" "->" false)	"→x"	0	-	false
+uni-bad	unicodeSymbolNoAntiquot	(unicodeSymbol "→" "->" false)	"x"	0	-	false
+ident-ok	identNoAntiquot,withAntiquot	ident	"foo.bar  baz"	0	-	false
+ident-kw	identNoAntiquot,withAntiquot	ident	"fun"	0	-	false
+ident-antiquot	identNoAntiquot,withAntiquot	ident	"$x y"	0	-	false
+ident-antiquot-kind	withAntiquot	ident	"$x:ident y"	0	-	false
+ident-dollar-only	withAntiquot	ident	"$ x"	0	-	false
+rawident-kw	rawIdentNoAntiquot	rawIdent	"fun x"	0	-	false
+rawident-num	rawIdentNoAntiquot	rawIdent	"1"	0	-	false
+identeq-ok	identEq	(identEq `foo)	"foo"	0	-	false
+identeq-other	identEq	(identEq `foo)	"bar"	0	-	false
+identeq-num	identEq	(identEq `foo)	"1"	0	-	false
+num-ok	numLitNoAntiquot	numLit	"42 x"	0	-	false
+num-bad	numLitNoAntiquot	numLit	"x"	0	-	false
+str-ok	strLitNoAntiquot	strLit	"\"a\\\"b\" x"	0	-	false
+str-bad	strLitNoAntiquot	strLit	"1"	0	-	false
+char-ok	charLitNoAntiquot	charLit	"'a'"	0	-	false
+char-bad	charLitNoAntiquot	charLit	"a"	0	-	false
+name-ok	nameLitNoAntiquot	nameLit	"`a.b c"	0	-	false
+name-bad	nameLitNoAntiquot	nameLit	"a"	0	-	false
+sci-ok	scientificLitNoAntiquot	scientificLit	"1.5e3"	0	-	false
+sci-bad	scientificLitNoAntiquot	scientificLit	"15"	0	-	false
+hexnum-ok	hexnumNoAntiquot	hexnum	"ff x"	0	-	false
+hexnum-bad	hexnumNoAntiquot	hexnum	"g"	0	-	false
+fieldidx-ok	fieldIdx	fieldIdx	"12 x"	0	-	false
+fieldidx-zero	fieldIdx	fieldIdx	"0"	0	-	false
+fieldidx-alpha	fieldIdx	fieldIdx	"x"	0	-	false
+rawch-ok	rawCh	(rawCh 'a' false)	"a b"	0	-	false
+rawch-ws	rawCh	(rawCh 'a' true)	"a b"	0	-	false
+rawch-bad	rawCh	(rawCh 'a' true)	"b"	0	-	false
+hyg-start	hygieneInfoNoAntiquot	hygieneInfo	"x"	0	-	false
+hyg-after	hygieneInfoNoAntiquot,andthen	(andthen ident hygieneInfo)	"x   y"	0	-	false
+hyg-after-none	hygieneInfoNoAntiquot,andthen	(andthen pushNone hygieneInfo)	"x"	0	-	false
+hyg-discarded	hygieneInfoNoAntiquot,andthen,orelse	(andthen ident (orelse (andthen hygieneInfo (symbol "FAIL")) ident))	"x   y"	0	-	false
+nocolon-colon	checkNoImmediateColon	(andthen ident checkNoImmediateColon)	"x:"	0	-	false
+nocolon-space	checkNoImmediateColon	(andthen ident checkNoImmediateColon)	"x :"	0	-	false
+nocolon-eoi	checkNoImmediateColon	(andthen ident checkNoImmediateColon)	"x"	0	-	false
+eoi-ok	eoi	Parser.eoi	""	0	-	false
+eoi-bad	eoi	Parser.eoi	"x"	0	-	false
+rawfn-digits	rawFn,takeWhile1Fn	(rawFn (takeWhile1Fn Char.isDigit "digits") true)	"123  x"	0	-	false
+rawfn-nows	rawFn,takeWhileFn	(rawFn (takeWhileFn Char.isAlpha) false)	"abc def"	0	-	false
+rawfn-fail	rawFn,takeWhile1Fn	(rawFn (takeWhile1Fn Char.isDigit "digits") true)	"x1"	0	-	false
+rawfn-midchar	rawFn,takeWhileFn	(rawFn (takeWhileFn Char.isAlpha) true)	"αβ x"	1	-	false
+rawfn-midchar2	rawFn,satisfyFn	(rawFn (satisfyFn Char.isAlpha "alpha") true)	"αb x"	1	-	false
+chfn-ok	chFn	(chFn 'x' true)	"x  y"	0	-	false
+chfn-bad	chFn	(chFn 'x' false)	"y"	0	-	false
+chfn-eoi	chFn	(chFn 'x' false)	""	0	-	false
+straux-ok	strAux	(strAux "abc" "abc expected" ⟨0⟩)	"abcd"	0	-	false
+straux-bad	strAux	(strAux "abc" "abc expected" ⟨0⟩)	"abx"	0	-	false
+straux-eoi	strAux	(strAux "abc" "abc expected" ⟨0⟩)	"ab"	0	-	false
+straux-skip	strAux	(strAux "abc" "abc expected" ⟨1⟩)	"bc"	0	-	false
+satisfy-ok	satisfyFn	(satisfyFn Char.isDigit "digit")	"1"	0	-	false
+satisfy-bad	satisfyFn	(satisfyFn Char.isDigit "digit")	"a"	0	-	false
+satisfy-eoi	satisfyFn	(satisfyFn Char.isDigit "digit")	""	0	-	false
+tw1-bad	takeWhile1Fn	(takeWhile1Fn Char.isDigit "digits")	"a"	0	-	false
+tw1-ok	takeWhile1Fn	(takeWhile1Fn Char.isDigit "digits")	"12a"	0	-	false
+tu-ok	takeUntilFn	(takeUntilFn Char.isWhitespace)	"abc d"	0	-	false
+and-ok	andthen	(andthen (symbol "(") (symbol ")"))	"()"	0	-	false
+and-second	andthen	(andthen (symbol "(") (symbol ")"))	"( ]"	0	-	false
+and-first	andthen	(andthen (symbol "(") (symbol ")"))	"]"	0	-	false
+and-skip-lhsprec	andthen,setLhsPrec	(andthen (symbol ")") (setLhsPrec 55))	"("	0	-	false
+node-ok	node,andthen	(node `k (andthen (symbol "(") (symbol ")")))	"()"	0	-	false
+node-fail-late	node,andthen	(node `k (andthen (symbol "(") (symbol ")")))	"( ]"	0	-	false
+node-fail-first	node	(node `k (symbol "("))	")"	0	-	false
+node-empty	node,skip	(node `k skip)	"x"	0	-	false
+node-error-msg	node,error	(node `k (error "boom"))	"x"	0	-	false
+node-pending	node,skip	(node `k skip)	"x"	0	-	true
+lnode-ok	checkPrec,node,setLhsPrec	(leadingNode `k 33 (symbol "("))	"("	0	-	false
+lnode-bad	checkPrec,node,setLhsPrec	(leadingNode `k 33 (symbol "("))	")"	0	-	false
+lnode-prec	checkPrec,node	(leadingNode `k 33 (symbol "("))	"("	0	prec=50	false
+checkprec-eq	checkPrec	(checkPrec 50)	"x"	0	prec=50	false
+checkprec-over	checkPrec	(checkPrec 50)	"x"	0	prec=51	false
+checklhs-zero	checkLhsPrec	(checkLhsPrec 0)	"x"	0	-	false
+checklhs-one	checkLhsPrec	(checkLhsPrec 1)	"x"	0	-	false
+checklhs-set	checkLhsPrec,setLhsPrec	(andthen (setLhsPrec 5) (checkLhsPrec 5))	"x"	0	-	false
+setlhs-pending	setLhsPrec	(setLhsPrec 77)	"("	0	-	true
+setlhs-ok	setLhsPrec	(setLhsPrec 77)	"("	0	-	false
+tnode-aux	trailingNodeAux	(andthen ident (trailingNodeAux `t (symbol "+")))	"x + y"	0	-	false
+tnode-aux-fail	trailingNodeAux	(andthen ident (trailingNodeAux `t (symbol "+")))	"x - y"	0	-	false
+tnode-ok	trailingNodeAux,checkPrec,checkLhsPrec,setLhsPrec	(andthen ident (trailingNode `t 65 0 (symbol "+")))	"x + y"	0	-	false
+tnode-lhs	checkLhsPrec	(andthen ident (trailingNode `t 65 70 (symbol "+")))	"x + y"	0	-	false
+unbox-one	withResultOf,many1NoAntiquot	(many1Unbox ident)	"x"	0	-	false
+unbox-two	withResultOf,many1NoAntiquot	(many1Unbox ident)	"x y"	0	-	false
+unbox-fail	withResultOf	(many1Unbox ident)	"1"	0	-	false
+group	node	(group (andthen ident ident))	"x y"	0	-	false
+pattern-ignore	node	(patternIgnore ident)	"x"	0	-	false
+stack-top-ok	checkStackTop	(andthen ident (checkStackTop Term.isIdent "ident expected"))	"x"	0	-	false
+stack-top-bad	checkStackTop	(andthen numLit (checkStackTop Term.isIdent "ident expected"))	"1"	0	-	false
+stack-top-empty	checkStackTop	(checkStackTop Term.isIdent "ident expected")	"x"	0	-	false
+error	error	(error "boom")	"x"	0	-	false
+err-saved-none	errorAtSavedPos	(errorAtSavedPos "bad" true)	"x"	0	-	false
+err-saved	errorAtSavedPos,withPosition	(andthen ident (withPosition (andthen ident (errorAtSavedPos "bad" false))))	"a  bc d"	0	-	false
+err-saved-delta	errorAtSavedPos,withPosition	(andthen ident (withPosition (andthen ident (errorAtSavedPos "bad" true))))	"a  βc d"	0	-	false
+or-second	orelse	(orelse (symbol "(") (symbol ")"))	")"	0	-	false
+or-first	orelse	(orelse (symbol "(") (symbol ")"))	"("	0	-	false
+or-merge	orelse	(orelse (symbol "(") (symbol ")"))	"x"	0	-	false
+or-merge3	orelse	(orelse (symbol "(") (orelse (symbol ")") numLit))	"x"	0	-	false
+or-merge-eq	orelse	(orelse (symbol "(") (symbol "("))	"x"	0	-	false
+or-consumed	orelse	(orelse (andthen (symbol "(") (symbol ")")) ident)	"( x"	0	-	false
+or-consumed-ok	orelse	(orelse (andthen (symbol "(") (symbol ")")) ident)	"x"	0	-	false
+or-second-late	orelse	(orelse (symbol "(") (andthen ident (symbol ")")))	"x ]"	0	-	false
+or-identeq	orelse,identEq	(orelse (identEq `foo) (identEq `bar))	"bar"	0	-	false
+or-identeq-none	orelse,identEq	(orelse (identEq `foo) (identEq `bar))	"baz"	0	-	false
+or-antiquot-merge	orelse,withAntiquot	(orelse ident ident)	"$x"	0	-	false
+or-antiquot-longest	orelse,withAntiquot	(orelse ident (andthen ident (symbol "+")))	"$x +"	0	-	false
+atomic-fail	atomic	(atomic (andthen (symbol "(") (symbol ")")))	"( ]"	0	-	false
+atomic-or	atomic,orelse	(orelse (atomic (andthen (symbol "(") (symbol ")"))) ident)	"( x"	0	-	false
+atomic-ok	atomic	(atomic (andthen (symbol "(") (symbol ")")))	"()"	0	-	false
+look-ok	lookahead	(andthen (lookahead (symbol "(")) (symbol "("))	"("	0	-	false
+look-bad	lookahead	(lookahead (symbol ")"))	"("	0	-	false
+look-late	lookahead	(lookahead (andthen (symbol "(") (symbol ")")))	"( ]"	0	-	false
+nfb-fail	notFollowedBy	(notFollowedBy (symbol "(") "paren")	"("	0	-	false
+nfb-ok	notFollowedBy	(notFollowedBy (symbol "(") "paren")	"x"	0	-	false
+nfb-late	notFollowedBy	(notFollowedBy (andthen (symbol "(") (symbol ")")) "pair")	"( x"	0	-	false
+opt-none	optionalNoAntiquot	(optional (andthen (symbol "(") (symbol ")")))	"x"	0	-	false
+opt-some	optionalNoAntiquot	(optional (andthen (symbol "(") (symbol ")")))	"()"	0	-	false
+opt-late	optionalNoAntiquot	(optional (andthen (symbol "(") (symbol ")")))	"( x"	0	-	false
+opt-eoi	optionalNoAntiquot	(optional ident)	""	0	-	false
+many-three	manyNoAntiquot	(many ident)	"x y z"	0	-	false
+many-none	manyNoAntiquot	(many ident)	"1"	0	-	false
+many-pairs	manyNoAntiquot	(many (andthen ident ident))	"a b c d"	0	-	false
+many-pairs-late	manyNoAntiquot	(many (andthen ident ident))	"a b c"	0	-	false
+many-skip	manyNoAntiquot,skip	(many skip)	"x"	0	-	false
+many-pushnone	manyNoAntiquot,pushNone	(many pushNone)	"x"	0	-	false
+many-opt	manyNoAntiquot,optionalNoAntiquot	(many (optional ident))	"x 1"	0	-	false
+many1-two	many1NoAntiquot	(many1 ident)	"x y"	0	-	false
+many1-none	many1NoAntiquot	(many1 ident)	"1"	0	-	false
+many1-skip	many1NoAntiquot,skip	(many1 skip)	"x"	0	-	false
+sepby-two	sepByNoAntiquot	(sepBy ident "," (symbol ",") false)	"a, b"	0	-	false
+sepby-trail-no	sepByNoAntiquot	(sepBy ident "," (symbol ",") false)	"a, b,"	0	-	false
+sepby-trail-yes	sepByNoAntiquot	(sepBy ident "," (symbol ",") true)	"a, b,"	0	-	false
+sepby-trail-yes-more	sepByNoAntiquot	(sepBy ident "," (symbol ",") true)	"a, b, 1"	0	-	false
+sepby-empty	sepByNoAntiquot	(sepBy ident "," (symbol ",") false)	"1"	0	-	false
+sepby-late	sepByNoAntiquot	(sepBy (andthen ident ident) "," (symbol ",") false)	"a b, c"	0	-	false
+sepby1-empty	sepBy1NoAntiquot	(sepBy1 ident "," (symbol ",") false)	"1"	0	-	false
+sepby1-one	sepBy1NoAntiquot	(sepBy1 ident "," (symbol ",") false)	"a"	0	-	false
+sepby1-trail-no	sepBy1NoAntiquot	(sepBy1 ident "," (symbol ",") false)	"a,"	0	-	false
+sepby1-trail-yes	sepBy1NoAntiquot	(sepBy1 ident "," (symbol ",") true)	"a,"	0	-	false
+sepby-antiquot-splice	sepByNoAntiquot,withAntiquotSuffixSplice	(sepBy ident "," (symbol ",") false)	"$xs,*"	0	-	false
+pushnone	pushNone	pushNone	"x"	0	-	false
+skip	skip	skip	"x"	0	-	false
+colgt-nosaved	checkColGt	(andthen (checkColGt "checkColGt") ident)	"x"	0	-	false
+colgt-same	checkColGt,withPosition	(withPosition (andthen (symbol "(") (andthen (checkColGt "checkColGt") ident)))	"(\nfoo"	0	-	false
+colgt-more	checkColGt,withPosition	(withPosition (andthen (symbol "(") (andthen (checkColGt "checkColGt") ident)))	"(\n foo"	0	-	false
+colgt-unicode	checkColGt,withPosition	(andthen ident (withPosition (andthen (symbol "(") (andthen (checkColGt "checkColGt") ident))))	"αβ (\n    x"	0	-	false
+colgt-unicode-less	checkColGt,withPosition	(andthen ident (withPosition (andthen (symbol "(") (andthen (checkColGt "checkColGt") ident))))	"αβ (\n  x"	0	-	false
+colgt-ctx	checkColGt	(andthen (symbol "(") (andthen (checkColGt "checkColGt") ident))	"(\nfoo"	0	saved=0	false
+colge-same	checkColGe,withPosition	(withPosition (andthen (symbol "(") (andthen (checkColGe "checkColGe") ident)))	"(\nfoo"	0	-	false
+colge-less	checkColGe,withPosition	(andthen ident (withPosition (andthen (symbol "(") (andthen (checkColGe "checkColGe") ident))))	"a (\nfoo"	0	-	false
+coleq-same	checkColEq,withPosition	(withPosition (andthen (symbol "(") (andthen (checkColEq "checkColEq") ident)))	"(\nfoo"	0	-	false
+coleq-more	checkColEq,withPosition	(withPosition (andthen (symbol "(") (andthen (checkColEq "checkColEq") ident)))	"(\n foo"	0	-	false
+lineeq-same	checkLineEq,withPosition	(withPosition (andthen (symbol "(") (andthen (checkLineEq "checkLineEq") ident)))	"( foo"	0	-	false
+lineeq-next	checkLineEq,withPosition	(withPosition (andthen (symbol "(") (andthen (checkLineEq "checkLineEq") ident)))	"(\nfoo"	0	-	false
+withoutpos	withoutPosition,withPosition,checkColGt	(withPosition (andthen (symbol "(") (withoutPosition (andthen (checkColGt "checkColGt") ident))))	"(\nfoo"	0	-	false
+afterlb-yes	withPositionAfterLinebreak,checkColGt	(andthen ident (withPositionAfterLinebreak (andthen (checkColGt "checkColGt") ident)))	"a\nb"	0	-	false
+afterlb-no	withPositionAfterLinebreak,checkColGt	(andthen ident (withPositionAfterLinebreak (andthen (checkColGt "checkColGt") ident)))	"a b"	0	-	false
+ws-ok	checkWsBefore	(andthen (symbol "(") (andthen (checkWsBefore "space before") ident))	"( x"	0	-	false
+ws-bad	checkWsBefore	(andthen (symbol "(") (andthen (checkWsBefore "space before") ident))	"(x"	0	-	false
+ws-none-ok	checkWsBefore,pushNone	(andthen (symbol "(") (andthen pushNone (andthen (checkWsBefore "space before") ident)))	"( x"	0	-	false
+ws-none-bad	checkWsBefore,pushNone	(andthen (symbol "(") (andthen pushNone (andthen (checkWsBefore "space before") ident)))	"(x"	0	-	false
+ws-start	checkWsBefore	(andthen (checkWsBefore "space before") ident)	"x"	0	-	false
+nows-ok	checkNoWsBefore	(andthen (symbol "(") (andthen (checkNoWsBefore "no space before") ident))	"(x"	0	-	false
+nows-bad	checkNoWsBefore	(andthen (symbol "(") (andthen (checkNoWsBefore "no space before") ident))	"( x"	0	-	false
+nows-none	checkNoWsBefore,pushNone	(andthen (symbol "(") (andthen pushNone (andthen (checkNoWsBefore "no space before") ident)))	"(x"	0	-	false
+lb-ok	checkLinebreakBefore	(andthen (symbol "(") (andthen (checkLinebreakBefore "line break") ident))	"(\nx"	0	-	false
+lb-bad	checkLinebreakBefore	(andthen (symbol "(") (andthen (checkLinebreakBefore "line break") ident))	"( x"	0	-	false
+lb-none	checkLinebreakBefore,pushNone	(andthen (symbol "(") (andthen pushNone (andthen (checkLinebreakBefore "line break") ident)))	"(\nx"	0	-	false
+forbid-ident	withForbidden	(withForbidden "foo" ident)	"foo"	0	-	false
+forbid-other	withForbidden	(withForbidden "foo" ident)	"bar"	0	-	false
+forbid-atom	withForbidden	(withForbidden "do" (symbol "do"))	"do"	0	-	false
+forbid-twice	withForbidden	(withForbidden "do" (withForbidden "do" (symbol "do")))	"do"	0	-	false
+forbids	withForbiddens	(withForbiddens #["foo", "bar"] ident)	"bar"	0	-	false
+forbids-nested	withForbiddens,withForbidden	(withForbidden "foo" (withForbiddens #["foo", "bar"] ident))	"bar"	0	-	false
+without-forbid	withoutForbidden,withForbidden	(withForbidden "foo" (withoutForbidden ident))	"foo"	0	-	false
+forbid-ctx	withForbidden	ident	"foo"	0	forbid=foo	false
+bypass-atom	withForbidden,lookahead	(andthen (lookahead (symbol "do")) (withForbidden "do" (symbol "do")))	"do"	0	-	false
+bypass-ident	withForbidden,lookahead	(andthen (lookahead ident) (withForbidden "foo" ident))	"foo"	0	-	false
+bypass-other-pos	withForbidden,lookahead	(andthen (lookahead (symbol "(")) (withForbidden "do" (andthen (symbol "(") (symbol "do"))))	"( do"	0	-	false
+setexp-fail	setExpected	(setExpected ["thing"] (symbol "("))	"x"	0	-	false
+setexp-empty	setExpected	(setExpected [] (symbol "("))	"x"	0	-	false
+setexp-ok	setExpected	(setExpected ["thing"] (symbol "("))	"("	0	-	false
+dbgtrace-skip	dbgTraceState	(dbgTraceState "lbl" skip)	"x"	0	-	false
+dbgtrace-error	dbgTraceState	(dbgTraceState "lbl" (symbol "("))	"x"	0	-	false
+inhabited	instInhabitedParser.default	instInhabitedParser.default	"x"	0	-	false
+accept-lhs-antiquot	withAntiquotAcceptLhs	(withAntiquotAcceptLhs (mkAntiquot "x" `x true false) ident)	"$x"	0	-	false
+accept-lhs-plain	withAntiquotAcceptLhs	(withAntiquotAcceptLhs (mkAntiquot "x" `x true false) ident)	"y"	0	-	false
+withoutinfo	withoutInfo	(withoutInfo (symbol "("))	"("	0	-	false
+suppress	suppressInsideQuot	(suppressInsideQuot ident)	"x"	0	-	false
+incquot	_private.Lean.Parser.Basic.0.Lean.Parser.addQuotDepth	(incQuotDepth ident)	"x"	0	-	false
+decquot	_private.Lean.Parser.Basic.0.Lean.Parser.addQuotDepth	(decQuotDepth ident)	"x"	0	quot=1	false
+withcache	withCache	(withCache `c (symbol "("))	"( x"	0	-	false
+withcache-fail	withCache	(withCache `c (symbol "("))	"x"	0	-	false
+withcache-twice	withCache	(andthen (lookahead (withCache `c ident)) (withCache `c ident))	"x"	0	-	false
+withcache-growth	withCache	(withCache `c (andthen ident ident))	"x y"	0	-	false
+resetcache	withResetCache	(withResetCache ident)	"x"	0	-	false
+recover-ok	recover'	(recover (andthen (symbol "(") ident) numLit)	"( 1"	0	-	false
+recover-fail	recover'	(recover (andthen (symbol "(") ident) numLit)	"( ]"	0	-	false
+recover-none	recover'	(recover (andthen (symbol "(") ident) numLit)	"( x"	0	-	false
+declid-ok	_private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntil,recover'	Command.declId	"foo.{u, v}"	0	-	false
+declid-skip	_private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntil,recover'	Command.declId	"foo.{u, 1v, w} x"	0	-	false
+declid-skip-end	_private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntil,recover'	Command.declId	"foo.{1v"	0	-	false
+gap-term	categoryParser	(termParser 0)	"x"	0	-	false
+gap-antiquot-nested	categoryParser,withAntiquot	ident	"$(x)"	0	-	false
+cat-app	categoryParser	(termParser 0)	"f x y"	0	-	false
+cat-prec	categoryParser	(termParser 0)	"a + b * c - d"	0	-	false
+cat-lhsprec	categoryParser	(termParser 0)	"a = b = c"	0	-	false
+cat-maxprec	categoryParser	(termParser 1024)	"f x"	0	-	false
+cat-trailing-stop	categoryParser	(termParser 0)	"f x )"	0	-	false
+cat-no-leading	categoryParser	(termParser 0)	")"	0	-	false
+cat-eoi	categoryParser	(termParser 0)	""	0	-	false
+cat-unknown	categoryParser	(categoryParser `nosuchcat 0)	"x"	0	-	false
+cat-command	categoryParser	(categoryParser `command 0)	"#check f 1"	0	-	false
+cat-tactic-both	categoryParser	(categoryParser `tactic 0)	"exact foo"	0	-	false
+cat-tactic-ident	categoryParser	(categoryParser `tactic 0)	"foo"	0	-	false
+cat-tactic-seq	categoryParser	(categoryParser `tactic 0)	"simp [foo] at h"	0	-	false
+cat-attr-symbol	categoryParser	(categoryParser `attr 0)	"simp"	0	-	false
+cat-level	categoryParser	(categoryParser `level 0)	"u+1"	0	-	false
+cat-prio	categoryParser	(categoryParser `prio 0)	"default+1"	0	-	false
+cat-fun	categoryParser	(termParser 0)	"fun x => x + 1"	0	-	false
+cat-paren-error	categoryParser	(termParser 0)	"(1 +)"	0	-	false
+cat-proj	categoryParser	(termParser 0)	"h.1.2 x"	0	-	false
+cat-antiquot	categoryParser	(termParser 0)	"$x + 1"	0	-	false
+choice-tie	categoryParser	(categoryParser `command 0)	"declare_eval_bin f g"	0	-	false
+choice-fail	categoryParser	(categoryParser `command 0)	"declare_eval_bin f"	0	-	false
+open-simple	withOpen	(andthen Command.«open» (withOpen (termParser 0)))	"open List\na <+ b"	0	-	false
+open-none	withOpen	(andthen Command.«open» (withOpen (termParser 0)))	"open Nat\na <+ b"	0	-	false
+open-scoped	withOpen	(andthen Command.«open» (withOpen (termParser 0)))	"open scoped List\na <+ b"	0	-	false
+open-only	withOpen	(andthen Command.«open» (withOpen (termParser 0)))	"open List (map)\na <+ b"	0	-	false
+open-no-open	withOpen	(andthen ident (withOpen (termParser 0)))	"List a <+ b"	0	-	false
+open-decl	withOpenDecl	(andthen Command.openDecl (withOpenDecl (termParser 0)))	"List\na <+ b"	0	-	false
+setopt	withSetOption	(andthen Command.«set_option» (withSetOption (termParser 0)))	"set_option pp.all true\n1"	0	-	false
+setopt-none	withSetOption	(andthen ident (withSetOption (termParser 0)))	"x 1"	0	-	false
+setoptval	withSetOptionValue	(andthen ident (andthen (symbol "=") (andthen numLit (withSetOptionValue ident))))	"x = 1 y"	0	-	false
+setoptval-short	withSetOptionValue	(andthen numLit (withSetOptionValue ident))	"1 y"	0	-	false
+doc-plain	Command.docCommentOpen,Command.commentBody	Command.docComment	"/-- doc -/ x"	0	-	false
+doc-trailing	Command.commentBody	Command.docComment	"/-- doc  \n -/\n x"	0	-	false
+doc-dashes	Command.docCommentOpen,Command.commentBody	Command.docComment	"/---- odd -/"	0	-	false
+doc-comment-first	Command.docCommentOpen,Command.commentBody	Command.docComment	"/--/- c -/ x -/"	0	-	false
+doc-line-comment-first	Command.docCommentOpen,Command.commentBody	Command.docComment	"/--  -- c\n x -/"	0	-	false
+doc-nested	Command.commentBody	Command.docComment	"/-- a /- b -/ c -/"	0	-	false
+doc-empty	Command.commentBody	Command.docComment	"/---/"	0	-	false
+doc-unterminated	Command.commentBody	Command.docComment	"/-- never"	0	-	false
+doc-unicode	Command.commentBody	Command.docComment	"/-- α β  -/"	0	-	false
+moddoc	Command.docCommentOpen,Command.commentBody	Command.moduleDoc	"/-! module -/"	0	-	false
+doc-verso	Command.docCommentOpen	(andthen Command.«set_option» (withSetOption Command.docComment))	"set_option doc.verso true\n/-- a *b* -/"	0	-	false
+pos-cat	parserOfStack	(andthen ident (parserOfStack 0 0))	"term 1 + 2"	0	-	false
+pos-cat-prec	parserOfStack	(andthen ident (parserOfStack 0 70))	"term 1 + 2"	0	-	false
+pos-cat-tactic	parserOfStack	(andthen ident (parserOfStack 0 0))	"tactic simp [h] at x"	0	-	false
+pos-cat-error	parserOfStack	(andthen ident (parserOfStack 0 0))	"term )"	0	-	false
+pos-const	parserOfStack	(andthen ident (parserOfStack 0 0))	"Lean.Parser.Term.num 5"	0	-	false
+pos-const-descr	parserOfStack	(andthen ident (parserOfStack 0 0))	"Lean.Parser.Term.paren (x)"	0	-	false
+pos-alias	parserOfStack	(andthen ident (parserOfStack 0 0))	"num 5"	0	-	false
+pos-alias-params	parserOfStack	(andthen ident (parserOfStack 0 0))	"many x"	0	-	false
+pos-not-alias	parserOfStack	(andthen ident (parserOfStack 0 0))	"sepBy x"	0	-	false
+pos-unknown	parserOfStack	(andthen ident (parserOfStack 0 0))	"zzq x"	0	-	false
+pos-unknown-escaped	parserOfStack	(andthen ident (parserOfStack 0 0))	"«a b» x"	0	-	false
+pos-ambiguous	parserOfStack	(andthen ident (parserOfStack 0 0))	"quot x"	0	open=Lean.Parser.Term;open=Lean.Parser.Command	false
+pos-open-const	parserOfStack	(andthen ident (parserOfStack 0 0))	"num 5"	0	open=Lean.Parser.Term	false
+pos-not-one	parserOfStack	(andthen ident (parserOfStack 0 0))	"Lean.Parser.ppSpace x"	0	-	false
+pos-too-small	parserOfStack	(parserOfStack 3 0)	"x"	0	-	false
+pos-not-ident	parserOfStack	(andthen numLit (parserOfStack 0 0))	"5 x"	0	-	false
+pos-offset	parserOfStack	(andthen ident (andthen (symbol "|") (parserOfStack 1 0)))	"term | f x"	0	-	false
+pos-dynquot-term	parserOfStack,categoryParser	(termParser 0)	"`(term| f $x 1)"	0	-	false
+pos-dynquot-doelem	parserOfStack,categoryParser	(termParser 0)	"`(doElem| return 1)"	0	-	false
+pos-dynquot-prio	parserOfStack,categoryParser	(termParser 0)	"`(prio| default + 1)"	0	-	false
+pos-dynquot-unknown	parserOfStack,categoryParser	(termParser 0)	"`(zzq| x)"	0	-	false
+pos-dynquot-alias	parserOfStack,categoryParser	(termParser 0)	"`(ident| x)"	0	-	false
+withfn-atomic	withFn	(withFn atomicFn (andthen (symbol "(") ident))	"( 1"	0	-	false
+withfn-lookahead	withFn	(withFn lookaheadFn ident)	"x y"	0	-	false
+withfn-many	withFn	(withFn manyFn ident)	"x y 1"	0	-	false
+withfn-many1	withFn	(withFn many1Fn ident)	"x y 1"	0	-	false
+withfn-many1-none	withFn	(withFn many1Fn ident)	"1"	0	-	false
+withfn-manyaux	withFn	(withFn manyAux ident)	"x y 1"	0	-	false
+withfn-optional	withFn	(withFn optionalFn ident)	"1"	0	-	false
+withfn-reset	withFn	(withFn withResetCacheFn ident)	"x"	0	-	false
+withfn-open	withFn	(andthen Command.«open» (withFn withOpenFn (termParser 0)))	"open List\na <+ b"	0	-	false
+withfn-opendecl	withFn	(andthen Command.openDecl (withFn withOpenDeclFn (termParser 0)))	"List\na <+ b"	0	-	false
+withfn-setopt	withFn	(andthen Command.«set_option» (withFn withSetOptionFn (termParser 0)))	"set_option pp.all true\n1"	0	-	false
+withfn-setoptval	withFn	(andthen numLit (withFn withSetOptionValueFn ident))	"1 y"	0	-	false
+acc-prec	adaptCacheableContext,withFn	(adaptCacheableContext (ctxPrec 70) (andthen (checkPrec 50) ident))	"x"	0	-	false
+acc-prec-ok	adaptCacheableContext,withFn	(adaptCacheableContext (ctxPrec 30) (andthen (checkPrec 50) ident))	"x"	0	-	false
+acc-forbid	adaptCacheableContext,withFn	(adaptCacheableContext (ctxForbid "foo") ident)	"foo"	0	-	false
+acc-saved	adaptCacheableContext,withFn	(adaptCacheableContext (ctxSaved 1) (andthen (checkColGe "col") ident))	"ab\nx"	3	-	false
+dbg-node	dbgTraceState	(dbgTraceState "node" (termParser 0))	"f x (g y)"	0	-	false
+dbg-binder	dbgTraceState	(dbgTraceState "binder" (termParser 0))	"fun (x : Nat) => x + 1"	0	-	false
+dbg-two-long	dbgTraceState	(dbgTraceState "two" (andthen ident ident))	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"	0	-	false
+dbg-wrap	dbgTraceState	(dbgTraceState "wrap" (termParser 0))	"f aaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbb (g cccccccccccccccccccccccccc dddddddddddddddddddddddd) eeeeeeeeeeeeeeeeeeeeeeee [ffffffffffffffffff, gggggggggggggggggggg]"	0	-	false
+dbg-quote	dbgTraceState	(dbgTraceState "quote" (andthen strLit charLit))	"\"a\\\"b\\\\c\\n\td\" 'x'"	0	-	false
+dbg-quote-raw	dbgTraceState	(dbgTraceState "raw" strLit)	"\"a\nb\""	0	-	false
+dbg-escaped-ident	dbgTraceState	(dbgTraceState "esc" ident)	"«a b».c"	0	-	false
+dbg-error-partial	dbgTraceState	(dbgTraceState "partial" (termParser 0))	"(f x"	0	-	false
+q-eiq-stage1	evalInsideQuot	(evalInsideQuot `Lean.Parser.Term.hole ident)	"_"	0	quot=1;opt:internal.parseQuotWithCurrentStage=true	false
+q-eiq-stage0	evalInsideQuot	(evalInsideQuot `Lean.Parser.Term.hole ident)	"_"	0	quot=0;opt:internal.parseQuotWithCurrentStage=true	false
+q-eiq-suppressed	evalInsideQuot	(suppressInsideQuot (incQuotDepth (evalInsideQuot `Lean.Parser.Term.hole ident)))	"_"	0	quot=0;opt:internal.parseQuotWithCurrentStage=true	false
+q-eiq-unknown-decl	evalInsideQuot	(evalInsideQuot `Lean.Parser.Term.notADeclaration ident)	"x"	0	quot=1;opt:internal.parseQuotWithCurrentStage=true	false
+q-eiq-term	evalInsideQuot	(categoryParser `term 0)	"f _ $x"	0	quot=1;opt:internal.parseQuotWithCurrentStage=true	false
+q-eiq-quot	evalInsideQuot	(categoryParser `term 0)	"`(f _ $x)"	0	quot=0;opt:internal.parseQuotWithCurrentStage=true	false
+q-cache-key-depth	withCache,evalInsideQuot	(orelse (withCache `c (evalInsideQuot `Lean.Parser.Term.hole ident)) (incQuotDepth (withCache `c (evalInsideQuot `Lean.Parser.Term.hole ident))))	"_"	0	quot=0;opt:internal.parseQuotWithCurrentStage=true	false
+x-full-ident	harness	Lean.Parser.ident	"foo.bar  baz"	0	-	false
+x-root-ident	harness	_root_.Lean.Parser.ident	"foo.bar  baz"	0	-	false
+x-full-app	harness	(Lean.Parser.many Lean.Parser.ident)	"a b 1"	0	-	false
+x-private-signature	harness	_private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntilWs	"ab cd"	0	-	false
+x-private-ascribed	harness	(_private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntilWsOrDelim : Lean.Parser.Parser)	"ab)cd"	0	-	false
+x-private-in-app	harness	(many1 _private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntilWs)	"ab cd"	1	-	false
+x-end-mid	harness	(many ident)	"a b c"	0	end=3	false
+x-end-crlf	harness	(many ident)	"a\r\nb c"	0	end=4	false
+x-crlf	harness	(many ident)	"a\r\nb"	0	-	false
+x-settings	harness	(categoryParser `term 0)	"f x"	0	prec=1024;quot=1	false
+x-start-end	harness	ident	"  ab cd"	2	saved=0;end=5	false
+x-verso-document-default	harness	Lean.Doc.Parser.documentFn {}	"a *b*\n"	0	-	false
+x-verso-block-ctxt-all	harness	Lean.Doc.Parser.documentFn { topLevel := false, recordTrailing := true, maxDirective := some 3, docStartPosition := ⟨1, 2⟩, baseColumn := 2 }	"  # H\n\n  para *b*\n"	2	-	false
+x-verso-inline-ctxt-all	harness	Lean.Doc.Parser.textFn { allowNewlines := false, boldDepth := some 1, emphDepth := none, inLink := true, tail := Lean.Doc.Parser.skipFn, baseColumn := 0 }	"ab *c*\nd"	0	-	false
+x-verso-ascribed-ctor	harness	(Lean.Doc.Parser.listItemFn ({ maxDirective := none } : Lean.Doc.Parser.BlockCtxt) (.ordered .numDot))	"1. a\n"	0	-	false
+x-pred-digit-builtin	harness	(takeWhile1Fn Char.isDigit "digit")	"12a٣"	0	-	false
+x-pred-alpha-builtin	harness	(takeWhileFn Char.isAlpha)	"abZé1"	0	-	false
+x-pred-ws-builtin	harness	(takeWhileFn Char.isWhitespace)	" \t\n\fx"	0	-	false
+x-pred-digit-helper	harness	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.expectFn : (Char → Bool) → String → ParserFn) Char.isDigit "digit"	"7x"	0	-	false
+x-pred-alpha-helper	harness	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.expectFn : (Char → Bool) → String → ParserFn) Char.isAlpha "letter"	"1"	0	-	false
+x-pred-ws-helper	harness	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.expectFn : (Char → Bool) → String → ParserFn) Char.isWhitespace "ws"	"\tx"	0	-	false
+x-pred-declared-builtin	harness	(satisfyFn Lean.Doc.Parser.isRefNameChar "name char")	"é"	0	-	false
+x-pred-declared-builtin-stop	harness	(takeWhileFn Lean.Doc.Parser.isRefNameChar)	"ab^c"	0	-	false
+x-pred-declared-helper	harness	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.expectFn : (Char → Bool) → String → ParserFn) Lean.Doc.Parser.isRefNameChar "name char"	"]"	0	-	false
+x-pred-declared-helper-ok	harness	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.expectFn : (Char → Bool) → String → ParserFn) Lean.Doc.Parser.isRefNameChar "name char"	"é]"	0	-	false
+x-pred-engine-value	harness	(takeWhile1Fn (_private.Lean.Data.Html.Syntax.0.Lean.Html.Syntax.tagName.isTagNameChar : Char → Bool) "tag name")	"a-b c"	0	-	false
+x-pred-engine-value-helper	harness	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.expectFn : (Char → Bool) → String → ParserFn) (_private.Lean.Data.Html.Syntax.0.Lean.Html.Syntax.attrName.isAttrNameFirstChar : Char → Bool) "attribute name"	"{x"	0	-	false
+x-prime-private	harness	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (chFn 'a' false)	"ab"	0	-	false
+x-prime-private-quote	harness	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (chFn '\'' false)	"'x"	0	-	false
+x-prime-const	harness	Lean.Parser.Term.byTactic'	"by rfl"	0	-	false
+x-prime-open	harness	Term.byTactic'	"by rfl"	0	-	false
+x-prime-in-app	harness	(many1 Lean.Parser.Term.byTactic')	"by rfl"	0	-	false
+x-guillemet-html	harness	Lean.Html.Syntax.«html%»	"html%{}"	0	-	false
+x-guillemet-full	harness	Lean.Parser.Command.«open»	"open Lean in"	0	-	false
+x-end-in-char-2of2	harness	(takeUntilFn Char.isDigit)	"é€x"	0	end=1	false
+x-end-char-boundary-2	harness	(takeUntilFn Char.isDigit)	"é€x"	0	end=2	false
+x-end-in-char-2of3	harness	(takeUntilFn Char.isDigit)	"é€x"	0	end=3	false
+x-end-in-char-3of3	harness	(takeUntilFn Char.isDigit)	"é€x"	0	end=4	false
+x-end-char-boundary-5	harness	(takeUntilFn Char.isDigit)	"é€x"	0	end=5	false
+x-end-in-char-line2	harness	(takeUntilFn Char.isDigit)	"ab\né€"	0	end=4	false
+x-end-in-char-before-crlf	harness	(takeUntilFn Char.isDigit)	"é\r\nab€"	0	end=1	false
+x-end-in-char-after-crlf	harness	(takeUntilFn Char.isDigit)	"a\r\n€b"	0	end=4	false
+x-end-in-crlf	harness	(takeUntilFn Char.isDigit)	"a\r\nb"	0	end=2	false
+x-end-after-crlf	harness	(takeUntilFn Char.isDigit)	"a\r\nb"	0	end=3	false
+x-end-in-char-4byte-1	harness	(takeUntilFn Char.isDigit)	"🎉x"	0	end=1	false
+x-end-in-char-4byte-3	harness	(takeUntilFn Char.isDigit)	"🎉x"	0	end=3	false
+x-end-html-comment-4	harness	(takeUntilFn Char.isDigit)	"<!--é-->"	0	end=4	false
+x-end-html-comment-5	harness	(takeUntilFn Char.isDigit)	"<!--é-->"	0	end=5	false
+x-end-html-comment-6	harness	(takeUntilFn Char.isDigit)	"<!-- é -->"	0	end=6	false

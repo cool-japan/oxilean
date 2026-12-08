@@ -2,6 +2,9 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use super::normalize_bigops::destructured_big_op_range;
+use super::normalize_lets::{binder_keyword_at, LetScope};
+
 /// Check if a keyword (e.g. "if", "else") appears at position `i` in `chars`
 /// with proper word boundaries (not part of a larger identifier).
 fn is_keyword_at(chars: &[char], i: usize, len: usize, keyword: &str) -> bool {
@@ -20,10 +23,7 @@ fn is_keyword_at(chars: &[char], i: usize, len: usize, keyword: &str) -> bool {
         }
     }
     // Check word boundary after
-    if i + kw_len < len && (chars[i + kw_len].is_alphanumeric() || chars[i + kw_len] == '_') {
-        return false;
-    }
-    true
+    !(i + kw_len < len && (chars[i + kw_len].is_alphanumeric() || chars[i + kw_len] == '_'))
 }
 
 /// Normalize `BigProd`/`BigSum` bounded notation to lambda form.
@@ -76,8 +76,8 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
             && i + 16 <= len
             && chars[i..i + 16].iter().collect::<String>() == "ContourIntegral ";
         let is_bigdirectsum = !prev_is_word
-            && i + 14 <= len
-            && chars[i..i + 14].iter().collect::<String>() == "BigDirectSum ";
+            && i + 13 <= len
+            && chars[i..i + 13].iter().collect::<String>() == "BigDirectSum ";
         let is_dfinsupp = !prev_is_word
             && i + 9 <= len
             && chars[i..i + 9].iter().collect::<String>() == "DFinsupp ";
@@ -160,6 +160,12 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                 }
                 let binder: String = chars[binder_start..i].iter().collect();
                 let binder = binder.trim().to_string();
+                if let Some((range, body, end)) = destructured_big_op_range(&chars, i) {
+                    let body = normalize_big_prod_sum(&body);
+                    result.push_str(&format!("{kw} {range} (fun {binder} -> {body})"));
+                    i = end;
+                    continue;
+                }
                 if i < len && chars[i] == ',' {
                     i += 1;
                     while i < len && chars[i] == ' ' {
@@ -169,6 +175,7 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                     let mut depth = 0usize;
                     let mut body_end = i;
                     let mut if_depth = 0usize;
+                    let mut let_scope = LetScope::default();
                     while i < len {
                         match chars[i] {
                             '(' | '{' | '[' => {
@@ -182,11 +189,18 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                                 i += 1;
                                 body_end = i;
                             }
-                            ':' if depth == 0 && i + 1 < len && chars[i + 1] == '=' => {
+                            ':' if depth == 0
+                                && i + 1 < len
+                                && chars[i + 1] == '='
+                                && !let_scope.claims_assign() =>
+                            {
                                 break;
                             }
                             _ => {
                                 if depth == 0 {
+                                    if let_scope.ends_at_in(&chars, i) {
+                                        break;
+                                    }
                                     if is_keyword_at(&chars, i, len, "if") {
                                         if_depth += 1;
                                     } else if is_keyword_at(&chars, i, len, "else") && if_depth == 0
@@ -207,10 +221,14 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                     result.push(' ');
                     result.push_str(&format!("(fun {} -> {})", binder.trim(), body.trim_end()));
                 } else {
+                    // Not a binder: an argument such as `(fun i -> …)`; normalize inside it.
                     result.push_str(kw);
                     result.push(' ');
-                    result.push_str(&binder);
-                    result.push(' ');
+                    result.push_str(&normalize_big_prod_sum(&binder));
+                    // Keep `(s).field` glued: a space would detach the projection.
+                    if chars[i - 1] == ' ' {
+                        result.push(' ');
+                    }
                 }
                 continue;
             }
@@ -300,6 +318,7 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                         let mut depth = 0usize;
                         let mut body_end = i;
                         let mut if_depth = 0usize;
+                        let mut let_scope = LetScope::default();
                         while i < len {
                             match chars[i] {
                                 '(' | '{' | '[' => {
@@ -313,11 +332,18 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                                     i += 1;
                                     body_end = i;
                                 }
-                                ':' if depth == 0 && i + 1 < len && chars[i + 1] == '=' => {
+                                ':' if depth == 0
+                                    && i + 1 < len
+                                    && chars[i + 1] == '='
+                                    && !let_scope.claims_assign() =>
+                                {
                                     break;
                                 }
                                 _ => {
                                     if depth == 0 {
+                                        if let_scope.ends_at_in(&chars, i) {
+                                            break;
+                                        }
                                         if is_keyword_at(&chars, i, len, "if") {
                                             if_depth += 1;
                                         } else if is_keyword_at(&chars, i, len, "else")
@@ -365,6 +391,7 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                     let mut depth = 0usize;
                     let mut body_end = i;
                     let mut if_depth = 0usize;
+                    let mut let_scope = LetScope::default();
                     while i < len {
                         match chars[i] {
                             '(' | '{' | '[' => {
@@ -378,12 +405,19 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                                 i += 1;
                                 body_end = i;
                             }
-                            ':' if depth == 0 && i + 1 < len && chars[i + 1] == '=' => {
+                            ':' if depth == 0
+                                && i + 1 < len
+                                && chars[i + 1] == '='
+                                && !let_scope.claims_assign() =>
+                            {
                                 break;
                             }
                             _ => {
                                 // Track if/else depth for proper body boundary detection
                                 if depth == 0 {
+                                    if let_scope.ends_at_in(&chars, i) {
+                                        break;
+                                    }
                                     if is_keyword_at(&chars, i, len, "if") {
                                         if_depth += 1;
                                     } else if is_keyword_at(&chars, i, len, "else") && if_depth == 0
@@ -456,6 +490,7 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
             let mut depth = 0usize;
             let mut body_end = i;
             let mut if_depth = 0usize;
+            let mut let_scope = LetScope::default();
             while i < len {
                 match chars[i] {
                     '(' | '{' | '[' => {
@@ -469,9 +504,18 @@ pub(super) fn normalize_big_prod_sum(src: &str) -> String {
                         i += 1;
                         body_end = i;
                     }
-                    ':' if depth == 0 && i + 1 < len && chars[i + 1] == '=' => break,
+                    ':' if depth == 0
+                        && i + 1 < len
+                        && chars[i + 1] == '='
+                        && !let_scope.claims_assign() =>
+                    {
+                        break
+                    }
                     _ => {
                         if depth == 0 {
+                            if let_scope.ends_at_in(&chars, i) {
+                                break;
+                            }
                             if is_keyword_at(&chars, i, len, "if") {
                                 if_depth += 1;
                             } else if is_keyword_at(&chars, i, len, "else") && if_depth == 0 {
@@ -649,7 +693,7 @@ pub(super) fn normalize_exists_unique(src: &str) -> String {
                 }
             }
             let body: String = chars[body_start..i].iter().collect();
-            result.push_str(body.trim_end());
+            result.push_str(&normalize_exists_unique(body.trim_end()));
             result.push(')');
         } else {
             result.push(chars[i]);
@@ -798,9 +842,12 @@ pub(super) fn normalize_exists_quantifier(src: &str) -> String {
                     while k < len && chars[k] == ' ' {
                         k += 1;
                     }
-                    if k < len && chars[k] == ':' && (k + 1 >= len || chars[k + 1] != '=') {
+                    let typed = k < len && chars[k] == ':' && (k + 1 >= len || chars[k + 1] != '=');
+                    // `∃ a b, P` (untyped names) binds each name in turn.
+                    let untyped_list = k < len && chars[k] == ',' && !tentative_names.is_empty();
+                    if typed || untyped_list {
                         all_names.extend(tentative_names);
-                        i = probe;
+                        i = if untyped_list { k } else { probe };
                     } else {
                         i = saved_i;
                     }
@@ -862,13 +909,17 @@ pub(super) fn normalize_exists_quantifier(src: &str) -> String {
                     while i < len && chars[i] == ' ' {
                         i += 1;
                     }
-                    result.push_str("Exists (fun ");
-                    result.push_str(&all_names[0]);
-                    result.push_str(" -> ");
+                    for name in &all_names {
+                        result.push_str("Exists (fun ");
+                        result.push_str(name);
+                        result.push_str(" -> ");
+                    }
+                    extra_close_parens = all_names.len().saturating_sub(1);
                 }
             }
             let body_start = i;
             let mut depth = 0usize;
+            let mut let_scope = LetScope::default();
             while i < len {
                 match chars[i] {
                     '(' | '{' | '[' => {
@@ -882,10 +933,17 @@ pub(super) fn normalize_exists_quantifier(src: &str) -> String {
                         depth = depth.saturating_sub(1);
                         i += 1;
                     }
-                    ':' if depth == 0 && i + 1 < len && chars[i + 1] == '=' => {
+                    ':' if depth == 0
+                        && i + 1 < len
+                        && chars[i + 1] == '='
+                        && !let_scope.claims_assign() =>
+                    {
                         break;
                     }
                     _ => {
+                        if depth == 0 && let_scope.ends_at_in(&chars, i) {
+                            break;
+                        }
                         i += 1;
                     }
                 }
@@ -1023,6 +1081,11 @@ pub(super) fn parenthesize_bare_forall_binders(src: &str) -> String {
     }
     result
 }
+
+/// Strip `where` method blocks from declarations.
+/// `theorem foo : T where method := body` → `theorem foo : T := sorry`
+/// The `where` block in Lean 4 defines methods for structure/class instances,
+/// which OxiLean does not support. We strip from ` where ` to end of statement.
 pub(super) fn strip_where_block(src: &str) -> String {
     // Find ` where ` or ` where` at end of string, at depth 0
     let bytes = src.as_bytes();
@@ -1060,6 +1123,10 @@ pub(super) fn strip_where_block(src: &str) -> String {
     }
     src.to_string()
 }
+
+/// Strip universe-level annotations `.{u, v}` from qualified names.
+/// `Foo.{u}` → `Foo`, `Bar.{u, v + 1}` → `Bar`.
+/// These appear in Lean 4 type expressions that OxiLean doesn't support.
 pub(super) fn strip_universe_annotations(src: &str) -> String {
     let bytes = src.as_bytes();
     let len = bytes.len();
@@ -1128,61 +1195,6 @@ pub(super) fn strip_attributes(src: &str) -> String {
 }
 /// Replace ALL proof terms after `:=` with `:= sorry`.
 ///
-/// Strip `have : T := val` constructs from return type positions.
-///
-/// Lean 4 allows `theorem foo : have : T := val; rest_type := proof`
-/// where `have : T := val` introduces a local hypothesis in the return type.
-/// These are extracted incorrectly as single-line declarations because `find_top_level_assign`
-/// finds the `:=` inside `have : T := val` rather than the actual proof.
-///
-/// Strategy: if the string looks like `keyword name ... : have : ... :=`,
-/// replace the entire `have : T :=` portion (and everything after) with `:= sorry`.
-pub(super) fn normalize_have_in_type(src: &str) -> String {
-    let kw_list = [
-        ": have : ",
-        ": haveI : ",
-        ": letI : ",
-        ": haveI := ",
-        ": letI := ",
-        ": have := ",
-    ];
-    let bytes = src.as_bytes();
-    let len = bytes.len();
-    for kw in &kw_list {
-        let kw_bytes = kw.as_bytes();
-        let kw_len = kw_bytes.len();
-        let mut depth = 0usize;
-        let mut i = 0;
-        let mut found_pos = None;
-        while i < len {
-            match bytes[i] {
-                b'(' | b'{' | b'[' => {
-                    depth += 1;
-                    i += 1;
-                }
-                b')' | b'}' | b']' => {
-                    depth = depth.saturating_sub(1);
-                    i += 1;
-                }
-                b':' if depth == 0 && i + 1 < len && bytes[i + 1] == b'=' => {
-                    break;
-                }
-                _ => {
-                    if depth == 0 && i + kw_len <= len && &bytes[i..i + kw_len] == kw_bytes {
-                        found_pos = Some(i + 1);
-                        break;
-                    }
-                    i += 1;
-                }
-            }
-        }
-        if let Some(have_pos) = found_pos {
-            let before_have = &src[..have_pos];
-            return format!("{before_have}True := sorry");
-        }
-    }
-    src.to_string()
-}
 /// This replaces both tactic proofs (`:= by ...`) and term proofs (`:= ⟨h, h.1⟩`).
 /// The goal is to measure whether the TYPE/SIGNATURE (before `:=`) can parse,
 /// not whether OxiLean can handle the specific proof term.
@@ -1196,11 +1208,14 @@ pub(super) fn replace_proof_with_sorry(src: &str) -> String {
 }
 /// Find the byte position of the top-level `:=` assignment in a declaration.
 /// Must be at depth 0 (not inside parentheses/brackets).
-/// Skips `:=` that are part of `let` bindings (which have a `;` after the expression).
+/// Skips the `:=` of each depth-0 `let`/`letI`/`have`/`haveI` binding
+/// (`theorem t : let d := v; P := sorry` → the second `:=`).
 pub(super) fn find_top_level_assign(src: &str) -> Option<usize> {
     let bytes = src.as_bytes();
     let len = bytes.len();
     let mut depth = 0usize;
+    // Depth-0 binder keywords whose `:=` has not been seen yet.
+    let mut pending_binders = 0usize;
     let mut i = 0;
     while i < len {
         match bytes[i] {
@@ -1213,10 +1228,8 @@ pub(super) fn find_top_level_assign(src: &str) -> Option<usize> {
                 i += 1;
             }
             b':' if depth == 0 && i + 1 < len && bytes[i + 1] == b'=' => {
-                // Check if this `:=` is part of a `let` binding
-                // by looking backwards for `let <ident> :=` pattern
-                if is_let_assign(src, i) {
-                    // Skip past this `:=` and continue looking for the next one
+                if pending_binders > 0 {
+                    pending_binders -= 1;
                     i += 2;
                     continue;
                 }
@@ -1233,6 +1246,13 @@ pub(super) fn find_top_level_assign(src: &str) -> Option<usize> {
                 i += 1;
             }
             _ => {
+                if depth == 0 {
+                    if let Some(kw) = binder_keyword_at_byte(bytes, i) {
+                        pending_binders += 1;
+                        i += kw.len();
+                        continue;
+                    }
+                }
                 i += 1;
             }
         }
@@ -1240,89 +1260,17 @@ pub(super) fn find_top_level_assign(src: &str) -> Option<usize> {
     None
 }
 
-/// Check if the `:=` at position `colon_pos` is part of a `let`/`letI`/`haveI` binding.
-/// Looks backwards from `:=` to see if this assignment belongs to a let-style binding.
-fn is_let_assign(src: &str, colon_pos: usize) -> bool {
-    let before = src[..colon_pos].trim_end();
-    // Walk backwards past optional type annotation to find `let`/`letI`/`haveI`
-    // Pattern: `let <ident> [: <type>] :=`
-    // or:      `letI [<ident>] [: <type>] :=`
-
-    // Strategy: scan backwards from the `:=`, looking for the keyword.
-    // Skip backwards past the identifier and optional type annotation.
-    let bytes = before.as_bytes();
-    let blen = bytes.len();
-    if blen == 0 {
-        return false;
+/// The binder keyword (`let`, `letI`, `have`, `haveI`) standing as a whole word at
+/// byte `i` of `bytes` and followed by a space, e.g. `let` in `: let d := v; P`.
+fn binder_keyword_at_byte(bytes: &[u8], i: usize) -> Option<&'static str> {
+    let boundary = |b: u8| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'\'' || b == b'.');
+    if i > 0 && (!boundary(bytes[i - 1]) || bytes[i - 1] >= 0x80) {
+        return None;
     }
-
-    // Walk backwards past whitespace
-    let mut j = blen;
-    while j > 0 && bytes[j - 1] == b' ' {
-        j -= 1;
-    }
-
-    // Walk backwards past optional type annotation (`: Type`)
-    // We need to handle depth for things like `(Complex)` in the type
-    // Check if there's a `: ` before this (at same depth level)
-    let mut check_pos = j;
-    let mut depth = 0usize;
-    let mut found_colon = false;
-    while check_pos > 0 {
-        check_pos -= 1;
-        match bytes[check_pos] {
-            b')' | b']' | b'}' => depth += 1,
-            b'(' | b'[' | b'{' => {
-                if depth == 0 {
-                    break; // went too far back
-                }
-                depth -= 1;
-            }
-            b':' if depth == 0 => {
-                // Found a `:` — this is the type annotation separator
-                found_colon = true;
-                break;
-            }
-            b';' if depth == 0 => break, // different statement
-            _ => {}
-        }
-    }
-
-    let ident_end = if found_colon {
-        // Walk past whitespace before the `:`
-        let mut k = check_pos;
-        while k > 0 && bytes[k - 1] == b' ' {
-            k -= 1;
-        }
-        k
-    } else {
-        j
-    };
-
-    // Walk backwards past the identifier (alphanumeric, _, ')
-    let mut ident_start = ident_end;
-    while ident_start > 0 {
-        let b = bytes[ident_start - 1];
-        if b.is_ascii_alphanumeric() || b == b'_' || b == b'\'' {
-            ident_start -= 1;
-        } else {
-            break;
-        }
-    }
-
-    // Now check if what's before the identifier is `let ` or `letI ` or `haveI `
-    let prefix = before[..ident_start].trim_end();
-    let keywords = ["let", "letI", "haveI"];
-    for kw in &keywords {
-        if prefix.ends_with(kw) {
-            let kw_start = prefix.len() - kw.len();
-            // Check word boundary
-            if kw_start == 0 || !prefix.as_bytes()[kw_start - 1].is_ascii_alphanumeric() {
-                return true;
-            }
-        }
-    }
-    false
+    ["letI", "let", "haveI", "have"].into_iter().find(|kw| {
+        let end = i + kw.len();
+        end < bytes.len() && &bytes[i..end] == kw.as_bytes() && bytes[end] == b' '
+    })
 }
 /// Parenthesize `identifier.identifier` dot expressions.
 ///
@@ -1396,7 +1344,7 @@ pub(super) fn parenthesize_dot_exprs(src: &str) -> String {
                 let already_in_paren = result.ends_with('(');
                 let _ = dot_pos;
                 if needs_paren && !is_kw && !already_in_paren {
-                    let mut expr = format!("({}.{})", ident, field);
+                    let mut expr = format!("{}.{}", ident, field);
                     while i < len
                         && chars[i] == '.'
                         && i + 1 < len
@@ -1410,9 +1358,9 @@ pub(super) fn parenthesize_dot_exprs(src: &str) -> String {
                             i += 1;
                         }
                         let chain_field: String = chars[chain_field_start..i].iter().collect();
-                        expr = format!("({}.{})", expr, chain_field);
+                        expr = format!("{}.{}", expr, chain_field);
                     }
-                    result.push_str(&expr);
+                    result.push_str(&format!("({})", expr));
                 } else {
                     result.push_str(&ident);
                     result.push('.');
@@ -1442,26 +1390,11 @@ pub(super) fn parenthesize_dot_exprs(src: &str) -> String {
             && chars[i + 1] == '.'
             && (chars[i + 2].is_alphabetic() || chars[i + 2] == '_')
         {
-            // Handle }.field → strip the .field (set projection)
+            // Handle }.field → (field {…}) (set projection)
             result.push(ch);
-            i += 1; // skip '}'
-            i += 1; // skip '.'
-                    // Skip the field name
-            while i < len && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '\'') {
-                i += 1;
-            }
-            // If there's a chained .field after, skip that too
-            while i < len
-                && chars[i] == '.'
-                && i + 1 < len
-                && (chars[i + 1].is_alphabetic() || chars[i + 1] == '_')
-            {
-                i += 1; // skip '.'
-                while i < len && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '\'')
-                {
-                    i += 1;
-                }
-            }
+            let (fields, next) = super::normalize_chains::read_projection_fields(&chars, i + 1);
+            super::normalize_chains::apply_projections_to_group(&mut result, '{', '}', &fields);
+            i = next;
         } else if ch == ')'
             && i + 2 < len
             && chars[i + 1] == '.'
@@ -1520,9 +1453,10 @@ pub(super) fn parenthesize_dot_exprs(src: &str) -> String {
                 }
                 result.push_str(&wrapped);
             } else {
-                // Fallback: can't find matching paren, just strip fields
-                for _f in &fields {
-                    // do nothing, effectively strip
+                // Fallback: can't find matching paren, keep the fields as they are
+                for f in &fields {
+                    result.push('.');
+                    result.push_str(f);
                 }
             }
             i = j;
@@ -1550,290 +1484,6 @@ pub(super) fn strip_explicit_at_prefix(src: &str) -> String {
             }
         }
         result.push(ch);
-    }
-    result
-}
-/// Normalize bounded quantifier notation from `ISup`/`IInf` to lambda form.
-///
-/// `ISup k < expr, body` → `ISup (fun k -> body)` (dropping the bound)
-/// `IInf k < expr, body` → `IInf (fun k -> body)` (dropping the bound)
-/// Also handles `≤` bounds: `ISup k ≤ expr, body` → `ISup (fun k -> body)`
-///
-/// The bound is dropped for parsing purposes — we just want the signature to parse.
-pub(super) fn normalize_bounded_quantifiers(src: &str) -> String {
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len() + 32);
-    let mut i = 0;
-    while i < len {
-        let is_isup = len >= i + 5
-            && chars[i..i + 5].iter().collect::<String>() == "ISup "
-            && (i == 0 || !chars[i - 1].is_alphanumeric());
-        let is_iinf = len >= i + 5
-            && chars[i..i + 5].iter().collect::<String>() == "IInf "
-            && (i == 0 || !chars[i - 1].is_alphanumeric());
-        if is_isup || is_iinf {
-            let kw = if is_isup { "ISup" } else { "IInf" };
-            let kw_len = 4;
-            i += kw_len + 1;
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            let ident_start = i;
-            while i < len && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '\'') {
-                i += 1;
-            }
-            let ident: String = chars[ident_start..i].iter().collect();
-            if ident.is_empty() {
-                result.push_str(kw);
-                result.push(' ');
-                continue;
-            }
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            let has_lt = i < len && chars[i] == '<';
-            let has_le = i < len && chars[i] == '\u{2264}';
-            let has_mem = i + 3 <= len
-                && chars[i..i + 3].iter().collect::<String>() == "Mem"
-                && (i + 3 >= len || {
-                    let next = chars[i + 3];
-                    !next.is_alphanumeric() && next != '_'
-                });
-            let has_in = !has_mem
-                && i + 3 <= len
-                && chars[i] == 'i'
-                && chars[i + 1] == 'n'
-                && chars[i + 2] == ' ';
-            let has_mem_or_in = has_mem || has_in;
-            if !has_lt && !has_le && !has_mem_or_in {
-                result.push_str(kw);
-                result.push(' ');
-                result.push_str(&ident);
-                continue;
-            }
-            if has_mem {
-                i += 3;
-            } else if has_in {
-                i += 2;
-            } else {
-                i += 1;
-            }
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            let mut depth = 0usize;
-            while i < len {
-                match chars[i] {
-                    '(' | '{' | '[' => {
-                        depth += 1;
-                        i += 1;
-                    }
-                    ')' | '}' | ']' if depth == 0 => break,
-                    ')' | '}' | ']' => {
-                        depth -= 1;
-                        i += 1;
-                    }
-                    ',' if depth == 0 => break,
-                    _ => {
-                        i += 1;
-                    }
-                }
-            }
-            if i < len && chars[i] == ',' {
-                i += 1;
-            }
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            result.push_str(kw);
-            result.push_str(" (fun ");
-            result.push_str(&ident);
-            result.push_str(" -> ");
-            let body_start = i;
-            let mut depth = 0usize;
-            let mut body_end = i;
-            while i < len {
-                match chars[i] {
-                    '(' | '{' | '[' => {
-                        depth += 1;
-                        i += 1;
-                        body_end = i;
-                    }
-                    ')' | '}' | ']' if depth == 0 => break,
-                    ')' | '}' | ']' => {
-                        depth -= 1;
-                        i += 1;
-                        body_end = i;
-                    }
-                    ':' if depth == 0 && i + 1 < len && chars[i + 1] == '=' => break,
-                    _ => {
-                        i += 1;
-                        body_end = i;
-                    }
-                }
-            }
-            let body: String = chars[body_start..body_end].iter().collect();
-            result.push_str(body.trim_end());
-            result.push(')');
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
-    }
-    result
-}
-/// Normalize bounded forall/exists quantifiers in type positions.
-///
-/// `∀ n < m, body` → `forall (n : _), body` (dropping the bound)
-/// `∀ n ≤ m, body` → `forall (n : _), body` (dropping the bound)
-/// `∃ n < m, body` → `Exists (fun (n : _) -> body)` (dropping the bound)
-///
-/// The bound is dropped since we only want the signature shape to parse.
-/// Called AFTER unicode normalization has replaced ∀ → remains as `∀` until
-/// parenthesize_bare_forall_binders runs.
-pub(super) fn normalize_bounded_forall(src: &str) -> String {
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len() + 32);
-    let mut i = 0;
-    while i < len {
-        let prev_is_word = i > 0 && {
-            let p = chars[i - 1];
-            p.is_alphanumeric() || p == '_' || p == '\''
-        };
-        let is_forall_unicode = chars[i] == '\u{2200}' && !prev_is_word;
-        let is_exists_unicode = chars[i] == '\u{2203}' && !prev_is_word;
-        let is_forall_word = !prev_is_word
-            && i + 6 <= len
-            && chars[i..i + 6].iter().collect::<String>() == "forall"
-            && (i + 6 >= len || {
-                let next = chars[i + 6];
-                !next.is_alphanumeric() && next != '_' && next != '\''
-            });
-        let is_exists_word = !prev_is_word
-            && i + 6 <= len
-            && chars[i..i + 6].iter().collect::<String>() == "exists"
-            && (i + 6 >= len || {
-                let next = chars[i + 6];
-                !next.is_alphanumeric() && next != '_' && next != '\''
-            });
-        let is_exists_kw = is_exists_unicode || is_exists_word;
-        if is_forall_unicode || is_forall_word || is_exists_kw {
-            let kw_len = if is_forall_unicode || is_exists_unicode {
-                1
-            } else {
-                6
-            };
-            let saved_i = i;
-            i += kw_len;
-            while i < len && chars[i] == ' ' {
-                i += 1;
-            }
-            if i < len && chars[i] != '(' && chars[i] != '{' && chars[i] != '[' {
-                let ident_start = i;
-                while i < len && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '\'')
-                {
-                    i += 1;
-                }
-                let ident: String = chars[ident_start..i].iter().collect();
-                if ident.is_empty() {
-                    i = saved_i;
-                    result.push(chars[i]);
-                    i += 1;
-                    continue;
-                }
-                while i < len && chars[i] == ' ' {
-                    i += 1;
-                }
-                let has_lt = i < len && chars[i] == '<' && (i + 1 >= len || chars[i + 1] != '=');
-                let has_le = i < len && chars[i] == '\u{2264}';
-                let has_ge_unicode = i < len && chars[i] == '\u{2265}';
-                let has_ge = has_ge_unicode
-                    || (i + 2 <= len
-                        && chars[i] == '>'
-                        && chars[i + 1] == '='
-                        && (i + 2 >= len
-                            || chars[i + 2] == ' '
-                            || !chars[i + 2].is_alphanumeric()));
-                let has_gt = i < len && chars[i] == '>' && (i + 1 >= len || chars[i + 1] != '=');
-                let has_mem = i + 3 <= len
-                    && chars[i..i + 3].iter().collect::<String>() == "Mem"
-                    && (i + 3 >= len || {
-                        let next = chars[i + 3];
-                        !next.is_alphanumeric() && next != '_'
-                    });
-                let has_in = !has_mem
-                    && i + 3 <= len
-                    && chars[i] == 'i'
-                    && chars[i + 1] == 'n'
-                    && chars[i + 2] == ' ';
-                let has_ne = i + 2 <= len
-                    && chars[i] == '!'
-                    && chars[i + 1] == '='
-                    && (i + 2 >= len || chars[i + 2] == ' ' || !chars[i + 2].is_alphanumeric());
-                let has_subset = i + 7 <= len
-                    && chars[i..i + 7].iter().collect::<String>() == "Subset "
-                    && (i == 0 || !chars[i - 1].is_alphanumeric());
-                if has_lt || has_le || has_mem || has_in || has_ne || has_gt || has_ge || has_subset
-                {
-                    let bound_op_len = if has_subset {
-                        6
-                    } else if has_mem {
-                        3
-                    } else if has_in || has_ne || (has_ge && !has_ge_unicode) {
-                        2
-                    } else {
-                        1
-                    };
-                    i += bound_op_len;
-                    while i < len && chars[i] == ' ' {
-                        i += 1;
-                    }
-                    let mut depth = 0usize;
-                    while i < len {
-                        match chars[i] {
-                            '(' | '{' | '[' => {
-                                depth += 1;
-                                i += 1;
-                            }
-                            ')' | '}' | ']' if depth == 0 => break,
-                            ')' | '}' | ']' => {
-                                depth = depth.saturating_sub(1);
-                                i += 1;
-                            }
-                            ',' if depth == 0 => break,
-                            _ => {
-                                i += 1;
-                            }
-                        }
-                    }
-                    if i < len && chars[i] == ',' {
-                        i += 1;
-                    }
-                    while i < len && chars[i] == ' ' {
-                        i += 1;
-                    }
-                    let kw: String = chars[saved_i..saved_i + kw_len].iter().collect();
-                    result.push_str(&kw);
-                    result.push_str(" (");
-                    result.push_str(&ident);
-                    result.push_str(" : _), ");
-                } else {
-                    let kw: String = chars[saved_i..saved_i + kw_len].iter().collect();
-                    result.push_str(&kw);
-                    result.push(' ');
-                    result.push_str(&ident);
-                }
-            } else {
-                let kw: String = chars[saved_i..saved_i + kw_len].iter().collect();
-                result.push_str(&kw);
-                result.push(' ');
-            }
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
     }
     result
 }
@@ -2031,7 +1681,17 @@ pub(super) fn normalize_subtype_braces(src: &str) -> String {
                     }
                 }
             }
-            if let (Some(sub_pos), Some(close_pos)) = (subtype_pos, close_brace) {
+            // `∀ {x : Σ a, Subtype (p a)}` is a binder group, not `{x // p}`
+            let after_quantifier = {
+                let before = result.trim_end();
+                before.ends_with('\u{2200}')
+                    || before.ends_with('\u{2203}')
+                    || before.ends_with("forall")
+                    || before.ends_with("exists")
+            };
+            if let (Some(sub_pos), Some(close_pos), false) =
+                (subtype_pos, close_brace, after_quantifier)
+            {
                 let pred_start = sub_pos + 7;
                 let pred_str: String = chars[pred_start..close_pos].iter().collect();
                 let pred_str = pred_str.trim();
@@ -2077,9 +1737,14 @@ pub(super) fn normalize_default_binder_values(src: &str) -> String {
             let inner_start = i;
             let mut depth = 1usize;
             let mut assign_pos: Option<usize> = None;
+            // `let`/`have` keywords of the group whose own `:=` is still ahead.
+            let mut pending_binders = 0usize;
             let mut inner_chars = Vec::new();
             let mut j = i;
             while j < len {
+                if depth == 1 && binder_keyword_at(&chars, j).is_some() {
+                    pending_binders += 1;
+                }
                 match chars[j] {
                     '(' | '{' | '[' => {
                         depth += 1;
@@ -2095,7 +1760,9 @@ pub(super) fn normalize_default_binder_values(src: &str) -> String {
                         j += 1;
                     }
                     ':' if depth == 1 && j + 1 < len && chars[j + 1] == '=' => {
-                        if assign_pos.is_none() {
+                        if pending_binders > 0 {
+                            pending_binders -= 1;
+                        } else if assign_pos.is_none() {
                             assign_pos = Some(inner_chars.len());
                         }
                         inner_chars.push(':');
@@ -2124,9 +1791,12 @@ pub(super) fn normalize_default_binder_values(src: &str) -> String {
                     .map(|(b, _)| b)
                     .unwrap_or(inner_str.len());
                 let before_assign = &inner_str[..byte_offset];
-                if before_assign.contains(':') && !before_assign.contains(":=") {
+                let with_default = (before_assign.contains(':') && !before_assign.contains(":="))
+                    .then(|| super::normalize_chains::default_value_binder(&inner_str, byte_offset))
+                    .flatten();
+                if let Some(binder) = with_default {
                     result.push('(');
-                    result.push_str(before_assign.trim_end());
+                    result.push_str(&binder);
                     result.push(')');
                 } else {
                     result.push('(');
@@ -2262,7 +1932,8 @@ pub(super) fn normalize_fun_bare_binders(src: &str) -> String {
             result.push_str("fun (");
             result.push_str(names_trimmed);
             result.push_str(" : ");
-            result.push_str(type_trimmed);
+            // The type may hold its own bare lambda: `fun f : T (fun _ : ι => E) F => …`.
+            result.push_str(&normalize_fun_bare_binders(type_trimmed));
             result.push_str(") ");
         } else {
             result.push(chars[i]);

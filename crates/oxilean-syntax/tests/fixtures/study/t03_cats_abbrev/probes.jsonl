@@ -1,0 +1,43 @@
+{"msg":0,"cmd":31,"class":"token","token":"myfooA","present":false}
+{"msg":1,"cmd":32,"class":"token","token":"myfooB","present":true}
+{"msg":2,"cmd":33,"class":"token","token":"myfooC","present":true}
+{"msg":3,"cmd":34,"class":"token","token":"myfooD","present":true}
+{"msg":4,"cmd":35,"class":"token","token":"myfooE","present":false}
+{"msg":5,"cmd":36,"class":"token","token":"myfooF","present":true}
+{"msg":6,"cmd":37,"class":"token","token":"myfooG","present":false}
+{"msg":7,"cmd":38,"class":"token","token":"myfooH","present":true}
+{"msg":8,"cmd":39,"class":"token","token":"zzq1","present":false}
+{"msg":9,"cmd":40,"class":"diagnostic","severity":"error"}
+{"msg":10,"cmd":42,"class":"token","token":"zzq1","present":true}
+{"msg":11,"cmd":44,"class":"descr"}
+{"msg":12,"cmd":45,"class":"parse","harness":"w7parse","cat":"term","input":"useAbbr2 zzq1 5","ok":"(termUseAbbr2_ \"useAbbr2\" (T3.abbrZ \"zzq1\" (num \"5\")))"}
+{"msg":13,"cmd":57,"class":"token","token":"kwD","present":true}
+{"msg":14,"cmd":58,"class":"token","token":"kwS","present":false}
+{"msg":15,"cmd":59,"class":"token","token":"kwB","present":false}
+{"msg":16,"cmd":60,"class":"descr"}
+{"msg":17,"cmd":60,"class":"descr"}
+{"msg":18,"cmd":60,"class":"descr"}
+{"msg":19,"cmd":60,"class":"descr"}
+{"msg":20,"cmd":60,"class":"descr"}
+{"msg":21,"cmd":60,"class":"descr"}
+{"msg":22,"cmd":60,"class":"descr"}
+{"msg":23,"cmd":60,"class":"descr"}
+{"msg":24,"cmd":60,"class":"descr"}
+{"msg":25,"cmd":61,"class":"parse","harness":"w7parse","cat":"w7catS","input":"kwS","ok":"(w7catSKwS \"kwS\")"}
+{"msg":26,"cmd":62,"class":"parse","harness":"w7parse","cat":"w7catB","input":"kwB","ok":"(w7catBKwB \"kwB\")"}
+{"msg":27,"cmd":63,"class":"parse","harness":"w7parse","cat":"w7catB","input":"kwB2 x","ok":"(w7catBKwB2_ \"kwB2\" x)"}
+{"msg":28,"cmd":64,"class":"parse","harness":"w7parse","cat":"w7catD","input":"a + b + c","ok":"(«w7catD_+_» (w7catD_ a) \"+\" («w7catD_+_» (w7catD_ b) \"+\" (w7catD_ c)))"}
+{"msg":29,"cmd":65,"class":"parse","harness":"w7parse","cat":"term","input":"`(w7catD| a)","ok":"(Lean.Parser.Term.quot (w7catD.quot \"`(w7catD|\" (w7catD_ a) \")\"))"}
+{"msg":30,"cmd":66,"class":"parse","harness":"w7parse","cat":"term","input":"a ∈ b ∈ c","ok":"(«term_∈_» a \"∈\" («term_∈_» b \"∈\" c))"}
+{"msg":31,"cmd":67,"class":"parse","harness":"w7parse","cat":"term","input":"a ∉ b ∈ c","ok":"(«term_∉_» a \"∉\" («term_∈_» b \"∈\" c))"}
+{"msg":32,"cmd":68,"class":"parse","harness":"w7parse","cat":"term","input":"a = b = c","fail":{"line":1,"col":6,"byte":6,"msg":"expected end of input"}}
+{"msg":33,"cmd":72,"class":"descr"}
+{"msg":34,"cmd":73,"class":"descr"}
+{"msg":35,"cmd":73,"class":"descr"}
+{"msg":36,"cmd":76,"class":"descr"}
+{"msg":37,"cmd":76,"class":"descr"}
+{"msg":38,"cmd":77,"class":"parse","harness":"w7parse","cat":"term","input":"∀ x ≺≺ 3, x = x","ok":"(Lean.«term∀__,_» \"∀\" (Lean.binderIdent x) («binderPred≺≺_» \"≺≺\" (num \"3\")) \",\" («term_=_» x \"=\" x))"}
+{"msg":39,"cmd":78,"class":"parse","harness":"w7parse","cat":"term","input":"∃ x ≻≻, x = x","ok":"(Lean.«term∃__,_» \"∃\" (Lean.binderIdent x) («binderPred≻≻» \"≻≻\") \",\" («term_=_» x \"=\" x))"}
+{"msg":40,"cmd":79,"class":"parse","harness":"w7parse","cat":"term","input":"∃ _ ∈ s, True","ok":"(Lean.«term∃__,_» \"∃\" (Lean.binderIdent (Lean.Parser.Term.hole \"_\")) (Lean.«binderPred∈_» \"∈\" s) \",\" True)"}
+{"msg":41,"cmd":82,"class":"parse","harness":"w7parse","cat":"term","input":"dupP 1","ok":"(termDupP_ \"dupP\" (num \"1\"))"}
+{"msg":42,"cmd":85,"class":"parse","harness":"w7parse","cat":"term","input":"dupQ 1 2","ok":"(termDupQ_ \"dupQ\" (Lean.Parser.Term.app (num \"1\") [(num \"2\")]))"}

@@ -1,8 +1,9 @@
-//! Auto-generated module
-//!
-//! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
+//! The semantic view of tactics ([`TacticExpr`]) that [`super::TacticParser`] returns; see
+//! [`super::view`] for how a parsed tactic block maps onto it.
 
-/// Custom tactic syntax definition
+/// Custom tactic syntax definition (a user tactic: its name, parameters and body text). Not
+/// produced by [`super::TacticParser`]: an unknown tactic is [`TacticExpr::Basic`] or
+/// [`TacticExpr::WithArgs`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct CustomTactic {
     /// Tactic name
@@ -57,7 +58,9 @@ pub enum TacticExpr {
     WithArgs(String, Vec<String>),
     /// Sequence of tactics (t1 ; t2)
     Seq(Box<TacticExpr>, Box<TacticExpr>),
-    /// Alternative tactics (t1 <|> t2)
+    /// Alternative tactics (t1 <|> t2). Not produced by [`super::TacticParser`]: Lean 4.37 has
+    /// no tactic-level `<|>` (it is a parse error there), and the tokens stay arguments of the
+    /// tactic before them.
     Alt(Box<TacticExpr>, Box<TacticExpr>),
     /// All goals combinator (t <;> t')
     AllGoals(Box<TacticExpr>, Box<TacticExpr>),
@@ -67,7 +70,8 @@ pub enum TacticExpr {
     Try(Box<TacticExpr>),
     /// First successful alternative
     First(Vec<TacticExpr>),
-    /// Focus on specific goal
+    /// Focus on goal `n` (1-based) and run the tactics on it: `· tacs` and `focus tacs` (the
+    /// main goal, `n = 1`), `on_goal n => tacs`.
     Focus(usize, Box<TacticExpr>),
     /// All goals
     All(Box<TacticExpr>),
@@ -89,14 +93,16 @@ pub enum TacticExpr {
     Cases(String, Vec<CaseArm>),
     /// Induction: `induction x with | c => t`
     Induction(String, Vec<CaseArm>),
-    /// Local hypothesis: `have h : T := by t`
+    /// Local hypothesis: `have h : T := by t`, or `have h : T := e` (the body is then
+    /// `exact e`); the name is `this` when none is written.
     Have(String, Option<String>, Box<TacticExpr>),
     /// Local definition: `let x := e`
     Let(String, String),
     /// Show goal form: `show T`
     Show(String),
-    /// Suffices: `suffices h : T by t`
-    Suffices(String, Box<TacticExpr>),
+    /// Suffices: `suffices h : T by t` or `suffices h : T from e` (the hypothesis name, `this`
+    /// when none is written; the type; the tactics, or `exact e`).
+    Suffices(String, Option<String>, Box<TacticExpr>),
     /// Calculational proof
     Calc(Vec<CalcStep>),
     /// Conversion mode: `conv_lhs => t` or `conv_rhs => t`
@@ -139,7 +145,8 @@ pub enum TacticExpr {
     Intros(Vec<String>),
     /// Generalize for induction
     Generalize(String, String),
-    /// Induction on pattern
+    /// Induction on pattern. Not produced by [`super::TacticParser`] (`induction … using r`
+    /// is [`TacticExpr::WithArgs`]).
     InductionPat(String, String),
     /// Obtain hypothesis
     Obtain(String, Box<TacticExpr>),
@@ -151,12 +158,27 @@ pub enum TacticExpr {
     AcRfl,
     /// Custom tactic
     Custom(CustomTactic),
-    /// Located tactic (for IDE support)
+    /// `case tag x y (| tag …)* => tacs` (`case'` when `primed`): the tokens before `=>` and
+    /// the tactics.
+    Case {
+        /// `case'` rather than `case`.
+        primed: bool,
+        /// The tags, binder names and `|` separators before `=>`.
+        tags: Vec<String>,
+        /// The tactics after `=>`.
+        body: Box<TacticExpr>,
+    },
+    /// `next x y => tacs`: the names for the inaccessible hypotheses and the tactics.
+    Next(Vec<String>, Box<TacticExpr>),
+    /// Located tactic (for IDE support): what [`super::TacticParser::parse_located`] wraps
+    /// every tactic in, with the line and column of its first token.
     Located(Box<TacticExpr>, TacticLocation),
 }
 /// A single step in a `calc` proof.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CalcStep {
+    /// The left-hand side (`_` in the steps after the first)
+    pub lhs: String,
     /// The relation symbol (e.g. "=", "<=", "<")
     pub relation: String,
     /// The right-hand-side expression

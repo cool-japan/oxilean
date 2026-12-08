@@ -2,12 +2,41 @@
 
 use std::collections::HashMap;
 
+use oxilean_parse::lexer::read::is_id_rest;
+use oxilean_parse::tokens::position_map::{utf16_column_to_byte, utf16_len};
+use oxilean_parse::{PositionMap, Span};
+
 use super::lsp_types::{Position, Range};
 
 // ── Helper functions ──────────────────────────────────────────────────────────
 
-pub(super) fn is_ident_char(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'\''
+/// Whether `c` belongs to a (possibly dotted) name: Lean's identifier rule (`isIdRest` of the
+/// tokenizer: ASCII letters and digits, `_`, `'`, `!`, `?`, letter-like characters such as `α`,
+/// and subscripts such as `₁`), or the `.` that joins name components.
+pub fn is_name_char(c: char) -> bool {
+    is_id_rest(c) || c == '.'
+}
+
+/// The byte where the name that ends at byte `end` of `text` starts (`end` itself when no name
+/// ends there; `end` is rounded down to a character boundary).
+pub fn name_start(text: &str, end: usize) -> usize {
+    let mut end = end.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end]
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| is_name_char(*c))
+        .last()
+        .map_or(end, |(i, _)| i)
+}
+
+/// Whether `name` stands alone at byte `at` of `text`: no name character right before or after.
+pub fn name_stands_alone(text: &str, at: usize, name: &str) -> bool {
+    let before = text.get(..at).and_then(|s| s.chars().next_back());
+    let after = text.get(at + name.len()..).and_then(|s| s.chars().next());
+    !before.is_some_and(is_name_char) && !after.is_some_and(is_name_char)
 }
 
 /// Compute the byte offsets of each line start.
@@ -19,6 +48,38 @@ pub(super) fn compute_line_offsets(text: &str) -> Vec<usize> {
         }
     }
     offsets
+}
+
+/// The byte offset into `line` (one line, without its newline) of the LSP column `character`
+/// (UTF-16 code units), by the rules of [`oxilean_parse::PositionMap`]: a column inside a
+/// surrogate pair rounds up to the end of its character, a column past the end is the end.
+/// Always a character boundary of `line`, so slicing at it cannot panic.
+pub fn line_byte(line: &str, character: u32) -> usize {
+    utf16_column_to_byte(line, character as usize)
+}
+
+/// The LSP column (UTF-16 code units) of the byte offset `byte` of `line` (rounded down to a
+/// character boundary; the end of the line past it).
+pub fn line_column(line: &str, byte: usize) -> u32 {
+    let mut byte = byte.min(line.len());
+    while !line.is_char_boundary(byte) {
+        byte -= 1;
+    }
+    u32::try_from(utf16_len(&line[..byte])).unwrap_or(u32::MAX)
+}
+
+/// The LSP start (0-based line, UTF-16 column) of a lexer span (character offsets) of the text
+/// `positions` was built from.
+pub fn span_start(positions: &PositionMap, span: &Span) -> (u32, u32) {
+    let pos = positions.char_to_lsp(span.start);
+    (pos.line, pos.character)
+}
+
+/// The length of a lexer span in UTF-16 code units (its LSP width when it is on one line).
+pub fn span_utf16_len(positions: &PositionMap, span: &Span) -> u32 {
+    let bytes = positions.span_to_bytes(span);
+    let text = positions.text().get(bytes.start..bytes.end).unwrap_or("");
+    u32::try_from(utf16_len(text)).unwrap_or(u32::MAX)
 }
 
 // ── Document ──────────────────────────────────────────────────────────────────
@@ -97,48 +158,33 @@ impl Document {
         Some(&self.content[start..end])
     }
 
-    /// Convert an LSP position to a byte offset.
+    /// Convert an LSP position (0-based line, UTF-16 column) to a byte offset, by the rules of
+    /// [`oxilean_parse::PositionMap`]: a column inside a surrogate pair rounds up to the end of
+    /// its character, a column past the end of the line is the end of the line. `None` past the
+    /// last line.
     pub fn position_to_offset(&self, pos: &Position) -> Option<usize> {
-        let line_idx = pos.line as usize;
-        if line_idx >= self.line_offsets.len() {
-            return None;
-        }
-        let line_start = self.line_offsets[line_idx];
+        let line_start = *self.line_offsets.get(pos.line as usize)?;
         let line_text = self.get_line(pos.line)?;
-        // LSP character is UTF-16 code units. For ASCII-heavy code,
-        // character == byte offset within line. We handle basic UTF-8
-        // by iterating characters.
-        let mut utf16_offset = 0u32;
-        let mut byte_offset = 0usize;
-        for ch in line_text.chars() {
-            if utf16_offset >= pos.character {
-                break;
-            }
-            utf16_offset += ch.len_utf16() as u32;
-            byte_offset += ch.len_utf8();
-        }
-        Some(line_start + byte_offset)
+        Some(line_start + utf16_column_to_byte(line_text, pos.character as usize))
     }
 
-    /// Convert a byte offset to an LSP position.
+    /// Convert a byte offset to an LSP position (0-based line, UTF-16 column). An offset inside a
+    /// multi-byte character rounds down to its start; an offset past the end is the end.
     pub fn offset_to_position(&self, offset: usize) -> Position {
-        let offset = offset.min(self.content.len());
-        // Binary search for the line
+        let mut offset = offset.min(self.content.len());
+        while !self.content.is_char_boundary(offset) {
+            offset -= 1;
+        }
         let line_idx = match self.line_offsets.binary_search(&offset) {
             Ok(idx) => idx,
-            Err(idx) => {
-                if idx > 0 {
-                    idx - 1
-                } else {
-                    0
-                }
-            }
+            Err(idx) => idx.saturating_sub(1),
         };
-        let line_start = self.line_offsets[line_idx];
-        // Count UTF-16 code units from line start to offset
-        let text_slice = &self.content[line_start..offset];
-        let character: u32 = text_slice.chars().map(|c| c.len_utf16() as u32).sum();
-        Position::new(line_idx as u32, character)
+        let line_start = self.line_offsets.get(line_idx).copied().unwrap_or(0);
+        let character = utf16_len(self.content.get(line_start..offset).unwrap_or(""));
+        Position::new(
+            line_idx as u32,
+            u32::try_from(character).unwrap_or(u32::MAX),
+        )
     }
 
     /// Get the number of lines.
@@ -146,28 +192,31 @@ impl Document {
         self.line_offsets.len()
     }
 
-    /// Get the word at a given position.
+    /// The identifier at a position (Lean's identifier characters, so `h₁`, `α` and `x'` are
+    /// words; dots join name components) and its range.
     pub fn word_at_position(&self, pos: &Position) -> Option<(String, Range)> {
         let line_text = self.get_line(pos.line)?;
-        let char_idx = pos.character as usize;
-        if char_idx > line_text.len() {
-            return None;
-        }
-        let bytes = line_text.as_bytes();
-        // Find word boundaries
-        let mut start = char_idx;
-        while start > 0 && is_ident_char(bytes[start - 1]) {
-            start -= 1;
-        }
-        let mut end = char_idx;
-        while end < bytes.len() && is_ident_char(bytes[end]) {
-            end += 1;
-        }
+        let at = line_byte(line_text, pos.character);
+        let is_word = is_name_char;
+        let start = line_text[..at]
+            .char_indices()
+            .rev()
+            .take_while(|(_, c)| is_word(*c))
+            .last()
+            .map_or(at, |(i, _)| i);
+        let end = line_text[at..]
+            .char_indices()
+            .find(|(_, c)| !is_word(*c))
+            .map_or(line_text.len(), |(i, _)| at + i);
         if start == end {
             return None;
         }
         let word = line_text[start..end].to_string();
-        let range = Range::single_line(pos.line, start as u32, end as u32);
+        let range = Range::single_line(
+            pos.line,
+            line_column(line_text, start),
+            line_column(line_text, end),
+        );
         Some((word, range))
     }
 }

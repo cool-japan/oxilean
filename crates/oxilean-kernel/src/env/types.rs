@@ -320,6 +320,44 @@ impl Environment {
             self.constants.remove(name);
         }
     }
+    /// Take constants out of an environment that is being assembled (a prelude built from the
+    /// builtins, whose builder replaces a builtin by another statement or leaves it out).
+    ///
+    /// Every named constant is removed, or none: the call fails, leaving the environment as it
+    /// was, when a name is not declared, when it is a quotient primitive, or when a constant that
+    /// stays refers to a removed one (in its type, its value, a recursor rule, or as the
+    /// inductive type, constructor or recursor it belongs to). So nothing that was checked
+    /// against a removed constant stays behind.
+    pub fn retract(&mut self, names: &[Name]) -> Result<(), EnvError> {
+        let gone: std::collections::HashSet<&Name> = names.iter().collect();
+        for name in names {
+            match self.constants.get(name) {
+                None => return Err(EnvError::NotFound(name.clone())),
+                Some(ci) if ci.is_quotient() => {
+                    return Err(EnvError::InvalidQuotient(format!(
+                        "the quotient primitive {name} cannot be retracted"
+                    )))
+                }
+                Some(_) => {}
+            }
+        }
+        for (name, ci) in &self.constants {
+            if gone.contains(name) {
+                continue;
+            }
+            if let Some(used) = retracted_reference(ci, &gone) {
+                return Err(EnvError::StillReferenced {
+                    name: used,
+                    by: name.clone(),
+                });
+            }
+        }
+        for name in names {
+            self.constants.remove(name);
+            self.declarations.remove(name);
+        }
+        Ok(())
+    }
     /// Whether the four `#QUOT` primitives have been installed.
     pub fn quot_initialized(&self) -> bool {
         self.quot_initialized
@@ -1395,6 +1433,14 @@ pub enum EnvError {
     /// initialized, `Eq` missing or malformed, or an attempt to add a
     /// `ConstantInfo::Quotient` outside of [`Environment::add_quot`]).
     InvalidQuotient(String),
+    /// [`Environment::retract`] was asked to remove `name`, and the constant `by` that stays
+    /// refers to it.
+    StillReferenced {
+        /// The constant that would have been removed.
+        name: Name,
+        /// The constant that refers to it.
+        by: Name,
+    },
 }
 /// A pair of `StatSummary` values tracking before/after a transformation.
 #[allow(dead_code)]
@@ -1793,4 +1839,40 @@ impl<T: Copy> WriteOnce<T> {
     pub fn is_written(&self) -> bool {
         self.value.get().is_some()
     }
+}
+
+/// The first constant of `gone` that `ci` refers to, if any (see [`Environment::retract`]).
+fn retracted_reference(ci: &ConstantInfo, gone: &std::collections::HashSet<&Name>) -> Option<Name> {
+    fn in_expr(e: &Expr, gone: &std::collections::HashSet<&Name>) -> Option<Name> {
+        match e {
+            Expr::Const(n, _) if gone.contains(n) => Some(n.clone()),
+            Expr::App(f, a) => in_expr(f, gone).or_else(|| in_expr(a, gone)),
+            Expr::Lam(_, _, t, b) | Expr::Pi(_, _, t, b) => {
+                in_expr(t, gone).or_else(|| in_expr(b, gone))
+            }
+            Expr::Let(_, t, v, b) => in_expr(t, gone)
+                .or_else(|| in_expr(v, gone))
+                .or_else(|| in_expr(b, gone)),
+            Expr::Proj(s, _, _) if gone.contains(s) => Some(s.clone()),
+            Expr::Proj(_, _, e) => in_expr(e, gone),
+            _ => None,
+        }
+    }
+    let named = |names: &[Name]| names.iter().find(|n| gone.contains(n)).cloned();
+    in_expr(ci.ty(), gone)
+        .or_else(|| ci.value().and_then(|v| in_expr(v, gone)))
+        .or_else(|| match ci {
+            ConstantInfo::Inductive(iv) => named(&iv.all).or_else(|| named(&iv.ctors)),
+            ConstantInfo::Constructor(cv) => named(std::slice::from_ref(&cv.induct)),
+            ConstantInfo::Recursor(rv) => named(&rv.all).or_else(|| {
+                rv.rules.iter().find_map(|r| {
+                    if gone.contains(&r.ctor) {
+                        Some(r.ctor.clone())
+                    } else {
+                        in_expr(&r.rhs, gone)
+                    }
+                })
+            }),
+            _ => None,
+        })
 }

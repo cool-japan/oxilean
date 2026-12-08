@@ -1,0 +1,6 @@
+{"rec":"file","format":1,"file":"r3h_lit_char_eof.lean","lean":"4.37.0-rc1","bytes":137,"lines":4}
+{"rec":"decl","cmd":0,"kind":"theorem","name":"char_eof_before","elab_names":["char_eof_before"],"range":{"byte":[64,117],"start":{"line":1,"character":0},"end":{"line":1,"character":53}},"selection":{"byte":[72,87],"start":{"line":1,"character":8},"end":{"line":1,"character":23}}}
+{"rec":"decl","cmd":1,"kind":"definition","name":"c3","elab_names":["c3"],"range":{"byte":[119,135],"start":{"line":3,"character":0},"end":{"line":3,"character":16}},"selection":{"byte":[123,125],"start":{"line":3,"character":4},"end":{"line":3,"character":6}}}
+{"rec":"cmd","cmd":2,"kind":"Lean.Parser.Command.eoi","range":{"byte":[137,137],"start":{"line":3,"character":18},"end":{"line":3,"character":18}}}
+{"rec":"msg","id":0,"severity":"error","range":{"byte":[137,137],"start":{"line":3,"character":18},"end":{"line":3,"character":18}},"display_end":{"line":3,"character":18},"step":null,"tactic":null,"unsolved_goals":false,"silent":false,"text":"unexpected end of input"}
+{"rec":"summary","commands":3,"decls":2,"steps":0,"canonical_steps":0,"shown_steps":0,"tactics":0,"tactics_ran":0,"tactics_not_run":0,"errors":1,"warnings":0,"infos":0,"holes":0,"multi_result_positions":0,"ambiguous_matches":0,"unmatched_results":0,"trees":3}

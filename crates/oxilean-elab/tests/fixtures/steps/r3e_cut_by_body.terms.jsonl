@@ -1,0 +1,10 @@
+{"rec":"file","format":1,"file":"r3e_cut_by_body.lean","lean":"4.37.0-rc1","bytes":61}
+{"rec":"binder","cmd":0,"decl":"body_cut","name":"body_cut","kind":"const","range":{"byte":[8,16],"start":{"line":0,"character":8},"end":{"line":0,"character":16}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":0,"decl":"body_cut","name":"p","kind":"local","range":{"byte":[18,19],"start":{"line":0,"character":18},"end":{"line":0,"character":19}},"pattern":false,"in_tactic":false,"type":"Prop"}
+{"rec":"binder","cmd":0,"decl":"body_cut","name":"hp","kind":"local","range":{"byte":[29,31],"start":{"line":0,"character":29},"end":{"line":0,"character":31}},"pattern":false,"in_tactic":false,"type":"p"}
+{"rec":"scope","cmd":0,"decl":"body_cut","range":{"byte":[22,26],"start":{"line":0,"character":22},"end":{"line":0,"character":26}},"kind":"Lean.Parser.Term.prop","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":0,"decl":"body_cut","range":{"byte":[34,35],"start":{"line":0,"character":34},"end":{"line":0,"character":35}},"kind":"ident","in_tactic":false,"locals":["p"]}
+{"rec":"scope","cmd":0,"decl":"body_cut","range":{"byte":[39,40],"start":{"line":0,"character":39},"end":{"line":0,"character":40}},"kind":"ident","in_tactic":false,"locals":["p","hp"]}
+{"rec":"ref","cmd":0,"decl":"body_cut","kind":"local","name":"p","const":null,"range":{"byte":[34,35],"start":{"line":0,"character":34},"end":{"line":0,"character":35}},"in_tactic":false,"def":{"byte":[18,19],"start":{"line":0,"character":18},"end":{"line":0,"character":19}}}
+{"rec":"ref","cmd":0,"decl":"body_cut","kind":"local","name":"p","const":null,"range":{"byte":[39,40],"start":{"line":0,"character":39},"end":{"line":0,"character":40}},"in_tactic":false,"def":{"byte":[18,19],"start":{"line":0,"character":18},"end":{"line":0,"character":19}}}
+{"rec":"summary","binders":3,"local_binders":2,"pattern_binders":0,"scopes":3,"multi_scope_ranges":0,"refs":2,"local_refs":2,"const_refs":0}

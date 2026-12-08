@@ -2,10 +2,10 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
-use oxilean_elab::{elaborate_decl as elab_decl_impl, ElabContext, PendingDecl};
-use oxilean_kernel::{check_declaration, Declaration, Environment, ReducibilityHint};
-use oxilean_parse::{Lexer, Parser};
-use oxilean_std::{register_cc_helper, register_omega_helper, register_polyrith_helper};
+use oxilean_elab::frontend::{
+    self, CheckBlocker, DiagnosticCause, EnvSetup, FileElab, FrontendDiagnostic, FrontendOptions,
+};
+use oxilean_kernel::Environment;
 use std::path::{Path, PathBuf};
 
 use super::types::{
@@ -21,52 +21,142 @@ use std::io;
 /// Result type for commands.
 #[allow(dead_code)]
 pub type CommandResult<T> = Result<T, CommandError>;
-/// Check source code for type errors.
+/// Check source code for type errors: every command is parsed, elaborated and kernel-checked
+/// by the frontend ([`oxilean_elab::frontend::elaborate_source`]) in the prelude environment
+/// with the std helpers.
+///
+/// `oxilean check` promises verification, so it follows the frontend's one rule for that
+/// ([`oxilean_elab::frontend::FileElab::first_blocker`]): it fails on the first error, and on a
+/// declaration whose tactic proof ran to the end but was not checked by the kernel (OxiLean's
+/// tactics build no proof terms yet), whichever comes first in the source. A file whose only
+/// admitted proofs are the user's own `sorry` passes, as in Lean (with Lean's warning, which
+/// this command does not print).
 #[allow(dead_code)]
 pub fn check_source(source: &str) -> CommandResult<()> {
-    let trimmed = source.trim();
-    if trimmed.is_empty() {
-        return Ok(());
+    let (mut env, failures) = frontend::environment(EnvSetup::Prelude);
+    for (helper, err) in &failures {
+        eprintln!("Warning: failed to register {helper}: {err}");
     }
-    let mut lexer = Lexer::new(source);
-    let tokens = lexer.tokenize();
-    let mut parser = Parser::new(tokens);
-    let mut env = Environment::new();
-    // Register omega helper lemmas so nlinarith Farkas proof reconstruction
-    // can produce real kernel-verified proof terms (Int.lt_irrefl', Int.lt_trans, etc.).
-    let _ = register_omega_helper(&mut env);
-    // Register cc and polyrith helpers so their proofs also kernel-verify.
-    if let Err(e) = register_cc_helper(&mut env) {
-        eprintln!("Warning: failed to register cc_helper: {e}");
+    check_source_in(source, &mut env, &FrontendOptions::check_command())
+}
+/// [`check_source`] in a given environment and with given frontend options.
+#[allow(dead_code)]
+pub fn check_source_in(
+    source: &str,
+    env: &mut Environment,
+    opts: &FrontendOptions,
+) -> CommandResult<()> {
+    let file = frontend::elaborate_source(source, env, opts);
+    match file.first_blocker() {
+        None => Ok(()),
+        Some(blocker) => Err(CommandError::general(check_blocker_message(
+            &file, &blocker,
+        ))),
     }
-    if let Err(e) = register_polyrith_helper(&mut env) {
-        eprintln!("Warning: failed to register polyrith_helper: {e}");
+}
+/// What `oxilean check FILE` prints, and whether the file passes: every diagnostic once, in
+/// source order, as Lean's command line prints its messages (`SerialMessage.toString`,
+/// `Lean/Message.lean`): `FILE:LINE:COL: error: …` and `FILE:LINE:COL: warning: …` (line from
+/// 1, column from 0 in characters), an information message as its text alone. When the file
+/// fails on a declaration that uses an unverified proof (no diagnostic of its own), that is
+/// printed as an error at the declaration.
+pub fn check_report(file_name: &str, source: &str) -> (String, CommandResult<()>) {
+    let (mut env, failures) = frontend::environment(EnvSetup::Prelude);
+    let mut text = String::new();
+    for (helper, err) in &failures {
+        text.push_str(&format!(
+            "{file_name}:1:0: warning: failed to register {helper}: {err}\n"
+        ));
     }
-    loop {
-        match parser.parse_decl() {
-            Ok(surface_decl) => {
-                let mut ctx = ElabContext::new(&env);
-                match elaborate_decl(&mut ctx, &surface_decl.value) {
-                    Ok(kernel_decl) => match check_declaration(&mut env, kernel_decl) {
-                        Ok(()) => {}
-                        Err(e) => {
-                            return Err(CommandError::general(format!("Type error: {}", e)));
-                        }
-                    },
-                    Err(e) => {
-                        return Err(CommandError::general(format!("Elaboration error: {:?}", e)));
-                    }
-                }
+    // Every command is elaborated (not only those up to the first error): every diagnostic is
+    // printed, as Lean prints them all; the file fails on the first blocker as before.
+    let mut opts = FrontendOptions::check_command();
+    opts.stop_at_first_error = false;
+    let file = frontend::elaborate_source(source, &mut env, &opts);
+    for diag in &file.diagnostics {
+        let (line, column) = line_column(source, diag.bytes.start);
+        text.push_str(&lean_message(
+            file_name,
+            line,
+            column,
+            diag.severity,
+            &diag.message,
+        ));
+    }
+    let result = match file.first_blocker() {
+        None => Ok(()),
+        Some(blocker) => {
+            let message = check_blocker_message(&file, &blocker);
+            if let CheckBlocker::UnverifiedDependency { decl, .. } = blocker {
+                let at = file.decls.get(decl).map_or(0, |d| d.bytes.start);
+                let (line, column) = line_column(source, at);
+                text.push_str(&lean_message(
+                    file_name,
+                    line,
+                    column,
+                    frontend::Severity::Error,
+                    &message,
+                ));
             }
-            Err(e) => {
-                if e.to_string().contains("end of file") {
-                    break;
-                }
-                return Err(CommandError::general(format!("Parse error: {}", e)));
-            }
+            Err(CommandError::general(message))
+        }
+    };
+    (text, result)
+}
+/// The line (from 1) and the column (from 0, in characters) of byte `at` of `source`, as Lean's
+/// positions count them.
+fn line_column(source: &str, at: usize) -> (usize, usize) {
+    let mut at = at.min(source.len());
+    while !source.is_char_boundary(at) {
+        at -= 1;
+    }
+    let before = &source[..at];
+    let line = 1 + before.matches('\n').count();
+    let start = before.rfind('\n').map_or(0, |i| i + 1);
+    (line, before[start..].chars().count())
+}
+/// One message as Lean's command line prints it.
+fn lean_message(
+    file_name: &str,
+    line: usize,
+    column: usize,
+    severity: frontend::Severity,
+    message: &str,
+) -> String {
+    let mut out = match severity {
+        frontend::Severity::Error => format!("{file_name}:{line}:{column}: error: {message}"),
+        frontend::Severity::Warning => format!("{file_name}:{line}:{column}: warning: {message}"),
+        _ => message.to_string(),
+    };
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+/// The message `oxilean check` prints for what makes the file fail.
+fn check_blocker_message(file: &FileElab, blocker: &CheckBlocker<'_>) -> String {
+    match blocker {
+        CheckBlocker::Error(diag) | CheckBlocker::Unverified(diag) => check_error_message(diag),
+        CheckBlocker::UnverifiedDependency { decl, on } => {
+            let name = file
+                .decls
+                .get(*decl)
+                .and_then(|d| d.name.clone())
+                .unwrap_or_else(|| "<anonymous>".to_string());
+            let on: Vec<String> = on.iter().map(|n| n.to_string()).collect();
+            format!(
+                "Unverified dependency: '{name}' uses {}, whose proof was not checked by the kernel",
+                on.join(", ")
+            )
         }
     }
-    Ok(())
+}
+/// The message `oxilean check` prints for a diagnostic.
+fn check_error_message(diag: &FrontendDiagnostic) -> String {
+    // The surface text is final: `oxilean_elab::verdict::present` made it from who the failure
+    // is charged to (a construct OxiLean does not elaborate yet is "not elaborated: …", never
+    // the user's error).
+    diag.message.clone()
 }
 /// Check a source file.
 #[allow(dead_code)]
@@ -309,45 +399,6 @@ pub fn format_errors(errors: &[CommandError], color: bool) -> String {
     }
     output
 }
-fn elaborate_decl(
-    ctx: &mut ElabContext,
-    decl: &oxilean_parse::Decl,
-) -> Result<Declaration, String> {
-    let pending = elab_decl_impl(ctx.env(), decl).map_err(|e| e.to_string())?;
-    match pending {
-        PendingDecl::Definition { name, ty, val, .. } => Ok(Declaration::Definition {
-            name,
-            univ_params: vec![],
-            ty,
-            val,
-            hint: ReducibilityHint::Regular(0),
-        }),
-        PendingDecl::Theorem {
-            name, ty, proof, ..
-        } => Ok(Declaration::Theorem {
-            name,
-            univ_params: vec![],
-            ty,
-            val: proof,
-        }),
-        PendingDecl::Axiom { name, ty, .. } => Ok(Declaration::Axiom {
-            name,
-            univ_params: vec![],
-            ty,
-        }),
-        PendingDecl::Inductive { name, ty, .. } => Ok(Declaration::Axiom {
-            name,
-            univ_params: vec![],
-            ty,
-        }),
-        PendingDecl::Opaque { name, ty, val } => Ok(Declaration::Opaque {
-            name,
-            univ_params: vec![],
-            ty,
-            val,
-        }),
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -518,6 +569,48 @@ mod tests {
     fn test_check_source_error_handling() {
         let result = check_source("invalid syntax %%%");
         assert!(result.is_err());
+    }
+    #[test]
+    fn test_check_source_rejects_duplicate_def_names() {
+        // Control for the example test below: the environment refuses a
+        // second constant with the same name.
+        assert!(check_source("def a : Type := Prop").is_ok());
+        match check_source("def a : Type := Prop\ndef a : Type := Prop") {
+            Ok(()) => panic!("duplicate def names must be rejected"),
+            // Lean's message (`checkNotAlreadyDeclared`): the first `a` was checked here.
+            Err(e) => assert!(
+                e.message.starts_with("`a` has already been declared"),
+                "{}",
+                e.message
+            ),
+        }
+    }
+    #[test]
+    fn test_check_source_accepts_several_examples() {
+        let src =
+            "def a : Type := Prop\nexample : Type := Prop\nexample : Type := a\nexample := Prop";
+        if let Err(e) = check_source(src) {
+            panic!("a file with several examples must check, got {}", e.message);
+        }
+    }
+    /// D10: notation commands of the file apply to the rest of it, and a
+    /// file may have several of them.
+    #[test]
+    fn test_check_source_applies_notation_commands() {
+        let src = "notation \"𝟚\" => Prop\nnotation \"𝟛\" => Type\ndef a : 𝟛 := 𝟚";
+        if let Err(e) = check_source(src) {
+            panic!(
+                "a file with notation commands must check, got {}",
+                e.message
+            );
+        }
+    }
+    #[test]
+    fn test_check_source_accepts_abbrev_and_opaque() {
+        let src = "abbrev T : Type := Prop\nopaque o : Type\nopaque p : Type := Prop";
+        if let Err(e) = check_source(src) {
+            panic!("abbrev / opaque must check, got {}", e.message);
+        }
     }
     #[test]
     fn test_check_source_preserves_context() {
@@ -1165,5 +1258,108 @@ mod commands_count_tests {
     #[test]
     fn test_standard_command_count() {
         assert!(standard_command_count() >= 3);
+    }
+}
+
+/// The messages `oxilean check` and the language server send for the diagnostics of every T1
+/// fixture (`oxilean-elab/tests/fixtures/steps/`): text, never Rust's `Debug` rendering of an
+/// error, and each printed once, unquoted (GK-M07).
+#[cfg(test)]
+mod message_text_tests {
+    use super::*;
+
+    /// Whether `s` holds a `Debug`-rendered enum or struct (`NameNotFound("+")`,
+    /// `Other("…")`, `Some(…)`, `Admitted(AdmitReasons { user_sorry: … })`).
+    fn debug_shape(s: &str) -> bool {
+        let bytes = s.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            let starts_word =
+                i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+            if starts_word && bytes[i].is_ascii_uppercase() {
+                let start = i;
+                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                    i += 1;
+                }
+                let rest = &s[i..];
+                let word = &s[start..i];
+                if rest.starts_with("(\"")
+                    || rest.starts_with("([")
+                    || (matches!(word, "Some" | "Ok" | "Err") && rest.starts_with('('))
+                    || (rest.starts_with(" { ")
+                        && rest[3..].find(':').is_some_and(|k| {
+                            rest[3..3 + k]
+                                .chars()
+                                .all(|c| c.is_ascii_lowercase() || c == '_')
+                        }))
+                {
+                    return true;
+                }
+            } else {
+                i += 1;
+            }
+        }
+        false
+    }
+
+    fn fixtures() -> Vec<(String, String)> {
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../oxilean-elab/tests/fixtures/steps");
+        let mut out: Vec<(String, String)> = fs::read_dir(&dir)
+            .map(|d| {
+                d.filter_map(|e| e.ok())
+                    .map(|e| e.path())
+                    .filter(|p| p.extension().is_some_and(|x| x == "lean"))
+                    .filter_map(|p| {
+                        let src = fs::read_to_string(&p).ok()?;
+                        Some((p.file_name()?.to_string_lossy().to_string(), src))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn detector() {
+        assert!(debug_shape("Elaboration error: NameNotFound(\"+\")"));
+        assert!(debug_shape("elaboration error: Other(\"Invalid field\")"));
+        assert!(debug_shape("Admitted(AdmitReasons { user_sorry: false })"));
+        assert!(!debug_shape("Unknown identifier `foo_unknown`"));
+        assert!(!debug_shape("Type mismatch\n  hp\nhas type\n  p"));
+    }
+
+    #[test]
+    fn check_and_lsp_messages_are_text() {
+        if crate::test_data::absent() {
+            return;
+        }
+        let files = fixtures();
+        assert!(files.len() > 40, "fixtures: {}", files.len());
+        let mut bad = Vec::new();
+        let mut seen = 0usize;
+        for (name, src) in &files {
+            let (mut env, _) = frontend::environment(EnvSetup::Prelude);
+            let file = frontend::elaborate_source(src, &mut env, &FrontendOptions::default());
+            for d in &file.diagnostics {
+                let m = check_error_message(d);
+                seen += 1;
+                let text = d.message.lines().next().unwrap_or_default();
+                if debug_shape(&m) || m.contains("\\n") || m.contains(": \"") {
+                    bad.push(format!("{name} check: {m}"));
+                }
+                if !text.is_empty() && m.matches(text).count() > 1 {
+                    bad.push(format!("{name} check (printed twice): {m}"));
+                }
+            }
+            for d in crate::lsp::analysis::lsp_diagnostics(&file) {
+                if debug_shape(&d.message) {
+                    bad.push(format!("{name} lsp: {}", d.message));
+                }
+            }
+        }
+        assert!(seen > 100, "diagnostics seen: {seen}");
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }

@@ -3,6 +3,7 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use super::functions::*;
+use oxilean_elab::frontend::{CheckBlocker, DiagnosticCause, EnvSetup, FrontendOptions};
 use oxilean_kernel::{Declaration, ReducibilityHint};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -143,95 +144,20 @@ impl BuildExecutor {
                 };
             }
         };
-        let mut diagnostics = Vec::new();
-        let mut lexer = oxilean_parse::Lexer::new(&source);
-        let tokens = lexer.tokenize();
-        if tokens.is_empty() {
-            diagnostics.push("warning: source file produced no tokens".to_string());
-        }
-        let mut parser = oxilean_parse::Parser::new(tokens);
-        let mut decls = Vec::new();
-        loop {
-            match parser.parse_decl() {
-                Ok(d) => decls.push(d),
-                Err(e) => {
-                    let msg = e.to_string();
-                    if msg.contains("end of file") {
-                        break;
-                    }
-                    return BuildStepResult {
-                        module: module_name.to_string(),
-                        status: BuildStatus::Failure,
-                        duration: step_start.elapsed(),
-                        diagnostics: vec![format!("parse error: {}", msg)],
-                    };
-                }
-            }
-        }
-        let mut env = oxilean_kernel::Environment::new();
-        for surface_decl in &decls {
-            match oxilean_elab::elaborate_decl(&env, &surface_decl.value) {
-                Ok(pending) => {
-                    use oxilean_elab::PendingDecl;
-                    use oxilean_kernel::{Declaration, ReducibilityHint};
-                    let kernel_decl = match pending {
-                        PendingDecl::Definition { name, ty, val, .. } => Declaration::Definition {
-                            name,
-                            univ_params: vec![],
-                            ty,
-                            val,
-                            hint: ReducibilityHint::Regular(0),
-                        },
-                        PendingDecl::Theorem {
-                            name, ty, proof, ..
-                        } => Declaration::Theorem {
-                            name,
-                            univ_params: vec![],
-                            ty,
-                            val: proof,
-                        },
-                        PendingDecl::Axiom { name, ty, .. } => Declaration::Axiom {
-                            name,
-                            univ_params: vec![],
-                            ty,
-                        },
-                        PendingDecl::Inductive { name, ty, .. } => Declaration::Axiom {
-                            name,
-                            univ_params: vec![],
-                            ty,
-                        },
-                        PendingDecl::Opaque { name, ty, val } => Declaration::Opaque {
-                            name,
-                            univ_params: vec![],
-                            ty,
-                            val,
-                        },
-                    };
-                    if let Err(e) = oxilean_kernel::check_declaration(&mut env, kernel_decl) {
-                        return BuildStepResult {
-                            module: module_name.to_string(),
-                            status: BuildStatus::Failure,
-                            duration: step_start.elapsed(),
-                            diagnostics: vec![format!("type error: {}", e)],
-                        };
-                    }
-                }
-                Err(e) => {
-                    return BuildStepResult {
-                        module: module_name.to_string(),
-                        status: BuildStatus::Failure,
-                        duration: step_start.elapsed(),
-                        diagnostics: vec![format!("elaboration error: {:?}", e)],
-                    };
-                }
-            }
-        }
-        if self.config.verbose {
-            diagnostics.push(format!(
-                "checked {} declaration(s) in {}",
-                decls.len(),
-                module_name,
-            ));
+        let (mut env, _) = oxilean_elab::frontend::environment(EnvSetup::Prelude);
+        let (status, diagnostics) = self.check_module_source(
+            module_name,
+            &source,
+            &mut env,
+            &FrontendOptions::check_command(),
+        );
+        if status == BuildStatus::Failure {
+            return BuildStepResult {
+                module: module_name.to_string(),
+                status,
+                duration: step_start.elapsed(),
+                diagnostics,
+            };
         }
         let result = BuildStepResult {
             module: module_name.to_string(),
@@ -241,6 +167,51 @@ impl BuildExecutor {
         };
         self.write_cache(module_name, node.hash);
         result
+    }
+    /// Checks the source of one module through the frontend
+    /// ([`oxilean_elab::frontend::elaborate_source`]) and returns the status and diagnostics of
+    /// its build step. A build promises verification, so the step follows the frontend's one
+    /// rule for that ([`oxilean_elab::frontend::FileElab::first_blocker`]): it fails on the first
+    /// error, and on a declaration whose tactic proof was not checked by the kernel (OxiLean's
+    /// tactics build no proof terms yet), whichever comes first; the user's own `sorry` alone
+    /// does not fail it (as in Lean). With `verbose`, a success says how many commands were
+    /// checked.
+    pub fn check_module_source(
+        &self,
+        module_name: &str,
+        source: &str,
+        env: &mut oxilean_kernel::Environment,
+        opts: &FrontendOptions,
+    ) -> (BuildStatus, Vec<String>) {
+        let file = oxilean_elab::frontend::elaborate_source(source, env, opts);
+        if let Some(blocker) = file.first_blocker() {
+            let message = match blocker {
+                // The surface text is final (`oxilean_elab::verdict::present`).
+                CheckBlocker::Error(diag) | CheckBlocker::Unverified(diag) => diag.message.clone(),
+                CheckBlocker::UnverifiedDependency { decl, on } => {
+                    let name = file
+                        .decls
+                        .get(decl)
+                        .and_then(|d| d.name.clone())
+                        .unwrap_or_else(|| "<anonymous>".to_string());
+                    let on: Vec<String> = on.iter().map(|n| n.to_string()).collect();
+                    format!(
+                        "unverified dependency: '{name}' uses {}, whose proof was not checked by the kernel",
+                        on.join(", ")
+                    )
+                }
+            };
+            return (BuildStatus::Failure, vec![message]);
+        }
+        let mut diagnostics = Vec::new();
+        if self.config.verbose {
+            diagnostics.push(format!(
+                "checked {} declaration(s) in {}",
+                file.decls.len(),
+                module_name,
+            ));
+        }
+        (BuildStatus::Success, diagnostics)
     }
     /// Try to load a cached result for the given module + hash.
     fn check_cache(&self, module_name: &str, hash: u64) -> Option<BuildStepResult> {

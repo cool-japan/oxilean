@@ -1,0 +1,2 @@
+{"file":"w9c_e02_match.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"w9c_e02_match","rerun_reasons":[],"stats":{"commands":20,"defs":0,"errors":[{"line":34,"msg":"unexpected token 'generalizing'; expected term","phase":"parse"}],"parsers":0},"type":"header"}
+{"module":"w9c_e02_match","names":["m11","m13","m08","m16","m20","m10","m19","m09","m15","m18","m06","m14","m03","m01","m05","m02"],"type":"namespaces"}

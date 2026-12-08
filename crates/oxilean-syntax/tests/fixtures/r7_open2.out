@@ -1,0 +1,21 @@
+r7_open2.lean:25:8: error: ambiguous identifier `x`, possible interpretations: [C.x, E.C.x]
+opens=[E]
+opens=[u → E.C.u, E]
+isNamespace CoA = true
+isNamespace CoA._x = true
+constants under CoA: [CoA._x,
+ CoA._x._functor,
+ CoA._x._functor.casesOn,
+ CoA._x._functor.existential,
+ CoA._x._functor.existential_equiv,
+ CoA._x._functor.intro,
+ CoA._x._functor.rec,
+ CoA._x._functor.recOn,
+ CoA._x._proof_1,
+ CoA._x._unsafe_rec,
+ CoA._x.casesOn,
+ CoA._x.eq_1,
+ CoA._x.eq_def,
+ CoA._x.functor_unfold,
+ CoA._x.intro]
+r7_open2 exit 1

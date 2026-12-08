@@ -1,0 +1,115 @@
+# oxilean-tui golden flow_max_of_legend 140x45
+╭ def maxOf  ⊘ unsupported  · s18_term_forms.lean ────────────────────────────────────────────────────────────────────────── 4/5 Data flow ╮
+│ Data flow of the body of def maxOf  · 3 nodes  · incomplete                                                                              │
+│ header maxOf (a : Nat) (b : Nat) : Nat                                                                                                   │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                               ╭ ≔ a ─────╮  ╭ ≔ b ─────╮  ┏ ⋔ ✗⊘ if a ≤ b then b else a ━━━━━━━━━━━━━━━━━┓                               │
+│                               │ +a : Nat │  │  a : Nat │  ┃  a : Nat                                     ┃                               │
+│                               │ ✓ : Nat  │  │ +b : Nat │  ┃  b : Nat                                     ┃                               │
+│                               ╰──────────╯  │ ✓ : Nat  │  ┃ (no type recorded)                           ┃                               │
+│╭ Legend · Data flow ──────────────────────────────────────────────────────╮d: if: OxiLean does not       ┃                               │
+││ Boxes                                                                    │ notation `≤` yet: Lean       ┃                               │
+││   One box per node of the term's data flow: its source text on the top   │ as `LE.le`, through a type   ┃                               │
+││     border, the bindings visible there (+ marks the ones it introduces), │iLean's prelude has neither   ┃                               │
+││     then its expected type (⊢) or type (:).                              │r instance resolution         ┃                               │
+││                                                                          │d: OxiLean does not elaborate ┃                               │
+││ Node kinds in this graph                                                 │`≤` yet: Lean elaborates it   ┃                               │
+││   ≔   binding: a parameter, let, have or suffices                        │hrough a type class, and      ┃                               │
+││   ⋔   branch: an if or a match                                           │lude has neither that class   ┃                               │
+││   ┏┓  the node under the cursor: a thick frame in its kind's colour      │resolution                    ┃                               │
+││                                                                          │━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                               │
+││ Edges                                                                    │                                                              │
+││   One line per pair of boxes. Its label names the part (body, cond, arg  │                                                              │
+││     1, …) and, in this colour, the name used:                            │                                                              │
+││   x   a use of the binding x (x×2: used twice)                           │                                                              │
+││   2→  lines leave the box to 2 other boxes                               │                                                              │
+││                                                                          │                                                              │
+││ Marks                                                                    │                                                              │
+││   ✗   an error inside the node                                           │                                                              │
+││   ⊘   not elaborated by OxiLean (a named outcome; the row says why)      │                                                              │
+││   ⚠   warning                                                            │                                                              │
+││   ✓   complete: the node and its parts have no error and no sorry        │                                                              │
+││   +   a binding the node introduces                                      │                                                              │
+│╰─────────────────────────────────────────────────────────── L / Esc close ╯                                                              │
+╰ gen 1 · 10 decls · 8 errors · 0 warnings · zoom full · top-down ───────────────────────────────────────────────── 15:3 keyboard [follow] ╯
+ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓ nav │ t flip │ z zoom
+# styles
+aabbbacccccaadddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbba
+afeeeeeeeeeeeeeccccccccccccccccccccceeeeeeeeeeeggggggggggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afeeeeeeeccccceeheeeiiieeeheeeiiieeeeiiifffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffjjjjfjjjjjjjffjjjjfjjjjjjjffkkkklmmcccccccccccccccccccccckkkkkkkkkkkkkkkkkkkfffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffjfnneeeiiifjffjfnheeeiiifjffkfnheeeiiifffffffffffffffffffffffffffffffffffffkfffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffjfooeeiiiffjffjfnneeeiiifjffkfnheeeiiifffffffffffffffffffffffffffffffffffffkfffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffjjjjjjjjjjjjffjfooeeiiiffjffkpqqqqqqqqqqqqqqqqqqpppppppppppppppppppppppppppkfffffffffffffffffffffffffffffffa
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddfffffffkfffffffffffffffffffffffffffffffa
+abfcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbdddddddddddddddddddddddfffffffkfffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbdddddddddddddddddddddddddddfffkfffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbdddddddddddddddddddddddddddfffkfffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbdddddddddddddddddddddfffffffffkfffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbrrrrrrrrrrrrrrrrrrrrrrrrrrrrrfkfffffffffffffffffffffffffffffffa
+abfccccccccccccccccccccccccfffffffffffffffffffffffffffffffffffffffffffffffffbrrrrrrrrrrrrrrrrrrrrrrrrrrrfffkfffffffffffffffffffffffffffffffa
+abfjjjjjjfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbrrrrrrrrrrrrrrrrrrrrrrrrffffffkfffffffffffffffffffffffffffffffa
+abfssssssfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbrrrrrrrrrrrrrrrrrrrrrrrrrrrfffkfffffffffffffffffffffffffffffffa
+abfssssssfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbrrrrrrrrrrffffffffffffffffffffkfffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkfffffffffffffffffffffffffffffffa
+abfcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfttttttfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfrrrrrrfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfddddddfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfuuuuuufffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfoooooofffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfnnnnnnfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbvvvvvvvvvvvvvvvbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaafffffffffffffffoooooooooa
+fbeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbbeeeeaaabeeeeeaaabeeeeefffffffffffffffffffffffffffffffff
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#e678c8 bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#f0c855 bg=Reset mods=-
+h fg=#6eaffa bg=Reset mods=-
+i fg=#f5b96e bg=Reset mods=-
+j fg=#78aafa bg=Reset mods=-
+k fg=#f0965a bg=Reset mods=BOLD
+l fg=#f05a5a bg=Reset mods=BOLD
+m fg=#e678c8 bg=Reset mods=BOLD
+n fg=#6ecd78 bg=Reset mods=-
+o fg=#a57dd7 bg=Reset mods=-
+p fg=#dcdcdc bg=#323255 mods=BOLD
+q fg=#82828c bg=#323255 mods=BOLD
+r fg=#f05a5a bg=Reset mods=-
+s fg=#f0965a bg=Reset mods=-
+t fg=#5ac8dc bg=Reset mods=-
+u fg=#ebaf3c bg=Reset mods=-
+v fg=#82828c bg=Reset mods=BOLD

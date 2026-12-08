@@ -1,14 +1,31 @@
 # oxilean-export
 
-lean4export NDJSON v3.1.0 reader and replay engine, feeding the oxilean-verify
-trusted computing base (TCB).
+lean4export NDJSON v3.1.0 reader, writer and replay engine, feeding the
+oxilean-verify trusted computing base (TCB).
 
 ## Purpose
 
-`oxilean-export` parses the NDJSON output produced by
-[lean4export](https://github.com/leanprover/lean4export) and replays each
-declaration into the `oxilean-kernel` checker. It is the intake layer of the
-independent Lean 4 proof checker ("Kernel in a Tab").
+`oxilean-export` parses the NDJSON output of Lean's exporter — since Lean
+v4.37 the toolchain's own `bin/leanexport` (sources `src/LeanExport*.lean` of
+the Lean repository), which writes the lean4export format 3.1.0 — and replays
+each declaration into the `oxilean-kernel` checker. It is the intake layer of
+the independent Lean 4 proof checker ("Kernel in a Tab").
+
+It also keeps every record of a file (`read_records`, `read_streaming_records`
+→ `RecordStore`), including the `mdata` payloads and `letE`'s `nondep` flag
+that LeanExport writes with `--export-mdata`, and writes records back
+(`write_export`) in LeanExport's own order: a file LeanExport wrote comes out
+byte for byte (checked on the full Lean 4.37 `Init` export, 7,129,530 lines).
+`KernelRecords` turns kernel declarations — for instance the constants a
+replay installed — into records, so OxiLean can write its own export for an
+external checker, and `compare_stores` compares two stores constant by
+constant. The kernel's `Expr` has no `mdata` and no `nondep` yet: they are
+erased in one function, `materialize::kernel_shape`, until wave E1 of the
+elaborator-core plan adds them. An `mdata` value is kept as LeanExport's text
+(Lean's `repr` of the `DataValue`, not decoded): the source positions inside a
+`Syntax` value (`ofSyntax`: `_recApp`, `_patWithRef`, whose `SourceInfo`
+`Expr.equal` ignores) stay inside that text, and nothing reads them yet; they
+are decoded with the syntax values in a later wave of the plan.
 
 ## TCB story
 
@@ -21,9 +38,12 @@ This crate is inside the TCB. Its dependency closure is intentionally minimal:
 Zero external crates from crates.io appear in the release build.
 `#![forbid(unsafe_code)]`.
 
-Every object type in the export format (`#DEF`, `#AXIOM`, `#IND`, `#QUOT`, etc.)
-is represented as a typed Rust struct; no `unsafe` pointer casts, no
-transmutes, no `from_utf8_unchecked`.
+Every record of the export format (names `str`/`num`, levels
+`succ`/`max`/`imax`/`param`, expressions `bvar`/`sort`/`const`/`app`/`lam`/
+`forallE`/`letE`/`proj`/`natVal`/`strVal`/`mdata`, declarations `axiom`/`def`/
+`thm`/`opaque`/`quot`/`inductive`) is represented as a typed Rust value
+(`records.rs`); no `unsafe` pointer casts, no transmutes, no
+`from_utf8_unchecked`.
 
 ## Usage
 
@@ -45,6 +65,24 @@ for entry in &run.report.entries {
 entire file in memory. Index-node objects are budgeted; pathological inputs that
 exceed the budget return a typed error rather than panicking or OOMing.
 
+Records and the writer:
+
+```rust
+use oxilean_export::{compare_stores, leanexport_order, read_records, write_export, WriteOptions};
+
+let (store, _stats) = read_records(BufReader::new(File::open("Init.ndjson")?))?;
+let out = std::io::BufWriter::new(File::create("copy.ndjson")?);
+// The order LeanExport started the declarations in: the copy is the same file.
+write_export(&store, &leanexport_order(&store), WriteOptions::default(), out)?;
+// `WriteOptions { strip_mdata: true }` writes what LeanExport writes without
+// `--export-mdata` (what `nanoda_bin` reads).
+```
+
+The example `reexport` does this from the command line, and with `--kernel`
+writes the constants a replay installed (`cargo run --release -p
+oxilean-export --example reexport -- IN OUT [--strip-mdata] [--kernel KOUT]
+[--compare]`).
+
 ## Cargo features
 
 | Feature | Default | Effect |
@@ -62,9 +100,16 @@ term builder; new fixtures live under the workspace's `tests/fixtures/lean4expor
 
 | Property | Value |
 |---|---|
-| lean4export format | NDJSON v3.1.0 |
-| Lean toolchain | v4.32.0-rc1 |
-| Supported object types | `#NS`, `#NI`, `#US`, `#UI`, `#UM`, `#UIM`, `#UP`, `#EV`, `#ES`, `#EC`, `#EA`, `#EL`, `#EP`, `#EI`, `#ELL`, `#ELT`, `#EP`, `#DEF`, `#OPAQUE`, `#AXIOM`, `#QUOT`, `#IND`, `#CTOR`, `#REC`, `#THM` |
+| Exporter | `bin/leanexport` bundled with the Lean toolchain; header `exporter = lean4export 3.1.0` |
+| Lean toolchain | v4.37.0-rc1, githash `0b77e12952ad39077d80d8bd6b66d601f225c321` (`LEAN_GITHASH`; `LEAN4EXPORT_COMMIT` is the same value) |
+| lean4export format | NDJSON v3.1.0 (major 3 required; 3.0.0 record shapes accepted) |
+| Record kinds | `str`, `num`; `succ`, `max`, `imax`, `param`; `bvar`, `sort`, `const`, `app`, `lam`, `forallE`, `letE`, `proj`, `natVal`, `strVal`, `mdata`; `axiom`, `def`, `thm`, `opaque`, `quot`, `inductive` |
+
+Files of other Lean versions are read the same way; `check_header` says
+whether a header is the pinned one, and `oxilean-verify
+--require-pinned-header` refuses one that is not. The committed fixtures
+under `tests/fixtures/lean4export/` were written by the earlier pin (the
+external lean4export at `3de59f10`, Lean v4.32.0-rc1) and stay as they are.
 
 See `docs/VERIFY.md` for the full format specification and unsupported-feature
 list.
@@ -73,10 +118,10 @@ list.
 
 ```toml
 [dependencies]
-oxilean-export = "0.1.6"
+oxilean-export = "0.1.7"
 ```
 
-- Size: 2,861 SLOC in 7 source files under `src/`; 133 tests
+- Size: 5,464 SLOC in 14 source files under `src/` (tokei, 2026-12-09); 147 tests (1 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`)
 - License: Apache-2.0
 - Edition: 2021
 - Rust version: 1.89+

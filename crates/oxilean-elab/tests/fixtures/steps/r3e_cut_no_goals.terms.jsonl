@@ -1,0 +1,12 @@
+{"rec":"file","format":1,"file":"r3e_cut_no_goals.lean","lean":"4.37.0-rc1","bytes":96}
+{"rec":"binder","cmd":0,"decl":"nested_unfinished","name":"nested_unfinished","kind":"const","range":{"byte":[8,25],"start":{"line":0,"character":8},"end":{"line":0,"character":25}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":0,"decl":"nested_unfinished","name":"p","kind":"local","range":{"byte":[27,28],"start":{"line":0,"character":27},"end":{"line":0,"character":28}},"pattern":false,"in_tactic":false,"type":"Prop"}
+{"rec":"binder","cmd":0,"decl":"nested_unfinished","name":"hp","kind":"local","range":{"byte":[38,40],"start":{"line":0,"character":38},"end":{"line":0,"character":40}},"pattern":false,"in_tactic":false,"type":"p"}
+{"rec":"scope","cmd":0,"decl":"nested_unfinished","range":{"byte":[31,35],"start":{"line":0,"character":31},"end":{"line":0,"character":35}},"kind":"Lean.Parser.Term.prop","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":0,"decl":"nested_unfinished","range":{"byte":[43,44],"start":{"line":0,"character":43},"end":{"line":0,"character":44}},"kind":"ident","in_tactic":false,"locals":["p"]}
+{"rec":"scope","cmd":0,"decl":"nested_unfinished","range":{"byte":[48,49],"start":{"line":0,"character":48},"end":{"line":0,"character":49}},"kind":"ident","in_tactic":false,"locals":["p","hp"]}
+{"rec":"scope","cmd":0,"decl":"nested_unfinished","range":{"byte":[64,66],"start":{"line":1,"character":8},"end":{"line":1,"character":10}},"kind":"ident","in_tactic":true,"locals":["p","hp"]}
+{"rec":"ref","cmd":0,"decl":"nested_unfinished","kind":"local","name":"p","const":null,"range":{"byte":[43,44],"start":{"line":0,"character":43},"end":{"line":0,"character":44}},"in_tactic":false,"def":{"byte":[27,28],"start":{"line":0,"character":27},"end":{"line":0,"character":28}}}
+{"rec":"ref","cmd":0,"decl":"nested_unfinished","kind":"local","name":"p","const":null,"range":{"byte":[48,49],"start":{"line":0,"character":48},"end":{"line":0,"character":49}},"in_tactic":false,"def":{"byte":[27,28],"start":{"line":0,"character":27},"end":{"line":0,"character":28}}}
+{"rec":"ref","cmd":0,"decl":"nested_unfinished","kind":"local","name":"hp","const":null,"range":{"byte":[64,66],"start":{"line":1,"character":8},"end":{"line":1,"character":10}},"in_tactic":true,"def":{"byte":[38,40],"start":{"line":0,"character":38},"end":{"line":0,"character":40}}}
+{"rec":"summary","binders":3,"local_binders":2,"pattern_binders":0,"scopes":4,"multi_scope_ranges":0,"refs":3,"local_refs":3,"const_refs":0}

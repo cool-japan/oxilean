@@ -65,9 +65,7 @@ pub fn bench_lexer(runner: &BenchRunner, source: &str) -> BenchmarkResult {
 pub fn bench_parser(runner: &BenchRunner, source: &str) -> BenchmarkResult {
     let src = source.to_string();
     runner.run_benchmark("parser", || {
-        let mut lexer = oxilean_parse::Lexer::new(&src);
-        let tokens = lexer.tokenize();
-        let mut parser = oxilean_parse::Parser::new(tokens);
+        let mut parser = oxilean_parse::Parser::from_source(&src);
         while parser.parse_decl().is_ok() {}
     })
 }

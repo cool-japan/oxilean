@@ -1,0 +1,10 @@
+v1a-port-atomic-ok	AT-ok	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (chFn 'a' false)	"a"	0		false
+v1a-port-atomic-fail	AT-err-reset-pos	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (chFn 'a' false)	"b"	0		false
+v1a-port-atomic-eoi	AT-err-reset-pos	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (chFn 'a' false)	""	0		false
+v1a-port-atomic-shrink	AT-err-stack-shrink,AT-err-reset-pos	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (andthenFn (chFn 'a' false) (chFn 'b' false))	"ac"	0		false
+v1a-port-atomic-shrink-below	AT-err-stack-shrink	andthenFn (chFn 'a' false) ((_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (andthenFn (chFn 'b' false) (andthenFn (chFn 'c' false) (chFn 'd' false))))	"abcx"	0		false
+v1a-port-atomic-start1	AT-err-reset-pos	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (andthenFn (chFn 'b' true) (chFn 'c' false))	"ab  x"	1		false
+v1a-port-atomic-pending	AT-err-pending	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (chFn 'a' false)	"a"	0		true
+v1a-port-atomic-pending-fail	AT-err-pending	(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (chFn 'a' false)	"b"	0		true
+v1a-port-atomic-recovered-reset		(_private.Lean.DocString.Parser.0.Lean.Doc.Parser.atomicFn' : ParserFn → ParserFn) (andthenFn (Lean.Doc.Parser.recoverBlockAtErrPos (chFn 'x' false)) (chFn 'z' false))	"y\n\nq"	0		false
+v1a-port-recovered-control		andthenFn (Lean.Doc.Parser.recoverBlockAtErrPos (chFn 'x' false)) (chFn 'z' false)	"y\n\nq"	0		false

@@ -19,6 +19,9 @@ impl std::fmt::Display for EnvError {
             }
             EnvError::NotFound(name) => write!(f, "declaration not found: {}", name),
             EnvError::InvalidQuotient(msg) => write!(f, "invalid quotient: {}", msg),
+            EnvError::StillReferenced { name, by } => {
+                write!(f, "cannot retract {}: {} refers to it", name, by)
+            }
         }
     }
 }

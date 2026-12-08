@@ -1,6 +1,8 @@
 //! Normalization functions (part 3): list literals, subscripts, sigma, dfinsupp,
 //! type ascriptions, head binders.
 
+use super::normalize_2::find_top_level_assign;
+
 /// Normalize single-element list literals `[a]` in type positions.
 ///
 /// In Lean 4, `[a]` is syntactic sugar for `List.cons a List.nil`.
@@ -64,57 +66,6 @@ pub(super) fn normalize_list_literal_in_type(src: &str) -> String {
             let raw: String = chars[bracket_start..j].iter().collect();
             result.push_str(&raw);
             i = j;
-        } else {
-            result.push(chars[i]);
-            i += 1;
-        }
-    }
-    result
-}
-/// Normalize array/list subscript indexing notation.
-///
-/// `ident[0]` -> `ident` (drop numeric subscript for parsing purposes)
-/// `ident[n]` -> `ident` (drop variable subscript too)
-/// This handles cases like `l[0]` appearing in types where OxiLean
-/// does not support subscript syntax.
-pub(super) fn normalize_subscript_indexing(src: &str) -> String {
-    let chars: Vec<char> = src.chars().collect();
-    let len = chars.len();
-    let mut result = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < len {
-        if chars[i] == '[' {
-            let preceded_by_ident = i > 0
-                && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '_' || chars[i - 1] == '\'');
-            if preceded_by_ident {
-                let bracket_start = i;
-                let mut j = i + 1;
-                let mut depth = 1usize;
-                while j < len && depth > 0 {
-                    match chars[j] {
-                        '[' => depth += 1,
-                        ']' => depth = depth.saturating_sub(1),
-                        _ => {}
-                    }
-                    j += 1;
-                }
-                if depth == 0 {
-                    let inner: String = chars[bracket_start + 1..j - 1].iter().collect();
-                    let inner_trimmed = inner.trim();
-                    let no_nested_brackets =
-                        !inner_trimmed.contains('[') && !inner_trimmed.contains(']');
-                    if no_nested_brackets && !inner_trimmed.is_empty() {
-                        i = j;
-                        continue;
-                    }
-                }
-                let raw: String = chars[bracket_start..j].iter().collect();
-                result.push_str(&raw);
-                i = j;
-            } else {
-                result.push(chars[i]);
-                i += 1;
-            }
         } else {
             result.push(chars[i]);
             i += 1;
@@ -337,6 +288,7 @@ pub(super) fn normalize_sigma_in_binders(src: &str) -> String {
                         j += 1;
                     }
                     let body: String = chars[body_start..j].iter().collect();
+                    let body = normalize_sigma_in_binders(&body);
                     let binder: String = chars[binder_start..binder_end].iter().collect();
                     if has_type_ann {
                         // Find the colon position after binder_end, skip past it
@@ -345,7 +297,7 @@ pub(super) fn normalize_sigma_in_binders(src: &str) -> String {
                             .unwrap_or(binder_end);
                         let type_str: String =
                             chars[colon_pos + 1..type_end].iter().collect::<String>();
-                        let type_str = type_str.trim();
+                        let type_str = normalize_sigma_in_binders(type_str.trim());
                         result.push_str(&format!("{kw} (fun ({binder} : {type_str}) -> {body})"));
                     } else {
                         result.push_str(&format!("{kw} (fun {binder} -> {body})"));
@@ -455,7 +407,8 @@ pub(super) fn normalize_dfinsupp_type(src: &str) -> String {
 /// In Lean 4, `def f := (expr : Type)` or `theorem t := show Type from expr`
 /// can cause parsing issues. This strips the ascription after `:=`.
 pub(super) fn strip_term_type_ascriptions(src: &str) -> String {
-    if let Some(assign_pos) = src.find(":= ") {
+    let proof_assign = find_top_level_assign(src).filter(|&p| src[p..].starts_with(":= "));
+    if let Some(assign_pos) = proof_assign {
         let before = &src[..assign_pos + 3];
         let after = src[assign_pos + 3..].trim();
         if after == "sorry" || after.starts_with("sorry ") {
@@ -578,12 +531,9 @@ pub(super) fn normalize_head_binders(src: &str) -> String {
     }
     if !colon_rest.starts_with(':') || colon_rest.starts_with(":=") {
         if colon_rest.starts_with(":=") {
-            // def/theorem with bare binders and no type → strip binders, use sorry
-            if kw == "def" {
-                return format!("def {name} := sorry");
-            }
-            // theorem/lemma/axiom without type annotation → add dummy type
-            return format!("{kw} {name} : _ := sorry");
+            // def/theorem with binders and no type: the binders stay, the omitted type is `_`
+            let binders_explicit = explicit_binder_groups(binders.trim());
+            return format!("{kw} {name} : forall {binders_explicit}, _ := sorry");
         }
         if name_changed {
             return format!("{kw} {name} {}", after_name);
@@ -591,9 +541,38 @@ pub(super) fn normalize_head_binders(src: &str) -> String {
         return src.to_string();
     }
     let type_and_proof = colon_rest[1..].trim_start();
-    let binders_explicit = binders.trim().replace('{', "(").replace('}', ")");
+    let binders_explicit = explicit_binder_groups(binders.trim());
     format!("{kw} {name} : forall {binders_explicit}, {type_and_proof}")
 }
+/// The binder groups `binders` with every implicit group `{x : T}` made explicit, `(x : T)`.
+/// Only the braces that delimit a group change: a set literal inside a binder type stays a set
+/// literal (`(h : s \ {c} = t)` keeps its `{c}`).
+fn explicit_binder_groups(binders: &str) -> String {
+    let mut depth = 0usize;
+    binders
+        .chars()
+        .map(|c| match c {
+            '(' | '[' | '{' => {
+                depth += 1;
+                if c == '{' && depth == 1 {
+                    '('
+                } else {
+                    c
+                }
+            }
+            ')' | ']' | '}' => {
+                depth = depth.saturating_sub(1);
+                if c == '}' && depth == 0 {
+                    ')'
+                } else {
+                    c
+                }
+            }
+            _ => c,
+        })
+        .collect()
+}
+
 /// Scan a string for bracket-delimited binder groups that contain `:` annotations.
 /// Returns (collected_binders_string, remainder_starting_at_colon_or_assign).
 fn collect_binders_before_colon(s: &str) -> (String, &str) {
@@ -660,20 +639,8 @@ fn collect_binders_before_colon(s: &str) -> (String, &str) {
             {
                 i += 1;
             }
-            let mut j = i;
-            while j < s_bytes.len() && s_bytes[j] == b' ' {
-                j += 1;
-            }
-            let next_ch = if j < s_bytes.len() { s_bytes[j] } else { 0 };
-            let next_next = if j + 1 < s_bytes.len() {
-                s_bytes[j + 1]
-            } else {
-                0
-            };
-            if next_ch == b':' && next_next != b'=' {
-                i = start;
-                break;
-            }
+            // A bare identifier is an untyped binder, also right before the head colon
+            // (`theorem foo (p : Submodule R A) hmul : P`).
             if let Ok(ident) = std::str::from_utf8(&s_bytes[start..i]) {
                 if !binders.is_empty() {
                     binders.push(' ');

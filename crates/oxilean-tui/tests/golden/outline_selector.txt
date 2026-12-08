@@ -1,0 +1,107 @@
+# oxilean-tui golden outline_selector 140x45
+╭ theorem Point.add_origin  ⊘ unsupported  · s16_structures.lean ──────────────────────────────────────────────────── 2/5 Semantic tableau ╮
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│              ╭ No tactic trace ───────────────────────────────────────────────────────────────────────────────────────────╮              │
+│              │      ╭ Declarations · s16_structures.lean ──────────────────────────────────────────────────────────╮      │              │
+│              │ theor│  ⊘ structure Point                        L3    unsupported · 1 error                        │      │              │
+│              │      │  ⊘ def       Point.add                    L10   unsupported · 1 error                        │      │              │
+│              │ No ta│▸ ⊘ theorem   Point.add_origin             L15   unsupported · by, not traced · 1 error       │rst   │              │
+│              │   err│  ⊘ inductive Color                        L21   unsupported · 1 error                        │      │              │
+│              │      │  ⊘ instance                               L32   unsupported · 1 error                        │      │              │
+│              │ First│  ⊘ abbrev    Grid                         L34   unsupported · 1 error                        │      │              │
+│              │ ✗ not│  ⊘ theorem   next_next_next               L36   unsupported · by, not traced · 1 error       │      │              │
+│              │      │  · variable                               L40   command                                      │      │              │
+│              │ Diagn│  ⊘ def       double                       L42   unsupported · 1 error                        │      │              │
+│              │ ✗ not│  ⊘ theorem   double_eq                    L44   unsupported · by, not traced · 1 error       │      │              │
+│              │      ╰─────────────────────────────────────────────────────────── j/k move · Enter jump · Esc close ╯      │              │
+│              ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯              │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+╰ gen 1 · 10 decls · 11 errors · 0 warnings · zoom full ─────────────────────────────────────────────────────────── 16:3 keyboard [follow] ╯
+ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓ nav │ t flip │ z zoom
+# styles
+aabbbbbbbaccccccccccccccccaadddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbba
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggffffffffffffffa
+affffffffffffffgffffffbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbffffffgffffffffffffffa
+affffffffffffffgfbbbbbbhhiihhhhhhhhhhjjjjjjjjjjjjjjjjjjjjjjjjjjjjjkkkkkkkkkkkkkkkkkkkkkkkkkkkjjjjjjjjjjjjjjjjjjjjjjjjbffffffgffffffffffffffa
+affffffffffffffgffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffbffffffgffffffffffffffa
+affffffffffffffgfgggggbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeefffffffbffffffgffffffffffffffa
+affffffffffffffgffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffbffffffgffffffffffffffa
+affffffffffffffgffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffbffffffgffffffffffffffa
+affffffffffffffgfcccccbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffbffffffgffffffffffffffa
+affffffffffffffgflllllbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeefffffffbffffffgffffffffffffffa
+affffffffffffffgffffffbbbeebbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbffffffgffffffffffffffa
+affffffffffffffgfcccccbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffbffffffgffffffffffffffa
+affffffffffffffgflllllbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeefffffffbffffffgffffffffffffffa
+affffffffffffffgffffffbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmbffffffgffffffffffffffa
+affffffffffffffggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaafffffffffffffffnnnnnnnnna
+fbeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbbeeeeaaabeeeeeaaabeeeeefffffffffffffffffffffffffffffffff
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#e678c8 bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#ebaf3c bg=Reset mods=-
+h fg=#5ac8dc bg=#323255 mods=BOLD
+i fg=#e678c8 bg=#323255 mods=BOLD
+j fg=#dcdcdc bg=#323255 mods=BOLD
+k fg=#82828c bg=#323255 mods=BOLD
+l fg=#f05a5a bg=Reset mods=-
+m fg=#82828c bg=Reset mods=BOLD
+n fg=#a57dd7 bg=Reset mods=-

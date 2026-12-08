@@ -2,8 +2,12 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
-use oxilean_kernel::{Expr, Level, Name};
+use oxilean_kernel::{Expr, FVarId, Level, Name};
 use std::collections::HashMap;
+
+use super::terms::{
+    BinderData, ContextOrigin, NotElaboratedData, RefData, TermData, TermRecording,
+};
 
 use super::functions::*;
 
@@ -111,15 +115,18 @@ pub struct InfoTreeBuilder {
     /// Stack of open nodes. The top of the stack is the current node
     /// being elaborated. When it is completed, it becomes a child of
     /// the node below it.
-    stack: Vec<BuilderFrame>,
+    pub(super) stack: Vec<BuilderFrame>,
     /// The completed root trees (for multi-command files).
-    roots: Vec<InfoTree>,
+    pub(super) roots: Vec<InfoTree>,
     /// Whether info collection is enabled.
     enabled: bool,
     /// Accumulated local context entries.
     context_stack: Vec<Vec<LocalContextEntry>>,
     /// Documentation strings keyed by name.
     doc_strings: HashMap<Name, String>,
+    /// The term recording, when this builder records term information (see
+    /// [`super::terms`]).
+    pub(super) terms: Option<Box<TermRecording>>,
 }
 impl InfoTreeBuilder {
     /// Create a new info tree builder.
@@ -130,6 +137,7 @@ impl InfoTreeBuilder {
             enabled: true,
             context_stack: vec![Vec::new()],
             doc_strings: HashMap::new(),
+            terms: None,
         }
     }
     /// Create a disabled builder (for performance when info is not needed).
@@ -140,6 +148,7 @@ impl InfoTreeBuilder {
             enabled: false,
             context_stack: vec![Vec::new()],
             doc_strings: HashMap::new(),
+            terms: None,
         }
     }
     /// Check if the builder is enabled.
@@ -160,7 +169,11 @@ impl InfoTreeBuilder {
     }
     /// Push a term info node.
     pub fn push_term_info(&mut self, start: usize, end: usize, expr: Expr, type_: Expr) {
-        self.push_info(start, end, InfoData::TermInfo { expr, type_ });
+        self.push_info(
+            start,
+            end,
+            InfoData::TermInfo(Box::new(TermData::new(expr, type_))),
+        );
     }
     /// Push a field info node.
     pub fn push_field_info(
@@ -208,7 +221,7 @@ impl InfoTreeBuilder {
     ) {
         self.push_info(start, end, InfoData::CommandInfo { name, decl_name });
     }
-    /// Push a reference info node.
+    /// Push a reference info node (a reference to a constant whose definition is not known).
     pub fn push_ref_info(
         &mut self,
         start: usize,
@@ -217,7 +230,17 @@ impl InfoTreeBuilder {
         ty: Option<Expr>,
         doc: Option<String>,
     ) {
-        self.push_info(start, end, InfoData::RefInfo { name, ty, doc });
+        self.push_info(
+            start,
+            end,
+            InfoData::RefInfo(Box::new(RefData {
+                name,
+                target: super::terms::RefTarget::Const { def: None },
+                ty,
+                ty_text: None,
+                doc,
+            })),
+        );
     }
     /// Push a context frame onto the stack.
     pub fn push_context(&mut self, range: Option<(usize, usize)>, lctx: Vec<LocalContextEntry>) {
@@ -227,39 +250,60 @@ impl InfoTreeBuilder {
         self.context_stack.push(lctx.clone());
         self.stack.push(BuilderFrame::new_context(range, lctx));
     }
-    /// Pop the current frame from the stack, making it a child of its parent.
+    /// Pop the current frame from the stack, making it a child of its parent, and return a copy
+    /// of the finished tree (see [`InfoTreeBuilder::close_frame`], which returns nothing and
+    /// copies nothing).
     ///
     /// If there is no parent, the frame becomes a root tree.
     pub fn pop(&mut self) -> Option<InfoTree> {
-        if !self.enabled {
+        if !self.close_frame() {
             return None;
         }
-        let frame = self.stack.pop()?;
+        match self.stack.last() {
+            Some(parent) => parent.children.last().cloned(),
+            None => self.roots.last().cloned(),
+        }
+    }
+    /// Pop the current frame from the stack, making it a child of its parent (a root tree when
+    /// there is no parent). Returns whether a frame was closed. Unlike [`InfoTreeBuilder::pop`]
+    /// it does not copy the tree, so closing every frame costs the size of the tree once.
+    pub fn close_frame(&mut self) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        let Some(frame) = self.stack.pop() else {
+            return false;
+        };
         let tree = if frame.is_context {
             self.context_stack.pop();
+            // A context without a range spans its children.
+            let range = frame.range.or_else(|| span_of(&frame.children));
             InfoTree::Context {
                 lctx: frame.lctx,
                 children: frame.children,
-                range: frame.range,
+                range,
+                origin: frame.origin,
             }
         } else {
-            let info = frame.info?;
+            let Some(info) = frame.info else {
+                return false;
+            };
             InfoTree::Node {
                 info,
                 children: frame.children,
             }
         };
         if let Some(parent) = self.stack.last_mut() {
-            parent.children.push(tree.clone());
+            parent.children.push(tree);
         } else {
-            self.roots.push(tree.clone());
+            self.roots.push(tree);
         }
-        Some(tree)
+        true
     }
     /// Pop all remaining frames and return the complete tree.
     pub fn finish(&mut self) -> Vec<InfoTree> {
         while !self.stack.is_empty() {
-            self.pop();
+            self.close_frame();
         }
         std::mem::take(&mut self.roots)
     }
@@ -316,9 +360,21 @@ impl InfoTreeBuilder {
         self.roots.len()
     }
 }
+/// The smallest range holding every child that has a range.
+fn span_of(children: &[InfoTree]) -> Option<(usize, usize)> {
+    children
+        .iter()
+        .filter_map(InfoTree::range)
+        .fold(None, |acc, (s, e)| match acc {
+            None => Some((s, e)),
+            Some((a, b)) => Some((a.min(s), b.max(e))),
+        })
+}
 /// A local context entry visible during elaboration.
 #[derive(Clone, Debug)]
 pub struct LocalContextEntry {
+    /// The local (when the entry comes from an elaboration).
+    pub fvar: Option<FVarId>,
     /// The variable name.
     pub name: Name,
     /// The variable type.
@@ -332,6 +388,7 @@ impl LocalContextEntry {
     /// Create a new local context entry.
     pub fn new(name: Name, ty: Expr) -> Self {
         Self {
+            fvar: None,
             name,
             ty,
             val: None,
@@ -341,6 +398,7 @@ impl LocalContextEntry {
     /// Create a let-bound entry.
     pub fn let_bound(name: Name, ty: Expr, val: Expr) -> Self {
         Self {
+            fvar: None,
             name,
             ty,
             val: Some(val),
@@ -394,12 +452,14 @@ pub enum InfoTree {
     },
     /// A local context scope, wrapping children with additional hypotheses.
     Context {
-        /// The local context entries in scope.
+        /// The local context entries entering scope here.
         lctx: Vec<LocalContextEntry>,
         /// Child info trees within this context.
         children: Vec<InfoTree>,
         /// Source range of the context scope.
         range: Option<(usize, usize)>,
+        /// Where the entries come from.
+        origin: ContextOrigin,
     },
 }
 impl InfoTree {
@@ -431,6 +491,7 @@ impl InfoTree {
             lctx,
             children,
             range,
+            origin: ContextOrigin::Other,
         }
     }
     /// Get the source range of this tree node.
@@ -539,17 +600,19 @@ impl HoleCollector {
 }
 /// A frame on the builder stack, representing an in-progress node.
 #[derive(Clone, Debug)]
-struct BuilderFrame {
+pub(super) struct BuilderFrame {
     /// The info for this node (set when opened).
-    info: Option<Info>,
+    pub(super) info: Option<Info>,
     /// Children accumulated so far.
-    children: Vec<InfoTree>,
+    pub(super) children: Vec<InfoTree>,
     /// The source range for context frames.
     range: Option<(usize, usize)>,
     /// Whether this frame is a context frame.
-    is_context: bool,
+    pub(super) is_context: bool,
     /// Local context entries for context frames.
-    lctx: Vec<LocalContextEntry>,
+    pub(super) lctx: Vec<LocalContextEntry>,
+    /// Where a context frame's entries come from.
+    pub(super) origin: ContextOrigin,
 }
 impl BuilderFrame {
     fn new_node(info: Info) -> Self {
@@ -560,6 +623,7 @@ impl BuilderFrame {
             range,
             is_context: false,
             lctx: Vec::new(),
+            origin: ContextOrigin::Other,
         }
     }
     fn new_context(range: Option<(usize, usize)>, lctx: Vec<LocalContextEntry>) -> Self {
@@ -569,6 +633,7 @@ impl BuilderFrame {
             range,
             is_context: true,
             lctx,
+            origin: ContextOrigin::Other,
         }
     }
 }
@@ -695,6 +760,14 @@ pub struct HoverInfo {
     pub local_context: Vec<LocalContextEntry>,
     /// Tactic state (if hovering over a tactic).
     pub tactic_state: Option<TacticStateInfo>,
+    /// The term, printed (see [`super::terms::TermText`]).
+    pub expr_text: Option<String>,
+    /// The type, printed.
+    pub type_text: Option<String>,
+    /// The expected type, printed, when the term had one.
+    pub expected_text: Option<String>,
+    /// Why the term under the cursor was not elaborated, when it was not.
+    pub not_elaborated: Option<String>,
 }
 impl HoverInfo {
     /// Create a new hover info.
@@ -707,6 +780,10 @@ impl HoverInfo {
             range,
             local_context: Vec::new(),
             tactic_state: None,
+            expr_text: None,
+            type_text: None,
+            expected_text: None,
+            not_elaborated: None,
         }
     }
     /// Set the expression.
@@ -746,6 +823,8 @@ impl HoverInfo {
             || self.name.is_some()
             || self.doc.is_some()
             || self.tactic_state.is_some()
+            || self.type_text.is_some()
+            || self.not_elaborated.is_some()
     }
     /// Format as a markdown string for display in the IDE.
     pub fn to_markdown(&self) -> String {
@@ -753,8 +832,30 @@ impl HoverInfo {
         if let Some(name) = &self.name {
             md.push_str(&format!("**{}**\n\n", name));
         }
-        if let Some(ty) = &self.ty {
-            md.push_str(&format!("```lean\n{:?}\n```\n\n", ty));
+        match (&self.type_text, &self.ty) {
+            (Some(text), _) => {
+                let subject = self
+                    .name
+                    .as_ref()
+                    .map(|n| n.to_string())
+                    .or_else(|| self.expr_text.clone());
+                match subject {
+                    Some(subject) => {
+                        md.push_str(&format!("```lean\n{} : {}\n```\n\n", subject, text))
+                    }
+                    None => md.push_str(&format!("```lean\n{}\n```\n\n", text)),
+                }
+            }
+            (None, Some(ty)) => md.push_str(&format!("```lean\n{:?}\n```\n\n", ty)),
+            (None, None) => {}
+        }
+        if let Some(expected) = &self.expected_text {
+            if self.type_text.as_deref() != Some(expected.as_str()) {
+                md.push_str(&format!("expected type: `{}`\n\n", expected));
+            }
+        }
+        if let Some(cause) = &self.not_elaborated {
+            md.push_str(&format!("not elaborated: {}\n\n", cause));
         }
         if let Some(doc) = &self.doc {
             md.push_str(doc);
@@ -781,6 +882,9 @@ pub struct GoalInfo {
     pub hypotheses: Vec<(Name, Expr)>,
     /// The target type to prove.
     pub target: Expr,
+    /// The goal as the traced tactic evaluator rendered it (stable key, parent, case tag,
+    /// hypothesis names as Lean shows them, printed text), for goals that come from a trace.
+    pub view: Option<crate::tactic::trace::GoalView>,
 }
 impl GoalInfo {
     /// Create a new goal info.
@@ -789,6 +893,7 @@ impl GoalInfo {
             name: None,
             hypotheses: Vec::new(),
             target,
+            view: None,
         }
     }
     /// Create with a name.
@@ -797,6 +902,21 @@ impl GoalInfo {
             name: Some(name),
             hypotheses: Vec::new(),
             target,
+            view: None,
+        }
+    }
+    /// The goal info of a goal rendered by the traced tactic evaluator.
+    pub fn from_view(view: &crate::tactic::trace::GoalView) -> Self {
+        Self {
+            name: view.user_name.as_deref().map(Name::str),
+            hypotheses: view
+                .hyp_names
+                .iter()
+                .zip(&view.hyp_types)
+                .map(|(n, t)| (Name::str(n.as_str()), t.clone()))
+                .collect(),
+            target: view.target_expr.clone(),
+            view: Some(view.clone()),
         }
     }
     /// Add a hypothesis.
@@ -813,13 +933,10 @@ impl GoalInfo {
 /// The specific kind of information recorded at an info tree node.
 #[derive(Clone, Debug)]
 pub enum InfoData {
-    /// Information about a term: its expression and type.
-    TermInfo {
-        /// The elaborated kernel expression.
-        expr: Expr,
-        /// The type of the expression.
-        type_: Expr,
-    },
+    /// An elaborated term (see [`super::terms`]).
+    TermInfo(Box<TermData>),
+    /// A term the elaborator did not finish: its form and why.
+    NotElaborated(Box<NotElaboratedData>),
     /// Information about a field access.
     FieldInfo {
         /// The structure type being accessed.
@@ -864,24 +981,10 @@ pub enum InfoData {
         /// The universe level.
         level: Level,
     },
-    /// Information about a binder.
-    BinderInfo {
-        /// The binder name.
-        name: Name,
-        /// The binder type.
-        ty: Expr,
-        /// The binder kind (explicit, implicit, instance).
-        kind: BinderKind,
-    },
-    /// Information about a definition reference.
-    RefInfo {
-        /// The fully qualified name being referenced.
-        name: Name,
-        /// The type of the referenced definition.
-        ty: Option<Expr>,
-        /// Documentation string (if any).
-        doc: Option<String>,
-    },
+    /// A binder the source writes (see [`super::terms`]).
+    BinderInfo(Box<BinderData>),
+    /// A reference to a local or a constant (see [`super::terms`]).
+    RefInfo(Box<RefData>),
 }
 /// An index mapping names to all their occurrences in a source file.
 #[derive(Clone, Debug, Default)]

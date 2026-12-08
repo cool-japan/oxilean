@@ -1,0 +1,91 @@
+DCO-sym-error	Lean/Parser/Term.lean:34	docCommentOpen: symbolFn failed (any cause): the state is returned as it is (`if s.hasError then s`)
+DCO-sym-error-eoi	Lean/Parser/Term.lean:33	symbolFn at the end of the input: tokenFn gives mkEOIError, expected ['<sym>']
+DCO-sym-error-mismatch	Lean/Parser/Term.lean:33	symbolFn reads another token, an identifier, a literal or no token at all: mkUnexpectedTokenErrors
+DCO-sym-error-forbidden	Lean/Parser/Term.lean:33	symbolFn: the token is in forbiddenTks (mkTokenAndFixPos, Basic.lean:947): error 'forbidden token' at the token start
+DCO-ws-tab	Lean/Parser/Term.lean:33	the trailing whitespace scan of the delimiter meets a tab: error 'tabs are not allowed...' reaches docCommentOpen through symbolFn
+DCO-ws-cr	Lean/Parser/Term.lean:33	the trailing whitespace scan meets a carriage return (also CRLF): 'isolated carriage returns are not allowed'
+DCO-ws-unterminated	Lean/Parser/Term.lean:33	the trailing whitespace scan meets an unterminated block comment right after the delimiter
+DCO-pending	Lean/Parser/Term.lean:34	the state has an error before the call: the token may succeed but hasError is true, so the state is returned as it is
+DCO-trailing-all-ws	Lean/Parser/Term.lean:39	the delimiter's trailing text is only whitespace characters (Char.isWhitespace): state unchanged, the atom keeps the token's own trailing
+DCO-trailing-cut	Lean/Parser/Term.lean:43-49	a comment follows the delimiter: position reset to the delimiter end, takeWhileFn isWhitespace, atom rebuilt with only the whitespace as trailing
+DCO-cut-no-ws	Lean/Parser/Term.lean:44	cut branch with an empty whitespace run (a comment starts right after the delimiter): takeWhileFn consumes nothing
+DCO-start-offset	Lean/Parser/Term.lean:43	stopPos = startPos + sym with startPos > 0 (the delimiter is not at the start of the input)
+DCO-sym-bytes2	Lean/Parser/Term.lean:43	stopPos arithmetic with a symbol of 2 UTF-8 bytes (an argument other than /-- and /-!)
+DCO-sym-bytes3	Lean/Parser/Term.lean:43	stopPos arithmetic with a symbol of 3 UTF-8 bytes
+DCO-nonatom-unreachable	Lean/Parser/Term.lean:50	UNREACHABLE (no case can take it): match arm `| _ => s`; after a successful symbolFn the stack top is always an `.atom` with `.original` info, so no input reaches it
+CB-finish-error	Lean/Parser/Term.lean:162	commentBodyFn: finishCommentBlock failed ('unterminated comment', a missing is pushed): returned as it is
+CB-pending	Lean/Parser/Term.lean:162	state has an error before the call: finishCommentBlock may succeed, hasError stays true and the state is returned without an atom
+CB-ok	Lean/Parser/Term.lean:163-175	closer found: text atom pushed with trailing = the trimmed whitespace, then docCommentCloseFn at the closer
+CB-trim-none	Lean/Parser/Term.lean:167	trim loop: the closer is at startPos (pos > startPos false at once), text is empty
+CB-trim-space	Lean/Parser/Term.lean:170	trim loop step: the character before the closer is a space
+CB-trim-newline	Lean/Parser/Term.lean:170	trim loop step: the character before the closer is a line feed
+CB-trim-stop-at-other	Lean/Parser/Term.lean:170	trim loop stops at any other character (tab, carriage return, non-breaking space, text, multi-byte)
+CB-trim-to-start	Lean/Parser/Term.lean:167	trim loop ends because pos reached startPos (the body is only spaces and line feeds)
+DCC-ws-eoi	Lean/Parser/Term.lean:66	docCommentCloseFn: whitespace at the end of the input after the closer (empty trailing)
+DCC-ws-skip	Lean/Parser/Term.lean:66	whitespace after the closer consumes spaces and line feeds into the closer atom's trailing
+DCC-ws-line-comment	Lean/Parser/Term.lean:66	a line comment after the closer is part of its trailing
+DCC-ws-block-comment	Lean/Parser/Term.lean:66	a block comment (also nested) after the closer is part of its trailing
+DCC-ws-error-tab	Lean/Parser/Term.lean:66	a tab after the closer: error 'tabs are not allowed', the closer atom is still pushed
+DCC-ws-error-cr	Lean/Parser/Term.lean:66	a carriage return after the closer: 'isolated carriage returns are not allowed'
+DCC-ws-error-unterminated	Lean/Parser/Term.lean:66	an unterminated block comment after the closer: 'unterminated comment' without a pushed missing
+DCC-ws-stops-doc-opener	Lean/Parser/Term.lean:66	a doc comment opener (/-- or /-!) after the closer is not whitespace: scan stops there
+FCB-eoi-start	Lean/Parser/Basic.lean:539	finishCommentBlock: end of input where a character is expected: 'unterminated comment' (eoi, line 560)
+FCB-dash-eoi	Lean/Parser/Basic.lean:544	a '-' followed by the end of input
+FCB-close	Lean/Parser/Basic.lean:548	'-/' at nesting 1: the comment ends
+FCB-close-nested	Lean/Parser/Basic.lean:549	'-/' at nesting > 1: nesting is decremented and the scan goes on
+FCB-dash-other	Lean/Parser/Basic.lean:551	a '-' followed by something other than '/': continue after the '-' only
+FCB-slash-eoi	Lean/Parser/Basic.lean:553	a '/' followed by the end of input
+FCB-open	Lean/Parser/Basic.lean:556	'/-' inside the comment: nesting is incremented
+FCB-slash-other	Lean/Parser/Basic.lean:557	a '/' followed by something other than '-': continue after the '/' only
+FCB-other	Lean/Parser/Basic.lean:558	any other character is skipped
+FCB-pushmissing-true	Lean/Parser/Basic.lean:560	eoi with pushMissingOnError := true (commentBodyFn): a missing is on the stack after the error
+FCB-pushmissing-false	Lean/Parser/Basic.lean:560	eoi with pushMissingOnError := false (called from whitespace): no missing pushed
+WS-eoi	Lean/Parser/Basic.lean:565	whitespace at the end of the input: state unchanged
+WS-tab	Lean/Parser/Basic.lean:568-569	a tab: error 'tabs are not allowed; please configure your editor to expand them', no missing pushed
+WS-cr	Lean/Parser/Basic.lean:570-571	a carriage return (alone or in CRLF): 'isolated carriage returns are not allowed'
+WS-space	Lean/Parser/Basic.lean:572	a whitespace character: skipped (recursion)
+WS-dash-dash	Lean/Parser/Basic.lean:576	'--': the line comment is skipped up to a line feed (takeUntilFn), then whitespace again
+WS-dash-other	Lean/Parser/Basic.lean:577	a '-' not followed by '-': whitespace ends
+WS-dash-eoi	Lean/Parser/Basic.lean:575	a '-' at the very end: c.get at the end of the input gives the default character, whitespace ends
+WS-slash-dash-doc	Lean/Parser/Basic.lean:584	'/--' or '/-!': a doc comment is a token, whitespace ends before it
+WS-block	Lean/Parser/Basic.lean:585	'/-' not followed by '-' or '!': block comment skipped by finishCommentBlock (pushMissingOnError false), then whitespace again
+WS-slash-other	Lean/Parser/Basic.lean:586	a '/' not followed by '-': whitespace ends
+WS-slash-eoi	Lean/Parser/Basic.lean:580	a '/' at the very end: default character, whitespace ends
+WS-other	Lean/Parser/Basic.lean:587	any other character: whitespace ends
+TOK-cache-hit	Lean/Parser/Basic.lean:1062-1064	tokenFn: a token cached for this start position by an earlier attempt (atomic/orelse backtracking keeps the token cache) is pushed without reading; docCommentOpen then works on the cached atom
+TOK-cache-overwritten	Lean/Parser/Basic.lean:1064-1067	the token cache has one slot: a later token read (even one that then fails to match) replaces it, so the second read at the first position is fresh again
+TOK-cache-forbid-bypass	Lean/Parser/Basic.lean:947,1062	a cached token skips mkTokenAndFixPos and so the forbiddenTks check: the same token that fails on a fresh read succeeds from the cache
+IFV-verso	Lean/DocString/Parser.lean:2251	ifVersoFn: option doc.verso is true: the first parser runs
+IFV-plain	Lean/DocString/Parser.lean:2252	ifVersoFn: option doc.verso is false or unset: the second parser runs
+IFVM-module-true	Lean/DocString/Parser.lean:2277-2278	ifVersoModuleDocsFn: doc.verso.module is set and true: Verso (whatever doc.verso says)
+IFVM-module-false	Lean/DocString/Parser.lean:2277-2278	ifVersoModuleDocsFn: doc.verso.module is set and false: plain (whatever doc.verso says)
+IFVM-fallback-true	Lean/DocString/Parser.lean:2280	ifVersoModuleDocsFn: doc.verso.module not set, doc.verso true: Verso
+IFVM-fallback-false	Lean/DocString/Parser.lean:2280	ifVersoModuleDocsFn: neither option set or doc.verso false: plain
+WVS-clear	Lean/DocString/Parser.lean:2306-2307	withoutVersoSyntax: runs the parser with doc.verso := false (adaptUncacheableContextFn)
+WVS-restores	Lean/DocString/Parser.lean:2306	withoutVersoSyntax: the options after the inner parser are the outer ones again (a parser run after it sees doc.verso as before)
+WVS-cache-reset	Lean/Parser/Types.lean:541-544,551	withoutVersoSyntax = adaptUncacheableContextFn = withResetCacheFn: the inner run starts with an empty parser cache, so a withCache entry of the outer run at the same key is NOT hit inside (the cache key has no options)
+WVS-cache-restore	Lean/Parser/Types.lean:544	after the inner run (also after an error) the outer parser cache is put back: entries made inside are gone
+WVS-token-cache-shared	Lean/Parser/Types.lean:541-544	withResetCacheFn resets only cache.parserCache: the token cache (tokenFn) passes in and out unchanged
+WVS-stack-visible	Lean/Parser/Types.lean:531-535,541	withResetCacheFn is withStackDrop 0: the inner parser sees the whole syntax stack, also below a withCache boundary (trailingNode takes the previous element)
+SEL-consume-fail	Lean/DocString/Parser.lean:2251-2252,2281-2282	the selected argument of ifVerso / ifVersoModuleDocs fails after consuming input: the error and its position come from the argument
+SEL-atomic-restore	Lean/DocString/Parser.lean:2306-2307	a consumed failure inside withoutVersoSyntax wrapped in atomic inside orelse: the second alternative sees the outer option values again
+WVS-keeps-module	Lean/DocString/Parser.lean:2307	withoutVersoSyntax sets only doc.verso: doc.verso.module is untouched, so ifVersoModuleDocs inside it still follows it
+WRAP-docComment-plain	Lean/Parser/Term.lean:214-215	docComment: docCommentOpen "/--" >> ifVerso versoCommentBody commentBody >> ppLine, plain route (the wrapper is grammar data)
+WRAP-docComment-verso	Lean/Parser/Term.lean:214-215	docComment with doc.verso true: the versoCommentBody alternative (named gap while the Verso native is NotPorted/Partial)
+WRAP-moduleDoc-plain	Lean/Parser/Command.lean:60-61	moduleDoc: docCommentOpen "/-!" >> ifVersoModuleDocs versoCommentBody commentBody, plain route
+WRAP-moduleDoc-verso	Lean/Parser/Command.lean:60-61	moduleDoc through the Verso alternative (named gap while the Verso native is not ported)
+WRAP-plainDocComment	Lean/Parser/Term.lean:218	plainDocComment = withoutVersoSyntax docComment, plain route
+WRAP-plainDocComment-clears-verso	Lean/Parser/Term.lean:218	plainDocComment with doc.verso true: the option is cleared, the plain route is taken
+WRAP-prec-ok	Lean/Parser/Term.lean:214	leadingNode checkPrec maxPrec of the wrapper (data): context prec <= 1024 passes, lhsPrec set to maxPrec
+WRAP-prec-fail	Lean/Parser/Term.lean:214	context prec 1025: checkPrec fails with 'unexpected token at this precedence level' before the native is reached
+IN-crlf-normalized	Lean/Parser/Extension.lean:527-537	input precondition, not a branch of the natives: mkInputContext replaces CRLF by LF (crlfToLf), so a CRLF case sees a shorter input and `R` positions count the normalized text; an isolated CR is not normalized and reaches the whitespace error
+AQ-doc	Lean/Parser/Term.lean:214	antiquotation of the docComment wrapper (data, N4.1 table row F6): cases through the wrapper def
+AQ-mod	Lean/Parser/Command.lean:60	antiquotation of the moduleDoc wrapper (data)
+AQ-plain	Lean/Parser/Term.lean:218	antiquotation seen through plainDocComment (withoutVersoSyntax docComment: the docComment antiquotation)
+AQ-anonymous	Lean/Parser/Term.lean:214	`$x` at quotation depth >= 1: anonymous antiquotation of the wrapper
+AQ-depth0	Lean/Parser/Term.lean:214	the same antiquotation inputs at quotation depth 0 (what Lean answers is recorded; the wrapper's antiquotation is not depth-gated by the native)
+AQ-kind-own	Lean/Parser/Term.lean:214	`$x:docComment` / `$x:moduleDoc` with the wrapper's own kind name
+AQ-kind-other	Lean/Parser/Term.lean:214	`$x:<another kind>` including the sibling wrapper's name and a category name
+AQ-paren	Lean/Parser/Term.lean:214	`$(x)` and `$(x):kind`
+AQ-nosplice	Lean/Parser/Term.lean:214	suffix splice forms `$x*`, `$[x]*`, `$[x],*`: the wrapper has no withAntiquotSuffixSplice
+AQ-error	Lean/Parser/Term.lean:214	malformed antiquotations: `$`, `$ x`, `$x :kind`, `$x:` at the end

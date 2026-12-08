@@ -1,0 +1,107 @@
+# oxilean-tui golden tableau_nested_have 140x45
+╭ theorem have_chain  ◐ admitted (no proof term)  · s06_have_show_specialize.lean ─────────────────────────────────── 2/5 Semantic tableau ╮
+│                                                             │ ⊢ r   ▲      │                                                             │
+│                                                             ╰───────┬──────╯                                                             │
+│                                                                     │                                                                    │
+│                                                                     ╰──────────╮                                                         │
+│                                                                                │                                                         │
+│                                                        ╭ have hq : q := hpq hp ┴─╮                                                       │
+│                                                        │ p q r : Prop            │                                                       │
+│                                                        │ hpq : p → q             │                                                       │
+│                                                        │ hqr : q → r             │                                                       │
+│                                                        │ hp : p                  │                                                       │
+│                                                        │ hq : q                  │                                                       │
+│                                                        │ ⊢ r                     │                                                       │
+│                                                        ╰────────────┬────────────╯                                                       │
+│                                                                     │                                                                    │
+│                                                                    ╭┴───────────╮                                                        │
+│                                                                    │            │                                                        │
+│                                                ╭ have hr : r := by ┴─╮  ╭ by ───┴──────╮                                                 │
+│                                                │ p q r : Prop        │  │ p q r : Prop │                                                 │
+│                                                │ hpq : p → q         │  │ hpq : p → q  │                                                 │
+│                                                │ hqr : q → r         │  │ hqr : q → r  │                                                 │
+│                                                │ hp : p              │  │ hp : p       │                                                 │
+│                                                │ hq : q              │  │ hq : q       │                                                 │
+│                                                │ hr : r              │  │ ⊢ r          │                                                 │
+│                                                │ ⊢ r                 │  ╰───────┬──────╯                                                 │
+│                                                ╰──────────┬──────────╯          │                                                        │
+│                                                           │                     │                                                        │
+│                                                           ╰──╮                  ╰───╮                                                    │
+│                                                              │                      │                                                    │
+│                                                   ╭ exact hr ┴────╮     ┏ apply hqr ┴━━┓                                                 │
+│                                                   │ ✓ goal closed │     ┃ p q r : Prop ┃                                                 │
+│                                                   ╰───────────────╯     ┃ hpq : p → q  ┃                                                 │
+│                                                                         ┃ hqr : q → r  ┃                                                 │
+│                                                                         ┃ hp : p       ┃                                                 │
+│                                                                         ┃ hq : q       ┃                                                 │
+│                                                                         ┃ ⊢ q          ┃                                                 │
+│                                                                         ┗━━━━━━━┬━━━━━━┛                                                 │
+│                                                                                 │                                                        │
+│                                                                                 ╰──╮                                                     │
+│                                                                                    │                                                     │
+│                                                                         ╭ exact hq ┴────╮                                                │
+│                                                                         │ ✓ goal closed │                                                │
+│                                                                         ╰───────────────╯                                                │
+╰ gen 1 · 5 decls · 2 errors · 3 warnings · zoom full ────────────────────────────────────────────────────────────── 6:5 keyboard [follow] ╯
+ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓ nav │ t flip │ z zoom
+# styles
+aabbbbbbbaccccccccccaaddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbba
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffgfeehfffeffffffgfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffggggggggggggggggfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiiiiiiiiiiiifffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffifffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffggfffffffffffffffffffffggggfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffgfjfjfjeeehhhhffffffffffffgfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffgfjjjeeehhhhhfffffffffffffgfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffgfjjjeeehhhhhfffffffffffffgfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffgfjjeeehffffffffffffffffffgfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffgfkkeeekffffffffffffffffffgfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffgfeehfffffffffffffffffffffgfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffgggggggggggggggggggggggggggfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiiiiiiiiiiiiiiffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiffffffffffffiffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffggfffffffffffffffffggggffggffggggggggggggfffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffgfjfjfjeeehhhhffffffffgffgfjfjfjeeehhhhfgfffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffgfjjjeeehhhhhfffffffffgffgfjjjeeehhhhhffgfffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffgfjjjeeehhhhhfffffffffgffgfjjjeeehhhhhffgfffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffgfjjeeehffffffffffffffgffgfjjeeehfffffffgfffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffgfjjeeehffffffffffffffgffgfjjeeehfffffffgfffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffgfkkeeekffffffffffffffgffgfeehffffffffffgfffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffgfeehfffffffffffffffffgffggggggggggggggggfffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffgggggggggggggggggggggggffffffffffiffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffifffffffffffffffffffffiffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiiiiffffffffffffffffffiiiiiffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiffffffffffffffffffffffiffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffggffffffffgggggggfffffccccccccccccccccfffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffgfgggggggggggggfgfffffcfjfjfjeeehhhhfcfffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffgggggggggggggggggfffffcfjjjeeehhhhhffcfffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcfjjjeeehhhhhffcfffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcfjjeeehfffffffcfffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcfjjeeehfffffffcfffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffclmmnllllllllllcfffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffccccccccccccccccfffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffiiiifffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffifffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffggffffffffgggggggffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffgfgggggggggggggfgffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffgggggggggggggggggffffffffffffffffffffffffffffffffffffffffffffffffa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffffffffffffffggggggggga
+fbeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbbeeeeaaabeeeeeaaabeeeeefffffffffffffffffffffffffffffffff
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#ebaf3c bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#a57dd7 bg=Reset mods=-
+h fg=#f5b96e bg=Reset mods=-
+i fg=#696973 bg=Reset mods=-
+j fg=#6eaffa bg=Reset mods=-
+k fg=#6ecd78 bg=Reset mods=-
+l fg=#dcdcdc bg=#323255 mods=BOLD
+m fg=#82828c bg=#323255 mods=BOLD
+n fg=#e1be5a bg=#323255 mods=BOLD

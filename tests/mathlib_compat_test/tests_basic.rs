@@ -1,9 +1,11 @@
 //! Basic normalization and parsing tests (non-ignore).
 
+use super::corpus::assert_normalizes;
+use super::extract::extract_statements;
 use super::normalize::normalize_lean4_to_oxilean;
-use super::normalize_2::normalize_bounded_quantifiers;
-use super::normalize_3::{normalize_head_binders, normalize_subscript_indexing};
-use super::test_infra::{extract_single_line_decls, try_parse_decl, try_parse_decl_err};
+use super::normalize_3::normalize_head_binders;
+use super::normalize_quantifiers::normalize_binder_predicates;
+use super::test_infra::{try_parse_decl, try_parse_decl_err};
 
 #[test]
 fn test_normalization_basics() {
@@ -89,7 +91,7 @@ open Bar
 namespace Baz
 theorem foo : True := trivial
 "#;
-    let decls = extract_single_line_decls(content);
+    let decls = extract_statements(content);
     assert!(
         !decls.is_empty(),
         "Should extract at least some declarations"
@@ -116,20 +118,16 @@ fn test_parse_simple_oxilean_decls() {
 }
 #[test]
 fn test_bounded_quantifier_normalization() {
-    let s = normalize_bounded_quantifiers("ISup k < n + 1, u k");
-    assert!(s.contains("fun k ->"), "Expected lambda form: {s}");
-    assert!(!s.contains("< n + 1"), "Bound should be dropped: {s}");
-    let s = normalize_bounded_quantifiers("IInf k \u{2264} n, f k");
-    assert!(s.contains("fun k ->"), "Expected lambda form for IInf: {s}");
-}
-#[test]
-fn test_subscript_normalization() {
-    let s = normalize_subscript_indexing("l[0]");
-    assert_eq!(s, "l", "Subscript should be dropped: {s}");
-    let s = normalize_subscript_indexing("xs[n]");
-    assert_eq!(s, "xs", "Variable subscript should be dropped: {s}");
-    let s = normalize_subscript_indexing("[1, 2, 3]");
-    assert_eq!(s, "[1, 2, 3]", "List literal should be preserved: {s}");
+    let s = normalize_binder_predicates("ISup k < n + 1, u k");
+    assert_eq!(
+        s, "ISup k, ISup (_ : k < n + 1), u k",
+        "The bound must stay: {s}"
+    );
+    let s = normalize_binder_predicates("IInf k \u{2264} n, f k");
+    assert_eq!(
+        s, "IInf k, IInf (_ : k \u{2264} n), f k",
+        "The bound must stay: {s}"
+    );
 }
 #[test]
 fn test_paren_dot_field_normalization() {
@@ -176,10 +174,7 @@ fn test_def_without_return_type() {
     let s = normalize_head_binders("def Xor' (a b : Prop) := sorry");
     assert!(s.starts_with("def Xor"), "Should start with def Xor: {s}");
     assert!(s.contains(":= sorry"), "Should have sorry: {s}");
-    assert!(
-        !s.contains("(a b : Prop)"),
-        "Binders should be dropped: {s}"
-    );
+    assert!(s.contains("(a b : Prop)"), "Binders should be kept: {s}");
     assert!(
         try_parse_decl(&s),
         "def without return type should parse after normalization: {s}"
@@ -279,9 +274,9 @@ fn test_diag_error_categories() {
                     Ok(c) => c,
                     Err(_) => continue,
                 };
-                let decls = extract_single_line_decls(&content);
+                let decls = extract_statements(&content);
                 for decl in &decls {
-                    let normalized = normalize_lean4_to_oxilean(decl);
+                    let normalized = super::normalize_heads::normalize_statement(decl);
                     *total += 1;
                     match try_parse_decl_err(&normalized) {
                         Ok(()) => {
@@ -371,17 +366,14 @@ fn test_by_let_in_type_stripped() {
     );
 }
 
-/// Test that `let _ :=` in type position is stripped.
+/// Test that `let _ := v; body` in type position is translated, not dropped.
 #[test]
-fn test_let_in_type_stripped() {
-    let input = "theorem smul_toAlgebra (r : R) (s : S) : let _ := RingHom.toAlgebra i";
-    let normalized = normalize_lean4_to_oxilean(input);
-    eprintln!("NORM: {normalized}");
-    let result = try_parse_decl_err(&normalized);
-    assert!(
-        result.is_ok(),
-        "Should parse: {normalized}\nErr: {}",
-        result.err().unwrap_or_default()
+fn test_let_in_type_translated() {
+    // The value and the body of the `let` both survive.
+    assert_normalizes(
+        "theorem smul_toAlgebra (r : R) (s : S) : let _ := RingHom.toAlgebra i; r • s = i r * s := sorry",
+        &["(RingHom.toAlgebra) i in ", "i r * s"],
+        &["True", ":= _"],
     );
 }
 
@@ -467,9 +459,9 @@ fn diag_categorize_failures() {
                     Err(_) => continue,
                 };
                 *fc += 1;
-                let decls = super::test_infra::extract_single_line_decls(&content);
+                let decls = super::extract::extract_statements(&content);
                 for decl in &decls {
-                    let normalized = normalize_lean4_to_oxilean(decl);
+                    let normalized = super::normalize_heads::normalize_statement(decl);
                     if !super::test_infra::try_parse_decl(&normalized) {
                         *tf += 1;
                         let err = match super::test_infra::try_parse_decl_err(&normalized) {

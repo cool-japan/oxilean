@@ -9,7 +9,7 @@
 
 Because the linter operates on the surface AST produced by `oxilean-parse`, lint diagnostics are advisory: they can never affect kernel soundness. The engine supports auto-fixes, IDE integration, and a plugin system for user-defined rules.
 
-22,179 SLOC -- fully implemented lint engine with built-in rules (153 source files, 428 tests passing).
+22,529 SLOC -- fully implemented lint engine with built-in rules (153 source files, 434 tests passing).
 
 Part of the [OxiLean](https://github.com/cool-japan/oxilean) project -- a Lean-compatible theorem prover implemented in pure Rust.
 
@@ -92,7 +92,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxilean-lint = "0.1.6"
+oxilean-lint = "0.1.7"
 ```
 
 ### Running the Engine

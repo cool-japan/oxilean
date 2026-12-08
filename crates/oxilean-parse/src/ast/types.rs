@@ -121,20 +121,6 @@ impl MacroExpansion {
         self.expansion_steps > 10
     }
 }
-/// Fixity of an operator notation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fixity {
-    /// Left-associative infix operator (e.g., `+`).
-    InfixLeft,
-    /// Right-associative infix operator (e.g., `^`).
-    InfixRight,
-    /// Non-associative infix operator.
-    Infix,
-    /// Prefix operator (e.g., `-`).
-    Prefix,
-    /// Postfix operator.
-    Postfix,
-}
 /// A line-column source position (1-based).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pos {
@@ -309,38 +295,6 @@ impl ImportDecl {
     /// Whether the import is for a root module (single component).
     pub fn is_root(&self) -> bool {
         self.path.len() == 1
-    }
-}
-/// A registry of notation entries indexed by symbol.
-#[derive(Clone, Debug, Default)]
-pub struct OperatorTable {
-    /// All registered entries.
-    entries: Vec<NotationEntry>,
-}
-impl OperatorTable {
-    /// Create an empty table.
-    pub fn new() -> Self {
-        Self::default()
-    }
-    /// Register a notation entry.
-    pub fn register(&mut self, entry: NotationEntry) {
-        self.entries.push(entry);
-    }
-    /// Look up entries for a given symbol.
-    pub fn lookup(&self, symbol: &str) -> Vec<&NotationEntry> {
-        self.entries.iter().filter(|e| e.symbol == symbol).collect()
-    }
-    /// Number of registered entries.
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-    /// Whether the table is empty.
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-    /// Infix entries.
-    pub fn infix_entries(&self) -> Vec<&NotationEntry> {
-        self.entries.iter().filter(|e| e.is_infix()).collect()
     }
 }
 /// A binder for a pi type or lambda.
@@ -518,44 +472,6 @@ impl AttrArg {
             AttrArg::Num(n) => Some(*n),
             _ => None,
         }
-    }
-}
-/// A registered notation (operator or mixfix).
-#[derive(Clone, Debug)]
-pub struct NotationEntry {
-    /// The notation symbol string (e.g., `+`).
-    pub symbol: String,
-    /// Associated declaration name.
-    pub decl_name: String,
-    /// Fixity and associativity.
-    pub fixity: Fixity,
-    /// Binding precedence.
-    pub prec: Prec,
-    /// Whether the notation is deprecated.
-    pub deprecated: bool,
-}
-impl NotationEntry {
-    /// Create a new notation entry.
-    pub fn new(symbol: &str, decl_name: &str, fixity: Fixity, prec: Prec) -> Self {
-        Self {
-            symbol: symbol.to_string(),
-            decl_name: decl_name.to_string(),
-            fixity,
-            prec,
-            deprecated: false,
-        }
-    }
-    /// Mark this notation as deprecated.
-    pub fn deprecated(mut self) -> Self {
-        self.deprecated = true;
-        self
-    }
-    /// Whether this is an infix notation.
-    pub fn is_infix(&self) -> bool {
-        matches!(
-            self.fixity,
-            Fixity::InfixLeft | Fixity::InfixRight | Fixity::Infix
-        )
     }
 }
 /// A simple AST node kind for generic traversal.

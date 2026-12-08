@@ -1,0 +1,10 @@
+{"rec":"file","format":1,"file":"r3e_cut_semicolon.lean","lean":"4.37.0-rc1","bytes":87}
+{"rec":"binder","cmd":0,"decl":"semicolon_cut","name":"semicolon_cut","kind":"const","range":{"byte":[8,21],"start":{"line":0,"character":8},"end":{"line":0,"character":21}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":0,"decl":"semicolon_cut","name":"p","kind":"local","range":{"byte":[23,24],"start":{"line":0,"character":23},"end":{"line":0,"character":24}},"pattern":false,"in_tactic":false,"type":"Prop"}
+{"rec":"binder","cmd":0,"decl":"semicolon_cut","name":"hp","kind":"local","range":{"byte":[34,36],"start":{"line":0,"character":34},"end":{"line":0,"character":36}},"pattern":false,"in_tactic":false,"type":"p"}
+{"rec":"scope","cmd":0,"decl":"semicolon_cut","range":{"byte":[27,31],"start":{"line":0,"character":27},"end":{"line":0,"character":31}},"kind":"Lean.Parser.Term.prop","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":0,"decl":"semicolon_cut","range":{"byte":[39,40],"start":{"line":0,"character":39},"end":{"line":0,"character":40}},"kind":"ident","in_tactic":false,"locals":["p"]}
+{"rec":"scope","cmd":0,"decl":"semicolon_cut","range":{"byte":[44,45],"start":{"line":0,"character":44},"end":{"line":0,"character":45}},"kind":"ident","in_tactic":false,"locals":["p","hp"]}
+{"rec":"ref","cmd":0,"decl":"semicolon_cut","kind":"local","name":"p","const":null,"range":{"byte":[39,40],"start":{"line":0,"character":39},"end":{"line":0,"character":40}},"in_tactic":false,"def":{"byte":[23,24],"start":{"line":0,"character":23},"end":{"line":0,"character":24}}}
+{"rec":"ref","cmd":0,"decl":"semicolon_cut","kind":"local","name":"p","const":null,"range":{"byte":[44,45],"start":{"line":0,"character":44},"end":{"line":0,"character":45}},"in_tactic":false,"def":{"byte":[23,24],"start":{"line":0,"character":23},"end":{"line":0,"character":24}}}
+{"rec":"summary","binders":3,"local_binders":2,"pattern_binders":0,"scopes":3,"multi_scope_ranges":0,"refs":2,"local_refs":2,"const_refs":0}

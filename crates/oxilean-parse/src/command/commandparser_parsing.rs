@@ -16,10 +16,20 @@ use super::commandparser_type::CommandParser;
 impl CommandParser {
     /// Create a new command parser.
     pub fn new() -> Self {
+        Self::with_env(&crate::notation_system::SyntaxEnv::core())
+    }
+    /// Create a command parser whose declarations are parsed in `env`; the
+    /// notation commands it reads are registered there.
+    pub fn with_env(env: &crate::notation_system::SyntaxEnv) -> Self {
         Self {
             pos: 0,
             tokens: Vec::new(),
+            env: env.clone(),
         }
+    }
+    /// The syntax environment, with the notations read so far.
+    pub fn env(&self) -> &crate::notation_system::SyntaxEnv {
+        &self.env
     }
     /// Expect a specific token kind; error if not matched.
     pub(super) fn expect(&mut self, kind: &TokenKind) -> Result<Span, ParseError> {
@@ -109,7 +119,21 @@ impl CommandParser {
         }
         parts.join(" ")
     }
-    /// Parse binders: `(x : T)`, `{x : T}`, `[x : T]`, or bare `x`.
+    /// Whether the `[` at the current position opens a named group
+    /// (`[inst : C a]`, names followed by `:`) rather than an anonymous
+    /// instance binder (`[C a]`).
+    fn named_bracket_group_follows(&self) -> bool {
+        let mut i = self.pos + 1;
+        while matches!(
+            self.tokens.get(i).map(|t| &t.kind),
+            Some(TokenKind::Ident(_) | TokenKind::Underscore)
+        ) {
+            i += 1;
+        }
+        i > self.pos + 1 && matches!(self.tokens.get(i).map(|t| &t.kind), Some(TokenKind::Colon))
+    }
+    /// Parse binders: `(x : T)`, `{x : T}`, `{{x : T}}`, `⦃x : T⦄`,
+    /// `[x : T]`, an anonymous instance binder `[C a]`, or bare `x`.
     pub(super) fn parse_binders(&mut self) -> Result<Vec<Binder>, ParseError> {
         let mut binders = Vec::new();
         loop {
@@ -164,6 +188,34 @@ impl CommandParser {
                         });
                     }
                 }
+            } else if self.check(&TokenKind::LStrictBrace) {
+                // `⦃x y : T⦄`: strict implicit, as `{{x y : T}}`.
+                self.advance();
+                let names = self.parse_binder_names()?;
+                let ty = if self.consume(&TokenKind::Colon) {
+                    Some(self.collect_type_expr()?)
+                } else {
+                    None
+                };
+                self.expect(&TokenKind::RStrictBrace)?;
+                for name in names {
+                    binders.push(Binder {
+                        name,
+                        ty: ty.clone(),
+                        info: BinderKind::StrictImplicit,
+                    });
+                }
+            } else if self.check(&TokenKind::LBracket) && !self.named_bracket_group_follows() {
+                // `[C a]`: an anonymous instance binder (named `_`), whose
+                // whole content is the class.
+                self.advance();
+                let ty = self.collect_type_expr()?;
+                self.expect(&TokenKind::RBracket)?;
+                binders.push(Binder {
+                    name: "_".to_string(),
+                    ty: Some(ty),
+                    info: BinderKind::Instance,
+                });
             } else if self.check(&TokenKind::LBracket) {
                 self.advance();
                 let names = self.parse_binder_names()?;
@@ -245,16 +297,29 @@ impl CommandParser {
         let mut depth = 0i32;
         while let Some(token) = self.current() {
             match &token.kind {
-                TokenKind::RParen | TokenKind::RBrace | TokenKind::RBracket if depth <= 0 => break,
+                TokenKind::RParen
+                | TokenKind::RBrace
+                | TokenKind::RBracket
+                | TokenKind::RStrictBrace
+                    if depth <= 0 =>
+                {
+                    break
+                }
                 TokenKind::Comma if depth <= 0 => break,
                 TokenKind::Assign if depth <= 0 => break,
                 TokenKind::Eof => break,
-                TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket => {
+                TokenKind::LParen
+                | TokenKind::LBrace
+                | TokenKind::LBracket
+                | TokenKind::LStrictBrace => {
                     depth += 1;
                     parts.push(format!("{}", token.kind));
                     self.advance();
                 }
-                TokenKind::RParen | TokenKind::RBrace | TokenKind::RBracket => {
+                TokenKind::RParen
+                | TokenKind::RBrace
+                | TokenKind::RBracket
+                | TokenKind::RStrictBrace => {
                     depth -= 1;
                     parts.push(format!("{}", token.kind));
                     self.advance();
@@ -307,7 +372,7 @@ impl CommandParser {
             | TokenKind::Constant
             | TokenKind::Constants => {
                 let remaining: Vec<Token> = self.tokens[self.pos..].to_vec();
-                let mut decl_parser = DeclParser::new(remaining);
+                let mut decl_parser = DeclParser::with_env(remaining, &self.env);
                 let located_decl: Located<Decl> = decl_parser.parse_decl()?;
                 Ok(Command::Decl(located_decl.value))
             }
@@ -321,8 +386,21 @@ impl CommandParser {
                     "prefix" => self.parse_notation(NotationKind::Prefix),
                     "infix" | "infixl" | "infixr" => self.parse_notation(NotationKind::Infix),
                     "postfix" => self.parse_notation(NotationKind::Postfix),
+                    // `scoped` / `local` notation commands (Lean's form).
+                    "scoped" | "local" => self.parse_lean_notation(),
                     "derive" | "deriving" => self.parse_derive(),
                     "syntax" => self.parse_syntax(),
+                    // Contextual declaration keywords: handed to the
+                    // declaration parser like `def` / `theorem` above.
+                    // `alias` is not in `is_command_keyword`, so a binder
+                    // named `alias` still parses; at the start of a command
+                    // it was an unknown command before.
+                    "abbrev" | "example" | "alias" => {
+                        let remaining: Vec<Token> = self.tokens[self.pos..].to_vec();
+                        let mut decl_parser = DeclParser::with_env(remaining, &self.env);
+                        let located_decl: Located<Decl> = decl_parser.parse_decl()?;
+                        Ok(Command::Decl(located_decl.value))
+                    }
                     _ => Err(ParseError::new(
                         ParseErrorKind::InvalidSyntax(format!("unknown command: {}", s)),
                         token.span.clone(),
@@ -516,7 +594,24 @@ impl CommandParser {
         Ok(Command::Universe { names, span })
     }
     /// Parse `notation <prec>? <name> := <body>` or prefix/infix/postfix variant.
+    ///
+    /// A command in Lean's form (`infixl:65 " +++ " => f`, recognised by its
+    /// `=>`) goes through the command reader, and its notation is registered
+    /// in the parser's environment. OxiLean's older form `infix 65 "+" :=
+    /// HAdd.hAdd` with a symbol is registered as the Lean command it stands
+    /// for.
     pub(super) fn parse_notation(&mut self, kind: NotationKind) -> Result<Command, ParseError> {
+        let has_fat_arrow = self.tokens[self.pos..]
+            .iter()
+            .take_while(|t| t.kind != TokenKind::Eof)
+            .any(|t| t.kind == TokenKind::FatArrow);
+        if has_fat_arrow {
+            return self.parse_lean_notation();
+        }
+        let word = match self.current().map(|t| &t.kind) {
+            Some(TokenKind::Ident(w)) => w.clone(),
+            _ => kind.to_string(),
+        };
         let start_span = self.current_span();
         self.advance();
         let prec = if let Some(token) = self.current() {
@@ -555,9 +650,20 @@ impl CommandParser {
                 self.eof_span(),
             ));
         };
+        let symbol = matches!(
+            self.tokens.get(self.pos.saturating_sub(1)).map(|t| &t.kind),
+            Some(TokenKind::String(_))
+        );
         let _ = self.consume(&TokenKind::Assign);
         let body = self.collect_rest_as_string();
         let span = start_span.merge(&self.current_span());
+        if symbol && kind != NotationKind::Notation {
+            let prec_text = prec.map(|p| format!(":{p}")).unwrap_or_default();
+            let text = format!("{word}{prec_text} {} => {body}", lean_string(&name));
+            self.env
+                .add_command(&text)
+                .map_err(|e| ParseError::new(ParseErrorKind::Other(e.to_string()), span.clone()))?;
+        }
         Ok(Command::Notation {
             kind,
             name,
@@ -691,7 +797,23 @@ impl CommandParser {
         Ok(fields)
     }
     /// Parse `class <name> [(<params>)] [extends <base>] where [methods]`.
+    ///
+    /// `class inductive …` and `class abbrev …` have the grammar of other
+    /// declarations, so they are handed to the declaration parser (as
+    /// `def` / `inductive` are) instead of being read as a class named
+    /// `inductive` / `abbrev`.
     pub(super) fn parse_class(&mut self) -> Result<Command, ParseError> {
+        let next = self.tokens.get(self.pos + 1).map(|t| &t.kind);
+        let after = self.tokens.get(self.pos + 2).map(|t| &t.kind);
+        let other_grammar = matches!(next, Some(TokenKind::Inductive))
+            || (matches!(next, Some(TokenKind::Ident(s)) if s == "abbrev")
+                && matches!(after, Some(TokenKind::Ident(_))));
+        if other_grammar {
+            let remaining: Vec<Token> = self.tokens.get(self.pos..).unwrap_or_default().to_vec();
+            let mut decl_parser = DeclParser::with_env(remaining, &self.env);
+            let located_decl: Located<Decl> = decl_parser.parse_decl()?;
+            return Ok(Command::Decl(located_decl.value));
+        }
         let start_span = self.current_span();
         self.advance();
         let name = self.parse_ident()?;
@@ -718,12 +840,42 @@ impl CommandParser {
             span,
         })
     }
-    /// Parse `instance [<name> :] <type> [priority <n>] := <body>` or `by <tactic>`.
+    /// Parse `instance [(priority := <n>)] [<name>] : <type> [priority <n>] := <body>`.
+    ///
+    /// An anonymous instance (`instance : C a := ...`) gets the name `_`.
     pub(super) fn parse_instance(&mut self) -> Result<Command, ParseError> {
         let start_span = self.current_span();
         self.advance();
+        let mut priority = None;
+        if self.check(&TokenKind::LParen)
+            && matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                Some(TokenKind::Ident(s)) if s == "priority")
+            && matches!(
+                self.tokens.get(self.pos + 2).map(|t| &t.kind),
+                Some(TokenKind::Assign)
+            )
+        {
+            self.advance();
+            self.advance();
+            self.advance();
+            if let Some(TokenKind::Nat(n)) = self.current().map(|t| &t.kind) {
+                priority = Some(*n as u32);
+                self.advance();
+            } else {
+                // Symbolic priorities (`low`, `high`, ...) carry no number.
+                while self
+                    .current()
+                    .is_some_and(|t| !matches!(t.kind, TokenKind::RParen | TokenKind::Eof))
+                {
+                    self.advance();
+                }
+            }
+            self.expect(&TokenKind::RParen)?;
+        }
         let name = if self.check_ident("_") {
             self.advance();
+            "_".to_string()
+        } else if self.check(&TokenKind::Colon) {
             "_".to_string()
         } else {
             self.parse_ident()?
@@ -741,7 +893,6 @@ impl CommandParser {
             }
         }
         let ty_str = ty_parts.join(" ");
-        let mut priority = None;
         if self.check_ident("priority") {
             self.advance();
             if let Some(token) = self.current() {
@@ -813,4 +964,88 @@ impl CommandParser {
             span,
         })
     }
+}
+
+impl CommandParser {
+    /// A notation command in Lean's form: the command text (spelled from the
+    /// tokens up to the end of the input) goes to the command reader, and the
+    /// notation is registered in the environment.
+    fn parse_lean_notation(&mut self) -> Result<Command, ParseError> {
+        let start_span = self.current_span();
+        let mut text = String::new();
+        let mut body = String::new();
+        let mut in_body = false;
+        let mut glue_next = false;
+        while let Some(token) = self.current() {
+            if token.kind == TokenKind::Eof {
+                break;
+            }
+            let piece = match &token.kind {
+                TokenKind::String(s) => lean_string(s),
+                other => other.to_string(),
+            };
+            let glue = glue_next || token.kind == TokenKind::Colon || text.is_empty();
+            if !glue {
+                text.push(' ');
+            }
+            text.push_str(&piece);
+            // `:` sticks to the precedence after it (`infixl:65`).
+            glue_next = token.kind == TokenKind::Colon;
+            if in_body {
+                if !body.is_empty() {
+                    body.push(' ');
+                }
+                body.push_str(&piece);
+            }
+            if token.kind == TokenKind::FatArrow {
+                in_body = true;
+            }
+            self.advance();
+        }
+        let span = start_span.merge(&self.current_span());
+        let def = self
+            .env
+            .add_command(&text)
+            .map_err(|e| ParseError::new(ParseErrorKind::Other(e.to_string()), span.clone()))?;
+        let kind = match def.kind {
+            crate::notation_system::NotationKind::Prefix => NotationKind::Prefix,
+            crate::notation_system::NotationKind::Postfix => NotationKind::Postfix,
+            crate::notation_system::NotationKind::Notation => NotationKind::Notation,
+            crate::notation_system::NotationKind::Infixl
+            | crate::notation_system::NotationKind::Infix
+            | crate::notation_system::NotationKind::Infixr => NotationKind::Infix,
+        };
+        let name = def
+            .items
+            .iter()
+            .find_map(|item| match item {
+                crate::notation_system::NotationItem::Atom(a) => {
+                    Some(a.spelling.trim().to_string())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| def.name.clone());
+        Ok(Command::Notation {
+            kind,
+            name,
+            prec: Some(def.prec),
+            body,
+            span,
+        })
+    }
+}
+
+/// `s` as a Lean string literal.
+fn lean_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
 }

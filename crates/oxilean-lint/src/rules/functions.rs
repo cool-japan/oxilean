@@ -205,19 +205,17 @@ mod tests {
         let rule = LongProofRule::new();
         let var = SurfaceExpr::Var("x".to_string());
         assert_eq!(rule.count_tactic_lines(&var), 0);
-        let tactics: Vec<Located<String>> = (0..3)
-            .map(|i| Located {
-                value: format!("tac_{}", i),
-                span: Span {
-                    start: 0,
-                    end: 0,
-                    line: 1,
-                    column: 1,
-                },
-            })
-            .collect();
-        let by_tac = SurfaceExpr::ByTactic(tactics);
+        let block =
+            oxilean_parse::TacticBlock::parse("by tac_0; tac_1; tac_2").expect("tactic block");
+        let by_tac = SurfaceExpr::ByTactic(Box::new(block));
         assert_eq!(rule.count_tactic_lines(&by_tac), 3);
+        // Nested tactics count too: the focus and its tactic, the combinator and its operands.
+        let block = oxilean_parse::TacticBlock::parse("by\n  constructor\n  · simp\n  a <;> b")
+            .expect("tactic block");
+        assert_eq!(
+            rule.count_tactic_lines(&SurfaceExpr::ByTactic(Box::new(block))),
+            6
+        );
     }
     #[test]
     fn test_missing_docstring_rule_metadata() {

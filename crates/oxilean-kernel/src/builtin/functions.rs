@@ -81,8 +81,9 @@ pub(super) fn add_bool_inductive(env: &mut Environment) -> Result<(), String> {
         Name::str("Bool"),
         Expr::Sort(Level::succ(Level::zero())),
         vec![
-            (Name::str("Bool.true"), bool_const.clone()),
-            (Name::str("Bool.false"), bool_const),
+            // Lean's order (`inductive Bool | false | true`): `cases b` gives `false` first.
+            (Name::str("Bool.false"), bool_const.clone()),
+            (Name::str("Bool.true"), bool_const),
         ],
     )
     .with_rec_name(Name::str("Bool.rec"));

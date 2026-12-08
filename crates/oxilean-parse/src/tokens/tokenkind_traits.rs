@@ -35,11 +35,12 @@ impl fmt::Display for TokenKind {
             TokenKind::From => write!(f, "from"),
             TokenKind::By => write!(f, "by"),
             TokenKind::Return => write!(f, "return"),
-            TokenKind::Ident(s) => write!(f, "{}", s),
+            TokenKind::Ident(s) | TokenKind::Symbol(s) => write!(f, "{}", s),
             TokenKind::Nat(n) => write!(f, "{}", n),
             TokenKind::Float(v) => write!(f, "{}", v),
             TokenKind::String(s) => write!(f, "\"{}\"", s),
             TokenKind::Char(c) => write!(f, "'{}'", c),
+            TokenKind::NameLit(s) => write!(f, "`{}", s),
             TokenKind::DocComment(s) => write!(f, "/-- {} -/", s),
             TokenKind::InterpolatedString(parts) => {
                 write!(f, "s!\"")?;
@@ -61,6 +62,8 @@ impl fmt::Display for TokenKind {
             TokenKind::RBracket => write!(f, "]"),
             TokenKind::LAngle => write!(f, "<"),
             TokenKind::RAngle => write!(f, ">"),
+            TokenKind::LStrictBrace => write!(f, "\u{2983}"),
+            TokenKind::RStrictBrace => write!(f, "\u{2984}"),
             TokenKind::Comma => write!(f, ","),
             TokenKind::Colon => write!(f, ":"),
             TokenKind::Semicolon => write!(f, ";"),

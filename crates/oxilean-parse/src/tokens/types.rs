@@ -626,6 +626,10 @@ pub enum TokenKind {
     LAngle,
     /// Right angle bracket (for anonymous ctor)
     RAngle,
+    /// Left strict-implicit brace `⦃`
+    LStrictBrace,
+    /// Right strict-implicit brace `⦄`
+    RStrictBrace,
     /// Comma ,
     Comma,
     /// Colon :
@@ -666,6 +670,9 @@ pub enum TokenKind {
     Bang,
     /// Left arrow <-
     LeftArrow,
+    /// A token of the syntax environment's token table that has no fixed kind
+    /// of its own (`∈`, `×`, `⁻¹`, `::`, …): its text
+    Symbol(String),
     /// Identifier
     Ident(String),
     /// Natural number literal
@@ -676,6 +683,8 @@ pub enum TokenKind {
     String(String),
     /// Character literal
     Char(char),
+    /// Name literal `` `foo.bar ``: the name, without the backtick
+    NameLit(String),
     /// Doc comment (block `/-- ... -/` or line `--- ...`)
     DocComment(String),
     /// Interpolated string: `s!"hello {name}"`
@@ -711,9 +720,10 @@ pub enum TokenAnnotation {
 /// Source location information.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Span {
-    /// Start position (byte offset)
+    /// Start position (character offset: the lexer reads the source as
+    /// `char`s)
     pub start: usize,
-    /// End position (byte offset)
+    /// End position (character offset)
     pub end: usize,
     /// Line number (1-indexed)
     pub line: usize,
@@ -752,6 +762,7 @@ impl TokenPairMatcher {
             TokenKind::LBrace => Some(TokenKind::RBrace),
             TokenKind::LBracket => Some(TokenKind::RBracket),
             TokenKind::LAngle => Some(TokenKind::RAngle),
+            TokenKind::LStrictBrace => Some(TokenKind::RStrictBrace),
             _ => None,
         }
     }
@@ -762,6 +773,7 @@ impl TokenPairMatcher {
             TokenKind::RBrace => Some(TokenKind::LBrace),
             TokenKind::RBracket => Some(TokenKind::LBracket),
             TokenKind::RAngle => Some(TokenKind::LAngle),
+            TokenKind::RStrictBrace => Some(TokenKind::LStrictBrace),
             _ => None,
         }
     }

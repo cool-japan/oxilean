@@ -1,75 +1,83 @@
 //! LSP server core: LspConfig and LspServer implementation.
 
+use crate::lsp::document::line_byte;
 use std::collections::HashMap;
 
-use oxilean_elab::info_tree::InfoTree;
+use oxilean_infoview::session::FileSession;
 use oxilean_kernel::{Environment, Name};
+use oxilean_parse::{LspPosition, PositionMap};
 
 use super::analysis::{
-    analyze_document, find_references_in_document, format_document, get_keyword_hover,
-    make_code_action, AnalysisCache,
+    analyze_document, format_document, lsp_diagnostics, make_code_action, AnalysisCache,
 };
-use super::document::{is_ident_char, Document, DocumentStore};
-use super::json_rpc::{JsonRpcError, JsonRpcMessage, JsonValue, METHOD_NOT_FOUND};
+use super::document::{name_start, Document, DocumentStore};
+use super::infoview::Elaborations;
+use super::json_rpc::JsonValue;
 use super::lsp_types::{
     CompletionItem, Hover, InitializeResult, Location, MarkupContent, ParameterInformation,
     Position, Range, ServerCapabilities, SignatureHelp, SignatureInformation, SymbolKind,
     TextDocumentItem, TextEdit,
 };
+use super::{SERVER_NAME, SERVER_VERSION};
+
+mod term_queries;
 
 // ── Position ↔ byte-offset helpers ────────────────────────────────────────────
 
-/// Convert an LSP `Position` (line/character) to a byte offset in `content`.
+/// Convert an LSP `Position` (0-based line, UTF-16 column) to a byte offset in `content`,
+/// through the position mapper ([`PositionMap`]).
 ///
 /// Returns `None` if the line does not exist.
 fn position_to_offset(content: &str, line: u32, character: u32) -> Option<usize> {
-    let mut current_line: u32 = 0;
-    let mut offset = 0usize;
-    for ch in content.chars() {
-        if current_line == line {
-            // character is UTF-16 code unit count; approximate with char count for ASCII
-            let target_char = character as usize;
-            let line_start = offset;
-            let mut col = 0usize;
-            for c in content[line_start..].chars() {
-                if col == target_char {
-                    return Some(line_start + col);
-                }
-                if c == '\n' {
-                    break;
-                }
-                col += c.len_utf8();
-            }
-            return Some(line_start + col.min(target_char));
-        }
-        if ch == '\n' {
-            current_line += 1;
-        }
-        offset += ch.len_utf8();
+    let map = PositionMap::new(content);
+    if line as usize >= map.line_count() {
+        return None;
     }
-    if current_line == line {
-        Some(offset)
-    } else {
-        None
-    }
+    Some(map.lsp_to_byte(LspPosition::new(line, character)))
 }
 
-/// Convert a byte offset back to an LSP `Position`.
-fn offset_to_position(content: &str, offset: usize) -> Position {
-    let clamped = offset.min(content.len());
-    let before = &content[..clamped];
-    let line = before.chars().filter(|c| *c == '\n').count() as u32;
-    let col = before
-        .rfind('\n')
-        .map(|nl| clamped - nl - 1)
-        .unwrap_or(clamped) as u32;
-    Position {
-        line,
-        character: col,
+/// Whether `range` holds `pos` (an empty range holds its start).
+fn range_holds(range: &Range, pos: &Position) -> bool {
+    let key = |p: &Position| (p.line, p.character);
+    if range.start == range.end {
+        return key(pos) == key(&range.start);
     }
+    key(&range.start) <= key(pos) && key(pos) < key(&range.end)
+}
+
+/// Keep at most `max` diagnostics (`max` is at least 1): when there are more, the first
+/// `max - 1` stay and a last information item at the start of the first dropped one says how
+/// many were left out.
+fn cap_diagnostics(diagnostics: &mut Vec<super::lsp_types::Diagnostic>, max: usize) {
+    let max = max.max(1);
+    if diagnostics.len() <= max {
+        return;
+    }
+    let keep = max - 1;
+    let left_out = diagnostics.len() - keep;
+    let at = diagnostics[keep].range.clone();
+    diagnostics.truncate(keep);
+    let mut note = super::lsp_types::Diagnostic::new(
+        Range::new(at.start.clone(), at.start),
+        super::lsp_types::DiagnosticSeverity::Information,
+        format!(
+            "{left_out} more diagnostic(s) of this file are not shown (oxilean.maxDiagnostics = {max})"
+        ),
+    );
+    note.source = Some("oxilean".to_string());
+    diagnostics.push(note);
+}
+
+/// The protocol type of a mapper position.
+fn lsp_position(pos: LspPosition) -> Position {
+    Position::new(pos.line, pos.character)
 }
 
 // ── LspConfig ─────────────────────────────────────────────────────────────────
+
+/// The default of `oxilean.maxDiagnostics` (the one value: the VS Code extension's
+/// `package.json` and `docs/FAQ.md` state the same number).
+pub const DEFAULT_MAX_DIAGNOSTICS: usize = 100;
 
 /// Configuration for the LSP server.
 #[derive(Clone, Debug)]
@@ -87,7 +95,7 @@ pub struct LspConfig {
 impl Default for LspConfig {
     fn default() -> Self {
         Self {
-            max_diagnostics: 100,
+            max_diagnostics: DEFAULT_MAX_DIAGNOSTICS,
             enable_completions: true,
             enable_hover: true,
             enable_goto_definition: true,
@@ -97,11 +105,14 @@ impl Default for LspConfig {
 
 // ── LspServer ─────────────────────────────────────────────────────────────────
 
-/// The core LSP server.
+/// The core LSP server: the open documents, their elaborations and the request handlers. The
+/// production dispatcher ([`crate::lsp::server::RequestDispatcher`]) owns one through its
+/// session and is the only message dispatcher.
 pub struct LspServer {
     /// Open document storage.
     pub document_store: DocumentStore,
-    /// Kernel environment.
+    /// Kernel environment (the token-level analysis's environment; elaboration happens in
+    /// [`LspServer::elaborations`], in the frontend's prelude environment).
     pub env: Environment,
     /// Server configuration.
     pub config: LspConfig,
@@ -111,25 +122,14 @@ pub struct LspServer {
     pub initialized: bool,
     /// Whether a shutdown was requested.
     pub shutdown_requested: bool,
-    /// Elaboration-backed declaration info: maps URI → Vec<(name, type_str)>.
-    pub doc_elaborations: HashMap<String, Vec<(String, String)>>,
-    /// InfoTree results from the elaborator, keyed by URI.
-    pub info_trees: HashMap<String, Vec<InfoTree>>,
+    /// The elaboration of every open document (frontend, tactic traces, info trees).
+    pub elaborations: Elaborations,
 }
 
 impl LspServer {
     /// Create a new LSP server.
     pub fn new() -> Self {
-        Self {
-            document_store: DocumentStore::new(),
-            env: Environment::new(),
-            config: LspConfig::default(),
-            cache: AnalysisCache::new(),
-            initialized: false,
-            shutdown_requested: false,
-            doc_elaborations: HashMap::new(),
-            info_trees: HashMap::new(),
-        }
+        Self::with_config(LspConfig::default())
     }
 
     /// Create a new LSP server with custom config.
@@ -141,101 +141,17 @@ impl LspServer {
             cache: AnalysisCache::new(),
             initialized: false,
             shutdown_requested: false,
-            doc_elaborations: HashMap::new(),
-            info_trees: HashMap::new(),
+            elaborations: Elaborations::new(),
         }
     }
 
-    /// Handle a JSON-RPC message and return a response (if any).
-    pub fn handle_message(&mut self, msg: &JsonRpcMessage) -> Option<JsonRpcMessage> {
-        let method = match &msg.method {
-            Some(m) => m.clone(),
-            None => {
-                // This is a response, not a request; ignore it
-                return None;
-            }
-        };
-        let params = msg.params.clone().unwrap_or(JsonValue::Null);
-        let id = msg.id.clone();
-
-        match method.as_str() {
-            "initialize" => {
-                let result = self.handle_initialize(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "initialized" => {
-                // Client confirms initialization, nothing to respond
-                None
-            }
-            "shutdown" => {
-                let result = self.handle_shutdown();
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "exit" => {
-                // Server should exit
-                None
-            }
-            "textDocument/didOpen" => {
-                self.handle_text_document_did_open(&params);
-                None
-            }
-            "textDocument/didChange" => {
-                self.handle_text_document_did_change(&params);
-                None
-            }
-            "textDocument/didClose" => {
-                self.handle_text_document_did_close(&params);
-                None
-            }
-            "textDocument/didSave" => {
-                self.handle_text_document_did_save(&params);
-                None
-            }
-            "textDocument/completion" => {
-                let result = self.handle_completion(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "textDocument/hover" => {
-                let result = self.handle_hover(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "textDocument/definition" => {
-                let result = self.handle_goto_definition(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "textDocument/documentSymbol" => {
-                let result = self.handle_document_symbol(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "textDocument/formatting" => {
-                let result = self.handle_formatting(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "textDocument/signatureHelp" => {
-                let result = self.handle_signature_help(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "textDocument/references" => {
-                let result = self.handle_references(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            "textDocument/codeAction" => {
-                let result = self.handle_code_action(&params);
-                id.map(|id_val| JsonRpcMessage::response(id_val, result))
-            }
-            _ => id.map(|id_val| {
-                JsonRpcMessage::error_response(id_val, JsonRpcError::method_not_found(&method))
-            }),
-        }
-    }
-
-    /// Handle initialize request.
+    /// The `initialize` result: capabilities and `serverInfo` (name and the one version).
     pub fn handle_initialize(&mut self, _params: &JsonValue) -> JsonValue {
         self.initialized = true;
         let result = InitializeResult {
             capabilities: ServerCapabilities::oxilean_defaults(),
-            server_name: "oxilean-lsp".to_string(),
-            server_version: "0.1.2".to_string(),
+            server_name: SERVER_NAME.to_string(),
+            server_version: SERVER_VERSION.to_string(),
         };
         result.to_json()
     }
@@ -246,88 +162,47 @@ impl LspServer {
         JsonValue::Null
     }
 
-    /// Handle textDocument/didOpen.
-    pub fn handle_text_document_did_open(&mut self, params: &JsonValue) {
-        if let Some(td) = params.get("textDocument") {
-            if let Ok(item) = TextDocumentItem::from_json(td) {
-                self.document_store
-                    .open_document(&item.uri, item.version, &item.text);
-                self.cache.invalidate(&item.uri);
-                let (decl_infos, trees, _diags) =
-                    crate::lsp::analysis::elaborate_document(&item.text);
-                self.doc_elaborations.insert(item.uri.clone(), decl_infos);
-                self.info_trees.insert(item.uri.clone(), trees);
-            }
-        }
+    /// Handle textDocument/didOpen: stores the document. It is elaborated when the dispatcher
+    /// flushes its pending elaborations, or on demand ([`LspServer::ensure_elaborated`]).
+    /// Returns the URI.
+    pub fn handle_text_document_did_open(&mut self, params: &JsonValue) -> Option<String> {
+        let td = params.get("textDocument")?;
+        let item = TextDocumentItem::from_json(td).ok()?;
+        self.document_store
+            .open_document(&item.uri, item.version, &item.text);
+        self.cache.invalidate(&item.uri);
+        Some(item.uri)
     }
 
-    /// Handle textDocument/didChange.
-    pub fn handle_text_document_did_change(&mut self, params: &JsonValue) {
+    /// Handle textDocument/didClose: forgets the document and its elaboration.
+    pub fn handle_text_document_did_close(&mut self, params: &JsonValue) -> Option<String> {
         let uri = params
             .get("textDocument")
             .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str());
-        let version = params
-            .get("textDocument")
-            .and_then(|td| td.get("version"))
-            .and_then(|v| v.as_i64());
-
-        if let (Some(uri), Some(version)) = (uri, version) {
-            // Full sync: take the last content change
-            if let Some(changes) = params.get("contentChanges").and_then(|v| v.as_array()) {
-                if let Some(last_change) = changes.last() {
-                    if let Some(text) = last_change.get("text").and_then(|v| v.as_str()) {
-                        self.document_store.update_document(uri, version, text);
-                        self.cache.invalidate(uri);
-                        let (decl_infos, trees, _diags) =
-                            crate::lsp::analysis::elaborate_document(text);
-                        self.doc_elaborations.insert(uri.to_string(), decl_infos);
-                        self.info_trees.insert(uri.to_string(), trees);
-                    }
-                }
-            }
-        }
+            .and_then(|v| v.as_str())?;
+        self.document_store.close_document(uri);
+        self.cache.invalidate(uri);
+        self.elaborations.remove(uri);
+        Some(uri.to_string())
     }
 
-    /// Handle textDocument/didClose.
-    pub fn handle_text_document_did_close(&mut self, params: &JsonValue) {
-        if let Some(uri) = params
-            .get("textDocument")
-            .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str())
-        {
-            self.document_store.close_document(uri);
-            self.cache.invalidate(uri);
+    /// Elaborates the document `uri` unless its current text is the one elaborated last.
+    /// Returns `Some(true)` when it elaborated, `Some(false)` when the elaboration was current,
+    /// `None` when the document is not open.
+    pub fn ensure_elaborated(&mut self, uri: &str) -> Option<bool> {
+        let doc = self.document_store.get_document(uri)?;
+        if self.elaborations.is_current(uri, &doc.content) {
+            return Some(false);
         }
+        let text = doc.content.clone();
+        self.elaborations.elaborate(uri, &text);
+        Some(true)
     }
 
-    /// Handle textDocument/didSave.
-    ///
-    /// Re-elaborates the saved document so InfoTree results are up-to-date.
-    pub fn handle_text_document_did_save(&mut self, params: &JsonValue) {
-        let uri = params
-            .get("textDocument")
-            .and_then(|td| td.get("uri"))
-            .and_then(|v| v.as_str());
-        // The `text` field is optional in didSave (only present when textDocumentSync
-        // includeText is true). Fall back to the stored document content.
-        let text_opt = params.get("text").and_then(|v| v.as_str());
-        if let Some(uri) = uri {
-            let content = if let Some(t) = text_opt {
-                Some(t.to_string())
-            } else {
-                self.document_store
-                    .get_document(uri)
-                    .map(|d| d.content.clone())
-            };
-            if let Some(content) = content {
-                self.cache.invalidate(uri);
-                let (decl_infos, trees, _diags) =
-                    crate::lsp::analysis::elaborate_document(&content);
-                self.doc_elaborations.insert(uri.to_string(), decl_infos);
-                self.info_trees.insert(uri.to_string(), trees);
-            }
-        }
+    /// The last elaboration of `uri` (call [`LspServer::ensure_elaborated`] first for the
+    /// current text).
+    pub fn elaboration(&self, uri: &str) -> Option<&FileSession> {
+        self.elaborations.get(uri)
     }
 
     /// Handle textDocument/completion.
@@ -350,6 +225,16 @@ impl LspServer {
 
     /// Handle textDocument/hover.
     pub fn handle_hover(&self, params: &JsonValue) -> JsonValue {
+        self.handle_hover_with(params, false)
+    }
+
+    /// [`LspServer::handle_hover`]; `after_state_fault`: the gate's planted fault
+    /// `hover_goals_after`.
+    pub(crate) fn handle_hover_with(
+        &self,
+        params: &JsonValue,
+        after_state_fault: bool,
+    ) -> JsonValue {
         let uri = params
             .get("textDocument")
             .and_then(|td| td.get("uri"))
@@ -359,7 +244,7 @@ impl LspServer {
             .and_then(|p| Position::from_json(p).ok());
 
         if let (Some(uri), Some(pos)) = (uri, position) {
-            if let Some(hover) = self.get_hover_info_at(uri, &pos) {
+            if let Some(hover) = self.get_hover_info_with(uri, &pos, after_state_fault) {
                 return hover.to_json();
             }
         }
@@ -434,7 +319,9 @@ impl LspServer {
         JsonValue::Null
     }
 
-    /// Handle textDocument/references.
+    /// Handle textDocument/references: every reference to the symbol under the cursor (a
+    /// local by its binder, a constant of the file by its name), from the term information of
+    /// the info tree; its binder or declared name too when `context.includeDeclaration`.
     pub fn handle_references(&self, params: &JsonValue) -> JsonValue {
         let uri = params
             .get("textDocument")
@@ -443,59 +330,20 @@ impl LspServer {
         let position = params
             .get("position")
             .and_then(|p| Position::from_json(p).ok());
-
-        if let (Some(uri), Some(pos)) = (uri, position) {
-            if let Some(doc) = self.document_store.get_document(uri) {
-                if let Some((word, _)) = doc.word_at_position(&pos) {
-                    // ── InfoTree-backed references ────────────────────────────
-                    // Resolve the name at the cursor, then find all references
-                    // using the info tree byte-range results.
-                    if let Some(trees) = self.info_trees.get(uri) {
-                        if let Some(byte_offset) =
-                            position_to_offset(&doc.content, pos.line, pos.character)
-                        {
-                            // Determine the target Name (via find_definition on the
-                            // info tree, falling back to the word as a Name).
-                            let target_name: Name = trees
-                                .iter()
-                                .find_map(|tree| {
-                                    oxilean_elab::info_tree::find_definition(tree, byte_offset)
-                                })
-                                .unwrap_or_else(|| Name::str(&word));
-
-                            // Collect all reference byte-ranges across every tree.
-                            let byte_ranges: Vec<(usize, usize)> = trees
-                                .iter()
-                                .flat_map(|tree| {
-                                    oxilean_elab::info_tree::find_references(tree, &target_name)
-                                })
-                                .collect();
-
-                            if !byte_ranges.is_empty() {
-                                let locations: Vec<JsonValue> = byte_ranges
-                                    .iter()
-                                    .map(|(start, end)| {
-                                        let start_pos = offset_to_position(&doc.content, *start);
-                                        let end_pos = offset_to_position(&doc.content, *end);
-                                        let r = Range {
-                                            start: start_pos,
-                                            end: end_pos,
-                                        };
-                                        Location::new(uri, r).to_json()
-                                    })
-                                    .collect();
-                                return JsonValue::Array(locations);
-                            }
-                        }
-                    }
-
-                    // Fall back to token-level reference finding
-                    let locations = find_references_in_document(uri, &doc.content, &word);
-                    return JsonValue::Array(locations.iter().map(|l| l.to_json()).collect());
-                }
-            }
+        let include_declaration = params
+            .get("context")
+            .and_then(|c| c.get("includeDeclaration"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        match (uri, position) {
+            (Some(uri), Some(pos)) => JsonValue::Array(
+                self.references_at(uri, &pos, include_declaration)
+                    .iter()
+                    .map(|l| l.to_json())
+                    .collect(),
+            ),
+            _ => JsonValue::Array(Vec::new()),
         }
-        JsonValue::Array(Vec::new())
     }
 
     /// Handle textDocument/codeAction.
@@ -514,14 +362,47 @@ impl LspServer {
         JsonValue::Array(Vec::new())
     }
 
-    /// Validate a document and return diagnostics.
-    pub fn validate_document(&self, uri: &str) -> Vec<super::lsp_types::Diagnostic> {
-        if let Some(doc) = self.document_store.get_document(uri) {
-            let analysis = analyze_document(uri, &doc.content, &self.env);
-            analysis.diagnostics
-        } else {
-            Vec::new()
+    /// The diagnostics of document `uri` (elaborating it first when its text changed): exactly
+    /// the diagnostics of the frontend's [`oxilean_elab::frontend::FileElab`] (parse,
+    /// elaboration, tactic, kernel errors; the warnings of admitted proofs) at their ranges. No
+    /// second lexer pass adds anything: the old token-level lexer does not know characters the
+    /// parser reads (`·`, `⟨`, subscripts), so its errors were false. When there are more than
+    /// [`LspConfig::max_diagnostics`], the first `max - 1` are kept and the last item says how
+    /// many were left out.
+    pub fn validate_document(&mut self, uri: &str) -> Vec<super::lsp_types::Diagnostic> {
+        self.validate_document_with(uri, false)
+    }
+
+    /// [`LspServer::validate_document`]; with `legacy_lexer_pass` (a planted fault of the gate
+    /// tests) the errors of the old lexer pass are added as before step GK-B12.
+    pub(crate) fn validate_document_with(
+        &mut self,
+        uri: &str,
+        legacy_lexer_pass: bool,
+    ) -> Vec<super::lsp_types::Diagnostic> {
+        if self.ensure_elaborated(uri).is_none() {
+            return Vec::new();
         }
+        let mut diagnostics = self
+            .elaborations
+            .get(uri)
+            .map(|s| lsp_diagnostics(s.file()))
+            .unwrap_or_default();
+        if legacy_lexer_pass {
+            if let Some(doc) = self.document_store.get_document(uri) {
+                let lexical = analyze_document(uri, &doc.content, &self.env).diagnostics;
+                for d in lexical {
+                    let covered = diagnostics
+                        .iter()
+                        .any(|f| range_holds(&f.range, &d.range.start));
+                    if !covered {
+                        diagnostics.push(d);
+                    }
+                }
+            }
+        }
+        cap_diagnostics(&mut diagnostics, self.config.max_diagnostics);
+        diagnostics
     }
 
     /// Get completions at a position.
@@ -531,12 +412,9 @@ impl LspServer {
         // Get the document and try to determine context
         let prefix = if let Some(doc) = self.document_store.get_document(uri) {
             if let Some(line) = doc.get_line(pos.line) {
-                let col = (pos.character as usize).min(line.len());
+                let col = line_byte(line, pos.character);
                 // Walk backwards to find the prefix
-                let mut start = col;
-                while start > 0 && is_ident_char(line.as_bytes()[start - 1]) {
-                    start -= 1;
-                }
+                let start = name_start(line, col);
                 line[start..col].to_string()
             } else {
                 String::new()
@@ -627,123 +505,17 @@ impl LspServer {
         items
     }
 
-    /// Get hover information at a position.
-    pub fn get_hover_info_at(&self, uri: &str, pos: &Position) -> Option<Hover> {
-        let doc = self.document_store.get_document(uri)?;
-        let (word, range) = doc.word_at_position(pos)?;
-
-        // ── InfoTree-backed hover (richest source of type info) ──────────────
-        if let Some(trees) = self.info_trees.get(uri) {
-            if let Some(byte_offset) = position_to_offset(&doc.content, pos.line, pos.character) {
-                for tree in trees {
-                    if let Some(hi) = oxilean_elab::info_tree::hover_info(tree, byte_offset) {
-                        let md = hi.to_markdown();
-                        if !md.trim().is_empty() {
-                            return Some(Hover::new(MarkupContent::markdown(md), Some(range)));
-                        }
-                    }
-                }
-            }
-        }
-
-        // Check if it's a keyword
-        let keyword_info = get_keyword_hover(&word);
-        if let Some(info) = keyword_info {
-            return Some(Hover::new(MarkupContent::markdown(info), Some(range)));
-        }
-
-        // Check environment (kernel-level declarations)
-        let name = Name::str(&word);
-        if let Some(ci) = self.env.find(&name) {
-            let ty_str = format!("{:?}", ci.ty());
-            let kind = if ci.is_inductive() {
-                "inductive"
-            } else if ci.is_constructor() {
-                "constructor"
-            } else if ci.is_axiom() {
-                "axiom"
-            } else {
-                "definition"
-            };
-            let md = format!("```lean\n{} {} : {}\n```", kind, word, ty_str);
-            return Some(Hover::new(MarkupContent::markdown(md), Some(range)));
-        }
-
-        // Try elaboration-backed hover (real type information from the elaborator)
-        if let Some(decl_infos) = self.doc_elaborations.get(uri) {
-            if let Some((_, ty)) = decl_infos.iter().find(|(n, _)| n == &word) {
-                let md = format!("```lean\n{} : {}\n```", word, ty);
-                return Some(Hover::new(MarkupContent::markdown(md), Some(range)));
-            }
-        }
-
-        // Fall back to token-level analysis
-        let analysis = analyze_document(uri, &doc.content, &self.env);
-        for def in &analysis.definitions {
-            if def.name == word {
-                let kind_str = match def.kind {
-                    SymbolKind::Function => "def",
-                    SymbolKind::Method => "theorem",
-                    SymbolKind::Constant => "axiom",
-                    SymbolKind::Enum => "inductive",
-                    SymbolKind::Struct => "structure",
-                    SymbolKind::Class => "class",
-                    _ => "declaration",
-                };
-                let md = format!("```lean\n{} {}\n```", kind_str, word);
-                return Some(Hover::new(MarkupContent::markdown(md), Some(range)));
-            }
-        }
-
-        None
-    }
-
-    /// Find the definition location of a name.
-    pub fn find_definition(&self, uri: &str, pos: &Position) -> Option<Location> {
-        let doc = self.document_store.get_document(uri)?;
-        let (word, _) = doc.word_at_position(pos)?;
-
-        // ── InfoTree-backed go-to-definition ─────────────────────────────────
-        // Resolve the kernel Name via the info tree, then locate it in analysis.
-        let resolved_name: Option<Name> = self.info_trees.get(uri).and_then(|trees| {
-            let byte_offset = position_to_offset(&doc.content, pos.line, pos.character)?;
-            trees
-                .iter()
-                .find_map(|tree| oxilean_elab::info_tree::find_definition(tree, byte_offset))
-        });
-
-        // Determine which name string to search for in analysis.definitions.
-        let search_word: String = if let Some(ref kname) = resolved_name {
-            format!("{}", kname)
-        } else {
-            word.clone()
-        };
-
-        // Search in the current document's analysis
-        let analysis = analyze_document(uri, &doc.content, &self.env);
-        for def in &analysis.definitions {
-            if def.name == search_word || def.name == word {
-                return Some(Location::new(uri, def.range.clone()));
-            }
-        }
-
-        None
-    }
-
     /// Get signature help at a position.
     fn get_signature_help(&self, uri: &str, pos: &Position) -> Option<SignatureHelp> {
         let doc = self.document_store.get_document(uri)?;
         let line = doc.get_line(pos.line)?;
-        let col = (pos.character as usize).min(line.len());
+        let col = line_byte(line, pos.character);
 
         // Walk backwards to find function name before '('
         let before = &line[..col];
         let paren_pos = before.rfind('(')?;
         let name_end = paren_pos;
-        let mut name_start = name_end;
-        while name_start > 0 && is_ident_char(before.as_bytes()[name_start - 1]) {
-            name_start -= 1;
-        }
+        let name_start = name_start(before, name_end);
         if name_start == name_end {
             return None;
         }
@@ -835,5 +607,70 @@ impl LspServer {
 impl Default for LspServer {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod cap_tests {
+    use super::super::lsp_types::{Diagnostic, DiagnosticSeverity};
+    use super::*;
+
+    fn diags(n: u32) -> Vec<Diagnostic> {
+        (0..n)
+            .map(|i| {
+                Diagnostic::new(
+                    Range::new(Position::new(i, 2), Position::new(i, 5)),
+                    DiagnosticSeverity::Error,
+                    format!("d{i}"),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn at_or_below_the_cap_nothing_changes() {
+        for n in [0, 1, 99, 100] {
+            let mut d = diags(n);
+            cap_diagnostics(&mut d, 100);
+            assert_eq!(d.len() as u32, n);
+            assert!(d.iter().all(|x| x.message.starts_with('d')));
+        }
+    }
+
+    #[test]
+    fn above_the_cap_the_first_max_minus_one_stay_and_a_note_names_the_rest() {
+        let mut d = diags(250);
+        cap_diagnostics(&mut d, 100);
+        assert_eq!(d.len(), 100);
+        let kept: Vec<&str> = d[..99].iter().map(|x| x.message.as_str()).collect();
+        let want: Vec<String> = (0..99).map(|i| format!("d{i}")).collect();
+        assert_eq!(kept, want.iter().map(String::as_str).collect::<Vec<_>>());
+        let note = &d[99];
+        assert_eq!(
+            note.message,
+            "151 more diagnostic(s) of this file are not shown (oxilean.maxDiagnostics = 100)"
+        );
+        assert_eq!(note.severity, DiagnosticSeverity::Information);
+        assert_eq!(note.source.as_deref(), Some("oxilean"));
+        // At the start of the first diagnostic left out, empty.
+        assert_eq!(
+            note.range,
+            Range::new(Position::new(99, 2), Position::new(99, 2))
+        );
+    }
+
+    #[test]
+    fn a_cap_of_zero_counts_as_one() {
+        let mut d = diags(3);
+        cap_diagnostics(&mut d, 0);
+        assert_eq!(d.len(), 1);
+        assert_eq!(
+            d[0].message,
+            "3 more diagnostic(s) of this file are not shown (oxilean.maxDiagnostics = 1)"
+        );
+        let mut d = diags(2);
+        cap_diagnostics(&mut d, 1);
+        assert_eq!(d.len(), 1);
+        assert!(d[0].message.starts_with("2 more"));
     }
 }

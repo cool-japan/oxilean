@@ -187,6 +187,14 @@ impl LintEngine {
             Decl::ClassDecl { name, .. } => {
                 ctx.register_name(name);
             }
+            Decl::ClassAbbrev { name, .. } => {
+                ctx.register_name(name);
+            }
+            Decl::Alias { names, .. } => {
+                for name in names.introduced() {
+                    ctx.register_name(name);
+                }
+            }
             Decl::Import { path } => {
                 ctx.register_import(path.clone(), SourceRange::from_span(&decl.span));
             }

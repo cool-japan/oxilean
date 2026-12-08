@@ -33,6 +33,19 @@ pub fn build_node_from_pattern(pat: &Pattern, rhs: Expr, fallback: DecisionNode)
             default: Some(Box::new(fallback)),
         },
         Pattern::Or(p1, _p2) => build_node_from_pattern(&p1.value, rhs, fallback),
+        Pattern::Tuple(_) => match pat.desugar_tuple() {
+            Some(desugared) => build_node_from_pattern(&desugared.value, rhs, fallback),
+            None => fallback,
+        },
+        Pattern::Typed(inner, _) => build_node_from_pattern(&inner.value, rhs, fallback),
+        Pattern::AnonCtor(_) => DecisionNode::Switch {
+            var: Name::str("_x"),
+            branches: vec![(
+                Name::str(oxilean_parse::ANON_CTOR_PATTERN_CTOR),
+                Box::new(DecisionNode::Leaf(rhs)),
+            )],
+            default: Some(Box::new(fallback)),
+        },
     }
 }
 /// Build a decision node from an elaborated pattern.
@@ -295,6 +308,17 @@ fn collect_constructors(pat: &Pattern, ctors: &mut Vec<String>) {
             collect_constructors(&p1.value, ctors);
             collect_constructors(&p2.value, ctors);
         }
+        Pattern::Tuple(_) => {
+            if let Some(desugared) = pat.desugar_tuple() {
+                collect_constructors(&desugared.value, ctors);
+            }
+        }
+        Pattern::AnonCtor(sub_pats) => {
+            for sp in sub_pats {
+                collect_constructors(&sp.value, ctors);
+            }
+        }
+        Pattern::Typed(inner, _) => collect_constructors(&inner.value, ctors),
         Pattern::Wild | Pattern::Var(_) | Pattern::Lit(_) => {}
     }
 }
@@ -314,6 +338,17 @@ fn collect_ctor_names(pat: &Pattern, names: &mut Vec<Name>) {
             collect_ctor_names(&p1.value, names);
             collect_ctor_names(&p2.value, names);
         }
+        Pattern::Tuple(_) => {
+            if let Some(desugared) = pat.desugar_tuple() {
+                collect_ctor_names(&desugared.value, names);
+            }
+        }
+        Pattern::AnonCtor(sub_pats) => {
+            for sp in sub_pats {
+                collect_ctor_names(&sp.value, names);
+            }
+        }
+        Pattern::Typed(inner, _) => collect_ctor_names(&inner.value, names),
         Pattern::Wild | Pattern::Var(_) | Pattern::Lit(_) => {}
     }
 }
@@ -410,8 +445,27 @@ fn elaborate_pattern_inner(
                 all_bindings,
             ))
         }
+        Pattern::Tuple(_) => match pat.desugar_tuple() {
+            Some(desugared) => elaborate_pattern_inner(&desugared.value, expected_ty, next_fvar),
+            None => Err("malformed tuple pattern".to_string()),
+        },
+        // The ascription cannot be checked here (no surface-type elaboration
+        // in pattern elaboration), and dropping it would accept the pattern
+        // against any type.
+        Pattern::Typed(_, _) => Err(TYPED_PATTERN_UNSUPPORTED.to_string()),
+        Pattern::AnonCtor(_) => Err(ANON_CTOR_PATTERN_UNSUPPORTED.to_string()),
     }
 }
+/// Why an anonymous constructor pattern is not elaborated: its constructor
+/// is the single constructor of the expected type, which pattern
+/// elaboration does not resolve.
+const ANON_CTOR_PATTERN_UNSUPPORTED: &str =
+    "anonymous constructor pattern `\u{27e8}...\u{27e9}` is not supported: its constructor depends on the expected type";
+/// Why a type-ascribed pattern `(p : T)` is not elaborated by pattern
+/// elaboration (destructuring `let` / `have` and pattern binders of `fun`
+/// handle the ascription themselves).
+const TYPED_PATTERN_UNSUPPORTED: &str =
+    "type-ascribed pattern `(p : T)` is not supported in a match: the ascription cannot be checked here";
 /// Convert a parse literal to a kernel literal.
 fn convert_literal(lit: &oxilean_parse::Literal) -> oxilean_kernel::Literal {
     match lit {
@@ -478,6 +532,10 @@ fn is_irrefutable_pattern(pat: &Pattern) -> bool {
             is_irrefutable_pattern(&p1.value) || is_irrefutable_pattern(&p2.value)
         }
         Pattern::Ctor(_, _) | Pattern::Lit(_) => false,
+        Pattern::Tuple(sub) | Pattern::AnonCtor(sub) => {
+            sub.iter().all(|p| is_irrefutable_pattern(&p.value))
+        }
+        Pattern::Typed(inner, _) => is_irrefutable_pattern(&inner.value),
     }
 }
 /// Get all constructors for a type from the environment.
@@ -549,6 +607,14 @@ pub fn surface_to_placeholder(surf: &SurfaceExpr) -> Expr {
             Node::new(surface_to_placeholder(&base.value)),
         ),
         SurfaceExpr::Hole => Expr::Sort(Level::succ(Level::zero())),
+        // a notation converts as its expansion; one without a usable
+        // expansion falls back to the placeholder like the other complex forms
+        // (this conversion is a placeholder by contract; the elaborator
+        // proper, `elaborate_notation`, reports the expansion error)
+        SurfaceExpr::Notation(n) => match n.expand() {
+            Ok(e) => surface_to_placeholder(&e.value),
+            Err(_) => Expr::Sort(Level::succ(Level::zero())),
+        },
         _ => Expr::Sort(Level::succ(Level::zero())),
     }
 }
@@ -561,6 +627,10 @@ fn count_pattern_vars(pat: &Pattern) -> usize {
         Pattern::Ctor(_, sub) => sub.iter().map(|p| count_pattern_vars(&p.value)).sum(),
         Pattern::Lit(_) => 0,
         Pattern::Or(a, b) => count_pattern_vars(&a.value) + count_pattern_vars(&b.value),
+        Pattern::Tuple(sub) | Pattern::AnonCtor(sub) => {
+            sub.iter().map(|p| count_pattern_vars(&p.value)).sum()
+        }
+        Pattern::Typed(inner, _) => count_pattern_vars(&inner.value),
     }
 }
 /// Check if two elaborated patterns are structurally equal.
@@ -688,6 +758,32 @@ mod tests {
     }
     fn mk_lit_pat(n: u64) -> Located<Pattern> {
         Located::new(Pattern::Lit(oxilean_parse::Literal::Nat(n)), mk_span())
+    }
+    /// A notation node converts as its expansion (`a ∈ s` is
+    /// `Membership.mem s a`), not as the placeholder.
+    #[test]
+    fn surface_to_placeholder_expands_notation() {
+        let tokens = oxilean_parse::Lexer::new("a \u{2208} s").tokenize();
+        let parsed = match oxilean_parse::Parser::new(tokens).parse_expr() {
+            Ok(e) => e,
+            Err(e) => panic!("parse failed: {e}"),
+        };
+        assert!(matches!(parsed.value, SurfaceExpr::Notation(_)));
+        // the dotted head is a projection chain, as the lexer reads
+        // `Membership.mem` today
+        let head = Expr::Proj(
+            Name::str("mem"),
+            0,
+            Node::new(Expr::Const(Name::str("Membership"), Vec::new())),
+        );
+        let expected = Expr::App(
+            Node::new(Expr::App(
+                Node::new(head),
+                Node::new(Expr::Const(Name::str("s"), Vec::new())),
+            )),
+            Node::new(Expr::Const(Name::str("a"), Vec::new())),
+        );
+        assert_eq!(surface_to_placeholder(&parsed.value), expected);
     }
     fn mk_or_pat(a: Located<Pattern>, b: Located<Pattern>) -> Located<Pattern> {
         Located::new(Pattern::Or(Box::new(a), Box::new(b)), mk_span())
@@ -1260,6 +1356,12 @@ pub fn elab_pattern_with_counter(
             all.extend(bb);
             Ok((ElabPattern::Or(Box::new(ea), Box::new(eb)), all))
         }
+        Pattern::Tuple(_) => match pat.desugar_tuple() {
+            Some(desugared) => elab_pattern_with_counter(&desugared.value, ty, counter),
+            None => Err("malformed tuple pattern".to_string()),
+        },
+        Pattern::Typed(_, _) => Err(TYPED_PATTERN_UNSUPPORTED.to_string()),
+        Pattern::AnonCtor(_) => Err(ANON_CTOR_PATTERN_UNSUPPORTED.to_string()),
     }
 }
 /// Convert a surface literal to a kernel literal (internal helper variant).
@@ -1779,6 +1881,18 @@ mod extended_tests {
         )];
         let lits = collect_literals(&patterns);
         assert_eq!(lits.len(), 2);
+    }
+    #[test]
+    fn test_typed_pattern_is_reported() {
+        let pat = Pattern::Typed(
+            Box::new(Located::new(Pattern::Var("x".to_string()), mk_span())),
+            Box::new(Located::new(SurfaceExpr::Var("Nat".to_string()), mk_span())),
+        );
+        let mut counter = 0u64;
+        let ty = Expr::Sort(Level::succ(Level::zero()));
+        let err = elab_pattern_with_counter(&pat, &ty, &mut counter)
+            .expect_err("a typed pattern is reported");
+        assert!(err.contains("type-ascribed pattern"), "{err}");
     }
     #[test]
     fn test_elab_pattern_with_counter_or() {

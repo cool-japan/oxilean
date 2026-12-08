@@ -14,7 +14,7 @@ via `oxilean-build`.
 |---|---|
 | `oxilake new <name>` | Scaffold a new project with `oxilake.toml` + `Main.lean` |
 | `oxilake build` | Resolve dependencies and build the project |
-| `oxilake check` | Build without emitting code (type-check only) |
+| `oxilake check` | Build without emitting code (type-check only; every file goes through the elaboration frontend in the prelude environment and the first parse, elaboration or type error is reported; a tactic proof the kernel did not check, or a use of one from an earlier file, fails it too ("Unverified proof"), while the user's own `sorry` alone passes, as in Lean) |
 | `oxilake test` | Build and report per-declaration check status |
 | `oxilake run` | Build then execute `Main` |
 | `oxilake fmt` | Format all source files (`--check` reports without writing) |
@@ -49,7 +49,7 @@ tested independently, respecting the inter-package dependency graph.
 
 ```toml
 [dependencies]
-oxilake = "0.1.6"
+oxilake = "0.1.7"
 ```
 
 - License: Apache-2.0

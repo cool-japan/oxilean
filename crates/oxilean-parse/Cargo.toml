@@ -21,6 +21,8 @@ path = "src/lib.rs"
 oxilean-kernel = { workspace = true }
 
 [dev-dependencies]
+oxilean-syntax = { workspace = true }
+serde_json = { workspace = true }
 
 [features]
 default = []

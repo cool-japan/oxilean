@@ -457,47 +457,6 @@ pub enum LookaheadResult {
     NoMatch,
     Ambiguous,
 }
-/// A registry of operator fixities.
-#[allow(dead_code)]
-#[allow(missing_docs)]
-pub struct FixityRegistry {
-    entries: std::collections::HashMap<String, Fixity>,
-}
-impl FixityRegistry {
-    #[allow(dead_code)]
-    #[allow(missing_docs)]
-    pub fn new() -> Self {
-        let mut reg = Self {
-            entries: std::collections::HashMap::new(),
-        };
-        reg.add("+", Fixity::InfixLeft(65));
-        reg.add("-", Fixity::InfixLeft(65));
-        reg.add("*", Fixity::InfixLeft(70));
-        reg.add("/", Fixity::InfixLeft(70));
-        reg.add("^", Fixity::InfixRight(75));
-        reg.add("=", Fixity::InfixNone(50));
-        reg.add("<", Fixity::InfixNone(50));
-        reg.add(">", Fixity::InfixNone(50));
-        reg.add("&&", Fixity::InfixRight(35));
-        reg.add("||", Fixity::InfixRight(30));
-        reg
-    }
-    #[allow(dead_code)]
-    #[allow(missing_docs)]
-    pub fn add(&mut self, op: impl Into<String>, fixity: Fixity) {
-        self.entries.insert(op.into(), fixity);
-    }
-    #[allow(dead_code)]
-    #[allow(missing_docs)]
-    pub fn lookup(&self, op: &str) -> Option<&Fixity> {
-        self.entries.get(op)
-    }
-    #[allow(dead_code)]
-    #[allow(missing_docs)]
-    pub fn count(&self) -> usize {
-        self.entries.len()
-    }
-}
 /// A parser recovery decision.
 #[allow(dead_code)]
 #[allow(missing_docs)]
@@ -903,43 +862,6 @@ impl ExpectedSet {
                 format!("expected {} or {}", rest.join(", "), last)
             }
         }
-    }
-}
-/// Operator fixity information.
-#[allow(dead_code)]
-#[allow(missing_docs)]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Fixity {
-    InfixLeft(u8),
-    InfixRight(u8),
-    InfixNone(u8),
-    Prefix(u8),
-    Postfix(u8),
-}
-impl Fixity {
-    #[allow(dead_code)]
-    #[allow(missing_docs)]
-    pub fn precedence(&self) -> u8 {
-        match self {
-            Fixity::InfixLeft(p)
-            | Fixity::InfixRight(p)
-            | Fixity::InfixNone(p)
-            | Fixity::Prefix(p)
-            | Fixity::Postfix(p) => *p,
-        }
-    }
-    #[allow(dead_code)]
-    #[allow(missing_docs)]
-    pub fn is_infix(&self) -> bool {
-        matches!(
-            self,
-            Fixity::InfixLeft(_) | Fixity::InfixRight(_) | Fixity::InfixNone(_)
-        )
-    }
-    #[allow(dead_code)]
-    #[allow(missing_docs)]
-    pub fn is_right_assoc(&self) -> bool {
-        matches!(self, Fixity::InfixRight(_))
     }
 }
 /// A multi-file parse session that tracks per-file results and statistics.

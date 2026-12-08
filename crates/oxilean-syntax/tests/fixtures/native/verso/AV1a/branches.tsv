@@ -1,0 +1,135 @@
+label	where	what
+AT-ok	Lean/DocString/Parser.lean:34	atomicFn': p succeeded (`| other => other`): state as it is (reached through callers: the prime of the name cannot be written in a case)
+AT-err-reset-pos	Lean/DocString/Parser.lean:32-33	atomicFn': p failed: the position is reset to iniPos, the message is kept
+AT-err-stack-shrink	Lean/DocString/Parser.lean:32-33	atomicFn': p failed after pushing syntax (a node, a missing): the stack is shrunk to iniSz
+AT-err-recovered-reset-unreachable	Lean/DocString/Parser.lean:32-33	UNREACHABLE (by call-site analysis and a 2,709-input fuzz of roleFn, see README; not a proof): atomicFn' resets recoveredErrors to iniErrs when p fails; every p of the 40 call sites either has no recovery inside it or turns its failures into recoveries (success), so no p fails after recording a recovered error
+AT-err-pending	Lean/DocString/Parser.lean:28-33	atomicFn': the state has an error before the call: iniSz counts the stack at entry, the error resets position, stack and recovered errors
+ALA-err-restore	Lean/DocString/Parser.lean:40-41	atLeastAux: p failed without consuming and n == 0: s.restore iniSz iniPos, the error is dropped
+ALA-err-keep-n-pos	Lean/DocString/Parser.lean:41	atLeastAux: p failed without consuming but n > 0: the error state as it is
+ALA-err-keep-consumed	Lean/DocString/Parser.lean:41	atLeastAux: p failed after consuming input: the error state as it is
+ALA-nonconsume	Lean/DocString/Parser.lean:42-43	atLeastAux: p succeeded without consuming: error "invalid 'atLeast' parser combinator application, parser did not consume anything"
+ALA-multi-node	Lean/DocString/Parser.lean:44-45	atLeastAux: p pushed more than one element: they are collected into a null node, per iteration
+ALA-single	Lean/DocString/Parser.lean:44-45	atLeastAux: p pushed one element or none: no node
+ALA-n-saturates	Lean/DocString/Parser.lean:46	atLeastAux: n - 1 on Nat saturates at 0: with n == 0 the loop goes on until p fails
+ALF-node-ok	Lean/DocString/Parser.lean:48-51	atLeastFn: the result is wrapped in a null node over iniSz
+ALF-node-err	Lean/DocString/Parser.lean:48-51	atLeastFn: on error the null node is built as well (mkNode over the stack with the missing)
+SK-skip	Lean/DocString/Parser.lean:56	skipFn: the state as it is
+ES-take	Lean/DocString/Parser.lean:58	eatSpaces = takeWhileFn (· == ' '): only the space character, nothing pushed
+REP-zero	Lean/DocString/Parser.lean:61	repFn 0 p = skipFn: p is never run
+REP-succ	Lean/DocString/Parser.lean:62	repFn (n+1) p = p >> repFn n p: p n times, the stack gets one element per run
+REP-fail-first	Lean/DocString/Parser.lean:62	repFn: the first run of p fails: andthenFn stops at once
+REP-fail-later	Lean/DocString/Parser.lean:62	repFn: a later run of p fails: the error of that run, earlier pushes stay on the stack
+EXP-eoi	Lean/DocString/Parser.lean:79	expectFn: at the end of the input: mkEOIError [expected] ("unexpected end of input; expected x")
+EXP-ok	Lean/DocString/Parser.lean:80	expectFn: the predicate holds: the character is consumed (s.next'), nothing pushed
+EXP-mismatch	Lean/DocString/Parser.lean:81	expectFn: the predicate fails: mkUnexpectedError "unexpected <describeChar>" [expected] at the unchanged position
+DC-newline	Lean/DocString/Parser.lean:69	describeChar: a newline is described as "newline"
+DC-tab	Lean/DocString/Parser.lean:70	describeChar: a tab is described as "tab"
+DC-quoted	Lean/DocString/Parser.lean:71	describeChar: any other character is quoted: 'x'
+IRN-false	Lean/DocString/Parser.lean:130	isRefNameChar: [ ] ^ \ newline tab are not name characters
+IRN-true	Lean/DocString/Parser.lean:131	isRefNameChar: any other character is one (space, a CR, NUL, a multi-byte character included)
+ECH-ok	Lean/DocString/Parser.lean:88-89	expectChFn: the character is read as a token (rawFn): an atom pushed, no trailing whitespace when trailingWs is false
+ECH-trailing	Lean/DocString/Parser.lean:88-89	expectChFn: with trailingWs the whitespace (and comments) after the character is its trailing
+ECH-ws-error	Lean/DocString/Parser.lean:88-89	expectChFn: the trailing whitespace scan fails (a tab, a lone CR, an unterminated comment)
+ECH-mismatch	Lean/DocString/Parser.lean:88-89	expectChFn: another character: the error "unexpected …" with expected 'c' (message quoted with the character)
+ECH-eoi	Lean/DocString/Parser.lean:88-89	expectChFn: at the end of the input
+EF-ok	Lean/DocString/Parser.lean:101	expectedFn: p succeeded: the state as it is
+EF-at-start	Lean/DocString/Parser.lean:99-100	expectedFn: p failed at the position where it started: the error is replaced by `expected msg` only
+EF-after-consume	Lean/DocString/Parser.lean:101	expectedFn: p failed after consuming input: the error is unchanged
+EF-reset-pos	Lean/DocString/Parser.lean:99-100	expectedFn: p failed after consuming but its error position was reset (atomic): the error counts as "at the start"
+EF-pending	Lean/DocString/Parser.lean:97-100	expectedFn: the state has a pending error and p does not move: s.hasError holds at once, the error is replaced
+AMA-n0	Lean/DocString/Parser.lean:107	atMostAux: n == 0: notFollowedByFn p msg (succeeds, position unchanged, when p fails; else the error msg at the start)
+AMA-err-restore	Lean/DocString/Parser.lean:109-110	atMostAux: p failed without consuming: s.restore iniSz iniPos, the error is dropped
+AMA-err-keep-consumed	Lean/DocString/Parser.lean:110	atMostAux: p failed after consuming: the error state as it is
+AMA-nonconsume	Lean/DocString/Parser.lean:111-113	atMostAux: p succeeded without consuming: error "invalid 'atMost' parser combinator application, parser did not consume anything"
+AMA-multi-node	Lean/DocString/Parser.lean:114-115	atMostAux: p pushed more than one element: collected into a null node per iteration
+AMA-single	Lean/DocString/Parser.lean:114-115	atMostAux: p pushed one element or none: no node
+AMA-too-many	Lean/DocString/Parser.lean:107	atMostAux: n reached while p still matches: the notFollowedBy error with msg at the position after n runs
+AMF-node	Lean/DocString/Parser.lean:118-121	atMostFn: the result is wrapped in a null node over iniSz (also on error)
+SE-eoi	Lean/DocString/Parser.lean:138	satisfyEscFn: at the end of the input: mkEOIError (no expected list)
+SE-escape	Lean/DocString/Parser.lean:139-143	satisfyEscFn: a backslash and the character after it are consumed, whatever the predicate says
+SE-escape-eoi	Lean/DocString/Parser.lean:142	satisfyEscFn: a backslash at the end of the input: the backslash is consumed, then mkEOIError at the end
+SE-ok	Lean/DocString/Parser.lean:144	satisfyEscFn: the predicate holds: one character consumed
+SE-fail	Lean/DocString/Parser.lean:145	satisfyEscFn: the predicate fails: mkUnexpectedError errorMsg, position unchanged
+TU-eoi	Lean/DocString/Parser.lean:149	takeUntilEscFn: at the end of the input: the state as it is (success)
+TU-escape-eoi	Lean/DocString/Parser.lean:153	takeUntilEscFn: a backslash at the end of the input: mkEOIError after consuming the backslash
+TU-escape	Lean/DocString/Parser.lean:150-154	takeUntilEscFn: backslash plus the next character consumed, the loop goes on
+TU-stop	Lean/DocString/Parser.lean:155	takeUntilEscFn: the predicate holds: stop before the character, success
+TU-step	Lean/DocString/Parser.lean:156	takeUntilEscFn: the predicate fails: the character is consumed and the loop goes on
+IG-ok	Lean/DocString/Parser.lean:161-164	ignoreFn: p succeeded: whatever p pushed is dropped (shrinkStack iniSz)
+IG-err	Lean/DocString/Parser.lean:161-164	ignoreFn: p failed: the stack is shrunk as well (the missing of the error is dropped), the error stays
+IG-nothing	Lean/DocString/Parser.lean:161-164	ignoreFn: p pushed nothing: the stack is unchanged
+IG-below	Lean/DocString/Parser.lean:161-164	ignoreFn: elements below iniSz stay
+WF-ws-error	Lean/DocString/Parser.lean:231-232	wsFallback: ws failed: the state as it is (no extension)
+WF-no-move	Lean/DocString/Parser.lean:232	wsFallback: ws consumed nothing: the state as it is
+WF-extend	Lean/DocString/Parser.lean:233	wsFallback: the consumed input extends the trailing whitespace of the most recent token above base (extendTrailingAbove, the flag is dropped)
+WF-pending	Lean/DocString/Parser.lean:231-232	wsFallback: the state has an error before the call: ws may consume, then `s.hasError` returns the state (moved) without extension
+ETA-top	Lean/DocString/Parser.lean:206-213	extendTrailingAbove: the top element holds a token: popped, extended, pushed back, loop ends
+ETA-skip-tokenless	Lean/DocString/Parser.lean:214-219	extendTrailingAbove: the top elements hold no token: they are popped aside (saved) and restored after, in their original order
+ETA-none	Lean/DocString/Parser.lean:214-220	extendTrailingAbove: no element above base holds a token: the stack is restored unchanged and the flag is false
+ETA-base-limit	Lean/DocString/Parser.lean:206	extendTrailingAbove: elements at or below base are not looked at (a token below base is not extended)
+ETA-empty-above	Lean/DocString/Parser.lean:206	extendTrailingAbove: the stack has no element above base (size <= base): nothing is done
+ELT-node-reverse	Lean/DocString/Parser.lean:177-184	extendLastTrailing, node: the arguments are searched from the last to the first
+ELT-node-stop	Lean/DocString/Parser.lean:183	extendLastTrailing, node: the search stops after the first extension (earlier tokens untouched)
+ELT-node-none	Lean/DocString/Parser.lean:177-184	extendLastTrailing, node without a token below it: every argument is visited, flag false, node unchanged
+ELT-atom	Lean/DocString/Parser.lean:185-187	extendLastTrailing, atom with original info: the trailing becomes [trail.startPos, stopPos]; flag set
+ELT-ident	Lean/DocString/Parser.lean:188-190	extendLastTrailing, identifier with original info: same, the rest of the identifier unchanged
+ELT-other	Lean/DocString/Parser.lean:191	extendLastTrailing, any other syntax (missing; atoms and identifiers without original info): returned as it is, flag unchanged
+ELT-nonoriginal-unreachable	Lean/DocString/Parser.lean:185-191	UNREACHABLE: atoms and identifiers whose info is not `original`: every token of the Verso parser stack is made by a token function (rawFn, asTokenAux, identFn) with original info; the parser pushes only those, `.missing` and null nodes (all pushSyntax sites of the file), so only the `missing` instance of the arm is reached
+ELT-nested	Lean/DocString/Parser.lean:177-184	extendLastTrailing, nested nodes: the search recurses into the last argument that holds a token (depth > 1)
+WT-top	Lean/DocString/Parser.lean:240-241	withTrailing: only the top element of the stack is examined (base = size - 1)
+WT-top-tokenless	Lean/DocString/Parser.lean:240-241	withTrailing: the top element holds no token: the consumed whitespace is not recorded, the token below is untouched
+WT-empty-stack	Lean/DocString/Parser.lean:240-241	withTrailing: empty stack: size - 1 saturates to 0, nothing to extend
+CLE-true	Lean/DocString/Parser.lean:338-339	consumedLineEnd: the nearest token with original info has trailing ending at the position and containing a newline: true
+CLE-no-newline	Lean/DocString/Parser.lean:339	consumedLineEnd: the nearest original token has trailing without a newline: false
+CLE-stop-not-pos	Lean/DocString/Parser.lean:339	consumedLineEnd: the trailing contains a newline but ends before the position: false
+CLE-skip-tokenless	Lean/DocString/Parser.lean:335-339	consumedLineEnd: elements without original info (missing, empty nodes) are skipped, the search goes down the stack
+CLE-first-original-decides	Lean/DocString/Parser.lean:338-339	consumedLineEnd: the first original token from the top decides (a lower token with a newline is not looked at)
+CLE-empty	Lean/DocString/Parser.lean:340	consumedLineEnd: no token with original info on the stack: false
+CLE-newline-in-comment	Lean/DocString/Parser.lean:339	consumedLineEnd: any newline of the trailing counts, also one inside a comment
+ULE-skip	Lean/DocString/Parser.lean:354	unlessLineEndConsumed: the line end was consumed: p is not run
+ULE-run	Lean/DocString/Parser.lean:354	unlessLineEndConsumed: otherwise p is run
+ALE-pos0	Lean/DocString/Parser.lean:320	afterLineEnd: position 0: false (s.pos > 0 fails)
+ALE-prev-newline	Lean/DocString/Parser.lean:320	afterLineEnd: the character before the position is a newline: true
+ALE-prev-other	Lean/DocString/Parser.lean:320	afterLineEnd: the character before the position is not a newline: false
+ALE-prev-multibyte	Lean/DocString/Parser.lean:320	afterLineEnd: c.prev goes back over a multi-byte character
+ALE-prev-cr	Lean/DocString/Parser.lean:320	afterLineEnd: an isolated CR before the position is not a newline
+CLT-after-line-end	Lean/DocString/Parser.lean:328	codeLineTailWs: after a line end the indentation up to col is eaten (eatIndent col)
+CLT-else	Lean/DocString/Parser.lean:328	codeLineTailWs: not after a line end: nothing is eaten
+ANL-after-line-end	Lean/DocString/Parser.lean:348	atNewLine: afterLineEnd is true
+ANL-consumed	Lean/DocString/Parser.lean:348	atNewLine: afterLineEnd is false but consumedLineEnd is true
+ANL-neither	Lean/DocString/Parser.lean:348	atNewLine: both false
+GSL-error	Lean/DocString/Parser.lean:998	guardSameLine: at a new line: mkError "argument on the same line"
+GSL-ok	Lean/DocString/Parser.lean:998	guardSameLine: not at a new line: the state as it is
+NAW-new-line	Lean/DocString/Parser.lean:1008	nameArgWhitespace: at a new line: nothing is eaten
+NAW-spaces	Lean/DocString/Parser.lean:1008	nameArgWhitespace: otherwise eatSpaces
+LTW-take	Lean/DocString/Parser.lean:250	lineTailWsFn: takeWhileFn (· == ' ' || · == '\n'): spaces and newlines only, nothing pushed; tabs, CR and other whitespace stop it
+EI-col0	Lean/DocString/Parser.lean:258	eatIndent: col == 0: the loop body never runs
+EI-limit	Lean/DocString/Parser.lean:258-261	eatIndent: stops after col spaces even if more follow
+EI-nonspace	Lean/DocString/Parser.lean:262	eatIndent: stops at a character that is not a space (newline, tab, other)
+EI-eoi	Lean/DocString/Parser.lean:260	eatIndent: the end of the input ends the loop
+ONW-eoi	Lean/DocString/Parser.lean:360	optNlWs: at the end of the input: the state as it is
+ONW-nl	Lean/DocString/Parser.lean:361	optNlWs: a newline is consumed and blanks run after it (default skipFn)
+ONW-other	Lean/DocString/Parser.lean:362	optNlWs: any other character: nothing consumed, blanks not run
+ONW-blanks-error	Lean/DocString/Parser.lean:361	optNlWs: blanks fails after the newline: its error is the result, the newline stays consumed
+DEW-set	Lean/DocString/Parser.lean:368-370	docEndWs: pos < endPos and everything from pos to endPos is whitespace (Char.isWhitespace: space, tab, CR, newline): the position moves to endPos
+DEW-pos-end	Lean/DocString/Parser.lean:368	docEndWs: pos is at endPos (or beyond): the state as it is
+DEW-nonws	Lean/DocString/Parser.lean:369	docEndWs: a non-whitespace character before endPos: the state as it is
+DEW-text-after-end	Lean/DocString/Parser.lean:369	docEndWs: text after endPos is not looked at
+ATA-ok	Lean/DocString/Parser.lean:374-383	asTokenAux: trailing succeeded: an atom [startPos, pos) with trailing [pos, newPos) and leading empty at startPos is pushed
+ATA-trailing-error	Lean/DocString/Parser.lean:380-382	asTokenAux: trailing failed: the atom is pushed after the error state, with empty trailing at stopPos; the error stays
+ATA-start-after-pos	Lean/DocString/Parser.lean:376	asTokenAux: startPos greater than the position: String.extract gives an empty value
+ATA-pending	Lean/DocString/Parser.lean:380-382	asTokenAux: the state has an error before the call: the trailing is treated as failed (empty trailing at stopPos)
+ATF-error	Lean/DocString/Parser.lean:393	asTokenFn: p failed: the state as it is, no token
+ATF-ok	Lean/DocString/Parser.lean:394	asTokenFn: p succeeded: what p pushed is dropped (shrinkStack iniSz) and the token pushed
+ATF-trailing	Lean/DocString/Parser.lean:394	asTokenFn: the trailing parser runs after p (default skipFn)
+ATF-empty	Lean/DocString/Parser.lean:390-394	asTokenFn: p consumed nothing: an atom with an empty value
+END-atend	Lean/DocString/Parser.lean:79	readers with a moved end position: c.atEnd uses endPos, so text after endPos is not read by expectFn, satisfyEscFn, takeUntilEscFn, eatSpaces (but c.get and Substring reads see it)
+CB-bad-top	Lean/DocString/Parser.lean:293	codeBoundarySpacesToWs: the stack top is not a versoCode node over a null node: error "internal error: expected inline code content on stack top, got …" with the syntax printed
+CB-no-boundary	Lean/DocString/Parser.lean:278	codeBoundarySpacesToWs: the text of the lines has no boundary spaces (does not start and end with a space, or is only spaces): the state as it is
+CB-not-original	Lean/DocString/Parser.lean:279-280	codeBoundarySpacesToWs: the boundary check passes but a line is not a versoCodeLine over one original atom: error "internal error: expected code lines with original source info" (reached with a node of another kind among the lines; the text only counts versoCodeLine literals)
+CB-no-start-unreachable	Lean/DocString/Parser.lean:284-285	UNREACHABLE: `lines[0]?.bind lineStart` is none: the boundary check needs a non-empty text, so a first line exists, and every line passed `originalLine`, which is the shape `lineStart` matches
+CB-not-extended	Lean/DocString/Parser.lean:290-292	codeBoundarySpacesToWs: no token below the content: error "internal error: expected a token below the inline code content"
+CB-ok-single	Lean/DocString/Parser.lean:283-291	codeBoundarySpacesToWs: one line: both edits (dropFirst and dropLast) on it, the token below gets its trailing extended to start + 1
+CB-ok-multi	Lean/DocString/Parser.lean:283-291	codeBoundarySpacesToWs: several lines: only the first loses its first space, only the last its last space
+CB-base-top-only	Lean/DocString/Parser.lean:289-290	codeBoundarySpacesToWs: after popping the content, base = size - 1: only the element directly below is examined; a token deeper down is not extended (error)
+CB-empty-stack	Lean/DocString/Parser.lean:273	codeBoundarySpacesToWs: empty stack: s.stxStack.back is the default syntax (missing): the error with that text

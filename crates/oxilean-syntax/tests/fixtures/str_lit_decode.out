@@ -1,0 +1,102 @@
+D d01 225c753030343122 some:41
+D d02 225c7530343122 none
+D d03 225c757b34317d22 none
+D d04 225c78343122 some:41
+D d05 225c783422 none
+D d06 225c7422 some:09
+D d07 225c6e22 some:0a
+D d08 225c7222 some:0d
+D d09 225c5c22 some:5c
+D d10 225c2222 some:22
+D d11 225c2722 some:27
+D d12 22615c0a2020206222 some:6162
+D d13 22615c09206222 some:6162
+D d14 22615c0ac2a06222 some:61c2a062
+D d15 225c7122 none
+D d16 22616263 none
+D d17 7223226122622223 some:612262
+D d18 72227822 some:78
+D d19 61626322 some:6263
+D d20  none
+D d21 225c753030653922 some:c3a9
+D d22 225c754438303022 some:00
+D d23 225c22 none
+D d24 22c3a9e2869222 some:c3a9e28692
+D d25 225c75303034315c78343222 some:4142
+D d26 22612262 some:61
+D d27 72232322612223 some:
+D d28 225c78376622 some:7f
+D d29 225c553030343122 none
+D d30 225c753030453922 some:c3a9
+D d31 22615c0a22 some:61
+D d32 225c0a none
+D d33 72 some:
+D d34 22c3a9 none
+N n01 30 some:0
+N n02 37 some:7
+N n03 315f303030 some:1000
+N n04 30783146 some:31
+N n05 30583166 some:31
+N n06 3062313031 some:5
+N n07 3042315f31 some:3
+N n08 306f3137 some:15
+N n09 304f37 some:7
+N n10 303132 some:12
+N n11 307a none
+N n12  none
+N n13 3138343436373434303733373039353531363136 some:18446744073709551616
+N n14 30785f31 some:1
+N n15 5f31 none
+N n16 315f5f32 some:12
+N n17 3078 some:0
+N n18 306232 none
+N n19 3030 some:0
+N n20 e0a5a7 none
+N n21 30784646464646464646464646464646464646464646 some:1208925819614629174706175
+N n22 315f some:1
+N n23 305f31 none
+N n24 306f38 none
+S s01 312e356533 some:15,false,2
+S s02 31652d32 some:1,true,2
+S s03 31322e3334 some:1234,true,2
+S s04 312e some:1,true,0
+S s05 3165 none
+S s06 31452b32 some:1,false,2
+S s07 302e35 some:5,true,1
+S s08 315f302e305f3165315f30 some:1001,false,8
+S s09 322e35652d31 some:25,true,2
+S s10 31652b some:1,false,0
+S s11  none
+S s12 6131 none
+S s13 313030652d33 some:100,true,3
+S s14 312e322e33 none
+C c01 276127 some:97
+C c02 275c6e27 some:10
+C c03 275c753030343127 some:65
+C c04 275c78343127 some:65
+C c05 275c7127 none
+C c06 27c3a927 some:233
+C c07 275c2727 some:39
+C c08 275c5c27 some:92
+P p01 225c75303034315c7834325c745c5c5c225c2722 ok str:4142095c2227
+P p02 22615c0a20202020206222 ok str:6162
+P p03 225c757b34317d22 error <input>:1:3: invalid hexadecimal numeral
+P p04 225c7122 error <input>:1:2: invalid escape sequence
+P p05 22615c096222 error <input>:1:3: invalid escape sequence
+P p06 225c7530343122 error <input>:1:6: invalid hexadecimal numeral
+P p07 7223226122622223 ok str:612262
+P p08 22615c0a0a206222 error <input>:2:0: unexpected additional newline in string gap
+P p09 275c757b34317d27 error <input>:1:3: invalid hexadecimal numeral
+P p10 275c753030343127 ok char:65
+P p11 225c783422 error <input>:1:4: invalid hexadecimal numeral
+P p12 7365745f6f7074696f6e2074726163652e70726f66696c65722e6f757470757420225c757b34317d22 error <input>:1:36: invalid hexadecimal numeral
+P p13 22615c0ac2a06222 ok str:61c2a062
+P p14 225c553030343122 error <input>:1:2: invalid escape sequence
+O trace.profiler.output str 414209
+O trace.profiler.output str 6364
+O trace.profiler.output str 45
+O trace.profiler.output str 6364
+O maxRecDepth nat 1000
+O maxRecDepth nat 16
+O maxRecDepth nat 18446744073709551616
+O maxRecDepth nat 3

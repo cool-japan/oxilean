@@ -1,0 +1,31 @@
+# oxilean-tui golden scene_dropped_edge_labels 80x12
+                          ╭ a ──╮  ╭ b ──╮  ╭ c ──╮  ╭ d ──╮
+                          │     │  │     │  │     │  │     │
+                          ╰──┬──╯  ╰──┬──╯  ╰──┬──╯  ╰──┬──╯
+                             │        │        │        │
+                             ╰─╮ ╭────╯        │        │
+                               │ │ ╭───────────╯        │
+                               │ │ │ ╭──────────────────╯
+         argument 1 of the call│ │ │ │argument 4 of the call
+                   ╭ f a b c d ┴─┴─┴─┴─╮
+                   │                   │
+                   ╰───────────────────╯
+2 edge labels not shown: no free cell beside their lines
+# styles
+..........................aabaaaa..aabaaaa..aabaaaa..aabaaaa
+..........................abbbbba..abbbbba..abbbbba..abbbbba
+..........................aaaaaaa..aaaaaaa..aaaaaaa..aaaaaaa
+.............................c........c........c........c
+.............................ccc.cccccc........c........c
+...............................c.c.ccccccccccccc........c
+...............................c.c.c.cccccccccccccccccccc
+.........ddddddddddddddddddddddc.c.c.cdddddddddddddddddddddd
+...................aabbbbbbbbbaaaaaaaaaa
+...................abbbbbbbbbbbbbbbbbbba
+...................aaaaaaaaaaaaaaaaaaaaa
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#dcdcdc bg=Reset mods=-
+c fg=#696973 bg=Reset mods=-
+d fg=#82828c bg=Reset mods=-

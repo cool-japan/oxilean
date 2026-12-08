@@ -1,0 +1,114 @@
+# oxilean-tui golden legend_overlay 140x45
+╭ theorem fail_mid  ◐ admitted (proof failed)  · s10_fail_mid.lean ────────────────────────────────────────────────── 2/5 Semantic tableau ╮
+│                                                                                                                                          │
+│                                                       ╭ by ──────────╮                                                                   │
+│                                                       │ p q r : Prop │                                                                   │
+│                                                       │ hp : p       │                                                                   │
+│                                                       │ hq : q       │                                                                   │
+│                                                       │ hr : r       │                                                                   │
+│                                                       │ ⊢ p ∧ q ∧ r  │                                                                   │
+│                                                       ╰───────┬──────╯                                                                   │
+│╭ Legend · Semantic tableau ───────────────────────────────────────────────╮                                                              │
+││ Boxes                                                                    │                                                              │
+││   A `by` block's box shows the goal the block starts from. Every other   │                                                              │
+││     box is a node of Lean's info tree (a tactic, the `by` token, a `·`,  │                                                              │
+││     a header, a part of a tactic, a separator) and shows the goals it    │                                                              │
+││     produced (new or changed goals after it), with the hypotheses of the │                                                              │
+││     first one; or ✓ when it closed its goal.                             │                                                              │
+││   An edge joins the step that created a goal to the step that works on   │                                                              │
+││     it.                                                                  │                                                              │
+││   ┏┓  the step under the cursor (thick border)                           │                                                              │
+││   ╭╮  a failed step (its error is reported)                              │                                                              │
+││   ╭╮  unsupported tactic: a named outcome, no goals invented             │                                                              │
+││   ╭╮  done: the step and its subproof are complete                       │──────╮                                                       │
+││   ╭╮  a leaf that leaves goals open                                      │      │                                                       │
+││   ╭╮  any other step                                                     │uctor ┴───╮                                                   │
+││                                                                          │: Prop    │                                                   │
+││ Marks                                                                    │          │                                                   │
+││   ✗   error (reported)                                                   │          │                                                   │
+││   ~   failed inside first / try / repeat / any_goals (not reported)      │          │                                                   │
+││   ⊘   unsupported tactic: X                                              │left ⊢ q  │                                                   │
+││   ⚠   warning                                                            │right ⊢ r │                                                   │
+││   ✓   goal closed, the step done (no error in it)                        │─┬────────╯                                                   │
+││       goal admitted after an error / by sorry: not proved                │ │                                                            │
+││                                                                          │ ╰╮                                                           │
+││ Changes made by the step (from the server's diff)                        │  │                                                           │
+││   abc added                                                              │━━┴━━━━━━━━━━━━━━━┓                                           │
+││   abc changed                                                            │ch                ┃                                           │
+││   abc removed / closed                                                   │                  ┃                                           │
+││                                                                          │                  ┃                                           │
+││ Text                                                                     │                  ┃                                           │
+││   h   hypothesis name                                                    │cted to have type ┃                                           │
+││   ⊢ p goal / type                                                        │                  ┃                                           │
+││   tag case tag                                                           │━━━━━━━━━━━━━━━━━━┛                                           │
+│╰─────────────────────────────────────────────────────────── L / Esc close ╯                                                              │
+╰ gen 1 · 2 decls · 2 errors · 0 warnings · zoom full ────────────────────────────────────────────────────────────── 7:3 keyboard [follow] ╯
+ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓ nav │ t flip │ z zoom
+# styles
+aabbbbbbbaccccccccaadddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbba
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffaaffaaaaaaaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafgfgfgeeehhhhfafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafggeeehfffffffafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafggeeehfffffffafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafggeeehfffffffafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafeehhhhhhhhhffafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaaaaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfddddddfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfiiiiiifffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfjjjjjjfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbkkkkkkkfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfllllllfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffkfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfffffaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbeehhhhffffafffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfcccccffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffafffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfddddddfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffafffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfeeeeeefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffafffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfiiiiiifffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbmmmmfeenffafffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfoooooofffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbmmmmmfeenfafffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfjjjjjjfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbaaaaaaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfoooooofffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfkffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfkkfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfcccccccccccccccccccccccccccccccccccccccccccccccccffffffffffffffffffffffffbffkfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+abfppppppfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbqqqqqqqqqqqqqqqqqqqfffffffffffffffffffffffffffffffffffffffffffa
+abfnnnnnnfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbrrssssssssssssssssqfffffffffffffffffffffffffffffffffffffffffffa
+abfttttttfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbssssssssssssssssssqfffffffffffffffffffffffffffffffffffffffffffa
+abffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbssssssssssssssssssqfffffffffffffffffffffffffffffffffffffffffffa
+abfccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbssssssssssssssssssqfffffffffffffffffffffffffffffffffffffffffffa
+abfggggggfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbrrrrrrrrrrrrrrrrrsqfffffffffffffffffffffffffffffffffffffffffffa
+abfhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbssssssssssssssssssqfffffffffffffffffffffffffffffffffffffffffffa
+abfmmmmmmfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbqqqqqqqqqqqqqqqqqqqfffffffffffffffffffffffffffffffffffffffffffa
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbuuuuuuuuuuuuuuubffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffffffffffffffjjjjjjjjja
+fbeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbbeeeeaaabeeeeeaaabeeeeefffffffffffffffffffffffffffffffff
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#f05a5a bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#6eaffa bg=Reset mods=-
+h fg=#f5b96e bg=Reset mods=-
+i fg=#e678c8 bg=Reset mods=-
+j fg=#a57dd7 bg=Reset mods=-
+k fg=#696973 bg=Reset mods=-
+l fg=#f0c855 bg=Reset mods=-
+m fg=#be96f0 bg=Reset mods=ITALIC
+n fg=#e1be5a bg=Reset mods=-
+o fg=#ebaf3c bg=Reset mods=-
+p fg=#6ecd78 bg=Reset mods=-
+q fg=#f05a5a bg=Reset mods=BOLD
+r fg=#f05a5a bg=#323255 mods=BOLD
+s fg=#dcdcdc bg=#323255 mods=BOLD
+t fg=#e16e6e bg=Reset mods=CROSSED_OUT
+u fg=#82828c bg=Reset mods=BOLD

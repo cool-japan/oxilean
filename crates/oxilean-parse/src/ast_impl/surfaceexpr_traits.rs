@@ -78,6 +78,7 @@ impl fmt::Display for SurfaceExpr {
                 write!(f, ")")
             }
             SurfaceExpr::Return(expr) => write!(f, "(return {})", expr.value),
+            SurfaceExpr::Notation(n) => write!(f, "({})", n.render(|a| a.value.to_string())),
             SurfaceExpr::StringInterp(_parts) => write!(f, "s!\"...\""),
             SurfaceExpr::Range(lo, hi) => {
                 if let Some(lo) = lo {
@@ -89,16 +90,7 @@ impl fmt::Display for SurfaceExpr {
                 }
                 Ok(())
             }
-            SurfaceExpr::ByTactic(tactics) => {
-                write!(f, "(by")?;
-                for (i, t) in tactics.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ";")?;
-                    }
-                    write!(f, " {}", t.value)?;
-                }
-                write!(f, ")")
-            }
+            SurfaceExpr::ByTactic(block) => write!(f, "({})", block.one_line()),
             SurfaceExpr::Calc(steps) => {
                 write!(f, "(calc")?;
                 for step in steps {
@@ -110,6 +102,36 @@ impl fmt::Display for SurfaceExpr {
                 }
                 write!(f, ")")
             }
+            SurfaceExpr::CalcFrom(head, steps) => {
+                write!(f, "(calc {}", head.value)?;
+                for step in steps {
+                    write!(
+                        f,
+                        "; {} {} {} := ...",
+                        step.lhs.value, step.rel, step.rhs.value
+                    )?;
+                }
+                write!(f, ")")
+            }
+            SurfaceExpr::MultiMatch(m) => {
+                write!(f, "(match ")?;
+                for (i, s) in m.scrutinees.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{}", s.expr.value)?;
+                }
+                write!(f, " with ...)")
+            }
+            SurfaceExpr::LamAlts(alts) => write!(f, "(fun | ... ({} alternatives))", alts.len()),
+            SurfaceExpr::LetPattern(binding) => {
+                write!(
+                    f,
+                    "(let ... := {} in {})",
+                    binding.val.value, binding.body.value
+                )
+            }
+            SurfaceExpr::NestedAction(action) => write!(f, "(<- {})", action.value),
         }
     }
 }

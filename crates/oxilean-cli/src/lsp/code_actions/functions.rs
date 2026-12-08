@@ -3,6 +3,7 @@
 //! Implements `textDocument/codeAction` logic: analyzing Lean4-like source
 //! text to produce quick-fixes, refactoring suggestions, and other code actions.
 
+use crate::lsp::document::line_byte;
 use crate::lsp::{Document, JsonValue, Position, Range};
 
 use super::types::{CodeAction, CodeActionContext, CodeActionKind, CodeTextEdit, WorkspaceEdit};
@@ -192,8 +193,8 @@ pub fn suggest_extract_definition(source: &str, range: &Range) -> Option<CodeAct
     // Collect the selected text
     let selected: String = if start_line == end_line {
         let text = lines[start_line];
-        let s = range.start.character as usize;
-        let e = (range.end.character as usize).min(text.len());
+        let s = line_byte(text, range.start.character);
+        let e = line_byte(text, range.end.character);
         if s >= e {
             return None;
         }
@@ -205,11 +206,11 @@ pub fn suggest_extract_definition(source: &str, range: &Range) -> Option<CodeAct
             .enumerate()
         {
             if i == 0 {
-                let s = range.start.character as usize;
-                parts.push(&ln[s.min(ln.len())..]);
+                let s = line_byte(ln, range.start.character);
+                parts.push(&ln[s..]);
             } else if i == end_line - start_line {
-                let e = range.end.character as usize;
-                parts.push(&ln[..e.min(ln.len())]);
+                let e = line_byte(ln, range.end.character);
+                parts.push(&ln[..e]);
             } else {
                 parts.push(ln);
             }
@@ -636,35 +637,34 @@ mod lint_code_action_tests {
 // Internal helpers
 // ============================================================================
 
-/// Extract the identifier token that spans the given column in `text`.
+/// Extract the identifier that spans UTF-16 column `col` of the line `text`, by the tokenizer's
+/// identifier rule (`isIdRest`: letter-like characters such as `α`, subscripts such as `₁`).
 ///
-/// Returns `(identifier_string, start_byte, end_byte)` or `None` if the
-/// character at `col` is not an identifier character.
+/// Returns `(identifier_string, start_column, end_column)` in UTF-16 columns, or `None` if the
+/// character at `col` does not belong to an identifier.
 fn extract_ident_at(text: &str, col: usize) -> Option<(String, usize, usize)> {
-    let bytes = text.as_bytes();
-    if col >= bytes.len() {
+    use oxilean_parse::lexer::read::is_id_rest;
+    use oxilean_parse::tokens::position_map::{utf16_column_to_byte, utf16_len};
+    let at = utf16_column_to_byte(text, col);
+    let c = text[at..].chars().next()?;
+    if !is_id_rest(c) {
         return None;
     }
-    if !is_ident_byte(bytes[col]) {
-        return None;
-    }
-    // Walk backward to the start
-    let mut start = col;
-    while start > 0 && is_ident_byte(bytes[start - 1]) {
-        start -= 1;
-    }
-    // Walk forward to the end
-    let mut end = col + 1;
-    while end < bytes.len() && is_ident_byte(bytes[end]) {
-        end += 1;
-    }
-    let ident = text[start..end].to_string();
-    Some((ident, start, end))
-}
-
-/// Return whether a byte can appear in an identifier.
-fn is_ident_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'\''
+    let start = text[..at]
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| is_id_rest(*c))
+        .last()
+        .map_or(at, |(b, _)| b);
+    let end = text[at..]
+        .char_indices()
+        .find(|(_, c)| !is_id_rest(*c))
+        .map_or(text.len(), |(b, _)| at + b);
+    Some((
+        text[start..end].to_string(),
+        utf16_len(&text[..start]),
+        utf16_len(&text[..end]),
+    ))
 }
 
 /// Return whether the string looks like camelCase (has an uppercase letter
@@ -999,6 +999,18 @@ mod tests {
         let result = extract_ident_at(text, 3);
         // col 3 is a space
         assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_extract_ident_at_reads_utf16_columns_and_the_identifier_rule() {
+        // `∀` and `₁` are one UTF-16 unit each (3 bytes), `𝔸` two units (4 bytes).
+        let text = "∀ h₁Val 𝔸 xCamel₂";
+        assert_eq!(extract_ident_at(text, 3), Some(("h₁Val".to_string(), 2, 7)));
+        assert_eq!(
+            extract_ident_at(text, 11),
+            Some(("xCamel₂".to_string(), 11, 18))
+        );
+        assert_eq!(extract_ident_at(text, 1), None);
     }
 
     #[test]

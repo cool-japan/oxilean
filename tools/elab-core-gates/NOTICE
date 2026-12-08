@@ -1,0 +1,15 @@
+elab-core-gates
+Copyright 2026 COOLJAPAN OU (Team KitaSan). Apache-2.0.
+
+This directory contains code ported from Lean 4 (https://github.com/leanprover/lean4),
+Copyright (c) Microsoft Corporation and the Lean FRO, LLC, licensed under the Apache License,
+Version 2.0, at the pinned toolchain v4.37.0-rc1:
+
+- corpus/olean_reader.py: a Python reader of the `.olean` file format, ported from
+  `olean_header` and the data layout of src/library/module.cpp, the compacted object layout of
+  src/runtime/compact.cpp and src/include/lean/lean.h, `ModuleData`, `readModuleDataParts` and the
+  import order of `importModulesCore` (src/Lean/Environment.lean), and the `ConstantInfo`
+  constructor order and `*Val` structures of src/Lean/Declaration.lean.
+
+The scripts hold no data from Lean. The data they read (the library dumps, the trees, the lists)
+is kept outside the repository.

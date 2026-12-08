@@ -17,7 +17,7 @@ impl Default for WorkspaceConfig {
             root_uri: None,
             root_path: None,
             workspace_folders: Vec::new(),
-            max_diagnostics_per_file: 200,
+            max_diagnostics_per_file: crate::lsp::lsp_server::DEFAULT_MAX_DIAGNOSTICS,
             check_on_save: true,
             semantic_tokens_enabled: true,
             inlay_hints_enabled: true,

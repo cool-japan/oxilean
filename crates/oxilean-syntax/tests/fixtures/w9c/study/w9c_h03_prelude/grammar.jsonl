@@ -1,0 +1,2 @@
+{"file":"w9c_h03_prelude.lean","format":2,"import_failed":false,"lean_version":"4.37.0-rc1","mode":"full","module":"w9c_h03_prelude","rerun_reasons":[],"stats":{"commands":5,"defs":0,"errors":[{"line":7,"msg":"Unknown constant `Lean.ParserDescr`","phase":"elab"}],"parsers":0},"type":"header"}
+{"module":"w9c_h03_prelude","names":["MyBool"],"type":"namespaces"}

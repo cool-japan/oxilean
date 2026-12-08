@@ -12,41 +12,23 @@ use super::types::{
     StructureElaborator, StructureInfo, StructureStats,
 };
 
-/// Elaborate a list of field declarations into `FieldInfo` entries.
+/// Elaborate a list of field declarations into `FieldInfo` entries: one
+/// entry per name of a field group, its binders folded into its type.
+/// A default-value override without a type (`(f := v)`) needs the parent
+/// fields, so it is an error here (see `StructureElaborator`).
 #[allow(dead_code)]
 pub fn elaborate_fields(
     struct_name: &Name,
     fields: &[oxilean_parse::FieldDecl],
 ) -> Result<Vec<FieldInfo>, StructElabError> {
-    let mut result = Vec::new();
-    let mut seen_names: Vec<String> = Vec::new();
-    for (idx, field) in fields.iter().enumerate() {
-        if seen_names.contains(&field.name) {
-            return Err(StructElabError::DuplicateField(format!(
-                "duplicate field '{}' in structure '{}'",
-                field.name, struct_name
-            )));
-        }
-        seen_names.push(field.name.clone());
-        let field_ty = surface_to_placeholder_type(&field.ty.value);
-        let default_val = field
-            .default
-            .as_ref()
-            .map(|d| surface_to_placeholder_type(&d.value));
-        let field_name = Name::str(&field.name);
-        let proj_name = Name::str(format!("{}.{}", struct_name, field.name));
-        result.push(FieldInfo {
-            name: field_name,
-            ty: field_ty,
-            binder_info: BinderInfo::Default,
-            default_val,
-            proj_name,
-            idx,
-            is_inherited: false,
-            from_parent: None,
-        });
+    let (result, overrides) = super::decl_blocks::own_fields(struct_name, fields)?;
+    match overrides.first() {
+        Some((name, _)) => Err(StructElabError::Other(format!(
+            "field '{}' of '{}' has no type",
+            name, struct_name
+        ))),
+        None => Ok(result),
     }
-    Ok(result)
 }
 /// Convert a surface expression to a best-effort kernel expression.
 ///
@@ -54,7 +36,7 @@ pub fn elaborate_fields(
 /// cases that require full elaboration (e.g., dependent types, type-class
 /// resolution), falls back to a `Type` sort placeholder.
 pub(super) fn surface_to_placeholder_type(surf: &oxilean_parse::SurfaceExpr) -> Expr {
-    use oxilean_parse::{BinderKind, SortKind, SurfaceExpr as SE};
+    use oxilean_parse::{SortKind, SurfaceExpr as SE};
     match surf {
         SE::Var(name) => Expr::Const(Name::str(name), Vec::new()),
         SE::Sort(SortKind::Type) | SE::Sort(SortKind::TypeU(_)) => {
@@ -77,13 +59,7 @@ pub(super) fn surface_to_placeholder_type(surf: &oxilean_parse::SurfaceExpr) -> 
                     b.ty.as_ref()
                         .map(|t| surface_to_placeholder_type(&t.value))
                         .unwrap_or_else(|| Expr::Sort(Level::succ(Level::zero())));
-                let info = match b.info {
-                    BinderKind::Implicit | BinderKind::StrictImplicit => {
-                        oxilean_kernel::BinderInfo::Implicit
-                    }
-                    BinderKind::Instance => oxilean_kernel::BinderInfo::InstImplicit,
-                    BinderKind::Default => oxilean_kernel::BinderInfo::Default,
-                };
+                let info = super::decl_blocks::binder_info_of(&b.info);
                 Expr::Pi(info, Name::str(&b.name), Node::new(dom), Node::new(acc))
             })
         }
@@ -94,13 +70,7 @@ pub(super) fn surface_to_placeholder_type(surf: &oxilean_parse::SurfaceExpr) -> 
                     b.ty.as_ref()
                         .map(|t| surface_to_placeholder_type(&t.value))
                         .unwrap_or_else(|| Expr::Sort(Level::succ(Level::zero())));
-                let info = match b.info {
-                    BinderKind::Implicit | BinderKind::StrictImplicit => {
-                        oxilean_kernel::BinderInfo::Implicit
-                    }
-                    BinderKind::Instance => oxilean_kernel::BinderInfo::InstImplicit,
-                    BinderKind::Default => oxilean_kernel::BinderInfo::Default,
-                };
+                let info = super::decl_blocks::binder_info_of(&b.info);
                 Expr::Lam(info, Name::str(&b.name), Node::new(dom), Node::new(acc))
             })
         }
@@ -369,7 +339,7 @@ pub(super) fn inherited_field_count(info: &StructureInfo) -> usize {
 mod tests {
     use super::*;
     use crate::structure::*;
-    use oxilean_parse::{FieldDecl, Located, SortKind, Span, SurfaceExpr};
+    use oxilean_parse::{FieldDecl, Located, SortKind, Span, StructParent, SurfaceExpr};
     fn mk_span() -> Span {
         Span::new(0, 1, 1, 1)
     }
@@ -379,54 +349,65 @@ mod tests {
     fn mk_var_expr(name: &str) -> Located<SurfaceExpr> {
         Located::new(SurfaceExpr::Var(name.to_string()), mk_span())
     }
+    fn mk_parent(name: &str) -> StructParent {
+        StructParent::new(mk_var_expr(name))
+    }
     fn mk_field(name: &str, ty: Located<SurfaceExpr>) -> FieldDecl {
-        FieldDecl {
-            name: name.to_string(),
-            ty,
-            default: None,
-        }
+        FieldDecl::simple(name, ty, None)
     }
     fn mk_field_with_default(
         name: &str,
         ty: Located<SurfaceExpr>,
         default: Located<SurfaceExpr>,
     ) -> FieldDecl {
-        FieldDecl {
-            name: name.to_string(),
-            ty,
-            default: Some(default),
-        }
+        FieldDecl::simple(name, ty, Some(default))
     }
     fn mk_structure_decl(name: &str, fields: Vec<FieldDecl>) -> Decl {
         Decl::Structure {
             name: name.to_string(),
             univ_params: Vec::new(),
+            params: Vec::new(),
+            ty: None,
             extends: Vec::new(),
+            ctor: None,
             fields,
+            deriving: Vec::new(),
         }
     }
     fn mk_structure_extends(name: &str, extends: Vec<&str>, fields: Vec<FieldDecl>) -> Decl {
         Decl::Structure {
             name: name.to_string(),
             univ_params: Vec::new(),
-            extends: extends.into_iter().map(String::from).collect(),
+            params: Vec::new(),
+            ty: None,
+            extends: extends.into_iter().map(mk_parent).collect(),
+            ctor: None,
             fields,
+            deriving: Vec::new(),
         }
     }
     fn mk_class_decl(name: &str, fields: Vec<FieldDecl>) -> Decl {
         Decl::ClassDecl {
             name: name.to_string(),
             univ_params: Vec::new(),
+            params: Vec::new(),
+            ty: None,
             extends: Vec::new(),
+            ctor: None,
             fields,
+            deriving: Vec::new(),
         }
     }
     fn mk_class_extends(name: &str, extends: Vec<&str>, fields: Vec<FieldDecl>) -> Decl {
         Decl::ClassDecl {
             name: name.to_string(),
             univ_params: Vec::new(),
-            extends: extends.into_iter().map(String::from).collect(),
+            params: Vec::new(),
+            ty: None,
+            extends: extends.into_iter().map(mk_parent).collect(),
+            ctor: None,
             fields,
+            deriving: Vec::new(),
         }
     }
     #[test]
@@ -499,14 +480,66 @@ mod tests {
         let decl = Decl::Structure {
             name: "Container".to_string(),
             univ_params: vec!["u".to_string(), "v".to_string()],
+            params: Vec::new(),
+            ty: None,
             extends: Vec::new(),
+            ctor: None,
             fields: vec![mk_field("val", mk_type_expr())],
+            deriving: Vec::new(),
         };
         let info = elab
             .elaborate_structure(&decl)
             .expect("elaboration should succeed");
         assert_eq!(info.univ_params.len(), 2);
         assert_eq!(info.univ_params[0], Name::str("u"));
+    }
+    #[test]
+    fn test_elaborate_structure_keeps_strict_implicit_binders() {
+        // `⦃x : T⦄` (written `{{x : T}}`) is strict implicit in the kernel,
+        // not implicit, both as a parameter and as a field.
+        let env = Environment::new();
+        let mut elab = StructureElaborator::new(&env);
+        let mut field = mk_field("f", mk_var_expr("Nat"));
+        field.binder_kind = oxilean_parse::BinderKind::StrictImplicit;
+        let decl = Decl::Structure {
+            name: "Strict".to_string(),
+            univ_params: Vec::new(),
+            params: vec![oxilean_parse::Binder {
+                name: "n".to_string(),
+                ty: Some(Box::new(mk_var_expr("Nat"))),
+                info: oxilean_parse::BinderKind::StrictImplicit,
+            }],
+            ty: None,
+            extends: Vec::new(),
+            ctor: None,
+            fields: vec![field],
+            deriving: Vec::new(),
+        };
+        let info = elab
+            .elaborate_structure(&decl)
+            .expect("elaboration should succeed");
+        assert_eq!(info.params[0].2, BinderInfo::StrictImplicit);
+        assert_eq!(info.fields[0].binder_info, BinderInfo::StrictImplicit);
+        // A strict-implicit binder of a field (`f ⦃x : Nat⦄ : Nat`) stays
+        // strict implicit in the field's type.
+        let mut with_binder = mk_field("g", mk_var_expr("Nat"));
+        with_binder.binders = vec![oxilean_parse::Binder {
+            name: "x".to_string(),
+            ty: Some(Box::new(mk_var_expr("Nat"))),
+            info: oxilean_parse::BinderKind::StrictImplicit,
+        }];
+        let decl = mk_structure_decl("StrictField", vec![with_binder]);
+        let info = elab
+            .elaborate_structure(&decl)
+            .expect("elaboration should succeed");
+        assert!(
+            matches!(
+                info.fields[0].ty,
+                Expr::Pi(BinderInfo::StrictImplicit, _, _, _)
+            ),
+            "{:?}",
+            info.fields[0].ty
+        );
     }
     #[test]
     fn test_elaborate_structure_with_parent() {
@@ -798,8 +831,12 @@ mod tests {
         let d_decl = Decl::Structure {
             name: "B".to_string(),
             univ_params: Vec::new(),
-            extends: vec!["A".to_string()],
+            params: Vec::new(),
+            ty: None,
+            extends: vec![mk_parent("A")],
+            ctor: None,
             fields: Vec::new(),
+            deriving: Vec::new(),
         };
         let result = elab.elaborate_structure(&d_decl);
         assert!(result.is_err());
@@ -1168,6 +1205,7 @@ mod tests {
         let decl = Decl::Axiom {
             name: "foo".to_string(),
             univ_params: Vec::new(),
+            binders: vec![],
             ty: Located::new(SurfaceExpr::Sort(SortKind::Type), mk_span()),
             attrs: Vec::new(),
         };

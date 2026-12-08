@@ -1,0 +1,239 @@
+label	where	what
+SUD-skip-rest	Lean/DocString/Parser.lean:1654	skipUntilDedent: skipRestOfLine first: everything up to and including the next newline, or up to the end of the input
+SUD-skip-rest-eoi	Lean/DocString/Parser.lean:1654	skipUntilDedent: no newline before the end of the input: eoiFn succeeds, nothing more is read
+SUD-line-ok	Lean/DocString/Parser.lean:1655	skipUntilDedent: a following line that starts with a space and whose indentation is at least `indent` is skipped with its newline
+SUD-many-lines	Lean/DocString/Parser.lean:1655	skipUntilDedent: several indented lines in a row, each skipped by one iteration of manyFn
+SUD-line-dedent-fails	Lean/DocString/Parser.lean:1655	skipUntilDedent: a line with a space but a column below `indent` after its spaces: chFn ' ' consumed, checkIndent fails: manyFn reports the error (input was consumed)
+SUD-stop-no-space	Lean/DocString/Parser.lean:1655	skipUntilDedent: the next line does not start with a space: chFn fails without consuming, manyFn stops, success
+SUD-stop-blank-line	Lean/DocString/Parser.lean:1655	skipUntilDedent: a blank line (newline right after the previous one) ends the skipping
+SUD-indent-zero	Lean/DocString/Parser.lean:1655	skipUntilDedent with indent 0: checkIndent never fails (every column is at least 0)
+SUD-line-spaces-only	Lean/DocString/Parser.lean:1655	skipUntilDedent: an indented line that holds only spaces: its column after the spaces is the line's length
+SUD-line-eoi	Lean/DocString/Parser.lean:1655	skipUntilDedent: an indented line that ends with the input (skipRestOfLine at the end: eoiFn)
+RU-ok	Lean/DocString/Parser.lean:1660	recoverUnindent: p succeeds, no recovery, finish is not run
+RU-recover	Lean/DocString/Parser.lean:1660	recoverUnindent: p fails: recoverAtErrPos runs skipUntilDedent (ignored) then finish at the error position's line, error recorded as recovered
+RU-finish-fails	Lean/DocString/Parser.lean:1660	recoverUnindent: finish fails after the skip
+RU-skip-error	Lean/DocString/Parser.lean:1660	recoverUnindent: skipUntilDedent itself raises (a line below the indent after its spaces)
+RU-default-finish	Lean/DocString/Parser.lean:1658	recoverUnindent: the default finish := skipFn (reached through codeBlockFn, which passes none)
+RU-p-consumed-error	Lean/DocString/Parser.lean:1660	recoverUnindent: p fails after consuming input; the recovery starts at the position of the failure
+RU-p-eoi	Lean/DocString/Parser.lean:1660	recoverUnindent: p fails at the end of the input
+LI-node	Lean/DocString/Parser.lean:1687	listItemFn: nodeFn ListItem.item wraps the marker and the blocks
+LI-marker-indent	Lean/DocString/Parser.lean:1694	listItemFn.marker: checkIndentEq 'list item marker': the column differs from the saved position's: error 'list item marker at column N'
+LI-marker-indent-ok	Lean/DocString/Parser.lean:1694	listItemFn.marker: column equal to the saved position's (or no saved position): passes
+LI-marker-asterisk	Lean/DocString/Parser.lean:1697	listItemFn.marker, .unordered .asterisk: '*' as the marker token (listMarker node)
+LI-marker-dash	Lean/DocString/Parser.lean:1697	listItemFn.marker, .unordered .dash: '-'
+LI-marker-plus	Lean/DocString/Parser.lean:1697	listItemFn.marker, .unordered .plus: '+'
+LI-marker-numdot	Lean/DocString/Parser.lean:1696	listItemFn.marker, .ordered .numDot: digits then '.'
+LI-marker-paren	Lean/DocString/Parser.lean:1696	listItemFn.marker, .ordered .parenAfter: digits then ')'
+LI-marker-digits-long	Lean/DocString/Parser.lean:1696	listItemFn.marker, ordered: leading zeros and very long digit strings are one marker token
+LI-marker-wrong-char	Lean/DocString/Parser.lean:1696-1697	listItemFn.marker: the marker character of another style (or none): the marker fails, no input consumed (asTokenFn/chFn)
+LI-marker-digits-missing	Lean/DocString/Parser.lean:1696	listItemFn.marker, ordered: no digit at the start: takeWhile1Fn 'digits' error
+LI-marker-no-dot	Lean/DocString/Parser.lean:1696	listItemFn.marker, ordered: digits followed by something other than the style's character
+LI-lookahead-space	Lean/DocString/Parser.lean:1698	listItemFn.marker: ignoreFn (lookaheadFn (chFn ' ' <|> chFn '\n')) with a space after the marker
+LI-lookahead-newline	Lean/DocString/Parser.lean:1698	listItemFn.marker: a newline after the marker
+LI-lookahead-fail	Lean/DocString/Parser.lean:1698	listItemFn.marker: anything else after the marker (a letter, a tab, a CR): error, and afterMarker's atomicFn' restores the position
+LI-lookahead-eoi	Lean/DocString/Parser.lean:1698	listItemFn.marker: the marker is the last character of the input: lookahead fails at the end
+LI-after-marker-atomic	Lean/DocString/Parser.lean:1691	afterMarker: atomicFn' marker: a failing marker leaves the position and the stack as they were
+LI-trailing-spaces	Lean/DocString/Parser.lean:1691	listItemFn: the marker's trailing whitespace is lineTailWsFn: spaces, also several
+LI-trailing-newlines	Lean/DocString/Parser.lean:1691	listItemFn: lineTailWsFn also takes newlines and the indentation after blank lines
+LI-contents	Lean/DocString/Parser.lean:1691	listItemFn: blocksFn ctxt for the contents, with the position after the marker saved (withPositionHere in afterMarker)
+LI-contents-empty	Lean/DocString/Parser.lean:1691	listItemFn: no contents at all (marker, then only whitespace or the end of the input)
+LI-contents-multi-block	Lean/DocString/Parser.lean:1691	listItemFn: several blocks in one item (blank line and indentation)
+LI-contents-continuation	Lean/DocString/Parser.lean:1691	listItemFn: a paragraph that continues on a line indented to the content column, and one that is not
+LI-contents-below-saved	Lean/DocString/Parser.lean:1691	listItemFn: contents on a line indented less than the saved position (blocks stop, checkIndentGe in blockFn)
+LI-nested	Lean/DocString/Parser.lean:1691	listItemFn: a list inside an item (nested listItemFn with its own saved position)
+LI-block-in-item	Lean/DocString/Parser.lean:1691	listItemFn: other block kinds in an item (quote, code block, directive, header, description list)
+DI-node	Lean/DocString/Parser.lean:1705	descItemFn: nodeFn DescItem.item and withCurrentStackSize base (the stack size at the start)
+DI-colon-indent	Lean/DocString/Parser.lean:1714	descItemFn.colon: checkIndentEq 'description list item': column differs from the saved position's: error 'description list item at column N'
+DI-colon-indent-ok	Lean/DocString/Parser.lean:1714	descItemFn.colon: column equal or no saved position
+DI-colon-token	Lean/DocString/Parser.lean:1715	descItemFn.colon: ':' read as a token with no trailing whitespace of its own
+DI-colon-wrong-char	Lean/DocString/Parser.lean:1715	descItemFn.colon: another character than ':' (chFn error, expected ':')
+DI-colon-eoi	Lean/DocString/Parser.lean:1715	descItemFn.colon: end of the input at the colon
+DI-colon-lookahead-fail	Lean/DocString/Parser.lean:1715	descItemFn.colon: ignoreFn (lookaheadFn (chFn ' ')): not a space after the colon (letter, newline, tab, end of input): error, atomicFn' restores the position
+DI-colon-lookahead-ok	Lean/DocString/Parser.lean:1715	descItemFn.colon: a space after the colon
+DI-spaces	Lean/DocString/Parser.lean:1707	descItemFn: the colon's trailing whitespace is eatSpaces: spaces only (not newlines)
+DI-term-text	Lean/DocString/Parser.lean:1708	descItemFn: the term is textLineFn with baseColumn from the context and recordTrailing := true
+DI-term-inlines	Lean/DocString/Parser.lean:1708	descItemFn: the term holds inline elements (emphasis, code, links)
+DI-term-multi-line	Lean/DocString/Parser.lean:1708	descItemFn: the term continues on following lines (a line that is not a block opener)
+DI-term-fails	Lean/DocString/Parser.lean:1708	descItemFn: textLineFn fails (nothing after the colon, an unclosed delimiter, a block opener on the next line)
+DI-term-empty	Lean/DocString/Parser.lean:1708	descItemFn: the colon and its space are the last thing in the input or the line
+DI-wsfallback-first	Lean/DocString/Parser.lean:1709	descItemFn: wsFallback lineTailWsFn base after the term
+DI-body	Lean/DocString/Parser.lean:1710	descItemFn: the body: blocks1Fn ctxt after checkIndentGe 'description body'
+DI-body-indent-fails	Lean/DocString/Parser.lean:1710	descItemFn: the body's first line is indented less than the saved position: 'description body with indentation at least N', recoverSkip
+DI-body-missing	Lean/DocString/Parser.lean:1710	descItemFn: no body at all (the term is followed by the end of the input or by another item): recoverSkip records an error and pushes <missing>
+DI-body-multi-block	Lean/DocString/Parser.lean:1710	descItemFn: a body of several blocks
+DI-body-recover-skip	Lean/DocString/Parser.lean:1710	descItemFn: the body fails after consuming: recoverSkip skips the rest and the error is recovered
+DI-wsfallback-second	Lean/DocString/Parser.lean:1711	descItemFn: wsFallback lineTailWsFn base after the body
+DI-body-block-kinds	Lean/DocString/Parser.lean:1710	descItemFn: other block kinds in a body (list, quote, code, directive)
+BQ-node	Lean/DocString/Parser.lean:1721	blockquoteFn: nodeFn Block.blockquote with withCurrentStackSize base
+BQ-marker	Lean/DocString/Parser.lean:1722	blockquoteFn: '>' read atomically as the marker
+BQ-marker-missing	Lean/DocString/Parser.lean:1722	blockquoteFn: not '>' at the start (any other character): atomicFn' marker fails
+BQ-marker-eoi	Lean/DocString/Parser.lean:1722	blockquoteFn: end of the input at the marker
+BQ-spaces	Lean/DocString/Parser.lean:1722	blockquoteFn: the marker's trailing whitespace is eatSpaces (spaces, not newlines)
+BQ-contents	Lean/DocString/Parser.lean:1722	blockquoteFn: blocksFn with topLevel := false, the position after the marker saved
+BQ-contents-empty	Lean/DocString/Parser.lean:1722	blockquoteFn: no contents (marker alone, marker and newline, marker and spaces, end of input)
+BQ-contents-lines	Lean/DocString/Parser.lean:1722	blockquoteFn: several lines each with its own '>' (continuation of a paragraph or new block)
+BQ-contents-lazy	Lean/DocString/Parser.lean:1722	blockquoteFn: a continuation line without '>' (lazy paragraph continuation or end of the quote)
+BQ-nested	Lean/DocString/Parser.lean:1722	blockquoteFn: a quote inside a quote
+BQ-block-kinds	Lean/DocString/Parser.lean:1722	blockquoteFn: other blocks inside a quote (list, code, directive, header, description list)
+BQ-trailing-fallback	Lean/DocString/Parser.lean:1725	blockquoteFn: wsFallback (unlessLineEndConsumed (eatSpaces >> optNlWs (blockTrailingWs ctxt))) base after the contents
+BQ-trailing-consumed	Lean/DocString/Parser.lean:1725	blockquoteFn: unlessLineEndConsumed: the last token already consumed its line end: the fallback does nothing
+BQ-trailing-record	Lean/DocString/Parser.lean:1725	blockquoteFn: blockTrailingWs with recordTrailing := true: blank lines after the newline are consumed
+BQ-trailing-norecord	Lean/DocString/Parser.lean:1725	blockquoteFn: blockTrailingWs with recordTrailing := false: skipFn
+BQ-trailing-newline-optional	Lean/DocString/Parser.lean:1725	blockquoteFn: optNlWs: no newline at the current position (end of the input or other character)
+UL-node	Lean/DocString/Parser.lean:1729	unorderedListFn: nodeFn Block.ul
+UL-lookahead-fail	Lean/DocString/Parser.lean:1730	unorderedListFn: lookaheadUnorderedListMarker fails (no marker, no space after it, text before the marker on the line, column below the saved position)
+UL-asterisk	Lean/DocString/Parser.lean:1730	unorderedListFn: type .asterisk
+UL-dash	Lean/DocString/Parser.lean:1730	unorderedListFn: type .dash
+UL-plus	Lean/DocString/Parser.lean:1730	unorderedListFn: type .plus
+UL-one-item	Lean/DocString/Parser.lean:1731	unorderedListFn: many1Fn with one item
+UL-many-items	Lean/DocString/Parser.lean:1731	unorderedListFn: many1Fn with several aligned items
+UL-type-switch	Lean/DocString/Parser.lean:1731	unorderedListFn: an item with another marker character ends the list (the item's marker fails)
+UL-misaligned	Lean/DocString/Parser.lean:1731	unorderedListFn: an item at another column than the first: checkIndentEq fails, the list ends
+UL-item-fails-after-consuming	Lean/DocString/Parser.lean:1731	unorderedListFn: an item that fails after consuming input (many1Fn reports the error)
+UL-saved-position	Lean/DocString/Parser.lean:1731	unorderedListFn: withPositionHere: the first marker's position is the column every marker lines up with
+UL-topLevel-false	Lean/DocString/Parser.lean:1731	unorderedListFn: the items' context has topLevel := false
+UL-indent-start	Lean/DocString/Parser.lean:1730	unorderedListFn: the list starts after spaces or after other block openers on its line (onlyBlockOpeners)
+UL-only-block-openers-fail	Lean/DocString/Parser.lean:1730	unorderedListFn: text before the marker on its line: onlyBlockOpeners fails
+OL-node	Lean/DocString/Parser.lean:1735	orderedListFn: nodeFn Block.ol
+OL-lookahead-fail	Lean/DocString/Parser.lean:1736	orderedListFn: lookaheadOrderedListMarker fails (no digits, wrong character after the digits, no space, text before)
+OL-numdot	Lean/DocString/Parser.lean:1736	orderedListFn: type .numDot
+OL-paren	Lean/DocString/Parser.lean:1736	orderedListFn: type .parenAfter
+OL-one-item	Lean/DocString/Parser.lean:1737	orderedListFn: many1Fn with one item
+OL-many-items	Lean/DocString/Parser.lean:1737	orderedListFn: several items (numbers are not validated)
+OL-type-switch	Lean/DocString/Parser.lean:1737	orderedListFn: an item with the other style ends the list
+OL-misaligned	Lean/DocString/Parser.lean:1737	orderedListFn: an item at another column ends the list
+OL-item-fails-after-consuming	Lean/DocString/Parser.lean:1737	orderedListFn: an item that fails after consuming input
+OL-number-forms	Lean/DocString/Parser.lean:1736	orderedListFn: leading zeros, long numbers, numbers of different width (columns of the following lines)
+OL-saved-position	Lean/DocString/Parser.lean:1737	orderedListFn: withPositionHere: the first marker's column is the alignment
+OL-only-block-openers-fail	Lean/DocString/Parser.lean:1736	orderedListFn: text before the marker on its line
+DL-node	Lean/DocString/Parser.lean:1741	definitionListFn: nodeFn Block.dl
+DL-atomic-fail	Lean/DocString/Parser.lean:1742	definitionListFn: atomicFn' (onlyBlockOpeners >> lookahead ': ') fails: text before the colon on the line, no colon, colon without space, end of input
+DL-ok	Lean/DocString/Parser.lean:1742-1743	definitionListFn: one item
+DL-many-items	Lean/DocString/Parser.lean:1743	definitionListFn: several aligned items
+DL-misaligned	Lean/DocString/Parser.lean:1743	definitionListFn: an item at another column ends the list
+DL-item-fails-after-consuming	Lean/DocString/Parser.lean:1743	definitionListFn: an item that fails after consuming input
+DL-saved-position	Lean/DocString/Parser.lean:1743	definitionListFn: withPositionHere: the first colon's column
+DL-after-block-openers	Lean/DocString/Parser.lean:1742	definitionListFn: the colon after spaces or other block openers on its line (onlyBlockOpeners)
+DL-topLevel-false	Lean/DocString/Parser.lean:1743	definitionListFn: the items' context has topLevel := false
+CB-node	Lean/DocString/Parser.lean:1814	codeBlockFn: nodeFn Block.codeblock with withCurrentStackSize base
+CB-col	Lean/DocString/Parser.lean:1817	codeBlockFn: withCurrentColumn col: the fence's column (0 and above 0) is the indentation that lines treat as whitespace
+CB-position	Lean/DocString/Parser.lean:1819	codeBlockFn: withPositionHere: the fence's position is the saved position for the column checks
+CB-opener	Lean/DocString/Parser.lean:1820-1822	codeBlockFn: atomicFn' (nodeFn codeBlockFence (asTokenFn (atLeastFn 3 (skipChFn '`')) ...)): three backticks
+CB-opener-many	Lean/DocString/Parser.lean:1821	codeBlockFn: more than three backticks (4 to 12), one token
+CB-opener-fewer	Lean/DocString/Parser.lean:1821	codeBlockFn: fewer than three backticks (0, 1, 2): atLeastFn error, atomicFn' restores
+CB-opener-eoi	Lean/DocString/Parser.lean:1821	codeBlockFn: end of the input inside the fence
+CB-opener-trailing-spaces	Lean/DocString/Parser.lean:1822	codeBlockFn: takeWhileFn (· == ' ') after the fence: spaces are the fence's trailing whitespace
+CB-opener-newline-indent	Lean/DocString/Parser.lean:1822	codeBlockFn: optNlWs (eatIndent col) after the spaces: a newline and then up to col spaces of indentation
+CB-opener-no-newline	Lean/DocString/Parser.lean:1822	codeBlockFn: no newline after the fence's spaces (a name or text follows)
+CB-withfence-internal-unreachable	Lean/DocString/Parser.lean:1838	UNREACHABLE: withFence's error 'internal error: expected a code block fence': the stack top is always the node of the atomicFn' (nodeFn ... ) just before it, a node with one atom with original source info
+CB-recover-unindent	Lean/DocString/Parser.lean:1825	codeBlockFn: recoverUnindent col around the header and the lines
+CB-name-none	Lean/DocString/Parser.lean:1826	codeBlockFn: optionalFn (nameAndArgsFn ...) with no name: nothing read, an empty node pushed
+CB-name	Lean/DocString/Parser.lean:1826	codeBlockFn: a name after the fence (identifier forms)
+CB-name-args	Lean/DocString/Parser.lean:1826	codeBlockFn: a name and arguments (positional, named, flags) with the tail argEndWs >> optNlWs (eatIndent col)
+CB-name-tail-newline	Lean/DocString/Parser.lean:1826	codeBlockFn: the name's tail consumes the newline and the indentation up to col
+CB-name-error	Lean/DocString/Parser.lean:1826	codeBlockFn: nameAndArgsFn fails after consuming and the error is not recovered inside the argument (an unterminated identifier escape, a string with a newline, an argument value that is missing at a newline): the whole recoverUnindent body fails, recoverAtErrPos skips and records the error
+CB-args-recovered	Lean/DocString/Parser.lean:1826	codeBlockFn: an argument error that argFn recovers itself (missing flag name, unclosed parenthesis): nameAndArgsFn succeeds with <missing> parts, the header goes on
+CB-name-error-eoi	Lean/DocString/Parser.lean:1826	codeBlockFn: the header fails at the end of the input
+CB-after-args-consumed	Lean/DocString/Parser.lean:1827	codeBlockFn: unlessLineEndConsumed: the header's last token took the newline: the line-end fallback is skipped
+CB-after-args-newline	Lean/DocString/Parser.lean:1827-1829	codeBlockFn: the header's last token did not take the newline (text follows the arguments): recoverEolAtErrPos (newlineOrUnexpected ...) then eatIndent col; a successful newlineOrUnexpected needs a header that stops at a newline the tail did not consume, which the tail argEndWs >> optNlWs does not allow after a name
+CB-after-args-junk	Lean/DocString/Parser.lean:1827-1829	codeBlockFn: other text after the arguments: the error 'unexpected ... expected positional argument, named argument, flag, or newline' is recovered to the end of the line
+CB-after-args-eoi	Lean/DocString/Parser.lean:1827	codeBlockFn: the header ends with the end of the input
+CB-lines-none	Lean/DocString/Parser.lean:1830	codeBlockFn: manyFn of no lines (empty code block)
+CB-line-blank	Lean/DocString/Parser.lean:1840-1842	codeBlockFn.blankCodeLine: a line of spaces and a newline, atomic
+CB-line-code	Lean/DocString/Parser.lean:1844-1850	codeBlockFn.codeFrom: an ordinary code line (all characters to the newline, then the newline; indentation up to col is trailing whitespace)
+CB-line-deeper-indent	Lean/DocString/Parser.lean:1846,1850	codeBlockFn.codeFrom: a line indented more than col: the extra spaces are code
+CB-line-dedent-ends	Lean/DocString/Parser.lean:1846	codeBlockFn.codeFrom: checkIndentGe 'code block contents' fails (line indented less than the fence): the lines end and the closer reports
+CB-line-fence-shorter	Lean/DocString/Parser.lean:1847	codeBlockFn.codeFrom: a line of fewer backticks than the fence width is code
+CB-line-fence-equal-ends	Lean/DocString/Parser.lean:1847	codeBlockFn.codeFrom: notFollowedByFn (atLeastFn width ...) 'ending fence': a line that starts with width backticks ends the lines
+CB-line-fence-longer	Lean/DocString/Parser.lean:1847,1859-1860	codeBlockFn: a longer line of backticks: ends the lines, then the closer reports 'extra `'
+CB-line-bol-fails	Lean/DocString/Parser.lean:1845	codeBlockFn.codeFrom: bol ctxt fails (a line start the docstring does not allow a block to open at)
+CB-line-no-newline-eoi	Lean/DocString/Parser.lean:1849	codeBlockFn.codeFrom: the last line has no newline: satisfyFn newline fails at the end of the input after consuming
+CB-line-unicode	Lean/DocString/Parser.lean:1849	codeBlockFn.codeFrom: multi-byte characters in code lines
+CB-line-cr	Lean/DocString/Parser.lean:1849	codeBlockFn.codeFrom: an isolated carriage return is a code character; CRLF is normalized to LF by mkInputContext
+CB-line-tabs	Lean/DocString/Parser.lean:1849	codeBlockFn.codeFrom: tabs are code characters
+CB-unterminated	Lean/DocString/Parser.lean:1831	codeBlockFn: unterminatedDelimiterAtEnd: end of the input after the lines: error 'unterminated code block opened on line N' with the fence as the unexpected token, <missing> pushed
+CB-close-ok	Lean/DocString/Parser.lean:1852-1862	codeBlockFn.closeFence: the closer at the fence's column: fence.length backticks
+CB-close-trailing-spaces	Lean/DocString/Parser.lean:1861	codeBlockFn.closeFence: spaces after the closer are its trailing whitespace
+CB-close-lineend-eoi	Lean/DocString/Parser.lean:1861	codeBlockFn.closeFence: ignoreFn lineEnd at the end of the input
+CB-close-trailing-text	Lean/DocString/Parser.lean:1861	codeBlockFn.closeFence: text after the closer: lineEnd error 'newline'
+CB-close-extra-backtick	Lean/DocString/Parser.lean:1860	codeBlockFn.closeFence: notFollowedByFn (skipChFn '`') 'extra `': more backticks than the fence
+CB-close-fewer-backticks	Lean/DocString/Parser.lean:1859	codeBlockFn.closeFence: fewer backticks than the fence: repFn fails, atomicFn' restores
+CB-close-bol-fails	Lean/DocString/Parser.lean:1854	codeBlockFn.closeFence: bol ctxt fails: error 'beginning of line at LINE:COL'
+CB-close-spaces-before	Lean/DocString/Parser.lean:1857	codeBlockFn.closeFence: spaces before the closer (takeWhileFn) at the saved column
+CB-close-indent-fails	Lean/DocString/Parser.lean:1858	codeBlockFn.closeFence: checkIndentEq at another column: error "closing '```' for the code block opened on line N at column C"
+CB-close-trailing-record	Lean/DocString/Parser.lean:1862	codeBlockFn.closeFence: blockTrailingWs with recordTrailing := true: blank lines and next indentation are the closer's trailing whitespace
+CB-close-trailing-norecord	Lean/DocString/Parser.lean:1862	codeBlockFn.closeFence: recordTrailing := false: skipFn
+CB-fence-width	Lean/DocString/Parser.lean:1824	codeBlockFn: fenceWidth is the fence's length (a 4-backtick fence holds 3-backtick lines)
+CB-col-above-zero	Lean/DocString/Parser.lean:1817,1822,1826,1846,1850,1857	codeBlockFn: the fence at a column above 0 (indentation up to col is whitespace, deeper is code, shallower ends)
+DV-node	Lean/DocString/Parser.lean:1866	directiveFn: nodeFn Block.directive with withCurrentStackSize base
+DV-opener	Lean/DocString/Parser.lean:1868-1869	directiveFn: atomicFn' (nodeFn directiveDelimiter (asTokenFn (atLeastFn 3 (skipChFn ':')))): three colons
+DV-opener-many	Lean/DocString/Parser.lean:1869	directiveFn: more than three colons (4 to 12), one token
+DV-opener-fewer	Lean/DocString/Parser.lean:1869	directiveFn: fewer than three colons (0, 1, 2): atLeastFn error, atomicFn' restores
+DV-opener-eoi	Lean/DocString/Parser.lean:1869	directiveFn: end of the input inside the delimiter
+DV-guard-none	Lean/DocString/Parser.lean:1870,1912-1915	guardOpenerSize: maxDirective = none: skipFn
+DV-guard-ok	Lean/DocString/Parser.lean:1913-1914	guardOpenerSize: opener size below maxDirective: skipFn
+DV-guard-equal	Lean/DocString/Parser.lean:1914	guardOpenerSize: opener size equal to maxDirective: error 'Too many ':'s here' (reported by mkError, atomicFn' restores the position)
+DV-guard-greater	Lean/DocString/Parser.lean:1914	guardOpenerSize: opener size above maxDirective
+DV-opener-spaces	Lean/DocString/Parser.lean:1871	directiveFn: withTrailing eatSpaces after the delimiter: spaces become the delimiter's trailing whitespace
+DV-name	Lean/DocString/Parser.lean:1872-1873	directiveFn: the name read by nameAndArgsFn with the tail argEndWs >> optNlWs lineTailWsFn
+DV-name-missing	Lean/DocString/Parser.lean:1872	directiveFn: no name after the delimiter: recoverEolWithAtErrPos pushes #[<missing>, null node], error recovered to the end of the line
+DV-args	Lean/DocString/Parser.lean:1873	directiveFn: arguments (positional, named, flags) after the name
+DV-args-error	Lean/DocString/Parser.lean:1872-1873	directiveFn: nameAndArgsFn fails after consuming input and the error is not recovered inside the argument: recoverEolWithAtErrPos skips to the end of the line and pushes <missing> and an empty list
+DV-args-recovered	Lean/DocString/Parser.lean:1873	directiveFn: an argument error that argFn recovers itself: the name and the partial arguments are kept
+DV-tail-newline	Lean/DocString/Parser.lean:1873	directiveFn: the tail's optNlWs lineTailWsFn takes the newline and blank lines after the last argument
+DV-after-args-consumed	Lean/DocString/Parser.lean:1874	directiveFn: unlessLineEndConsumed: the last token already took the line end
+DV-after-args-newline	Lean/DocString/Parser.lean:1874-1876	directiveFn: ignoreFn (newlineOrUnexpected ...) with wsFallback: the newline after the header
+DV-after-args-junk	Lean/DocString/Parser.lean:1874-1876	directiveFn: text after the arguments that is no argument: 'unexpected ... expected positional argument, named argument, flag, or newline'
+DV-opener-atomic-fail	Lean/DocString/Parser.lean:1868	directiveFn: the opener part fails after the delimiter (guard error): the whole atomicFn' restores the position and the stack
+DV-wsfallback	Lean/DocString/Parser.lean:1877	directiveFn: wsFallback lineTailWsFn base after the opener
+DV-withdelimiter-at-2	Lean/DocString/Parser.lean:1879,1906-1910	directiveFn: withDelimiterAt 2: the delimiter atom under the name and the arguments gives the position and the text
+DV-withdelimiter-not-colons	Lean/DocString/Parser.lean:1889-1893	withDelimiter (through guardOpenerSize): the atom at the given depth is not made of ':' only: mkError 'Internal error - index 0 wasn't the directive delimiter - it was the atom ...' (a stack a case builds; directiveFn itself never produces it)
+DV-withdelimiter-missing	Lean/DocString/Parser.lean:1894	withDelimiter (through guardOpenerSize): the element is .missing: <missing> is pushed and the parse goes on without running p
+DV-withdelimiter-other	Lean/DocString/Parser.lean:1895-1896	withDelimiter (through guardOpenerSize): the element is another syntax (an identifier, a node): mkError with the text of the stack's top four elements
+DV-withdelimiterAt-nopos-unreachable	Lean/DocString/Parser.lean:1906-1910	UNREACHABLE: withDelimiterAt's 'internal error: expected a positioned directive delimiter' (info.getPos? = none): in directiveFn the delimiter atom comes from asTokenFn, which gives it original source info (a position); withDelimiterAt takes a function argument and cannot be called from a case, and the index-2 element is always that atom (the opener pushes the delimiter, then recoverEolWithAtErrPos always leaves exactly two elements)
+DV-position	Lean/DocString/Parser.lean:1880	directiveFn: withPositionAt delimiterPos: the delimiter's position is the saved position of the contents and the closer
+DV-contents	Lean/DocString/Parser.lean:1881	directiveFn: blocksFn with topLevel := false and maxDirective := the delimiter's length
+DV-contents-empty	Lean/DocString/Parser.lean:1881	directiveFn: no blocks between the opener and the closer
+DV-contents-nested	Lean/DocString/Parser.lean:1881	directiveFn: a directive with a shorter delimiter inside
+DV-contents-nested-too-many	Lean/DocString/Parser.lean:1914	directiveFn: a nested directive of the same or a larger size: guardOpenerSize fails, the line is not a directive (paragraph or error)
+DV-contents-blocks	Lean/DocString/Parser.lean:1881	directiveFn: other blocks in the contents (lists, quotes, code blocks, headers, description lists)
+DV-contents-indented	Lean/DocString/Parser.lean:1880-1881	directiveFn: contents indented relative to the delimiter (checkIndentGe uses the delimiter's column)
+DV-recover-here	Lean/DocString/Parser.lean:1882	directiveFn: recoverHereWith #[<missing>] around the closer: an error of the closer is recorded and <missing> pushed, the position stays where the error occurred
+DV-unterminated	Lean/DocString/Parser.lean:1883	directiveFn: unterminatedDelimiterAtEnd: end of the input: 'unterminated directive opened on line N' with the delimiter as unexpected token
+DV-close-ok	Lean/DocString/Parser.lean:1917-1925	directiveFn.closeDelimiter: the closer at the delimiter's column
+DV-close-spaces	Lean/DocString/Parser.lean:1923	directiveFn.closeDelimiter: spaces after the closer are its trailing whitespace
+DV-close-lineend-eoi	Lean/DocString/Parser.lean:1924	directiveFn.closeDelimiter: lineEnd at the end of the input
+DV-close-trailing-text	Lean/DocString/Parser.lean:1924,1920	directiveFn.closeDelimiter: text after the closer: bolThen replaces the error with the closing description
+DV-close-more-colons	Lean/DocString/Parser.lean:1922	directiveFn.closeDelimiter: notFollowedByFn (chFn ':') "':'": more colons than the opener
+DV-close-fewer-colons	Lean/DocString/Parser.lean:1922	directiveFn.closeDelimiter: strFn str fails: fewer colons
+DV-close-bol-fails	Lean/DocString/Parser.lean:1919	directiveFn.closeDelimiter: atBol false: bolThen reports the description at the position
+DV-close-indent-fails	Lean/DocString/Parser.lean:1921	directiveFn.closeDelimiter: checkIndentEq str at another column: the description replaces the error
+DV-close-description	Lean/DocString/Parser.lean:1918-1920	directiveFn.closeDelimiter: the description names the line and the column of the opener
+DV-close-record	Lean/DocString/Parser.lean:1925	directiveFn.closeDelimiter: blockTrailingWs with recordTrailing := true
+DV-close-norecord	Lean/DocString/Parser.lean:1925	directiveFn.closeDelimiter: recordTrailing := false
+DV-close-wrong-text	Lean/DocString/Parser.lean:1922	directiveFn.closeDelimiter: a line that is neither the closer nor a block (the closer fails at its first character)
+SSL-original	Lean/DocString/Parser.lean:1676-1677	setStartLeading: the first token of the parse gets the start position as the start of its leading whitespace (documentFn started before whitespace, over a V4 element)
+SSL-no-info	Lean/DocString/Parser.lean:1678	setStartLeading: syntax without tokens stays unchanged (an empty document)
+GEN-wrapper-docc	Lean/Parser/Term.lean:61-120	reached through Command.docComment / Command.moduleDoc (the opener on the stack, the file map, the moved end position)
+GEN-via-documentFn	Lean/DocString/Parser.lean:2149-2160	reached through documentFn (the whole document, early stop, end whitespace)
+GEN-via-blocksFn	Lean/DocString/Parser.lean:2047-2125	reached through blocksFn / blockFn (the alternatives of blockFn before and after, recordTrailing := true)
+GEN-context-variants	Lean/DocString/Parser.lean:1407-1431	the same text under several BlockCtxt values (recordTrailing, topLevel, baseColumn, maxDirective, docStartPosition) and saved positions
+GEN-start-not-zero	Lean/DocString/Parser.lean:1527-1549	start position other than 0: columns, atBol, docStartPosition
+GEN-end-moved	Lean/Parser/Term.lean:86-88	end= before the end of the text
+GEN-crlf	Lean/Parser/Extension.lean:527-545	CRLF normalized to LF by mkInputContext
+GEN-cr-isolated	Lean/Parser/Basic.lean:571	an isolated CR reaches the parsers
+GEN-unicode	Lean/DocString/Parser.lean:1849	multi-byte characters at the places where the functions compare characters
+GEN-long	Lean/DocString/Parser.lean:1849	10,000-character content
+GEN-deep	Lean/DocString/Parser.lean:1686-1925	nesting 10 to 200 levels
+GEN-sweep-end	Lean/DocString/Parser.lean:1686-1925	end= at every character boundary of a text
+GEN-sweep-start	Lean/DocString/Parser.lean:1527-1549	start at every character boundary of a text
+GEN-mixed-crossing	Lean/DocString/Parser.lean:1686-1925	a text of one block construct (or none) through the parser of another
+GEN-prior-stack	Lean/DocString/Parser.lean:229-241	a token already on the syntax stack below the construct (withCurrentStackSize, wsFallback and withTrailing must only look above their base)
+GEN-exh	Lean/DocString/Parser.lean:1686-1925	every string over a small alphabet through a function
+GEN-fuzz	Lean/DocString/Parser.lean:1686-1925	seeded random strings
+GEN-pending	Lean/DocString/Parser.lean:1686-1925	a pending error in the state (pending := true)
+GEN-saved	Lean/DocString/Parser.lean:440-462	saved position set by the case (saved=n): the column checks compare against it
+STUB-blockCommandFn	Lean/DocString/Parser.lean:1932	a part pending after V4: blockCommandFn next to V4 elements
+STUB-linkRefFn	Lean/DocString/Parser.lean:1954-2030	a part pending after V4: linkRefFn next to V4 elements
+STUB-footnoteRefFn	Lean/DocString/Parser.lean:2031-2046	a part pending after V4: footnoteRefFn next to V4 elements
+STUB-metadataBlockFn	Lean/DocString/Parser.lean:1567-1599	a part pending after V4: metadataBlockFn next to V4 elements

@@ -6,7 +6,9 @@
 use crate::ast::{SimpleNodeKindExt, TreeNodeExt};
 use crate::tokens::{Span, StringPart};
 
+use super::decl_blocks::{AliasNames, DeclModifier, StructCtor, StructParent};
 use super::functions::*;
+use super::term_forms::{MatchAlt, MultiMatch, PatternLet};
 
 /// Binder kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,10 +207,28 @@ pub enum SurfaceExpr {
         Option<Box<Located<SurfaceExpr>>>,
         Option<Box<Located<SurfaceExpr>>>,
     ),
-    /// By-tactic expression: `by tactic1; tactic2; ...`
-    ByTactic(Vec<Located<TacticRef>>),
+    /// A tactic block `by tacs`: every tactic with its source text and span, and the structure
+    /// of the block (`;`, line layout, `<;>`, `·`, `case`, `next`, `first`, nested `by` …); see
+    /// [`crate::tactic_parser::TacticBlock`]. The terms inside the tactics are not
+    /// [`SurfaceExpr::children`] of this node (they are elaborated by the tactics, not as
+    /// sub-terms); [`crate::tactic_parser::TacticBlock::terms`] lists them.
+    ByTactic(Box<crate::tactic_parser::TacticBlock>),
     /// Calc expression: calculational proof
     Calc(Vec<CalcStep>),
+    /// Calc whose first line is a bare term: `calc a; _ = b := p; …`
+    CalcFrom(Box<Located<SurfaceExpr>>, Vec<CalcStep>),
+    /// Match with several scrutinees, a named scrutinee or a motive
+    MultiMatch(Box<MultiMatch>),
+    /// Pattern-matching lambda: `fun | p₁, p₂ => a | …`, and `fun ⟨a, b⟩ => e`
+    LamAlts(Vec<MatchAlt>),
+    /// Destructuring local definition: `let ⟨a, b⟩ := v in body`
+    LetPattern(Box<PatternLet>),
+    /// Nested action of a `do` block: `(← e)`
+    NestedAction(Box<Located<SurfaceExpr>>),
+    /// An application of a notation of the syntax environment (`a ∈ s`,
+    /// `f ∘ g`, `x⁻¹`, …). OxiLean's own operators keep their older shape
+    /// (`App(App(Var("+"), a), b)`, see `notation_system::LEGACY_HEADS`).
+    Notation(Box<super::notation::NotationApp>),
 }
 impl SurfaceExpr {
     /// Create a variable expression.
@@ -319,6 +339,26 @@ pub enum Pattern {
     Lit(Literal),
     /// Or pattern: p1 | p2
     Or(Box<Located<Pattern>>, Box<Located<Pattern>>),
+    /// Tuple pattern: (p1, p2, ...)
+    Tuple(Vec<Located<Pattern>>),
+    /// Anonymous constructor pattern: (langle) p1, p2, ... (rangle)
+    AnonCtor(Vec<Located<Pattern>>),
+    /// Pattern with a type ascription: (p : T)
+    Typed(Box<Located<Pattern>>, Box<Located<SurfaceExpr>>),
+}
+/// The parts of an `open` command beyond its first namespace and its
+/// `(names)` (Lean's `openDecl`: `open A B`, `open scoped A B`,
+/// `open A hiding x y`, `open A renaming x → y`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OpenExtra {
+    /// `open scoped …`: only the scoped notations are activated
+    pub scoped: bool,
+    /// The namespaces after the first one (`open A B C`: `B`, `C`)
+    pub more: Vec<Vec<String>>,
+    /// `open A hiding x y`: the names left out
+    pub hiding: Vec<String>,
+    /// `open A renaming x → y`: (from, to) pairs
+    pub renaming: Vec<(String, String)>,
 }
 /// Top-level declaration.
 #[derive(Clone, Debug, PartialEq)]
@@ -330,6 +370,9 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
+        /// Binders written between the name and the colon, as written
+        /// (`theorem foo {α : Type} [Monoid α] (x : α) : …`)
+        binders: Vec<Binder>,
         /// Type
         ty: Located<SurfaceExpr>,
         /// Attributes
@@ -341,6 +384,9 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
+        /// Binders written between the name and the colon, as written
+        /// (`theorem foo {α : Type} [Monoid α] (x : α) : …`)
+        binders: Vec<Binder>,
         /// Type (optional, can be inferred)
         ty: Option<Located<SurfaceExpr>>,
         /// Value
@@ -356,6 +402,9 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
+        /// Binders written between the name and the colon, as written
+        /// (`theorem foo {α : Type} [Monoid α] (x : α) : …`)
+        binders: Vec<Binder>,
         /// Type (statement)
         ty: Located<SurfaceExpr>,
         /// Proof
@@ -365,7 +414,7 @@ pub enum Decl {
         /// Attributes
         attrs: Vec<AttributeKind>,
     },
-    /// Inductive type
+    /// Inductive type (`inductive` or `class inductive`)
     Inductive {
         /// Name
         name: String,
@@ -375,10 +424,14 @@ pub enum Decl {
         params: Vec<Binder>,
         /// Indices (varying)
         indices: Vec<Binder>,
-        /// Type
-        ty: Located<SurfaceExpr>,
+        /// Result type (`None` when the source writes none)
+        ty: Option<Located<SurfaceExpr>>,
         /// Constructors
         ctors: Vec<Constructor>,
+        /// Classes of the `deriving` clause, as written (dotted names joined)
+        deriving: Vec<String>,
+        /// Written as `class inductive`
+        is_class: bool,
     },
     /// Import declaration
     Import {
@@ -398,10 +451,18 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
-        /// Parent structures (extends)
-        extends: Vec<String>,
+        /// Parameters, with their binder kinds
+        params: Vec<Binder>,
+        /// Result sort (`: Prop`, `: Type u`), when written
+        ty: Option<Located<SurfaceExpr>>,
+        /// Parents of the `extends` clause
+        extends: Vec<StructParent>,
+        /// Explicit constructor (`where mk ::`), when written
+        ctor: Option<StructCtor>,
         /// Fields
         fields: Vec<FieldDecl>,
+        /// Classes of the `deriving` clause, as written (dotted names joined)
+        deriving: Vec<String>,
     },
     /// Class declaration
     ClassDecl {
@@ -409,20 +470,39 @@ pub enum Decl {
         name: String,
         /// Universe parameters
         univ_params: Vec<String>,
-        /// Parent classes (extends)
-        extends: Vec<String>,
+        /// Parameters, with their binder kinds
+        params: Vec<Binder>,
+        /// Result sort (`: Prop`, `: Type u`), when written
+        ty: Option<Located<SurfaceExpr>>,
+        /// Parents of the `extends` clause
+        extends: Vec<StructParent>,
+        /// Explicit constructor (`where mk ::`), when written
+        ctor: Option<StructCtor>,
         /// Fields/methods
         fields: Vec<FieldDecl>,
+        /// Classes of the `deriving` clause, as written (dotted names joined)
+        deriving: Vec<String>,
     },
     /// Instance declaration
     InstanceDecl {
         /// Optional instance name
         name: Option<String>,
-        /// Class being instantiated
+        /// Universe parameters (`instance foo.{u, v} : ...`)
+        univ_params: Vec<String>,
+        /// Binders written before the colon, as written
+        /// (`instance [Monoid α] : Inhabited α`)
+        binders: Vec<Binder>,
+        /// Priority from a `(priority := p)` clause, kept as written
+        /// (boxed to keep `Decl` small)
+        priority: Option<Box<Located<SurfaceExpr>>>,
+        /// Head constant of the instance type after stripping leading
+        /// binders and application arguments (`"_"` when it is not a name)
         class_name: String,
         /// The instance type
         ty: Located<SurfaceExpr>,
-        /// Method definitions
+        /// Body of the `:= value` form (`None` for the `where` form)
+        val: Option<Located<SurfaceExpr>>,
+        /// Method definitions of the `where` form
         defs: Vec<(String, Located<SurfaceExpr>)>,
     },
     /// Section declaration
@@ -439,10 +519,13 @@ pub enum Decl {
     },
     /// Open declaration
     Open {
-        /// Module path
+        /// Module path (the first namespace named)
         path: Vec<String>,
         /// Specific names to open (empty = open all)
         names: Vec<String>,
+        /// The other forms of Lean's `open`: further namespaces, `scoped`,
+        /// `hiding`, `renaming`
+        extra: OpenExtra,
     },
     /// Attribute declaration
     Attribute {
@@ -450,6 +533,26 @@ pub enum Decl {
         attrs: Vec<String>,
         /// Inner declaration
         decl: Box<Located<Decl>>,
+    },
+    /// The `attribute [attrs] names` command (Lean's `Lean.Parser.Command.attribute`): adds
+    /// attributes to (or, written `-attr`, erases them from) declarations that already exist. It
+    /// declares nothing.
+    AttributeCommand {
+        /// The attribute instances as written by name (`simp`, `local simp` is `simp`; an erased
+        /// attribute keeps its `-`: `-simp`)
+        attrs: Vec<String>,
+        /// The declarations named, each with its span
+        names: Vec<Located<String>>,
+    },
+    /// `include h₁ h₂` / `omit h [inst]` (Lean's `Lean.Parser.Command.include` and
+    /// `Lean.Parser.Command.omit`): section variables a theorem of the scope takes even when it
+    /// does not mention them, or no longer takes.
+    Include {
+        /// `omit` (else `include`)
+        omit: bool,
+        /// The variables named: a name (`ty: None`), or for `omit` an instance binder (`[x : T]`,
+        /// `[T]`)
+        targets: Vec<Binder>,
     },
     /// Hash command (#check, #eval, #print)
     HashCmd {
@@ -486,6 +589,26 @@ pub enum Decl {
         /// Universe variable names
         names: Vec<String>,
     },
+    /// Class abbreviation: `class abbrev Name params : Sort := P₁, P₂`
+    ClassAbbrev {
+        /// Class name
+        name: String,
+        /// Universe parameters
+        univ_params: Vec<String>,
+        /// Parameters, with their binder kinds
+        params: Vec<Binder>,
+        /// Result sort, when written
+        ty: Option<Located<SurfaceExpr>>,
+        /// The classes it bundles, in source order
+        parents: Vec<Located<SurfaceExpr>>,
+    },
+    /// Alias: `alias new := old` or `alias ⟨mp, mpr⟩ := old`
+    Alias {
+        /// The new name(s)
+        names: AliasNames,
+        /// The existing constant (dotted names joined with `.`)
+        target: String,
+    },
 }
 impl Decl {
     /// Get the name of this declaration, if it has one.
@@ -499,10 +622,17 @@ impl Decl {
             | Decl::Namespace { name, .. }
             | Decl::Structure { name, .. }
             | Decl::ClassDecl { name, .. }
+            | Decl::ClassAbbrev { name, .. }
             | Decl::SectionDecl { name, .. } => Some(name),
+            Decl::Alias {
+                names: AliasNames::Single(name),
+                ..
+            } => Some(name),
             Decl::InstanceDecl { name, .. } => name.as_deref(),
             Decl::Derive { type_name, .. } => Some(type_name),
             Decl::NotationDecl { name, .. } => Some(name),
+            // `@[simp] theorem t …` declares `t`.
+            Decl::Attribute { decl, .. } => decl.value.name(),
             _ => None,
         }
     }
@@ -516,12 +646,49 @@ impl Decl {
             _ => &[],
         }
     }
+    /// Check whether the typed attributes contain `Custom(marker)`.
+    fn has_custom_attr(&self, marker: &str) -> bool {
+        self.typed_attrs()
+            .iter()
+            .any(|a| matches!(a, AttributeKind::Custom(s) if s == marker))
+    }
+    /// Check if this declaration was written with the `example` command.
+    ///
+    /// An `example` is a `Definition` whose `attrs` hold
+    /// `AttributeKind::Custom(EXAMPLE_ATTR)`; its name is synthesised by the
+    /// parser (see [`EXAMPLE_NAME_PREFIX`]).
+    pub fn is_example(&self) -> bool {
+        matches!(self, Decl::Definition { .. }) && self.has_custom_attr(EXAMPLE_ATTR)
+    }
+    /// Check if this declaration was written with the `opaque` command.
+    ///
+    /// An `opaque` constant is an `Axiom` (no value) or a `Definition` (with a
+    /// value) whose `attrs` hold `AttributeKind::Custom(OPAQUE_ATTR)`.
+    pub fn is_opaque(&self) -> bool {
+        matches!(self, Decl::Axiom { .. } | Decl::Definition { .. })
+            && self.has_custom_attr(OPAQUE_ATTR)
+    }
+    /// Check if this declaration was written with the `abbrev` command
+    /// (a `Definition` whose only typed attribute is `Reducible`).
+    pub fn is_abbrev(&self) -> bool {
+        matches!(self, Decl::Definition { attrs, .. } if attrs.as_slice() == [AttributeKind::Reducible])
+    }
     /// Check if this declaration is a mutual block.
     #[allow(dead_code)]
     pub fn is_mutual(&self) -> bool {
         matches!(self, Decl::Mutual { .. })
     }
 }
+/// Marker stored as `AttributeKind::Custom(EXAMPLE_ATTR)` on the `Definition`
+/// produced by an `example` command.
+pub const EXAMPLE_ATTR: &str = "example";
+/// Marker stored as `AttributeKind::Custom(OPAQUE_ATTR)` on the `Axiom` or
+/// `Definition` produced by an `opaque` command.
+pub const OPAQUE_ATTR: &str = "opaque";
+/// Prefix of the names the parser gives to `example` declarations: the n-th
+/// `example` read by one parser is named `_example_n` (n starts at 1), so two
+/// examples in one file never clash in the environment.
+pub const EXAMPLE_NAME_PREFIX: &str = "_example_";
 /// Kind of notation declaration in the AST.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AstNotationKind {
@@ -529,6 +696,8 @@ pub enum AstNotationKind {
     Prefix,
     /// Postfix operator (e.g., `x!`)
     Postfix,
+    /// Non-associative infix operator (`infix`)
+    Infix,
     /// Left-associative infix operator
     Infixl,
     /// Right-associative infix operator
@@ -630,28 +799,70 @@ pub enum DoAction {
     Expr(Located<SurfaceExpr>),
     /// return e
     Return(Located<SurfaceExpr>),
+    /// let x : tau <- e
+    BindTyped(String, Located<SurfaceExpr>, Located<SurfaceExpr>),
+    /// let (langle) a, b (rangle) [: tau] <- e
+    BindPattern(
+        Located<Pattern>,
+        Option<Located<SurfaceExpr>>,
+        Located<SurfaceExpr>,
+    ),
+    /// let (langle) a, b (rangle) [: tau] := e
+    LetPattern(
+        Located<Pattern>,
+        Option<Located<SurfaceExpr>>,
+        Located<SurfaceExpr>,
+    ),
+    /// An element of Lean's `do` grammar that OxiLean's parser reads only as far as its extent
+    /// (Lean's layout: up to the next element of the block), not into a term: `for … in`,
+    /// `while`, `if`, `match`, `let mut`, a reassignment, `try … catch`, … The text names the
+    /// element; the span covers it. The `do` block is not elaborated.
+    Unread(Located<String>),
 }
-/// Field declaration for structures and classes.
+/// Field declaration for structures and classes:
+/// `[modifier] names binders : type := default`, in brackets or not.
+///
+/// One `FieldDecl` is one source group, so `(f g : A)` is one `FieldDecl`
+/// with two names. A field without a type (`(k := v)`, `k := v`) overrides
+/// the default value of an inherited field.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldDecl {
-    /// Field name
-    pub name: String,
-    /// Field type
-    pub ty: Located<SurfaceExpr>,
+    /// Field names of the group (at least one)
+    pub names: Vec<String>,
+    /// `private` / `protected`, if written
+    pub modifier: Option<DeclModifier>,
+    /// Binder kind of the group: `( )` / no bracket = `Default`,
+    /// `{ }` = `Implicit`, `[ ]` = `Instance`, `{{ }}` = `StrictImplicit`
+    pub binder_kind: BinderKind,
+    /// Binders written after the names (`f (x : A) : B`)
+    pub binders: Vec<Binder>,
+    /// Field type (`None` for a default-value override)
+    pub ty: Option<Located<SurfaceExpr>>,
     /// Default value (optional)
     pub default: Option<Located<SurfaceExpr>>,
+}
+impl FieldDecl {
+    /// The first name of the group.
+    pub fn name(&self) -> &str {
+        self.names.first().map(String::as_str).unwrap_or("_")
+    }
 }
 /// An identity transform that returns the input unchanged.
 #[allow(dead_code)]
 #[allow(missing_docs)]
 pub struct IdentityTransformExt;
-/// Constructor for inductive types.
+/// Constructor for inductive types: `| [modifier] name binders [: type]`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Constructor {
     /// Constructor name
     pub name: String,
-    /// Constructor type
-    pub ty: Located<SurfaceExpr>,
+    /// `private` / `protected`, if written
+    pub modifier: Option<DeclModifier>,
+    /// Binders written after the name (`node (l r : Tree α)`)
+    pub binders: Vec<Binder>,
+    /// Constructor type after the binders (`None` when the source writes
+    /// none: the constructor then builds the inductive type itself)
+    pub ty: Option<Located<SurfaceExpr>>,
 }
 /// A memo table for tree transformations (cache-aside pattern).
 #[allow(dead_code)]

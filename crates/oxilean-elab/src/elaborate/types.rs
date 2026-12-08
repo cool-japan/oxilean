@@ -5,27 +5,54 @@
 use super::functions::*;
 use oxilean_kernel::{BinderInfo, Expr, Level, Name};
 
-/// Elaboration error.
-#[derive(Clone, Debug)]
+/// Elaboration error: charged to the user with a certificate, or a limit of OxiLean (see
+/// [`crate::verdict`]). There is no free-text variant: every failure says who it is charged to.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ElabError {
-    /// Kernel error
-    Kernel(oxilean_kernel::KernelError),
-    /// Name not found
-    NameNotFound(String),
-    /// Type error
-    TypeError(String),
-    /// Ambiguous
-    Ambiguous(String),
-    /// Implicit argument resolution failed
-    ImplicitArgFailed(String),
-    /// Overload resolution is ambiguous
-    OverloadAmbiguity(String),
-    /// Coercion insertion failed
-    CoercionFailed(String),
-    /// Tactic evaluation failed
-    TacticFailed(String),
-    /// Other error
-    Other(String),
+    /// Lean reports this error too (the certificate says why that is certain).
+    User(crate::verdict::UserError),
+    /// OxiLean could not elaborate or check this: the sentence names what. The user's text may
+    /// be right.
+    Limit(crate::verdict::Limit),
+}
+impl ElabError {
+    /// Whether the error is a limit of OxiLean rather than an error in the input.
+    pub fn is_unsupported(&self) -> bool {
+        matches!(self, ElabError::Limit(_))
+    }
+    /// A limit of `kind` named by `what`.
+    pub fn limit(kind: crate::verdict::LimitKind, what: impl Into<String>) -> Self {
+        ElabError::Limit(crate::verdict::Limit::new(kind, what))
+    }
+    /// A form the legacy elaborator has no machinery for, named by `what`.
+    pub fn not_elaborated(what: impl Into<String>) -> Self {
+        Self::limit(crate::verdict::LimitKind::NotElaborated, what)
+    }
+    /// A check that failed without a certificate: OxiLean cannot tell whether Lean fails too.
+    pub fn could_not_check(what: impl Into<String>) -> Self {
+        Self::limit(crate::verdict::LimitKind::CouldNotCheck, what)
+    }
+    /// Who the error is charged to.
+    pub fn blame(&self) -> crate::verdict::Blame {
+        match self {
+            ElabError::User(u) => crate::verdict::Blame::User(u.cert.clone()),
+            ElabError::Limit(l) => crate::verdict::Blame::Limit(l.clone()),
+        }
+    }
+    /// The error's text (Lean's message, or the sentence of the limit).
+    pub fn text(&self) -> &str {
+        match self {
+            ElabError::User(u) => &u.message,
+            ElabError::Limit(l) => &l.what,
+        }
+    }
+    /// The certificate kind, when the error is charged to the user.
+    pub fn cert_kind(&self) -> Option<crate::verdict::CertKind> {
+        match self {
+            ElabError::User(u) => Some(u.cert.kind()),
+            ElabError::Limit(_) => None,
+        }
+    }
 }
 /// Tracks metrics for a single elaboration run over a file.
 #[derive(Clone, Debug, Default)]

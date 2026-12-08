@@ -41,9 +41,6 @@ pub const TOP_LEVEL_KEYWORDS: &[&str] = &[
     "#eval",
     "#print",
 ];
-pub fn is_ident_char(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'\''
-}
 /// Standard tactic entries.
 pub fn standard_tactics() -> Vec<TacticEntry> {
     vec![

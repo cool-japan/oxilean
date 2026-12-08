@@ -99,8 +99,14 @@ mod tests {
         let tokens = lexer.tokenize();
         assert_eq!(tokens[0].kind, TokenKind::Ident("\u{03B1}".to_string()));
         assert_eq!(tokens[1].kind, TokenKind::Ident("\u{03B2}".to_string()));
-        assert_eq!(tokens[2].kind, TokenKind::Ident("\u{03A0}".to_string()));
-        assert_eq!(tokens[3].kind, TokenKind::Ident("\u{03A3}".to_string()));
+        // Lean's `isLetterLike` excludes `Π` and `Σ` (and `λ`) from
+        // identifiers. `Π` is no token of Lean's core table; `Σ` is (the
+        // `Σ` / `Σ'` binder notations of `Init/NotationExtra.lean`).
+        assert!(matches!(tokens[2].kind, TokenKind::Error(_)));
+        assert_eq!(tokens[3].kind, TokenKind::Symbol("\u{03A3}".to_string()));
+        let tokens = Lexer::new("\u{03A3}' \u{03A3}").tokenize();
+        assert_eq!(tokens[0].kind, TokenKind::Symbol("\u{03A3}'".to_string()));
+        assert_eq!(tokens[1].kind, TokenKind::Symbol("\u{03A3}".to_string()));
     }
     #[test]
     fn test_lex_unicode_mixed_ident() {
@@ -214,14 +220,21 @@ mod tests {
         }
     }
     #[test]
-    fn test_lex_line_doc_comment() {
-        let mut lexer = Lexer::new("--- This is a doc\nfoo");
+    fn test_triple_dash_is_a_line_comment() {
+        // Lean has no line doc comment: `---` starts an ordinary comment.
+        let mut lexer = Lexer::new("--- This is a comment\nfoo");
         let tokens = lexer.tokenize();
+        assert_eq!(tokens[0].kind, TokenKind::Ident("foo".to_string()));
+        let mut lexer = Lexer::new("a ---------- b\nc");
+        let kinds: Vec<TokenKind> = lexer.tokenize().into_iter().map(|t| t.kind).collect();
         assert_eq!(
-            tokens[0].kind,
-            TokenKind::DocComment("This is a doc".to_string())
+            kinds,
+            vec![
+                TokenKind::Ident("a".to_string()),
+                TokenKind::Ident("c".to_string()),
+                TokenKind::Eof
+            ]
         );
-        assert_eq!(tokens[1].kind, TokenKind::Ident("foo".to_string()));
     }
     #[test]
     fn test_lex_block_doc_comment() {

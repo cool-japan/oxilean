@@ -10,11 +10,13 @@ use oxilean_meta::tactic::linear_combination::{
 use oxilean_meta::ProofCertificate;
 use std::collections::HashMap;
 
+use super::eval_entry::eval_tactic;
 use super::functions::TacticResult;
 use super::functions::*;
-use super::functions_2::{
-    beta_reduce, decompose_app_tactic, eval_nat_expr, eval_tactic, extract_eq_sides,
-    extract_iff_sides, parse_numeric_comparison, rewrite_in_expr, substitute_bvar_0,
+use super::functions_2::eval_tactic_leaf;
+use super::functions_4::{
+    beta_reduce, decompose_app_tactic, eval_nat_expr, extract_eq_sides, extract_iff_sides,
+    parse_numeric_comparison, rewrite_in_expr, substitute_bvar_0,
 };
 use super::types::{Goal, NumCmp, SymLinCon, SymLinExpr, TacticError, TacticRegistry, TacticState};
 
@@ -1390,6 +1392,25 @@ pub fn eval_tactic_block(
     let mut current = state.clone();
     for tactic_str in tactics {
         current = eval_tactic(&current, tactic_str, env)?;
+    }
+    Ok(current)
+}
+/// The leaf dispatcher's arms on each tactic text in turn, without the list of tactics compared
+/// with Lean that [`eval_tactic`] applies (GK-B01): for tests of the arms themselves and for
+/// internal callers. Its results are heuristics, never shown to a user as Lean's.
+pub fn eval_leaf_block(
+    state: &TacticState,
+    tactics: &[String],
+    env: &oxilean_kernel::Environment,
+) -> TacticResult {
+    let mut current = state.clone();
+    for tactic_str in tactics {
+        current = if super::eval_entry::is_single_call(tactic_str) {
+            eval_tactic_leaf(&current, tactic_str, env)?
+        } else {
+            // A combinator runs on the traced evaluator, as in `eval_tactic`.
+            eval_tactic(&current, tactic_str, env)?
+        };
     }
     Ok(current)
 }

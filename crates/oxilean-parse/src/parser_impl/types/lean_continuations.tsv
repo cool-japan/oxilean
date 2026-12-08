@@ -1,0 +1,250 @@
+# The tokens with which Lean v4.37.0-rc1 continues a declaration whose body term has been read
+# up to them: `trailing` = first token of a trailing term parser (any left-hand side precedence);
+# `argument` = first token of a leading term parser of precedence argPrec or more (an application
+# argument: Lean's `argument` also needs whitespace before it and a column past the command's);
+# `declaration` = a part of the declaration after its body (`declValSimple`: Termination.suffix,
+# whereDecls; `optDeriving`). Columns: token, roles (comma-separated), Lean parsers. Derived from
+# the grammar dump crates/oxilean-syntax/data/core.jsonl; pinned by lean_continuations tests.
+!	argument	term!_
+!=	trailing	«term_!=_»
+#'	trailing	BitVec.«term__#'__»
+#[	argument	«term#[_,]»
+#v[	argument	Vector.«term#v[_,]»
+$	trailing	«term_$__»
+%	trailing	«term_%_»
+%[	argument	listTreeLit
+&&	trailing	«term_&&_»
+&&&	trailing	«term_&&&_»
+(	argument	Lean.Parser.Term.paren Lean.Parser.Term.tuple Lean.Parser.Term.typeAscription
+*	trailing	«term_*_»
+*...	argument	Std.«term*..._»
+*...*	argument	Std.«term*...*»
+*...<	argument	Std.«term*...<_»
+*...=	argument	Std.«term*...=_»
+*>	trailing	«term_*>_»
++	trailing	«term_+_»
+++	trailing	«term_++_»
+-	trailing	«term_-_»
+->	trailing	Lean.Parser.Term.arrow
+-[	argument	Int.«term-[_+1]»
+.	argument,trailing	Lean.Parser.Term.cdot Lean.Parser.Term.completion Lean.Parser.Term.dotIdent Lean.Parser.Term.proj
+.(	argument	Lean.Parser.Term.inaccessible
+...	trailing	Std.«term_..._»
+...*	trailing	Std.«term_...*»
+...<	trailing	Std.«term_...<_»
+...=	trailing	Std.«term_...=_»
+.{	trailing	Lean.Parser.Term.explicitUniv
+/	trailing	«term_/_»
+/.	trailing	Rat.«term_/._»
+/\	trailing	«term_∧_»
+::	trailing	«term_::_»
+<	trailing	«term_<_»
+<$>	trailing	«term_<$>_»
+<&&>	trailing	«term_<&&>_»
+<&>	trailing	«term_<&>_»
+<*	trailing	«term_<*_»
+<*>	trailing	«term_<*>_»
+<+	trailing	List.«term_<+_»
+<+:	trailing	List.«term_<+:_»
+<->	trailing	«term_<->_»
+<...	trailing	Std.«term_<..._»
+<...*	trailing	Std.«term_<...*»
+<...<	trailing	Std.«term_<...<_»
+<...=	trailing	Std.«term_<...=_»
+<:+	trailing	List.«term_<:+_»
+<:+:	trailing	List.«term_<:+:_»
+<<<	trailing	«term_<<<_»
+<=	trailing	«term_<=_» «term_≤_»
+<=<	trailing	«term_<=<_»
+<|	trailing	«term_<|_»
+<|>	trailing	«term_<|>_»
+<||>	trailing	«term_<||>_»
+=	trailing	«term_=_»
+=<<	trailing	«term_=<<_»
+==	trailing	«term_==_»
+=~	trailing	Lake.«term_=~_»
+>	trailing	«term_>_»
+>=	trailing	«term_>=_» «term_≥_»
+>=>	trailing	«term_>=>_»
+>>	trailing	«term_>>_»
+>>=	trailing	«term_>>=_»
+>>>	trailing	«term_>>>_»
+?	argument	Lean.Parser.Term.syntheticHole
+@	argument,trailing	Lean.Parser.Term.explicit Lean.Parser.Term.namedPattern
+@&	argument	Lean.Parser.Term.borrowed
+EStack⟨	argument	Std.WP.«termEStack⟨_⟩»
+Prop	argument	Lean.Parser.Term.prop
+Sort	argument	Lean.Parser.Term.sort
+StateRefT	argument	Lean.Parser.Term.stateRefT
+Type	argument	Lean.Parser.Term.type
+[	argument,trailing	Array.«term__[:_]» Array.«term__[_:]» Array.«term__[_:_]» Std.Legacy.Range.«term[:_:_]» Std.Legacy.Range.«term[:_]» Std.Legacy.Range.«term[_:_:_]» Std.Legacy.Range.«term[_:_]» «term[_]» «term__[_]'_» «term__[_]_!» «term__[_]_?» «term__[_]»
+\	trailing	«term_\_»
+\/	trailing	«term_∨_»
+^	trailing	«term_^_»
+^^	trailing	Bool.«term_^^_»
+^^^	trailing	«term_^^^_»
+_	argument	Lean.Parser.Term.hole
+__dir__	argument	Lake.DSL.dirConst
+__name__	argument	Lake.DSL.nameConst
+`	argument	Lean.Parser.Term.doubleQuotedName Lean.Parser.Term.precheckedQuot
+`(	argument	Lean.Parser.Command.quot Lean.Parser.Term.dynamicQuot Lean.Parser.Term.quot
+`(binderPred|	argument	Lean.binderPred.quot
+`(conv|	argument	Lean.Parser.Tactic.Conv.conv.quot
+`(grind_filter|	argument	Lean.Parser.Tactic.Grind.grind_filter.quot
+`(grind_mod|	argument	Lean.Parser.Attr.grind_mod.quot
+`(grind_ref|	argument	Lean.Parser.Tactic.Grind.grind_ref.quot
+`(grind|	argument	Lean.Parser.Tactic.Grind.grind.quot
+`(json|	argument	Lean.Json.json.quot
+`(mcasesPat|	argument	Lean.Parser.Tactic.mcasesPat.quot
+`(mintroPat|	argument	Lean.Parser.Tactic.mintroPat.quot
+`(mrefinePat|	argument	Lean.Parser.Tactic.mrefinePat.quot
+`(mrevertPat|	argument	Lean.Parser.Tactic.mrevertPat.quot
+`(rawStx|	argument	Lean.rawStx.quot
+`(rcasesPat|	argument	Lean.Parser.Tactic.rcasesPat.quot
+`(rintroPat|	argument	Lean.Parser.Tactic.rintroPat.quot
+`(sym_discharger|	argument	Lean.Parser.Sym.Simp.sym_discharger.quot
+`(sym_dsimp_field|	argument	Lean.Parser.Command.sym_dsimp_field.quot
+`(sym_dsimproc|	argument	Lean.Parser.Sym.DSimp.sym_dsimproc.quot
+`(sym_simp_field|	argument	Lean.Parser.Command.sym_simp_field.quot
+`(sym_simproc|	argument	Lean.Parser.Sym.Simp.sym_simproc.quot
+`(tactic|	argument	Lean.Parser.Tactic.quot Lean.Parser.Tactic.quotSeq
+`(vcgenDischarge|	argument	Lean.Parser.Tactic.vcgenDischarge.quot
+`+	argument	Lake.DSL.moduleTargetKeyLit
+`@	argument	Lake.DSL.packageTargetKeyLit
+binop%	argument	Lean.Parser.Term.binop
+binop_lazy%	argument	Lean.Parser.Term.binop_lazy
+binrel%	argument	Lean.Parser.Term.binrel
+binrel_no_prop%	argument	Lean.Parser.Term.binrel_no_prop
+clear%	argument	Lean.Parser.Term.clear
+coinductive_fixpoint	declaration	Lean.Parser.Termination.coinductiveFixpoint
+contract_eposts%	argument	Lean.Parser.Term.contractEPosts
+date(	argument	Std.Time.«termDate(_)»
+datespec(	argument	Std.Time.«termDatespec(_)» Std.Time.«termDatespec(_,_)»
+datetime(	argument	Std.Time.«termDatetime(_)»
+decl_name%	argument	Lean.Parser.Term.declName
+decreasing_by	declaration	Lean.Parser.Termination.decreasingBy
+default_or_ofNonempty%	argument	Lean.Parser.Term.defaultOrOfNonempty
+deriving	declaration	Lean.Parser.Command.optDeriving
+do	argument	Lean.Parser.Term.do Lean.Parser.Term.doForward
+elabToSyntax%	argument	Lean.Parser.Term.elabToSyntax
+ensure_expected_type%	argument	Lean.Parser.Term.ensureExpectedType
+ensure_type_of%	argument	Lean.Parser.Term.ensureTypeOf
+estack⟨	argument	Std.WP.«termEstack⟨_⟩»
+exact?%	argument	Lean.Parser.Syntax.exact?
+f!	argument	Std.termF!_
+for	argument	Lean.Parser.Term.termFor
+for_in%	argument	Lean.Parser.Term.forInMacro
+for_in'%	argument	Lean.Parser.Term.forInMacro'
+fun	argument	Lean.Parser.Term.fun
+haveI	argument	Lean.Parser.Term.haveI
+html%	argument	Lean.Html.Syntax.«html%»
+inductive_fixpoint	declaration	Lean.Parser.Termination.inductiveFixpoint
+inferInstanceAs	argument	Lean.Parser.Term.inferInstanceAs
+leftact%	argument	Lean.Parser.Term.leftact
+letI	argument	Lean.Parser.Term.letI
+let_mvar%	argument	Lean.Parser.Term.letMVar
+logNamedError	argument	Lean.Parser.Term.logNamedErrorMacro
+logNamedErrorAt	argument	Lean.Parser.Term.logNamedErrorAtMacro
+logNamedWarning	argument	Lean.Parser.Term.logNamedWarningMacro
+logNamedWarningAt	argument	Lean.Parser.Term.logNamedWarningAtMacro
+m!	argument	Lean.termM!_
+matches	trailing	Lean.«term_Matches_|»
+max_prec	argument	termMax_prec
+no_error_if_unused%	argument	Lean.Parser.Term.noErrorIfUnused
+no_implicit_lambda%	argument	Lean.Parser.Term.noImplicitLambda
+no_index	argument	Lean.Parser.Term.noindex
+nofun	argument	Lean.Parser.Term.nofun
+offset(	argument	Std.Time.«termOffset(_)»
+partial_fixpoint	declaration	Lean.Parser.Termination.partialFixpoint
+post⟨	argument	Std.Do.«termPost⟨_,,⟩»
+private_decl%	argument	Lean.Parser.Term.privateDecl
+rightact%	argument	Lean.Parser.Term.rightact
+s!	argument	termS!_
+sorry	argument	Lean.Parser.Term.sorry
+spred(	argument	Std.Do.«termSpred(_)»
+struct_inst_default%	argument	Lean.Parser.Term.structInstDefault
+term(	argument	Std.Do.«termTerm(_)»
+termination_by	declaration	Lean.Parser.Termination.terminationBy
+termination_by?	declaration	Lean.Parser.Termination.terminationBy?
+throwNamedError	argument	Lean.Parser.Term.throwNamedErrorMacro
+throwNamedErrorAt	argument	Lean.Parser.Term.throwNamedErrorAtMacro
+time(	argument	Std.Time.«termTime(_)»
+timezone(	argument	Std.Time.«termTimezone(_)»
+try	argument	Lean.Parser.Term.termTry
+type_of%	argument	Lean.Parser.Term.typeOf
+unless	argument	Lean.Parser.Term.termUnless
+unop%	argument	Lean.Parser.Term.unop
+v!	argument	Lake.DSL.verLit
+value_of%	argument	Lean.Parser.Term.valueOf
+wait_for_expected_type%	argument	Lean.Parser.Term.waitForExpectedType
+wait_if_contains_mvar%	argument	Lean.Parser.Term.waitIfContainsMVar
+wait_if_type_contains_mvar%	argument	Lean.Parser.Term.waitIfTypeContainsMVar
+wait_if_type_mvar%	argument	Lean.Parser.Term.waitIfTypeMVar
+where	declaration	Lean.Parser.Term.whereDecls
+with_decl_name%	argument	Lean.Parser.Term.withDeclName
+wp⟦	argument	Std.Do.«termWp⟦_:_⟧»
+zoned(	argument	Std.Time.«termZoned(_)» Std.Time.«termZoned(_,_)»
+{	argument	Lean.Parser.Term.structInst «term{_:_//_}» «term{_}» «term{}»
+|>	trailing	«term_|>_»
+|>.	trailing	Lean.Parser.Term.pipeCompletion Lean.Parser.Term.pipeProj
+||	trailing	«term_||_»
+|||	trailing	«term_|||_»
+~	trailing	Array.«term_~_» List.«term_~_» Vector.«term_~_»
+~m	trailing	Std.DHashMap.Raw.«term_~m_» Std.DHashMap.«term_~m_» Std.DTreeMap.Internal.Impl.«term_~m_» Std.DTreeMap.Raw.«term_~m_» Std.DTreeMap.«term_~m_» Std.HashMap.Raw.«term_~m_» Std.HashMap.«term_~m_» Std.HashSet.Raw.«term_~m_» Std.HashSet.«term_~m_» Std.TreeMap.Raw.«term_~m_» Std.TreeMap.«term_~m_» Std.TreeSet.Raw.«term_~m_» Std.TreeSet.«term_~m_»
+¬	argument	«term¬_»
+·	argument	Lean.Parser.Term.cdot
+×	trailing	«term_×_»
+×'	trailing	«term_×'_»
+λ	argument	Lean.Parser.Term.fun
+•	trailing	«term_•_»
+‹	argument	«term‹_›»
+⁻¹	trailing	«term_⁻¹»
+↑	argument	coeNotation
+→	trailing	Lean.Parser.Term.arrow
+→ₑ	trailing	Std.Do.«term_→ₑ_»
+→ₚ	trailing	Std.Do.«term_→ₚ_»
+↔	trailing	«term_↔_»
+↥	argument	coeSortNotation
+⇑	argument	coeFunNotation
+⇓	argument	Std.Do.«term_⇓_=>_»
+⇓?	argument	Std.Do.«term_⇓?_=>_»
+⇨	trailing	Lean.Order.«term_⇨_»
+∅	argument	«term∅»
+∈	trailing	«term_∈_»
+∉	trailing	«term_∉_»
+∎	argument	«term∎»
+∘	trailing	«term_∘_»
+∣	trailing	«term_∣_»
+∧	trailing	«term_∧_»
+∧ₑ	trailing	Std.Do.«term_∧ₑ_»
+∧ₚ	trailing	Std.Do.«term_∧ₚ_»
+∨	trailing	«term_∨_»
+∩	trailing	«term_∩_»
+∪	trailing	«term_∪_»
+≈	trailing	«term_≈_»
+≍	trailing	«term_≍_»
+≠	trailing	«term_≠_»
+≤	trailing	«term_≤_»
+≥	trailing	«term_≥_»
+⊂	trailing	«term_⊂_»
+⊃	trailing	«term_⊃_»
+⊆	trailing	«term_⊆_»
+⊇	trailing	«term_⊇_»
+⊑	trailing	Lean.Order.«term_⊑_»
+⊓	trailing	Lean.Order.«term_⊓_»
+⊔	trailing	Lean.Order.«term_⊔_»
+⊕	trailing	«term_⊕_»
+⊕'	trailing	«term_⊕'_»
+⊢ₑ	trailing	Std.Do.«term_⊢ₑ_»
+⊢ₚ	trailing	Std.Do.«term_⊢ₚ_»
+⊢ₛ	trailing	Std.Do.«term_⊢ₛ_»
+⊣⊢ₛ	trailing	Std.Do.«term_⊣⊢ₛ_»
+⊤	argument	Lean.Order.«term⊤»
+⊥	argument	Lean.Order.«term⊥»
+⋯	argument	Lean.Parser.Term.omission
+⌜	argument	Lean.Order.«term⌜_⌝» Std.Do.«term⌜_⌝»
+▸	trailing	Lean.Parser.Term.subst
+◾	argument	Lean.Compiler.«term◾»
+✓	argument	Std.DTreeMap.Internal.Impl.«term✓»
+⟦	argument	Std.Sat.AIG.«term⟦_,_,_⟧» Std.Sat.AIG.«term⟦_,_⟧»
+⟨	argument	Lean.Parser.Term.anonymousCtor

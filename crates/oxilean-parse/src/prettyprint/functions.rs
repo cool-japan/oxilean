@@ -401,14 +401,8 @@ mod tests {
     #[test]
     fn test_print_inductive_simple() {
         let ctors = vec![
-            Constructor {
-                name: "nil".to_string(),
-                ty: mk_loc(SurfaceExpr::Var("List".to_string())),
-            },
-            Constructor {
-                name: "cons".to_string(),
-                ty: mk_loc(SurfaceExpr::Var("List".to_string())),
-            },
+            Constructor::typed("nil", mk_loc(SurfaceExpr::Var("List".to_string()))),
+            Constructor::typed("cons", mk_loc(SurfaceExpr::Var("List".to_string()))),
         ];
         let mut pp = PrettyPrinter::new();
         pp.print_inductive(
@@ -419,7 +413,7 @@ mod tests {
                 ty: Some(mk_loc_box(SurfaceExpr::Sort(SortKind::Type))),
                 info: BinderKind::Default,
             }],
-            &SurfaceExpr::Sort(SortKind::Type),
+            Some(&mk_loc(SurfaceExpr::Sort(SortKind::Type))),
             &ctors,
         )
         .expect("test operation should succeed");
@@ -434,19 +428,15 @@ mod tests {
         let decl = Decl::Structure {
             name: "Point".to_string(),
             univ_params: vec![],
+            params: vec![],
+            ty: None,
             extends: vec![],
+            ctor: None,
             fields: vec![
-                FieldDecl {
-                    name: "x".to_string(),
-                    ty: mk_loc(SurfaceExpr::Var("Nat".to_string())),
-                    default: None,
-                },
-                FieldDecl {
-                    name: "y".to_string(),
-                    ty: mk_loc(SurfaceExpr::Var("Nat".to_string())),
-                    default: None,
-                },
+                FieldDecl::simple("x", mk_loc(SurfaceExpr::Var("Nat".to_string())), None),
+                FieldDecl::simple("y", mk_loc(SurfaceExpr::Var("Nat".to_string())), None),
             ],
+            deriving: vec![],
         };
         let output = print_decl(&decl);
         assert!(output.contains("structure Point where"));
@@ -458,12 +448,16 @@ mod tests {
         let decl = Decl::ClassDecl {
             name: "Functor".to_string(),
             univ_params: vec!["u".to_string()],
+            params: vec![],
+            ty: None,
             extends: vec![],
-            fields: vec![FieldDecl {
-                name: "map".to_string(),
-                ty: mk_loc(SurfaceExpr::Var("MapTy".to_string())),
-                default: None,
-            }],
+            ctor: None,
+            fields: vec![FieldDecl::simple(
+                "map",
+                mk_loc(SurfaceExpr::Var("MapTy".to_string())),
+                None,
+            )],
+            deriving: vec![],
         };
         let output = print_decl(&decl);
         assert!(output.contains("class Functor"));
@@ -475,12 +469,18 @@ mod tests {
         let decl = Decl::Structure {
             name: "ColorPoint".to_string(),
             univ_params: vec![],
-            extends: vec!["Point".to_string()],
-            fields: vec![FieldDecl {
-                name: "color".to_string(),
-                ty: mk_loc(SurfaceExpr::Var("Color".to_string())),
-                default: None,
-            }],
+            params: vec![],
+            ty: None,
+            extends: vec![StructParent::new(mk_loc(SurfaceExpr::Var(
+                "Point".to_string(),
+            )))],
+            ctor: None,
+            fields: vec![FieldDecl::simple(
+                "color",
+                mk_loc(SurfaceExpr::Var("Color".to_string())),
+                None,
+            )],
+            deriving: vec![],
         };
         let output = print_decl(&decl);
         assert!(output.contains("extends Point"));
@@ -544,17 +544,13 @@ mod tests {
             univ_params: vec![],
             params: vec![],
             indices: vec![],
-            ty: mk_loc(SurfaceExpr::Sort(SortKind::Type)),
+            ty: Some(mk_loc(SurfaceExpr::Sort(SortKind::Type))),
             ctors: vec![
-                Constructor {
-                    name: "true".to_string(),
-                    ty: mk_loc(SurfaceExpr::Var("Bool".to_string())),
-                },
-                Constructor {
-                    name: "false".to_string(),
-                    ty: mk_loc(SurfaceExpr::Var("Bool".to_string())),
-                },
+                Constructor::typed("true", mk_loc(SurfaceExpr::Var("Bool".to_string()))),
+                Constructor::typed("false", mk_loc(SurfaceExpr::Var("Bool".to_string()))),
             ],
+            deriving: vec![],
+            is_class: false,
         };
         let output = print_decl(&decl);
         assert!(output.contains("inductive Bool"));
@@ -589,12 +585,16 @@ mod tests {
         let decl = Decl::Structure {
             name: "Config".to_string(),
             univ_params: vec![],
+            params: vec![],
+            ty: None,
             extends: vec![],
-            fields: vec![FieldDecl {
-                name: "width".to_string(),
-                ty: mk_loc(SurfaceExpr::Var("Nat".to_string())),
-                default: Some(mk_loc(SurfaceExpr::Lit(Literal::Nat(80)))),
-            }],
+            ctor: None,
+            fields: vec![FieldDecl::simple(
+                "width",
+                mk_loc(SurfaceExpr::Var("Nat".to_string())),
+                Some(mk_loc(SurfaceExpr::Lit(Literal::Nat(80)))),
+            )],
+            deriving: vec![],
         };
         let output = print_decl(&decl);
         assert!(output.contains("width : Nat := 80"));

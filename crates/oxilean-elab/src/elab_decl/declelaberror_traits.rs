@@ -17,24 +17,22 @@ use super::types::DeclElabError;
 impl fmt::Display for DeclElabError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            DeclElabError::ElabError(msg) => write!(f, "elaboration error: {}", msg),
-            DeclElabError::TypeMismatch { expected, got } => {
-                write!(f, "type mismatch: expected {}, got {}", expected, got)
+            DeclElabError::User(u) => f.write_str(&u.message),
+            DeclElabError::Limit(l) => f.write_str(&l.what),
+            DeclElabError::Elab(e)
+                if crate::tactic::trace::faults::active(
+                    crate::tactic::trace::faults::TraceFault::DebugErrorText,
+                ) =>
+            {
+                write!(f, "elaboration error: {:?}", e)
             }
-            DeclElabError::DuplicateName(name) => write!(f, "duplicate name: {}", name),
-            DeclElabError::InvalidRecursion(msg) => {
-                write!(f, "invalid recursion: {}", msg)
-            }
-            DeclElabError::MissingType(msg) => write!(f, "missing type: {}", msg),
-            DeclElabError::UnsupportedDecl(msg) => {
-                write!(f, "unsupported declaration: {}", msg)
-            }
+            DeclElabError::Elab(e) => write!(f, "{}", e),
         }
     }
 }
 
 impl From<ElabError> for DeclElabError {
     fn from(e: ElabError) -> Self {
-        DeclElabError::ElabError(format!("{:?}", e))
+        DeclElabError::Elab(e)
     }
 }

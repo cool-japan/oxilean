@@ -832,3 +832,65 @@ impl ContextValidation {
         self.is_valid && self.warnings.is_empty()
     }
 }
+
+/// What a metavariable of the elaborator stands for: the sentence of one nothing determined
+/// (S2-06 of round 3) names it, and only an implicit argument of a constant is called one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MetaOrigin {
+    /// An implicit (or instance-implicit) argument of a constant, inserted by the application
+    /// elaborator: the default.
+    ImplicitArgument,
+    /// The type of the binder `name` of a `fun` or `∀` written without a type.
+    BinderType(String),
+    /// The type of the `let` binder `name` written without a type, whose value's type OxiLean
+    /// could not read.
+    LetType(String),
+    /// A hole `_` written by the user.
+    Hole,
+    /// The type of the branches of `if … then … else`, or its `Decidable` instance (Lean finds
+    /// it by type class resolution, which OxiLean does not run).
+    IteInstance,
+    /// The type of a pattern variable of a term `match`.
+    PatternType,
+    /// The type of a `do` binding.
+    DoBindingType(String),
+    /// A type or proof OxiLean introduced for its own reading of a `have` / `suffices`.
+    HaveSuffices,
+}
+
+impl MetaOrigin {
+    /// The sentence of a metavariable of this origin that nothing determined in `place`.
+    pub fn sentence(&self, place: &str) -> String {
+        const UNIFIER: &str = "Lean's unifier (postponed metavariables) is not ported to OxiLean \
+                               yet, so OxiLean cannot tell whether Lean determines it";
+        match self {
+            MetaOrigin::ImplicitArgument => {
+                format!("could not determine an implicit argument in {place}: {UNIFIER}")
+            }
+            MetaOrigin::BinderType(n) => format!(
+                "could not determine the type of the binder `{n}` in {place} (written without a \
+                 type): {UNIFIER}"
+            ),
+            MetaOrigin::LetType(n) => format!(
+                "could not determine the type of the `let` binder `{n}` in {place} (written \
+                 without a type; Lean takes it from the value): {UNIFIER}"
+            ),
+            MetaOrigin::Hole => format!("could not determine the hole `_` in {place}: {UNIFIER}"),
+            MetaOrigin::IteInstance => format!(
+                "could not determine the `Decidable` instance or the type of an \
+                 `if … then … else` in {place}: Lean finds them by type class resolution and \
+                 unification, which are not ported to OxiLean yet"
+            ),
+            MetaOrigin::PatternType => format!(
+                "could not determine the type of a pattern variable of a `match` in {place}: \
+                 {UNIFIER}"
+            ),
+            MetaOrigin::DoBindingType(n) => format!(
+                "could not determine the type of the `do` binding `{n}` in {place}: {UNIFIER}"
+            ),
+            MetaOrigin::HaveSuffices => {
+                format!("could not determine a term of a `have` / `suffices` in {place}: {UNIFIER}")
+            }
+        }
+    }
+}

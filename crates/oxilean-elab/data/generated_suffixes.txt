@@ -1,0 +1,37 @@
+# The last components of the names Lean generates for an inductive type or a definition, and of
+# its reserved names (made on demand), one per line; `N` stands for one or more digits.
+# Read by data/front_code.py (these names are left out of lean_init_names.txt) and by
+# src/verdict/names.rs (a name `base.suffix` whose base Lean or OxiLean has is a constant of
+# Lean's library, never an unknown name). Recorded with real Lean v4.37.0-rc1
+# (tui-r3-design-work/lean/names_probe.lean): `Nat.casesOn`, `Nat.recOn`, `Nat.succ.inj`,
+# `Nat.succ.injEq`, `Nat.noConfusion`, `Nat.below`, `Nat.brecOn`, `And.casesOn`, `Nat.ctorIdx`
+# exist; `sizeOf_spec`, `eq_N`, `eq_def` and the others are reserved names Lean makes on demand.
+eq_N
+eq_def
+eq_unfold
+injEq
+inj
+sizeOf_spec
+below
+brecOn
+ibelow
+binductionOn
+noConfusion
+noConfusionType
+recOn
+casesOn
+ctorIdx
+match_N
+proof_N
+_sunfold
+_unfold
+ctorElim
+ctorElimType
+toCtorIdx
+ofNat_toCtorIdx
+toCtorIdx_ofNat
+induct
+induct_unfolding
+fun_cases
+fun_induct
+congr_simp

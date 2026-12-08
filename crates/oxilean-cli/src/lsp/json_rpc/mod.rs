@@ -228,52 +228,78 @@ pub(crate) fn parse_raw_string(input: &[u8], pos: usize) -> Result<(String, usiz
     if pos >= input.len() || input[pos] != b'"' {
         return Err(format!("expected '\"' at position {}", pos));
     }
-    let mut result = String::new();
+    // The raw bytes of the string (UTF-8, escapes decoded); turned into a `String` at the end,
+    // so multi-byte characters of the input are kept as they are.
+    let mut bytes: Vec<u8> = Vec::new();
     let mut i = pos + 1;
     while i < input.len() {
         match input[i] {
-            b'"' => return Ok((result, i + 1)),
+            b'"' => {
+                let text =
+                    String::from_utf8(bytes).map_err(|_| "invalid UTF-8 in string".to_string())?;
+                return Ok((text, i + 1));
+            }
             b'\\' => {
                 i += 1;
                 if i >= input.len() {
                     return Err("unterminated string escape".to_string());
                 }
                 match input[i] {
-                    b'"' => result.push('"'),
-                    b'\\' => result.push('\\'),
-                    b'/' => result.push('/'),
-                    b'n' => result.push('\n'),
-                    b'r' => result.push('\r'),
-                    b't' => result.push('\t'),
-                    b'b' => result.push('\u{0008}'),
-                    b'f' => result.push('\u{000C}'),
+                    b'"' => bytes.push(b'"'),
+                    b'\\' => bytes.push(b'\\'),
+                    b'/' => bytes.push(b'/'),
+                    b'n' => bytes.push(b'\n'),
+                    b'r' => bytes.push(b'\r'),
+                    b't' => bytes.push(b'\t'),
+                    b'b' => bytes.push(0x08),
+                    b'f' => bytes.push(0x0C),
                     b'u' => {
-                        if i + 4 >= input.len() {
-                            return Err("unterminated unicode escape".to_string());
-                        }
-                        let hex = std::str::from_utf8(&input[i + 1..i + 5])
-                            .map_err(|_| "invalid unicode escape".to_string())?;
-                        let cp = u32::from_str_radix(hex, 16)
-                            .map_err(|_| "invalid unicode escape".to_string())?;
-                        if let Some(c) = char::from_u32(cp) {
-                            result.push(c);
-                        }
+                        let unit = read_hex4(input, i + 1)?;
                         i += 4;
+                        let c = if (0xD800..0xDC00).contains(&unit) {
+                            // A high surrogate: the low one must follow as `\uXXXX`.
+                            let low = if input.get(i + 1) == Some(&b'\\')
+                                && input.get(i + 2) == Some(&b'u')
+                            {
+                                read_hex4(input, i + 3)?
+                            } else {
+                                return Err("unpaired surrogate in unicode escape".to_string());
+                            };
+                            if !(0xDC00..0xE000).contains(&low) {
+                                return Err("unpaired surrogate in unicode escape".to_string());
+                            }
+                            i += 6;
+                            char::from_u32(0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00))
+                        } else {
+                            char::from_u32(unit)
+                        };
+                        let c = c.ok_or_else(|| "invalid unicode escape".to_string())?;
+                        let mut buf = [0u8; 4];
+                        bytes.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
                     }
-                    _ => {
-                        result.push('\\');
-                        result.push(input[i] as char);
+                    other => {
+                        bytes.push(b'\\');
+                        bytes.push(other);
                     }
                 }
                 i += 1;
             }
             c => {
-                result.push(c as char);
+                bytes.push(c);
                 i += 1;
             }
         }
     }
     Err("unterminated string".to_string())
+}
+
+/// The value of the four hex digits at `at` (a `\uXXXX` escape).
+fn read_hex4(input: &[u8], at: usize) -> Result<u32, String> {
+    let hex = input
+        .get(at..at + 4)
+        .ok_or_else(|| "unterminated unicode escape".to_string())?;
+    let hex = std::str::from_utf8(hex).map_err(|_| "invalid unicode escape".to_string())?;
+    u32::from_str_radix(hex, 16).map_err(|_| "invalid unicode escape".to_string())
 }
 
 fn parse_number(input: &[u8], pos: usize) -> Result<(JsonValue, usize), String> {
@@ -538,5 +564,35 @@ impl JsonRpcError {
             message,
             data,
         })
+    }
+}
+
+#[cfg(test)]
+mod unicode_string_tests {
+    use super::*;
+
+    #[test]
+    fn non_ascii_text_is_kept() {
+        let (v, _) = parse_json_value("\"∀ h₁ : p ∧ q, 𝔸 🦀\"").expect("valid JSON");
+        assert_eq!(v, JsonValue::String("∀ h₁ : p ∧ q, 𝔸 🦀".to_string()));
+    }
+
+    #[test]
+    fn escapes_and_surrogate_pairs_decode() {
+        let (v, _) = parse_json_value("\"\\u2200 \\ud83e\\udd80 \\n\"").expect("valid JSON");
+        assert_eq!(v, JsonValue::String("∀ 🦀 \n".to_string()));
+    }
+
+    #[test]
+    fn unpaired_surrogate_is_an_error() {
+        assert!(parse_json_value("\"\\ud83e x\"").is_err());
+    }
+
+    #[test]
+    fn round_trip_through_the_encoder() {
+        let original = JsonValue::String("⟨hp, hq⟩ \"quoted\" \\ 𝔹".to_string());
+        let text = format_json_value(&original);
+        let (back, _) = parse_json_value(&text).expect("valid JSON");
+        assert_eq!(back, original);
     }
 }

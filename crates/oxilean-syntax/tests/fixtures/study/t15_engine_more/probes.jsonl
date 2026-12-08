@@ -1,0 +1,18 @@
+{"msg":0,"cmd":9,"class":"syn"}
+{"msg":1,"cmd":10,"class":"syn"}
+{"msg":2,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"1 @tr","ok":"(choice («term_@tr» (num \"1\") \"@tr\") («term__@tr» (num \"1\") \"@tr\"))"}
+{"msg":3,"cmd":11,"class":"parse","harness":"runCat","cat":"term","input":"1 @tr @tr","ok":"(choice («term_@tr» (choice («term_@tr» (num \"1\") \"@tr\") («term__@tr» (num \"1\") \"@tr\")) \"@tr\") («term__@tr» (choice («term_@tr» (num \"1\") \"@tr\") («term__@tr» (num \"1\") \"@tr\")) \"@tr\"))"}
+{"msg":4,"cmd":12,"class":"syn"}
+{"msg":5,"cmd":13,"class":"parse","harness":"runCat","cat":"w7r","input":"@k @lp1 @lp2","ok":"(«w7r_@lp1@lp2» («w7r@k» \"@k\") \"@lp1\" \"@lp2\")"}
+{"msg":6,"cmd":14,"class":"syn"}
+{"msg":7,"cmd":15,"class":"diagnostic","severity":"error"}
+{"msg":8,"cmd":15,"class":"syn"}
+{"msg":9,"cmd":17,"class":"syn"}
+{"msg":10,"cmd":18,"class":"parse","harness":"runCat","cat":"term","input":"@fq f zzq","fail":{"line":1,"col":6,"byte":6,"msg":"expected end of input"}}
+{"msg":11,"cmd":18,"class":"parse","harness":"runCat","cat":"term","input":"@fq f yy","ok":"(«term@fq_» \"@fq\" (Lean.Parser.Term.app f [yy]))"}
+{"msg":12,"cmd":19,"class":"syn"}
+{"msg":13,"cmd":20,"class":"parse","harness":"runCat","cat":"term","input":"@fq f zzq","fail":{"line":1,"col":6,"byte":6,"msg":"expected end of input"}}
+{"msg":14,"cmd":20,"class":"parse","harness":"runCat","cat":"term","input":"zzq","ok":"(termZzq \"zzq\")"}
+{"msg":15,"cmd":21,"class":"syn"}
+{"msg":16,"cmd":22,"class":"syn"}
+{"msg":17,"cmd":23,"class":"syn"}

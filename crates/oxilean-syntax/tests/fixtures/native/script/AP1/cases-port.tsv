@@ -1,0 +1,11 @@
+id	covers	expr	input	start	ctx	pending
+sc-port-empty-stack		(Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵇᶜ" "abc") "sup" "msg" skip true `K.sup)	"ᵃ"	0		false
+sc-port-empty-stack-many		(Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵇᶜ" "abc") "sup" "msg" skip true `K.sup)	"ᵃ ᵇ"	0		false
+sc-port-cache-token-eoi	SP-cache-collision	(orelse (atomic (andthen (symbol "ᵃ") (symbol "!"))) (Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵇᶜ" "abc") "sup" "msg" ident true `K.sup))	"ᵃ"	0		false
+sc-port-cache-token-eoi-ws	SP-cache-collision	(orelse (atomic (andthen (symbol "ᵃ") (symbol "!"))) (Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵇᶜ" "abc") "sup" "msg" ident true `K.sup))	"ᵃ  "	0		false
+sc-port-mkmapping-length		(Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵇ" "a") "sup" "msg" ident true `K.sup)	"ᵃ"	0		false
+sc-port-mkmapping-dup-special		(Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵃ" "ab") "sup" "msg" ident true `K.sup)	"ᵃ"	0		false
+sc-port-mkmapping-dup-normal		(Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵇ" "aa") "sup" "msg" ident true `K.sup)	"ᵇ"	0		false
+sc-port-mkmapping-dup-second		(Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵇᵇ" "abc") "sup" "msg" ident true `K.sup)	"ᵃ"	0		false
+sc-port-mkmapping-dup-twice		(Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵃᵃ" "abc") "sup" "msg" ident true `K.sup)	"ᵃ"	0		false
+sc-port-mkmapping-dup-both		(Mathlib.Tactic.Superscript.scriptParser (Mathlib.Tactic.Superscript.mkMapping "ᵃᵃ" "aa") "sup" "msg" ident true `K.sup)	"ᵃ"	0		false

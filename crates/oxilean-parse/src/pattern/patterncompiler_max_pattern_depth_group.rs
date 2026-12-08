@@ -13,7 +13,8 @@ impl PatternCompiler {
     pub fn max_pattern_depth(&self, pattern: &Pattern) -> usize {
         match pattern {
             Pattern::Wild | Pattern::Var(_) | Pattern::Lit(_) => 0,
-            Pattern::Ctor(_, args) => {
+            Pattern::Typed(inner, _) => self.max_pattern_depth(&inner.value),
+            Pattern::Ctor(_, args) | Pattern::Tuple(args) | Pattern::AnonCtor(args) => {
                 1 + args
                     .iter()
                     .map(|a| self.max_pattern_depth(&a.value))

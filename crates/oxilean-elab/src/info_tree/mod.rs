@@ -13,6 +13,8 @@ pub mod localcontextentry_traits;
 pub mod nameusagecollector_traits;
 pub mod semantictokenkind_traits;
 pub mod tacticstateinfo_traits;
+pub mod term_queries;
+pub mod terms;
 pub mod types;
 
 // Re-export all types
@@ -29,4 +31,6 @@ pub use localcontextentry_traits::*;
 pub use nameusagecollector_traits::*;
 pub use semantictokenkind_traits::*;
 pub use tacticstateinfo_traits::*;
+pub use term_queries::*;
+pub use terms::*;
 pub use types::*;

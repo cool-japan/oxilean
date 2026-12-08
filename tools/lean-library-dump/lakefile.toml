@@ -1,0 +1,28 @@
+name = "librarydump"
+version = "0.1.0"
+defaultTargets = ["librarydump", "libraryprobe"]
+
+[[lean_lib]]
+name = "LD"
+
+# the probe's modules (shares no code with LD)
+[[lean_lib]]
+name = "LP"
+srcDir = "probe"
+roots = ["LP.Common", "LP.Values", "LP.Docs", "LP.Header"]
+
+[[lean_exe]]
+name = "librarydump"
+root = "Main"
+supportInterpreter = true
+# LeanExport (the toolchain's bundled lean4export, lib/lean/libLeanExport.a) is not in the
+# default link set of an executable that imports Lean.
+moreLinkArgs = ["-lLeanExport"]
+
+[[lean_exe]]
+name = "libraryprobe"
+srcDir = "probe"
+root = "Probe"
+supportInterpreter = true
+# `leanexport` calls the toolchain's LeanExport (lib/lean/libLeanExport.a), as the dump does
+moreLinkArgs = ["-lLeanExport"]

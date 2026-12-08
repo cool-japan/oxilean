@@ -116,6 +116,11 @@ impl UnreachableCodeRule {
                 self.walk_for_unreachable(ctx, f);
                 self.walk_for_unreachable(ctx, arg);
             }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    self.walk_for_unreachable(ctx, a);
+                }
+            }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 self.walk_for_unreachable(ctx, body);
             }
@@ -135,6 +140,11 @@ impl UnreachableCodeRule {
                 self.walk_for_unreachable(ctx, s);
                 for arm in arms {
                     self.walk_for_unreachable(ctx, &arm.rhs);
+                }
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.walk_for_unreachable(ctx, c);
                 }
             }
             _ => {}
@@ -159,6 +169,14 @@ impl ComplexExprRule {
                     .measure_depth(&f.value)
                     .max(self.measure_depth(&arg.value))
             }
+            SurfaceExpr::Notation(n) => {
+                1 + n
+                    .args
+                    .iter()
+                    .map(|a| self.measure_depth(&a.value))
+                    .max()
+                    .unwrap_or(0)
+            }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 1 + self.measure_depth(&body.value)
             }
@@ -180,6 +198,14 @@ impl ComplexExprRule {
                     .max()
                     .unwrap_or(0);
                 1 + self.measure_depth(&s.value).max(arm_max)
+            }
+            other if other.is_block_term() => {
+                1 + other
+                    .children()
+                    .iter()
+                    .map(|c| self.measure_depth(&c.value))
+                    .max()
+                    .unwrap_or(0)
             }
             _ => 0,
         }
@@ -449,6 +475,11 @@ impl SimplifiableExprRule {
                 self.walk_expr(ctx, f);
                 self.walk_expr(ctx, arg);
             }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    self.walk_expr(ctx, a);
+                }
+            }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 self.walk_expr(ctx, body);
             }
@@ -468,6 +499,11 @@ impl SimplifiableExprRule {
                 self.walk_expr(ctx, s);
                 for arm in arms {
                     self.walk_expr(ctx, &arm.rhs);
+                }
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.walk_expr(ctx, c);
                 }
             }
             _ => {}
@@ -529,6 +565,11 @@ impl UnusedHypothesisRule {
                 self.check_have_in_expr(ctx, f, span);
                 self.check_have_in_expr(ctx, arg, span);
             }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    self.check_have_in_expr(ctx, a, span);
+                }
+            }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 self.check_have_in_expr(ctx, body, span);
             }
@@ -548,6 +589,11 @@ impl UnusedHypothesisRule {
                 self.check_have_in_expr(ctx, scrut, span);
                 for arm in arms {
                     self.check_have_in_expr(ctx, &arm.rhs, span);
+                }
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.check_have_in_expr(ctx, c, span);
                 }
             }
             _ => {}
@@ -578,12 +624,22 @@ impl RedundantAssumptionRule {
                 Self::collect_have_names(&f.value, names);
                 Self::collect_have_names(&arg.value, names);
             }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    Self::collect_have_names(&a.value, names);
+                }
+            }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 Self::collect_have_names(&body.value, names);
             }
             SurfaceExpr::Let(_, _, val, body) => {
                 Self::collect_have_names(&val.value, names);
                 Self::collect_have_names(&body.value, names);
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    Self::collect_have_names(&c.value, names);
+                }
             }
             _ => {}
         }
@@ -632,12 +688,22 @@ impl RedundantAssumptionRule {
                 self.check_expr_for_redundancy(ctx, f, span);
                 self.check_expr_for_redundancy(ctx, arg, span);
             }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    self.check_expr_for_redundancy(ctx, a, span);
+                }
+            }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 self.check_expr_for_redundancy(ctx, body, span);
             }
             SurfaceExpr::Let(_, _, val, body) => {
                 self.check_expr_for_redundancy(ctx, val, span);
                 self.check_expr_for_redundancy(ctx, body, span);
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.check_expr_for_redundancy(ctx, c, span);
+                }
             }
             _ => {}
         }
@@ -666,11 +732,13 @@ impl IdentityApplicationRule {
 /// Very long proof blocks are hard to read and maintain. Consider breaking them
 /// into smaller lemmas using `have` or extracting helper theorems.
 pub struct LongProofRule {
-    /// Maximum number of tactic lines before warning.
+    /// Maximum number of tactic steps before warning (the field keeps its historical name):
+    /// every written tactic of the proof's `by` blocks counts, nested ones included
+    /// ([`oxilean_parse::TacticBlock::tactic_count`]).
     pub max_tactic_lines: usize,
 }
 impl LongProofRule {
-    /// Create a new instance with the default threshold of 50 tactic lines.
+    /// Create a new instance with the default threshold of 50 tactic steps.
     pub fn new() -> Self {
         Self {
             max_tactic_lines: 50,
@@ -680,13 +748,20 @@ impl LongProofRule {
     pub fn with_threshold(max_tactic_lines: usize) -> Self {
         Self { max_tactic_lines }
     }
-    /// Count the total number of tactic lines in an expression tree.
+    /// Count the tactic steps in an expression tree: every written tactic of its `by` blocks,
+    /// nested ones included (`· simp` counts two, the focus and `simp`; `a <;> b` three, the
+    /// combinator and both operands), the unit Lean's info tree has a tactic node for.
     pub(super) fn count_tactic_lines(&self, expr: &SurfaceExpr) -> usize {
         match expr {
-            SurfaceExpr::ByTactic(tactics) => tactics.len(),
+            SurfaceExpr::ByTactic(block) => block.tactic_count(),
             SurfaceExpr::App(f, arg) => {
                 self.count_tactic_lines(&f.value) + self.count_tactic_lines(&arg.value)
             }
+            SurfaceExpr::Notation(n) => n
+                .args
+                .iter()
+                .map(|a| self.count_tactic_lines(&a.value))
+                .sum(),
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 self.count_tactic_lines(&body.value)
             }
@@ -714,6 +789,11 @@ impl LongProofRule {
                         .map(|a| self.count_tactic_lines(&a.rhs.value))
                         .sum::<usize>()
             }
+            other if other.is_block_term() => other
+                .children()
+                .iter()
+                .map(|c| self.count_tactic_lines(&c.value))
+                .sum(),
             _ => 0,
         }
     }
@@ -776,7 +856,12 @@ impl SorryInProofRule {
     pub(super) fn contains_sorry(expr: &SurfaceExpr) -> bool {
         match expr {
             SurfaceExpr::Var(name) => name == "sorry",
-            SurfaceExpr::ByTactic(tactics) => tactics.iter().any(|t| t.value.trim() == "sorry"),
+            // The tactic `sorry`, or `sorry` in an argument of a tactic (`exact sorry`).
+            SurfaceExpr::ByTactic(block) => {
+                block.tactics().iter().any(|w| w.node.name() == "sorry")
+                    || block.terms().iter().any(|t| Self::contains_sorry(&t.value))
+                    || block.tokens().iter().any(|t| t.value == "sorry")
+            }
             SurfaceExpr::App(f, arg) => {
                 Self::contains_sorry(&f.value) || Self::contains_sorry(&arg.value)
             }
@@ -822,15 +907,9 @@ impl SorryInProofRule {
             SurfaceExpr::Tuple(elems) => elems.iter().any(|e| Self::contains_sorry(&e.value)),
             SurfaceExpr::Return(e) => Self::contains_sorry(&e.value),
             SurfaceExpr::Proj(e, _) => Self::contains_sorry(&e.value),
-            SurfaceExpr::Do(actions) => actions.iter().any(|a| match a {
-                DoAction::Bind(_, e) | DoAction::Expr(e) | DoAction::Return(e) => {
-                    Self::contains_sorry(&e.value)
-                }
-                DoAction::Let(_, e) => Self::contains_sorry(&e.value),
-                DoAction::LetTyped(_, ty, e) => {
-                    Self::contains_sorry(&ty.value) || Self::contains_sorry(&e.value)
-                }
-            }),
+            SurfaceExpr::Do(actions) => actions
+                .iter()
+                .any(|a| a.exprs().iter().any(|e| Self::contains_sorry(&e.value))),
             SurfaceExpr::Calc(steps) => steps.iter().any(|s| Self::contains_sorry(&s.proof.value)),
             SurfaceExpr::Range(lo, hi) => {
                 lo.as_ref()
@@ -845,6 +924,15 @@ impl SorryInProofRule {
             | SurfaceExpr::Lit(_)
             | SurfaceExpr::Sort(_)
             | SurfaceExpr::Hole => false,
+            SurfaceExpr::CalcFrom(_, _)
+            | SurfaceExpr::MultiMatch(_)
+            | SurfaceExpr::LamAlts(_)
+            | SurfaceExpr::LetPattern(_)
+            | SurfaceExpr::NestedAction(_)
+            | SurfaceExpr::Notation(_) => expr
+                .children()
+                .iter()
+                .any(|c| Self::contains_sorry(&c.value)),
         }
     }
 }
@@ -900,10 +988,10 @@ impl DeprecatedTacticRule {
         span: &Span,
     ) {
         match &expr.value {
-            SurfaceExpr::ByTactic(tactics) => {
-                for tactic in tactics {
-                    let tactic_str = tactic.value.trim();
-                    let tactic_name = tactic_str.split_whitespace().next().unwrap_or("");
+            SurfaceExpr::ByTactic(block) => {
+                // Every written tactic of the block, nested ones included.
+                for written in block.tactics() {
+                    let tactic_name = written.node.name();
                     if let Some(advice) = self.deprecated.get(tactic_name) {
                         ctx.emit(
                             LintDiagnostic::new(
@@ -920,6 +1008,11 @@ impl DeprecatedTacticRule {
             SurfaceExpr::App(f, arg) => {
                 self.scan_for_deprecated_tactics(ctx, f, span);
                 self.scan_for_deprecated_tactics(ctx, arg, span);
+            }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    self.scan_for_deprecated_tactics(ctx, a, span);
+                }
             }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 self.scan_for_deprecated_tactics(ctx, body, span);
@@ -945,6 +1038,11 @@ impl DeprecatedTacticRule {
                 self.scan_for_deprecated_tactics(ctx, scrut, span);
                 for arm in arms {
                     self.scan_for_deprecated_tactics(ctx, &arm.rhs, span);
+                }
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.scan_for_deprecated_tactics(ctx, c, span);
                 }
             }
             _ => {}
@@ -1094,6 +1192,11 @@ impl RedundantPatternRule {
                 self.walk_expr_for_matches(ctx, f);
                 self.walk_expr_for_matches(ctx, arg);
             }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    self.walk_expr_for_matches(ctx, a);
+                }
+            }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 self.walk_expr_for_matches(ctx, body);
             }
@@ -1108,6 +1211,11 @@ impl RedundantPatternRule {
                 self.walk_expr_for_matches(ctx, c);
                 self.walk_expr_for_matches(ctx, t);
                 self.walk_expr_for_matches(ctx, e);
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.walk_expr_for_matches(ctx, c);
+                }
             }
             _ => {}
         }
@@ -1314,6 +1422,11 @@ impl DeprecatedApiRule {
                 self.check_name_in_expr(ctx, f);
                 self.check_name_in_expr(ctx, arg);
             }
+            SurfaceExpr::Notation(n) => {
+                for a in &n.args {
+                    self.check_name_in_expr(ctx, a);
+                }
+            }
             SurfaceExpr::Lam(_, body) | SurfaceExpr::Pi(_, body) => {
                 self.check_name_in_expr(ctx, body);
             }
@@ -1323,6 +1436,11 @@ impl DeprecatedApiRule {
                 }
                 self.check_name_in_expr(ctx, val);
                 self.check_name_in_expr(ctx, body);
+            }
+            other if other.is_block_term() => {
+                for c in other.children() {
+                    self.check_name_in_expr(ctx, c);
+                }
             }
             _ => {}
         }
