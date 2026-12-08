@@ -10,10 +10,12 @@
 //!    literal that is a qualified name of Lean, Mathlib or a package (`"Lean.…"`, `"Mathlib.…"`,
 //!    …), and every call of a helper `|s: &str| Name::dotted(&format!("<prefix>.{s}"))` (the
 //!    literal with its prefix). The tables of native parsers and functions
-//!    (`src/grammar/natives.rs`, `src/grammar/natives_toml.rs`, `src/engine/table.rs`,
-//!    `src/engine/algebra.rs`) key on declaration names, not kinds, and are gated against the dump
-//!    by `tests/grammar_natives.rs` and the engine's table tests: only their `Name::…` literals are
-//!    read.
+//!    (`src/grammar/natives.rs`, `src/engine/table.rs`, `src/engine/algebra.rs`) key on
+//!    declaration names, not kinds, and are gated against the dump by `tests/grammar_natives.rs`
+//!    and the engine's table tests: only their `Name::…` literals are read. The same holds for the
+//!    declaration names of the registry's family modules (`src/native/<family>/`: the names in
+//!    `primitive(…)`, `opaque(…)` and a function map's `id:`), which are not read; the rest of
+//!    those modules is.
 //! 2. **The classification** [`KEYED`]: each literal the scan finds is listed exactly once with
 //!    what it is ([`Is`]); a literal the list does not have, or a listed one the scan no longer
 //!    finds, fails [`every_name_literal_is_classified`].
@@ -84,6 +86,9 @@ const OPAQUE_3B: &str = "a hand-written parser of the dump's `opaque.tsv` that t
 const TYPE_CONST: &str = "a type the evaluator of parser-typed definitions reads in a declaration's signature (task 4.5: `mkParserOfConstant`, Lean/Parser/Extension.lean:586-599; the scalar types of `GD.Walk`)";
 const LOW_LEVEL: &str = "a constant of the parser-function level (`GD.Walk.lowLevelConsts` of the dump tool): a definition whose value mentions it is opaque to the evaluator of task 4.5";
 const MAPPING_FIELD: &str = "a field name of `GD.Walk.isMappingType` (the dump tool's test of a mapping structure, the fields of `Mathlib.Tactic.Superscript.Mapping`)";
+const TOOLCHAIN_DEF: &str = "a `def` record of the toolchain with parameters that a native evaluates by name, applied to scalar arguments, through the environment of the run (`engine::toolchain::ToolchainApp`, decision N4.2 point 4; `Lean/Data/Html/Syntax.lean:530`: `(interpMany <|> interp).fn`, defs `:181-186`): not a `consts` record, so not `Const`";
+const HELPER: &str = "the name of a helper of the native registry (`native::registry::HelperDef::name`): a Lean function an oracle case names that is no constant of the grammar data (`Mathlib/Util/Superscript.lean:50`, `def mkMapping`; family `script`, `src/native/script/mod.rs`), evaluated by the case language only: not a node kind";
+const VERSO_TYPE: &str = "a Lean structure or inductive type of `Lean/DocString/Parser.lean` (`InlineCtxt` :1054, `BlockCtxt` :1407, `ListStyle` :1398, `OrderedListType` :609, `UnorderedListType` :632) that the family `verso` names in the error of a helper argument of the wrong form (`src/native/verso/contexts.rs`, `helper_defs.rs`): not a node kind";
 const GAP: &str = "the name of an engine gap (`EngineGap::name`) among the pinned counts of the engine pass (`tests/gold/engine.rs`): the label of a measurement, not a kind the code matches";
 
 /// Every name literal of the scanned code, with what it is (sorted by the literal).
@@ -92,12 +97,211 @@ const KEYED: &[(&str, Is)] = &[
     ("Batteries.Tactic.Alias.alias", MathlibKind),
     ("Batteries.Tactic.Alias.aliasLR", MathlibKind),
     ("Init", Other("the module `Init` (module order)")),
+    (
+        "Lake.Toml.numeral",
+        Built("Lake/Toml/Grammar.lean:584-591 `numeralAntiquot`: `mkAntiquot \"numeral\" `Lake.Toml.numeral (isPseudoKind := true)`, a pseudo kind no parser collects"),
+    ),
+    ("Lean.Doc.Parser.ArgVal.ident", Kind),
+    ("Lean.Doc.Parser.ArgVal.num", Kind),
+    ("Lean.Doc.Parser.ArgVal.str", Kind),
+    (
+        "Lean.Doc.Parser.Block.blockquote",
+        Built("Lean/DocString/Syntax.lean:818 `nodeWithAntiquot \"blockquote\" `Lean.Doc.Parser.Block.blockquote` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.codeblock",
+        Built("Lean/DocString/Syntax.lean:822 `nodeWithAntiquot \"codeblock\" `Lean.Doc.Parser.Block.codeblock` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.command",
+        Built("Lean/DocString/Syntax.lean:848 `nodeWithAntiquot \"command\" `Lean.Doc.Parser.Block.command` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.directive",
+        Built("Lean/DocString/Syntax.lean:827 `nodeWithAntiquot \"directive\" `Lean.Doc.Parser.Block.directive` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.dl",
+        Built("Lean/DocString/Syntax.lean:815 `nodeWithAntiquot \"dl\" `Lean.Doc.Parser.Block.dl` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.footnote_ref",
+        Built("Lean/DocString/Syntax.lean:840 `nodeWithAntiquot \"footnote_ref\" `Lean.Doc.Parser.Block.footnote_ref` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.header",
+        Built("Lean/DocString/Syntax.lean:832 `nodeWithAntiquot \"header\" `Lean.Doc.Parser.Block.header` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.link_ref",
+        Built("Lean/DocString/Syntax.lean:836 `nodeWithAntiquot \"link_ref\" `Lean.Doc.Parser.Block.link_ref` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.metadata_block",
+        Built("Lean/DocString/Syntax.lean:844 `nodeWithAntiquot \"metadata_block\" `Lean.Doc.Parser.Block.metadata_block` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.ol",
+        Built("Lean/DocString/Syntax.lean:811 `nodeWithAntiquot \"ol\" `Lean.Doc.Parser.Block.ol` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.para",
+        Built("Lean/DocString/Syntax.lean:795 `nodeWithAntiquot \"para\" `Lean.Doc.Parser.Block.para` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Block.ul",
+        Built("Lean/DocString/Syntax.lean:807 `nodeWithAntiquot \"ul\" `Lean.Doc.Parser.Block.ul` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    ("Lean.Doc.Parser.BlockCtxt", Other(VERSO_TYPE)),
+    (
+        "Lean.Doc.Parser.DescItem.item",
+        Built("Lean/DocString/Syntax.lean:802 `nodeWithAntiquot \"DescItem.item\" `Lean.Doc.Parser.DescItem.item` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.bold",
+        Built("Lean/DocString/Syntax.lean:656 `nodeWithAntiquot \"bold\" `Lean.Doc.Parser.Inline.bold` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.code",
+        Built("Lean/DocString/Syntax.lean:629 `nodeWithAntiquot \"code\" `Lean.Doc.Parser.Inline.code` inside the opaque `inlineCode` (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.display_math",
+        Built("Lean/DocString/Syntax.lean:660 `nodeWithAntiquot \"display_math\" `Lean.Doc.Parser.Inline.display_math` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.emph",
+        Built("Lean/DocString/Syntax.lean:652 `nodeWithAntiquot \"emph\" `Lean.Doc.Parser.Inline.emph` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.footnote",
+        Built("Lean/DocString/Syntax.lean:679 `nodeWithAntiquot \"footnote\" `Lean.Doc.Parser.Inline.footnote` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.image",
+        Built("Lean/DocString/Syntax.lean:675 `nodeWithAntiquot \"image\" `Lean.Doc.Parser.Inline.image` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.inline_math",
+        Built("Lean/DocString/Syntax.lean:664 `nodeWithAntiquot \"inline_math\" `Lean.Doc.Parser.Inline.inline_math` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.linebreak",
+        Built("Lean/DocString/Syntax.lean:683 `nodeWithAntiquot \"linebreak\" `Lean.Doc.Parser.Inline.linebreak` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.link",
+        Built("Lean/DocString/Syntax.lean:671 `nodeWithAntiquot \"link\" `Lean.Doc.Parser.Inline.link` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.role",
+        Built("Lean/DocString/Syntax.lean:686 `nodeWithAntiquot \"role\" `Lean.Doc.Parser.Inline.role` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    (
+        "Lean.Doc.Parser.Inline.text",
+        Built("Lean/DocString/Syntax.lean:649 `nodeWithAntiquot \"text\" `Lean.Doc.Parser.Inline.text` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    ("Lean.Doc.Parser.InlineCtxt", Other(VERSO_TYPE)),
+    ("Lean.Doc.Parser.LinkTarget.ref", Kind),
+    ("Lean.Doc.Parser.LinkTarget.url", Kind),
+    (
+        "Lean.Doc.Parser.ListItem.item",
+        Built("Lean/DocString/Syntax.lean:798 `nodeWithAntiquot \"ListItem.item\" `Lean.Doc.Parser.ListItem.item` inside a Quot function of the `mutual` block (family `verso_quot`): the node its function builds; the native's information is empty, so no parser collects the kind"),
+    ),
+    ("Lean.Doc.Parser.ListStyle", Other(VERSO_TYPE)),
+    ("Lean.Doc.Parser.OrderedListType", Other(VERSO_TYPE)),
+    ("Lean.Doc.Parser.UnorderedListType", Other(VERSO_TYPE)),
+    ("Lean.Doc.Parser.arg", Const),
+    ("Lean.Doc.Parser.argEndWs", Other(HELPER)),
+    ("Lean.Doc.Parser.argFn", Other(HELPER)),
+    ("Lean.Doc.Parser.argsFn", Other(HELPER)),
+    ("Lean.Doc.Parser.asTokenFn", Other(HELPER)),
+    (
+        "Lean.Doc.Parser.block",
+        Built("Lean/DocString/Syntax.lean:791 `blockQuot`: `mkAntiquot \"block\" `Lean.Doc.Parser.block (isPseudoKind := true)`, the antiquotation of the native `block` (its `AntiquotUse`), a pseudo kind no parser collects"),
+    ),
+    ("Lean.Doc.Parser.blockCommandFn", Other(HELPER)),
+    ("Lean.Doc.Parser.blockFn", Other(HELPER)),
+    ("Lean.Doc.Parser.blockOpenerFn", Other(HELPER)),
+    ("Lean.Doc.Parser.blockquoteFn", Other(HELPER)),
+    ("Lean.Doc.Parser.blocks1Fn", Other(HELPER)),
+    ("Lean.Doc.Parser.blocksFn", Other(HELPER)),
+    ("Lean.Doc.Parser.boldDelimiter", Const),
+    ("Lean.Doc.Parser.boldFn", Other(HELPER)),
+    ("Lean.Doc.Parser.codeBlockFence", Const),
+    ("Lean.Doc.Parser.codeBlockFn", Other(HELPER)),
+    ("Lean.Doc.Parser.codeDelimiter", Const),
+    ("Lean.Doc.Parser.codeFn", Other(HELPER)),
+    ("Lean.Doc.Parser.definitionListFn", Other(HELPER)),
+    ("Lean.Doc.Parser.delimitedInlineFn", Other(HELPER)),
+    ("Lean.Doc.Parser.descItemFn", Other(HELPER)),
+    ("Lean.Doc.Parser.directiveDelimiter", Const),
+    ("Lean.Doc.Parser.directiveFn", Other(HELPER)),
+    ("Lean.Doc.Parser.displayMathMarker", Const),
+    ("Lean.Doc.Parser.documentFn", Other(HELPER)),
+    ("Lean.Doc.Parser.emphDelimiter", Const),
+    ("Lean.Doc.Parser.emphFn", Other(HELPER)),
+    ("Lean.Doc.Parser.footnoteFn", Other(HELPER)),
+    ("Lean.Doc.Parser.footnoteRefFn", Other(HELPER)),
+    ("Lean.Doc.Parser.headerFn", Other(HELPER)),
+    ("Lean.Doc.Parser.headerMarker", Const),
     ("Lean.Doc.Parser.ifVerso", Other(OPAQUE_3B)),
     ("Lean.Doc.Parser.ifVersoModuleDocs", Other(OPAQUE_3B)),
+    ("Lean.Doc.Parser.imageFn", Other(HELPER)),
+    (
+        "Lean.Doc.Parser.inline",
+        Built("Lean/DocString/Syntax.lean:645 `inlineQuot`: `mkAntiquot \"inline\" `Lean.Doc.Parser.inline (isPseudoKind := true)`, the antiquotation of the native `inline` (its `AntiquotUse`), a pseudo kind no parser collects"),
+    ),
+    ("Lean.Doc.Parser.inlineFn", Other(HELPER)),
+    ("Lean.Doc.Parser.inlineMathMarker", Const),
+    ("Lean.Doc.Parser.inlineTextCharFn", Other(HELPER)),
+    ("Lean.Doc.Parser.isRefNameChar", Other(HELPER)),
+    ("Lean.Doc.Parser.lineTailWsFn", Other(HELPER)),
+    ("Lean.Doc.Parser.linkFn", Other(HELPER)),
+    ("Lean.Doc.Parser.linkRefFn", Other(HELPER)),
+    ("Lean.Doc.Parser.linkTarget", Const),
+    ("Lean.Doc.Parser.listItemFn", Other(HELPER)),
+    ("Lean.Doc.Parser.listMarker", Const),
+    ("Lean.Doc.Parser.mathFn", Other(HELPER)),
+    ("Lean.Doc.Parser.metadataBlockFn", Other(HELPER)),
+    ("Lean.Doc.Parser.metadataContents", Const),
+    ("Lean.Doc.Parser.nameAndArgsFn", Other(HELPER)),
+    ("Lean.Doc.Parser.orderedListFn", Other(HELPER)),
+    (
+        "Lean.Doc.Parser.orderedListMarker",
+        Other("the base of the private constant `_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.orderedListMarker` (Lean/DocString/Syntax.lean:539, `private def`; a `consts` record of the shipped grammar under the mangled name), joined to the module prefix by `combinators::private_constant` (family `verso_quot`): the bare name is no constant"),
+    ),
+    ("Lean.Doc.Parser.paraFn", Other(HELPER)),
     ("Lean.Doc.Parser.parseFailure", Kind),
+    ("Lean.Doc.Parser.roleFn", Other(HELPER)),
+    ("Lean.Doc.Parser.skipFn", Other(HELPER)),
+    ("Lean.Doc.Parser.textFn", Other(HELPER)),
+    ("Lean.Doc.Parser.textLineFn", Other(HELPER)),
+    ("Lean.Doc.Parser.unorderedListFn", Other(HELPER)),
+    (
+        "Lean.Doc.Parser.unorderedListMarker",
+        Other("the base of the private constant `_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.unorderedListMarker` (Lean/DocString/Syntax.lean:534, `private def`; a `consts` record of the shipped grammar under the mangled name), joined to the module prefix by `combinators::private_constant` (family `verso_quot`): the bare name is no constant"),
+    ),
+    ("Lean.Doc.Parser.valFn", Other(HELPER)),
+    ("Lean.Doc.Parser.versoCode", Const),
+    ("Lean.Doc.Parser.versoCodeBlock", Const),
+    ("Lean.Doc.Parser.versoCodeLine", Kind),
+    ("Lean.Doc.Parser.versoImageAlt", Const),
+    ("Lean.Doc.Parser.versoLinkRefUrl", Const),
+    ("Lean.Doc.Parser.versoLinkUrl", Kind),
+    ("Lean.Doc.Parser.versoRef", Const),
+    ("Lean.Doc.Parser.versoText", Const),
     ("Lean.Doc.Parser.withoutVersoSyntax", Other(OPAQUE_3B)),
     ("Lean.Elab.Command.commandWith_weak_namespace__", MathlibKind),
+    ("Lean.Html.Syntax.attr", Kind),
+    ("Lean.Html.Syntax.attrVal", Kind),
+    ("Lean.Html.Syntax.comment", Kind),
+    ("Lean.Html.Syntax.content", Kind),
+    ("Lean.Html.Syntax.element", Kind),
+    ("Lean.Html.Syntax.interp", Other(TOOLCHAIN_DEF)),
+    ("Lean.Html.Syntax.interpMany", Other(TOOLCHAIN_DEF)),
     ("Lean.Html.Syntax.rawSymbol", Other(GAP)),
+    ("Lean.Html.Syntax.text", Kind),
     ("Lean.Meta.Grind._root_.Lean.Parser.Command.registerGrindAttr", Kind),
     ("Lean.Meta.Simp._root_.Lean.Parser.Command.registerSimpAttr", Kind),
     ("Lean.Name", Other(TYPE_CONST)),
@@ -180,6 +384,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.theorem", Kind),
     ("Lean.Parser.Command.variable", Kind),
     ("Lean.Parser.Command.versoCommentBody", Kind),
+    ("Lean.Parser.Command.versoCommentBodyFn", Other(HELPER)),
     ("Lean.Parser.Command.whereStructInst", Kind),
     ("Lean.Parser.Command.withWeakNamespace", Kind),
     ("Lean.Parser.FirstTokens", Other(LOW_LEVEL)),
@@ -257,6 +462,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.sort", Kind),
     ("Lean.Parser.Term.strictImplicitBinder", Kind),
     ("Lean.Parser.Term.structInst", Kind),
+    ("Lean.Parser.Term.structInstFields", Kind),
     ("Lean.Parser.Term.trailing_parser", Kind),
     ("Lean.Parser.Term.trueVal", Kind),
     ("Lean.Parser.Term.type", Kind),
@@ -267,9 +473,18 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.antiquotExpr", Other(DECL_NAME)),
     ("Lean.Parser.atomicFn", Other(PARSER_FN_MAP)),
     ("Lean.Parser.categoryParser", Other(DECL_NAME)),
+    ("Lean.Parser.ident", Const),
     ("Lean.Parser.interpolatedStrNoAntiquot", Other(GAP)),
     ("Lean.Parser.leadingNode", Other(DECL_NAME)),
     ("Lean.Parser.lookaheadFn", Other(PARSER_FN_MAP)),
+    (
+        "Lean.Parser.many",
+        Other("the declaration of the parser alias `many` (Lean/Parser/Extra.lean, `register_parser_alias`), checked against `ParserAliasInfo.declName` before the alias is applied (`native::verso_quot::combinators::toolchain_unary`): a `def` with a parser parameter, not a `consts` record"),
+    ),
+    (
+        "Lean.Parser.many1",
+        Other("the declaration of the parser alias `many1` (Lean/Parser/Extra.lean, `register_parser_alias`), checked against `ParserAliasInfo.declName` before the alias is applied (`native::verso_quot::combinators::toolchain_unary`): a `def` with a parser parameter, not a `consts` record"),
+    ),
     ("Lean.Parser.many1Fn", Other(PARSER_FN_MAP)),
     ("Lean.Parser.manyAux", Other(PARSER_FN_MAP)),
     ("Lean.Parser.manyAux._unsafe_rec", Other(PARSER_FN_MAP)),
@@ -279,6 +494,10 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.node", Other(DECL_NAME)),
     ("Lean.Parser.nodeWithAntiquot", Other(DECL_NAME)),
     ("Lean.Parser.nonReservedSymbol", Other(DECL_NAME)),
+    (
+        "Lean.Parser.optional",
+        Other("the declaration of the parser alias `optional` (Lean/Parser/Extra.lean, `register_parser_alias`), checked against `ParserAliasInfo.declName` before the alias is applied (`native::verso_quot::combinators::toolchain_unary`): a `def` with a parser parameter, not a `consts` record"),
+    ),
     ("Lean.Parser.optionalFn", Other(PARSER_FN_MAP)),
     ("Lean.Parser.orelse", Other(DECL_NAME)),
     ("Lean.Parser.parserOfStack", Other(GAP)),
@@ -313,6 +532,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Mathlib.Notation3.identOptScoped", MathlibKind),
     ("Mathlib.Notation3.notation3", MathlibKind),
     ("Mathlib.Notation3.notation3Item", MathlibKind),
+    ("Mathlib.Tactic.Superscript.mkMapping", Other(HELPER)),
     ("Mathlib.Tactic.Superscript.scriptParser", Other(GAP)),
     ("Mathlib.Tactic.namePolyVarsOver", MathlibKind),
     ("Mathlib.Tactic.namePowerVarsOver", MathlibKind),
@@ -322,12 +542,20 @@ const KEYED: &[(&str, Is)] = &[
         Built("ProofWidgets/Data/Html/Jsx.lean:40-45 `jsxText`: the node its function builds (`mkNodeToken`); its information has only the antiquotation kind"),
     ),
     (
+        "Unit.unit",
+        Other("the constructor `onFirstUse` applies its argument to (Lean/DocString/Syntax.lean:62 `p ()`; `native::verso_quot::metadata`): a value, not a node kind"),
+    ),
+    (
         "_internal",
         Other("the macro-scope module of the name `elabArrow` gives the binder of `A → B` (Lean/Elab/Binders.lean:302, `addMacroScope `_internal `a reservedMacroScope`); GK-5"),
     ),
     (
         "_private",
         Other("the first component of private names (Lean/Modifiers.lean `privateHeader`)"),
+    ),
+    (
+        "_private.Lean.DocString.Syntax",
+        Other("the module prefix of the private names of Lean/DocString/Syntax.lean (`privateHeader` ++ module, then the numeric component 0; `native::verso_quot::combinators::private_constant`)"),
     ),
     (
         "_root_",
@@ -370,6 +598,10 @@ const KEYED: &[(&str, Is)] = &[
     ("choice", Builtin),
     ("command", Category),
     ("commandUnsuppress_compilationIn_", MathlibKind),
+    (
+        "dlmfId",
+        Built("Mathlib/Tactic/CrossRefAttribute.lean:332 `dlmfIdKind := `dlmfId`: the node `dlmfIdFn` builds (`mkNodeToken dlmfIdKind i true`, :353); the information of `dlmfIdNoAntiquot`, `mkAtomicInfo \"dlmfId\"` (:358), collects no kind, and the wrapper `dlmfIdParser`'s `mkAntiquot` (:363) the antiquotation's kinds (`dlmfId.antiquot`, …), not this one"),
+    ),
     ("doc.verso", Other(OPTION)),
     (
         "extBinders",
@@ -391,6 +623,10 @@ const KEYED: &[(&str, Is)] = &[
     ("interpolatedStrKind", Builtin),
     ("interpolatedStrLitKind", Builtin),
     ("lemma", MathlibKind),
+    (
+        "lmfdbId",
+        Built("Mathlib/Tactic/CrossRefAttribute.lean:253 `lmfdbIdKind := `lmfdbId`: the node `lmfdbIdFn` builds (`mkNodeToken lmfdbIdKind i true`, :270); the information of `lmfdbIdNoAntiquot`, `mkAtomicInfo \"lmfdbId\"` (:275), collects no kind, and the wrapper `lmfdbIdParser`'s `mkAntiquot` (:280) the antiquotation's kinds (`lmfdbId.antiquot`, …), not this one"),
+    ),
     ("many", Alias),
     ("maxSynthPendingDepth", Other(OPTION)),
     ("missing", Builtin),
@@ -401,8 +637,16 @@ const KEYED: &[(&str, Is)] = &[
     ("name", Builtin),
     ("null", Builtin),
     ("num", Builtin),
+    (
+        "oeisId",
+        Built("Mathlib/Tactic/CrossRefAttribute.lean:368 `oeisIdKind := `oeisId`: the node `oeisIdFn` builds (`mkNodeToken oeisIdKind i true`, :385); the information of `oeisIdNoAntiquot`, `mkAtomicInfo \"oeisId\"` (:393), collects no kind, and the wrapper `oeisIdParser`'s `mkAntiquot` (:398) the antiquotation's kinds (`oeisId.antiquot`, …), not this one"),
+    ),
     ("optional", Alias),
     ("orelse", Alias),
+    (
+        "pibaseId",
+        Built("Mathlib/Tactic/CrossRefAttribute.lean:286 `pibaseIdKind := `pibaseId`: the node `pibaseIdFn` builds (`mkNodeToken pibaseIdKind i true`, :310); the information of `pibaseIdNoAntiquot`, `mkAtomicInfo \"pibaseId\"` (:318), collects no kind, and the wrapper `pibaseIdParser`'s `mkAntiquot` (:323) the antiquotation's kinds (`pibaseId.antiquot`, …), not this one"),
+    ),
     ("prec(_)", Kind),
     ("precArg", Kind),
     ("precLead", Kind),
@@ -447,6 +691,10 @@ const KEYED: &[(&str, Is)] = &[
         "simprocAttr",
         Other("the simproc attribute name of `simp` (Lean/Meta/Tactic/Simp/Simproc.lean:424)"),
     ),
+    (
+        "stacksTag",
+        Built("Mathlib/Tactic/CrossRefAttribute.lean:182 `stacksTagKind := `stacksTag`: the node `stacksTagFn` builds (`mkNodeToken stacksTagKind i true`, :201); the information of `stacksTagNoAntiquot`, `mkAtomicInfo \"stacksTag\"` (:206), collects no kind, and the wrapper `stacksTagParser`'s `mkAntiquot` (:211) the antiquotation's kinds (`stacksTag.antiquot`, …), not this one"),
+    ),
     ("str", Builtin),
     ("stx", Category),
     ("stx!_", Kind),
@@ -475,6 +723,10 @@ const KEYED: &[(&str, Is)] = &[
         Built("Lean/Parser/Basic.lean:1824 `tokenWithAntiquot`"),
     ),
     ("w8e.kind", Other(OPTION)),
+    (
+        "wikidataId",
+        Built("Mathlib/Tactic/CrossRefAttribute.lean:216 `wikidataIdKind := `wikidataId`: the node `wikidataIdFn` builds (`mkNodeToken wikidataIdKind i true`, :231); the information of `wikidataIdNoAntiquot`, `mkAtomicInfo \"wikidataId\"` (:242), collects no kind, and the wrapper `wikidataIdParser`'s `mkAntiquot` (:247) the antiquotation's kinds (`wikidataId.antiquot`, …), not this one"),
+    ),
 ];
 
 /// The entries of [`KEYED`] (the scan of the code at W9 instrument 2: 196 at K2, 204 after the
@@ -485,13 +737,39 @@ const KEYED: &[(&str, Is)] = &[
 /// reach, pinned there; with the evaluator of parser-typed definitions, task 4.5,
 /// `src/command/pdef/`: 76 more, 297 at the merge of the two tracks; 298 with the W9
 /// gatekeeper's fix GK-2, `Lean.Parser.antiquotExpr` evaluated from its record by
-/// `src/engine/toolchain.rs`).
-const KEYED_COUNT: usize = 300;
+/// `src/engine/toolchain.rs`; 301 in W10 step S0a1: the primitive `Command.docCommentOpen`
+/// declared in the registry's family `comment`, `src/native/comment/mod.rs`, outside the table
+/// files; 307 in W10 step S0a2: the registry's declaration names are not read
+/// ([`REGISTRY_DIR`]), so `Command.docCommentOpen` left the list, and the information of the
+/// families `html` and `toml` moved out of the table files, so the kinds its helpers build
+/// (`Lean.Html.Syntax.{attr, attrVal, comment, content, element, text}`, `Lake.Toml.numeral`)
+/// are read; 310 with the `AntiquotUse` kinds the families declare: `Lean.Doc.Parser.inline`,
+/// `Lean.Doc.Parser.block`, `Lean.Parser.Term.structInstFields`; 312 at the merge of the family
+/// `html`: the toolchain `def` records `Lean.Html.Syntax.interp` and `interpMany` its
+/// `contentItemFn` evaluates by name, `src/native/html/parsers.rs`; 318 at the merge of the family
+/// `crossref`: the node kinds `stacksTag`, `wikidataId`, `lmfdbId`, `pibaseId`, `dlmfId` and
+/// `oeisId` its six functions build, `src/native/crossref/mod.rs`, each `Built`: Lean's
+/// `mkNodeToken` makes the node, no parser information collects the kind; 319 at the merge of the
+/// family `script`: the helper name `Mathlib.Tactic.Superscript.mkMapping`,
+/// `src/native/script/mod.rs`, classified as a helper of the registry; 370 at the merge of the
+/// family `verso_quot`: the 25 node kinds its `nodeWithAntiquot` uses build (`Inline.*`,
+/// `Block.*`, `ListItem.item`, `DescItem.item`, `Inline.code`), each `Built`: the natives'
+/// information is empty, no parser collects them; the 19 toolchain constants its Quot functions
+/// run by name (`Const`); the bare names of the private constants `orderedListMarker` and
+/// `unorderedListMarker`, the declarations `Lean.Parser.many`, `many1`, `optional` of the parser
+/// aliases it applies, the private-name prefix of `Lean/DocString/Syntax.lean` and `Unit.unit`,
+/// each `Other` with what it is; `src/native/verso_quot/`); 424 at the merge of the family `verso`:
+/// the node kinds its functions build (`ArgVal.str`, `.ident`, `.num`, `LinkTarget.ref`,
+/// `.url`, `versoCodeLine`, `versoLinkUrl`; `Kind`, collected by the toolchain's Verso
+/// quotation constants), the 42 names of its helpers (`Other`, helpers of the registry, as
+/// `mkMapping`; the porter's proposal to skip `HelperDef::name` in the scan was not taken: the
+/// test's rule lists every literal) and five type names of its argument errors (`Other`);
+/// `src/native/verso/`).
+const KEYED_COUNT: usize = 424;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
-const TABLE_FILES: [&str; 4] = [
+const TABLE_FILES: [&str; 3] = [
     "src/grammar/natives.rs",
-    "src/grammar/natives_toml.rs",
     "src/engine/table.rs",
     "src/engine/algebra.rs",
 ];
@@ -512,6 +790,42 @@ const QUALIFIED: [&str; 11] = [
 ];
 
 const CONSTRUCTORS: [&str; 3] = ["Name::dotted(", "Name::mk_simple(", "Name::from_display("];
+
+/// The registry's family modules (W10, `src/native/<family>/`): like the [`TABLE_FILES`], the
+/// declaration names of their natives and function maps (the first argument of the
+/// specification constructors `primitive(…)` / `opaque(…)` and the `id: …` of a function map)
+/// are declaration names, not kinds, gated against the dump by `tests/grammar_natives.rs`, the
+/// unit tests `registry_is_closed` (embedded toolchain grammar, `fn_types.out`) and
+/// `tests/engine_fn_types.rs`: they are not read. Every other literal of these modules (the
+/// kinds their information and functions build) is.
+const REGISTRY_DIR: &str = "src/native/";
+
+/// The forms whose string literal is a registry declaration name ([`REGISTRY_DIR`]).
+const REGISTRY_DECLARATIONS: [&str; 3] = ["primitive(", "opaque(", "id:"];
+
+/// `code` with the content of every registry declaration name blanked ([`REGISTRY_DIR`]).
+fn strip_registry_declarations(code: &str) -> String {
+    let mut out = code.to_owned();
+    for form in REGISTRY_DECLARATIONS {
+        let mut from = 0;
+        while let Some(off) = out[from..].find(form) {
+            let at = from + off;
+            from = at + form.len();
+            let preceded = out[..at].chars().next_back().is_some_and(is_ident_char);
+            if preceded {
+                continue;
+            }
+            let rest = &out[from..];
+            let Some(literal) = literal_at(rest) else {
+                continue;
+            };
+            let start = from + (rest.len() - rest.trim_start().len()) + 1;
+            let end = start + literal.len();
+            out.replace_range(start..end, "");
+        }
+    }
+    out
+}
 
 // ------------------------------------------------------------------------------------ the scan
 
@@ -656,6 +970,11 @@ fn scan_text(rel: &str, text: &str, out: &mut BTreeMap<String, BTreeSet<String>>
     if TABLE_FILES.contains(&rel) {
         return;
     }
+    let code = if rel.starts_with(REGISTRY_DIR) {
+        strip_registry_declarations(&code)
+    } else {
+        code
+    };
     let mut i = 0;
     while let Some(off) = code[i..].find('"') {
         let start = i + off;
@@ -925,7 +1244,8 @@ fn keyed_names_fault_renamed_and_misfiled_kinds_are_reported() {
 }
 
 /// FAULT: literals a planted source introduces through each scanned form are reported as
-/// exactly those; test modules and comments are not read.
+/// exactly those; test modules and comments are not read, nor the declaration names of a
+/// registry family module (W10 S0a2), whose other literals are.
 #[test]
 fn keyed_names_fault_unlisted_literals_are_reported() {
     let planted = r#"
@@ -946,16 +1266,31 @@ mod tests {
     fn f() { let _ = Name::dotted("Lean.Parser.Command.inATest"); }
 }
 "#;
+    // A registry family module: its declaration names are not read, its kinds are.
+    let family = r#"
+static NATIVES: &[NativeDef] = &[NativeDef {
+    spec: opaque(
+        "Lean.Parser.plantedDeclaration",
+        &[],
+    ),
+    info: |_| Ok(ParserInfo::node(Name::dotted("Lean.Parser.Command.plantedFive"), &e())),
+}];
+static FN_MAPS: &[FnMapDef] = &[FnMapDef { id: "Lean.Parser.plantedFn", func: None }];
+const KIND: &str = "Mathlib.Tactic.plantedSix";
+"#;
     let mut scan = scan_crate();
     scan_text("src/planted.rs", planted, &mut scan);
+    scan_text("src/native/planted/mod.rs", family, &mut scan);
     let (new, stale) = unclassified(&scan, KEYED);
     assert!(stale.is_empty(), "{stale:#?}");
     assert_eq!(
         new,
         [
+            "Lean.Parser.Command.plantedFive (src/native/planted/mod.rs)",
             "Lean.Parser.Command.plantedOne (src/planted.rs)",
             "Lean.Parser.Command.plantedThree (src/planted.rs)",
             "Mathlib.Tactic.plantedFour (src/planted.rs)",
+            "Mathlib.Tactic.plantedSix (src/native/planted/mod.rs)",
             "plantedTwo (src/planted.rs)",
         ]
     );

@@ -1,0 +1,3 @@
+# native	name	kind	anonymous	is_pseudo_kind	behavior	in_info	Lean file:line
+native	name	kind	anonymous	is_pseudo_kind	behavior	in_info	Lean file:line
+Mathlib.Tactic.Superscript.scriptParser		term	true	true	acceptLhs	false	Mathlib/Util/Superscript.lean:191

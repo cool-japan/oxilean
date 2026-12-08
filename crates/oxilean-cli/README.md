@@ -7,7 +7,7 @@
 
 The CLI provides the user-facing entry point for checking proofs, running the REPL, and managing OxiLean projects.
 
-71,822 SLOC -- CLI with argument parsing, subcommand dispatch, file checking, interactive REPL and language server (303 source files, 2,244 tests passing).
+71,989 SLOC -- CLI with argument parsing, subcommand dispatch, file checking, interactive REPL and language server (303 source files, 2,250 tests passing).
 
 ## Usage
 

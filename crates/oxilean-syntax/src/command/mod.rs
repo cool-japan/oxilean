@@ -112,6 +112,7 @@
 //! field).
 
 pub mod category;
+pub mod cmd_macro;
 pub mod descr;
 pub mod env;
 pub mod generated;

@@ -1,7 +1,10 @@
-//! The native table against the summaries of the dump: every primitive of `primitives.tsv` and
-//! every hand-written parser of `opaque.tsv` has an entry in `grammar::NATIVES` (or is listed in
-//! `OMITTED_PRIMITIVES` with a reason), with the arity of the dump. Both summaries are computed
-//! from the Mathlib records too, so the test is `#[ignore]`.
+//! The native tables against the summaries of the dump: every primitive of `primitives.tsv` and
+//! every hand-written parser of `opaque.tsv` has an entry in `grammar::NATIVES` (the primitives
+//! the engine implements) or in the registry of `oxilean_syntax::native` (the hand-written
+//! parsers and the four primitives whose function is there; W10 S0a1, S0a2), or is listed in
+//! `OMITTED_PRIMITIVES` with a reason, with the arity of the dump; every entry of the two tables
+//! is a row of the dump. Both summaries are computed from the Mathlib records too, so the test is
+//! `#[ignore]`.
 
 mod grammar;
 
@@ -11,6 +14,7 @@ use oxilean_syntax::grammar::{
     OMITTED_PRIMITIVES,
 };
 use oxilean_syntax::name::Name;
+use oxilean_syntax::native::registry;
 use std::collections::BTreeSet;
 
 /// A name as the dump reader reads it (numeric components of private names included).
@@ -97,9 +101,14 @@ fn the_native_table_covers_the_dump() {
             }
         }
     }
-    for spec in NATIVES {
-        if !listed.contains(spec.name) {
-            problems.push(format!("{}: in the table but not in the dump", spec.name));
+    let declared: Vec<&str> = NATIVES
+        .iter()
+        .map(|s| s.name)
+        .chain(registry::natives().map(|(_, d)| d.spec.name))
+        .collect();
+    for name in &declared {
+        if !listed.contains(*name) {
+            problems.push(format!("{name}: in the tables but not in the dump"));
         }
     }
     assert!(problems.is_empty(), "{problems:#?}");
@@ -108,7 +117,13 @@ fn the_native_table_covers_the_dump() {
     // hand-written parsers of the Verso, HTML and TOML grammars that no registered parser
     // reaches).
     assert_eq!(opaque.rows.len(), 77);
-    assert_eq!(NATIVES.len(), 78 + 77);
+    // 78 primitives (81 less the 3 omitted) and 77 hand-written parsers: 74 primitives in
+    // `grammar::NATIVES`, 4 primitives and the 77 hand-written parsers in the registry.
+    assert_eq!(NATIVES.len(), 74);
+    assert_eq!(registry::natives().count(), 4 + 77);
+    assert_eq!(declared.len(), 78 + 77);
+    let distinct: BTreeSet<&str> = declared.iter().copied().collect();
+    assert_eq!(distinct.len(), declared.len(), "a native declared twice");
     assert!(NATIVE_FUNCTIONS
         .iter()
         .all(|f| native_function(f.id).is_some()));

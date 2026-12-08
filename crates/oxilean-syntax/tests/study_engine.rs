@@ -603,24 +603,37 @@ fn assert_counts(items: &[Item], pinned: &[(&str, &str, usize)]) {
 /// before they were pinned; moved by phase 3c, the category antiquotation: 6 commands and 20
 /// probes from "not implemented" to "identical", exactly the 26 items of
 /// `Lean.Parser.mkCategoryAntiquotParser` removed from `study_expected_gaps.tsv`; before:
-/// commands 1,116 identical / 320 not implemented, probes 540 / 40).
-const PINNED_ITEMS: [(&str, &str, usize); 5] = [
-    ("command", "identical", 1_122),
-    ("command", "not implemented", 314),
+/// commands 1,116 identical / 320 not implemented, probes 540 / 40). Moved by the merge of the
+/// native family `interp` (W10, 2026-12-08; written before the run from the list): the 68
+/// items of `Lean.Parser.interpolatedStrNoAntiquot` removed from `study_expected_gaps.tsv`, 62
+/// commands and 6 probes from "not implemented" to "identical" (before: commands 1,122 / 314,
+/// probes 560 / 20). Moved by the merge of the native family `verso` (W10, 2026-12-08): the
+/// 266 remaining items of `study_expected_gaps.tsv`, every one at
+/// `Lean.Parser.Command.versoCommentBody`, removed (the file is empty now); 252 commands and 14
+/// probes from "not implemented" to "identical" (measured at that merge: commands 1,436,
+/// headers 47, probes 580 identical; before: commands 1,184 / 252, probes 566 / 14), so the rows
+/// "not implemented" are gone.
+const PINNED_ITEMS: [(&str, &str, usize); 3] = [
+    ("command", "identical", 1_436),
     ("header", "identical", 47),
-    ("probe", "identical", 560),
-    ("probe", "not implemented", 20),
+    ("probe", "identical", 580),
 ];
 
 /// The items of the class-C fixtures by kind and outcome (measured 2026-12-02, before they
 /// were pinned; moved by phase 3c: the six items at the category antiquotation, `t04_scoping`
 /// c28 and `t09_qq` p4-p8, identical since; commands 410/54 -> 411/53, probes 179/57 -> 184/52).
-const PINNED_CLASS_C_ITEMS: [(&str, &str, usize); 5] = [
-    ("command", "identical", 411),
-    ("command", "not implemented", 53),
+/// Moved by the merge of the native family `interp` (W10, 2026-12-08; written before the run
+/// from the corpus-side list `OXILEAN_STUDY_MATHLIB_GAPS`, whose 53 command lines all name
+/// `Lean.Parser.interpolatedStrNoAntiquot` and leave it with this merge): commands 411/53 ->
+/// 464/0, so the row "not implemented" of the commands is gone; the probes kept their 52 gaps
+/// of `crossref` and `script`. End of W10 (2026-12-08; written before the run from the same
+/// corpus-side list, whose last 52 lines were the 43 probes at `scriptParser` and the 9 at the
+/// CrossRef natives, all ported since): probes 184/52 -> 236/0; the list is empty and no item
+/// of the class-C fixtures is left at a gap.
+const PINNED_CLASS_C_ITEMS: [(&str, &str, usize); 3] = [
+    ("command", "identical", 464),
     ("header", "identical", 14),
-    ("probe", "identical", 184),
-    ("probe", "not implemented", 52),
+    ("probe", "identical", 236),
 ];
 
 /// Writes `items-<name>.tsv` and prints the counts.
@@ -686,7 +699,11 @@ fn study_fixtures_through_the_engine() {
 
 /// The planted fault of G-f: with `LongestMatchFirstOnTie` (the longest match keeps the first
 /// of equally long candidates instead of a choice node) exactly the listed items change: the
-/// non-gap items whose Lean tree holds a choice node (the list was written before the run).
+/// non-gap items whose Lean tree holds a choice node (the list was written before the run). The
+/// merge of the native family `interp` (W10, 2026-12-08) added the 17 commands among the 68
+/// former gap items of `interpolatedStrNoAntiquot` whose gold tree holds a `choice` node (the
+/// doc comment's `elab` of `c6` in 16 fixtures and `t07_aliases_core` c1; the same rule over
+/// gold's trees, applied by that merge to all 68; none of the 6 former gap probes has one).
 #[cfg(feature = "instrument-faults")]
 #[test]
 fn study_fault_longest_match_first_on_tie() {

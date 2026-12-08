@@ -616,12 +616,14 @@ fn w9c_fixtures_through_the_engine() {
     assert_eq!(measured, pinned, "the items by kind and outcome (pinned)");
 }
 
-/// The items of [`w9c_fixtures_through_the_engine`] by kind and outcome (pinned, GK-6).
-const PINNED_COUNTS: [(&str, &str, usize); 3] = [
-    ("command", "identical", 1_350),
-    ("command", "not implemented", 7),
-    ("header", "identical", 46),
-];
+/// The items of [`w9c_fixtures_through_the_engine`] by kind and outcome (pinned, GK-6). Moved
+/// by the merge of the native family `interp` (W10, 2026-12-08; written before the run): the
+/// 7 commands listed at `Lean.Parser.interpolatedStrNoAntiquot` (`w9c_e05_do` c0,
+/// `w9c_e07_interp` c0, c1, c2, c5, c6, `w9c_e19_sections` c25) left
+/// `engine_expected_gaps.tsv`, which is empty since, and are identical (before: 1,350 identical,
+/// 7 not implemented).
+const PINNED_COUNTS: [(&str, &str, usize); 2] =
+    [("command", "identical", 1_357), ("header", "identical", 46)];
 
 /// Self-check of the copied harness: a fixture whose gold tree was changed by hand must give
 /// `different` (the harness does not answer `identical` for everything).

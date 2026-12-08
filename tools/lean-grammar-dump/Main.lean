@@ -56,6 +56,14 @@ never freed, so a process that loops over files grows by a few GB per file):
       replaces declarations by placeholders, so its constants and namespaces are not Lean's); use
       `--mode full` when they are needed.
 
+  grammardump imports --import M1,M2 --out FILE.jsonl [--all-oleans] [--exclude-modules L]
+      the import edges of every module as its `.olean` header records them (`ModuleData.imports`
+      with `all`, `exported`, `meta`, and `isModule`), one record per module (GD/Imports.lean):
+      first the modules of the environment in `env.header.moduleNames` order, then with
+      `--all-oleans` every other `.olean` of the toolchain's `lib/lean`, sorted. `core` is
+      `--import Lean,Lake --all-oleans --out core.imports.jsonl`; shipped as
+      `data/core.imports.jsonl` of the crate.
+
   grammardump builtintokens --out FILE
       the token table `Lean.Parser.parseHeader` starts from: `getTokenTable` of
       `mkEmptyEnvironment`, which is the builtin token table (the tokens of every builtin parser of
@@ -85,6 +93,7 @@ import GD.Summaries
 import GD.Decls
 import GD.PTyped
 import GD.Signatures
+import GD.Imports
 open Lean GD
 
 structure Args where
@@ -104,6 +113,7 @@ structure Args where
   mathlibOpts : Bool := true
   extraOpts : Array (Name × DataValue) := #[]
   moduleName : Option Name := none
+  allOleans : Bool := false
   files : Array String := #[]
 
 def parseDataValue (v : String) : DataValue :=
@@ -126,6 +136,7 @@ partial def parseArgs : List String → Args → IO Args
   | "--variant" :: v :: r, a => parseArgs r { a with variant := some v }
   | "--src" :: v :: r, a => parseArgs r { a with src := v }
   | "--mode" :: v :: r, a => parseArgs r { a with fileMode := v }
+  | "--all-oleans" :: r, a => parseArgs r { a with allOleans := true }
   | "--force" :: r, a => parseArgs r { a with force := true }
   | "--no-mathlib-options" :: r, a => parseArgs r { a with mathlibOpts := false }
   | "--module" :: v :: r, a => parseArgs r { a with moduleName := some v.toName }
@@ -156,6 +167,9 @@ def main (argv : List String) : IO UInt32 := do
   | "decls" =>
     dumpDecls { imports := a.imports, out := a.out, tag := a.tag,
                 excludeModules := a.exclMods.map (·), command := " ".intercalate argv }
+  | "imports" =>
+    dumpImports { imports := a.imports, out := a.out, allOleans := a.allOleans,
+                  excludeModules := a.exclMods.map (·), command := " ".intercalate argv }
   | "ptyped" => listParserTyped a.imports a.out a.prims (a.exclMods.map (·))
   | "signatures" => dumpSignatures a.imports a.out a.prims (a.exclMods.map (·))
   | "order" => orderCheck a.imports a.dump a.out (a.variant.getD "reg_index")

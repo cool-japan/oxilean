@@ -1,0 +1,266 @@
+label	where	what
+AEW-spaces	Lean/DocString/Parser.lean:939	argEndWs is eatSpaces: consumes spaces only (not tabs, not newlines), as the argument's trailing whitespace
+AF-flag-on	Lean/DocString/Parser.lean:957-960	argFn flag: '+' read as a token (strFn) in an Arg.flag_on node
+AF-flag-off	Lean/DocString/Parser.lean:961-963	argFn flag: '-' read as a token in an Arg.flag_off node (reached when '+' failed without consuming)
+AF-flag-name	Lean/DocString/Parser.lean:960,963,965	argFn flag: the flag name is read by expectedFn 'flag name' (rawIdentFn without whitespace), after the sign
+AF-flag-name-missing	Lean/DocString/Parser.lean:965,960	argFn flag: no identifier after the sign: error expected 'flag name' at the position after the sign, recovered by recoverWsAtErrPos (skip to space or newline), the node is built with <missing>
+AF-flag-space-after-sign	Lean/DocString/Parser.lean:966-971,959	argFn flag: a space right after the sign: noSpace reports 'no space before', recoverNonSpaceAtErrPos skips the spaces and drops what the failed step pushed; the flag name is then read after the spaces
+AF-flag-sign-eoi	Lean/DocString/Parser.lean:966-968	argFn flag: the sign is the last character: noSpace at the end of the input succeeds (c.atEnd), then flagName fails with end of input
+AF-flag-noSpace-other	Lean/DocString/Parser.lean:966-971	argFn flag: noSpace with any character other than a space after the sign (tab, newline, letter) succeeds without consuming
+AF-flag-tail	Lean/DocString/Parser.lean:964	argFn flag: withTrailing tail runs after the flag node: what tail consumes becomes the trailing whitespace of the last token of the node
+AF-flag-tail-fails	Lean/DocString/Parser.lean:964	argFn flag: tail fails after the flag: the error of the argument (no recovery around the tail)
+AF-flag-not	Lean/DocString/Parser.lean:957-963	argFn flag: neither '+' nor '-' at the position: both alternatives fail without consuming, next alternative of argFn runs
+AF-flag-sign-then-nonident	Lean/DocString/Parser.lean:957-965	argFn flag: sign followed by a character that cannot start an identifier (digit, punctuation, escape start): flag name error, recovery, argFn does not fall back to the other alternatives (input was consumed)
+AF-flag-ident-rawIdent	Lean/DocString/Parser.lean:965	argFn flagName: rawIdentFn forms: dotted names, guillemet components, unicode letters, primes, a trailing dot
+AF-paren-open	Lean/DocString/Parser.lean:983-985	argFn withParens: '(' read atomically as a token with eatSpaces trailing
+AF-paren-not	Lean/DocString/Parser.lean:985	argFn withParens: no '(' at the position: atomicFn' fails without consuming, next alternative runs
+AF-paren-name	Lean/DocString/Parser.lean:986-987	argFn withParens: argument name read as expectedFn 'argument name' (rawIdentFn) under recovering
+AF-paren-name-missing	Lean/DocString/Parser.lean:986-987,981-982	argFn withParens: no name: error 'argument name' expected, recoverArgAtErrPos skips to a space, newline or closer, then wsFallback eatSpaces records the spaces
+AF-paren-assign	Lean/DocString/Parser.lean:989	argFn withParens: ':=' read as a token under recovering
+AF-paren-assign-missing	Lean/DocString/Parser.lean:989,981-982	argFn withParens: ':=' missing: recovery at the error position (skips to space/newline/closer)
+AF-paren-val	Lean/DocString/Parser.lean:990	argFn withParens: valFn (no tail) under recovering: string, identifier, numeral
+AF-paren-val-missing	Lean/DocString/Parser.lean:990,981-982	argFn withParens: value missing or invalid: error 'identifier, string, or number', recovery
+AF-paren-close	Lean/DocString/Parser.lean:991	argFn withParens: ')' read as a token under recoverEolAtErrPos
+AF-paren-close-missing	Lean/DocString/Parser.lean:991	argFn withParens: ')' missing: error recorded at the stop position, skip to the end of the line (not past it)
+AF-paren-tail	Lean/DocString/Parser.lean:991	argFn withParens: wsFallback (eatSpaces >> tail) iniSz after the ')': spaces and the tail recorded on the last token above iniSz
+AF-paren-tail-fails	Lean/DocString/Parser.lean:991	argFn withParens: the tail fails after ')'
+AF-paren-mkNamed	Lean/DocString/Parser.lean:953,992	argFn withParens: the node Arg.named built over everything above iniSz
+AF-paren-closes-rparen	Lean/DocString/Parser.lean:984	argFn withParens: inside the parentheses ')' closes an argument as well as the caller's closes (inParens)
+AF-recovering-closes	Lean/DocString/Parser.lean:981-982	argFn recovering: recoverArgAtErrPos closes p stops at a character satisfying closes (the caller's, or ')' in parens)
+AF-recovering-wsfallback	Lean/DocString/Parser.lean:982	argFn recovering: wsFallback eatSpaces iniSz after the recovery records the spaces on the most recent surviving token above iniSz
+AF-recovering-ok	Lean/DocString/Parser.lean:981-982	argFn recovering: p succeeds, the wsFallback consumes nothing more (spaces already eaten by the token) or the spaces after a token without trailing
+AF-named-ident	Lean/DocString/Parser.lean:973-974	argFn potentiallyNamed: atomicFn' rawIdentFn (no whitespace) then withTrailing eatSpaces: the identifier's token records the spaces after it
+AF-named-assign	Lean/DocString/Parser.lean:975-977,954	argFn potentiallyNamed: ':=' read atomically as a token with eatSpaces trailing, then valFn (eatSpaces >> tail), node Arg.named_no_paren
+AF-named-assign-val-fails	Lean/DocString/Parser.lean:976	argFn potentiallyNamed: ':=' read but the value fails (end of input, bad character): the argument fails after consuming input, no alternative
+AF-named-assign-val-tail	Lean/DocString/Parser.lean:976	argFn potentiallyNamed: the tail of the value (eatSpaces then tail) is recorded on the value's last token
+AF-ident-anon	Lean/DocString/Parser.lean:977-978,955-956	argFn potentiallyNamed: identifier not followed by ':=': mkIdent (ArgVal.ident) then mkAnon, then withTrailing tail
+AF-ident-anon-tail	Lean/DocString/Parser.lean:978	argFn potentiallyNamed: withTrailing tail after the anonymous identifier
+AF-ident-assign-space	Lean/DocString/Parser.lean:975-977	argFn: whitespace between the identifier and ':=' (eaten by withTrailing eatSpaces) and after it; also a newline or tab between them (not eaten: the identifier is then anonymous)
+AF-ident-not	Lean/DocString/Parser.lean:973-974	argFn potentiallyNamed: atomicFn' rawIdentFn fails (no identifier): next alternative, valFn
+AF-assign-colon-only	Lean/DocString/Parser.lean:975-976	argFn potentiallyNamed: ':' without '=' after an identifier: the ':=' token fails atomically, the identifier is an anonymous argument and the ':' is left
+AF-val-anon	Lean/DocString/Parser.lean:948-951,955	argFn last alternative: valFn tail >> mkAnon: a string literal, a numeral (or an identifier that potentiallyNamed already took)
+AF-val-string	Lean/DocString/Parser.lean:792-796	argFn/valFn: string literal argument on one line
+AF-val-string-multiline	Lean/DocString/Parser.lean:795,807-814	argFn/valFn: a string literal that contains a newline fails 'a string argument on one line' at the end of the literal
+AF-val-num	Lean/DocString/Parser.lean:800-802	argFn/valFn: numeral argument
+AF-val-fail	Lean/DocString/Parser.lean:803-804	argFn/valFn: a character that starts none of the forms: error 'identifier, string, or number'
+AF-val-eoi	Lean/DocString/Parser.lean:786-787	argFn/valFn: end of input
+AF-val-tail	Lean/DocString/Parser.lean:790-791	argFn/valFn: the tail parser records its input as trailing whitespace of the value's last token
+AF-closes-stop	Lean/DocString/Parser.lean:948-950,981	argFn: the closes predicate given by the caller (Char.isDigit, Char.isAlpha, Char.isWhitespace here) stops recovery
+AF-flag-closes-unused	Lean/DocString/Parser.lean:957-964	argFn flag: the flag alternative does not use closes (recoverWsAtErrPos stops at space or newline only)
+GSL-ok	Lean/DocString/Parser.lean:997-999	guardSameLine: the line has not ended: unchanged
+GSL-after-newline	Lean/DocString/Parser.lean:997-999,319-320	guardSameLine: the character before the position is a newline (afterLineEnd): error 'argument on the same line'
+GSL-consumed-line-end	Lean/DocString/Parser.lean:997-999	guardSameLine: the most recent token's trailing whitespace reaches the position and contains a newline (consumedLineEnd): error
+GSL-pos-zero	Lean/DocString/Parser.lean:997-999	guardSameLine at position 0 (afterLineEnd needs pos > 0)
+GSL-trailing-not-at-pos	Lean/DocString/Parser.lean:997-999	guardSameLine: a newline in the trailing whitespace of an earlier token that does not end at the position does not count
+NAW-at-newline	Lean/DocString/Parser.lean:1005-1008	nameArgWhitespace: at a new line (atNewLine): unchanged, no spaces eaten
+NAW-eat	Lean/DocString/Parser.lean:1005-1009	nameArgWhitespace: not at a new line: eatSpaces
+NAW-no-spaces	Lean/DocString/Parser.lean:1005-1009	nameArgWhitespace: nothing to eat
+ARGS-empty-newline	Lean/DocString/Parser.lean:1019-1022	argsFn: at the start of a line the list is empty (guardSameLine fails first, sepByFn allows zero)
+ARGS-empty-eoi	Lean/DocString/Parser.lean:1019-1022	argsFn: the input is empty or ends: zero arguments
+ARGS-one	Lean/DocString/Parser.lean:1021-1022	argsFn: one argument
+ARGS-many	Lean/DocString/Parser.lean:1021-1022	argsFn: several arguments separated by spaces (the separator is guardSameLine >> wsFallback eatSpaces base)
+ARGS-trailing-sep	Lean/DocString/Parser.lean:1021-1022	argsFn: allowTrailingSep true: spaces after the last argument are consumed and recorded
+ARGS-sep-wsfallback	Lean/DocString/Parser.lean:1021-1022	argsFn: the separator's wsFallback records spaces on the last token above base
+ARGS-arg-fails	Lean/DocString/Parser.lean:1021-1022	argsFn: an argument that fails after consuming input: the error
+ARGS-arg-fails-first	Lean/DocString/Parser.lean:1021-1022	argsFn: an argument that fails at its first character: the list ends there (sepByFn restores) and the position is before it
+ARGS-guard-newline	Lean/DocString/Parser.lean:1021-1022	argsFn: the next argument is on the next line (the separator's guardSameLine fails): the list ends
+ARGS-tail-passed	Lean/DocString/Parser.lean:1019-1022	argsFn: tail is passed to each argument (default argEndWs; other tails: skipFn, a failing tail)
+ARGS-closes-passed	Lean/DocString/Parser.lean:1019-1022	argsFn: closes is passed to each argument
+RN-ok	Lean/DocString/Parser.lean:1028-1030	refNameFn: one or more reference name characters (isRefNameChar), as many1Fn satisfyFn
+RN-empty	Lean/DocString/Parser.lean:1029-1030	refNameFn: no name character at the position: error expected <description> (expectedFn), position unchanged
+RN-eoi	Lean/DocString/Parser.lean:1029-1030	refNameFn: end of input at the first character: expected <description> (the EOI error is replaced)
+RN-stops	Lean/DocString/Parser.lean:1029-1030	refNameFn: stops at ']', '[', '^', backslash, newline or tab; the stop character is not consumed
+RN-unicode	Lean/DocString/Parser.lean:1029-1030	refNameFn: multi-byte characters belong to the name
+RN-space	Lean/DocString/Parser.lean:1029-1030	refNameFn: spaces belong to the name
+NA-ok	Lean/DocString/Parser.lean:1043-1049	nameAndArgsFn: a name and arguments on the line
+NA-leading-spaces	Lean/DocString/Parser.lean:1046	nameAndArgsFn: nameArgWhitespace eats leading spaces when not at a new line
+NA-at-newline-fails	Lean/DocString/Parser.lean:1047	nameAndArgsFn: at the start of a line: guardSameLine fails 'argument on the same line' (a name needs the line)
+NA-name-missing	Lean/DocString/Parser.lean:1047-1048	nameAndArgsFn: no identifier: error expected 'identifier'
+NA-name-tail	Lean/DocString/Parser.lean:1048	nameAndArgsFn: withTrailing tail after the name
+NA-wsfallback	Lean/DocString/Parser.lean:1048	nameAndArgsFn: wsFallback nameArgWhitespace base after the name
+NA-args	Lean/DocString/Parser.lean:1049	nameAndArgsFn: argsFn (tail := tail) (closes := closes)
+NA-no-args	Lean/DocString/Parser.lean:1049	nameAndArgsFn: no arguments after the name
+NA-name-forms	Lean/DocString/Parser.lean:1047	nameAndArgsFn: identifier forms: dotted, guillemets, unicode, digits inside, primes
+NA-name-eoi	Lean/DocString/Parser.lean:1047	nameAndArgsFn: end of input in the name position
+NA-tail-fails	Lean/DocString/Parser.lean:1048	nameAndArgsFn: the tail fails after the name
+NA-closes	Lean/DocString/Parser.lean:1043-1049	nameAndArgsFn: closes passed on to the arguments' recovery
+LK-ok-url	Lean/DocString/Parser.lean:1241-1247,1272-1277	linkFn: [text](url)
+LK-ok-ref	Lean/DocString/Parser.lean:1241-1247,1267-1271	linkFn: [text][ref]
+LK-opener-fail	Lean/DocString/Parser.lean:1243	linkFn: no '[' (atomicFn' strFn '[' fails without consuming): expected '['
+LK-opener-eoi	Lean/DocString/Parser.lean:1243	linkFn: end of input at the opener
+LK-in-link	Lean/DocString/Parser.lean:1243,1094-1095	linkFn: ctxt.inLink: notInLink fails 'unexpected a link inside a link' at the start (atomic: nothing consumed)
+LK-caret	Lean/DocString/Parser.lean:1243	linkFn: '[' followed by '^': notFollowedByFn (chFn '^') fails (footnote opener): the link fails without consuming
+LK-caret-at-eoi	Lean/DocString/Parser.lean:1243	linkFn: '[' at the very end: notFollowedByFn at the end of input succeeds, the content fails
+LK-content-many1	Lean/DocString/Parser.lean:1245	linkFn: many1Fn (inlineFn ...): one or more inline elements inside the brackets
+LK-content-empty	Lean/DocString/Parser.lean:1245-1246	linkFn: '[]': the content is empty: many1Fn fails, recoverEol
+LK-content-eoi	Lean/DocString/Parser.lean:1245-1246	linkFn: the input ends inside the content
+LK-close-missing	Lean/DocString/Parser.lean:1246	linkFn: after content a character other than ']' (strFn ']' fails): error recovered by recoverEol
+LK-target-fails	Lean/DocString/Parser.lean:1246,1256-1263	linkFn: linkTargetFn fails after ']' (no '(' or '['): error with the link-target message, recovered by recoverEol (skip to the end of the line)
+LK-recover-eol-position	Lean/DocString/Parser.lean:1244,876-878	linkFn: recoverEol records the error at the position after the skip to the newline, with the partial stack
+LK-recover-eol-stack	Lean/DocString/Parser.lean:1244-1246	linkFn: after recovery the node Inline.link is built from the partial stack (<missing> items)
+LK-inner-ctxt	Lean/DocString/Parser.lean:1245,1099-1100	linkFn: the content runs with ctxt.inner (tail := skipFn) and inLink := true: nested links and footnotes are refused, the tail of ctxt does not apply inside
+LK-nested-link	Lean/DocString/Parser.lean:1245,1094-1095	linkFn: a '[' inside the content: inLink makes the nested link fail; '[' is no text character: the content stops there
+LK-content-newline	Lean/DocString/Parser.lean:1245	linkFn: a newline inside the content (allowNewlines true: linebreak inline if the next line continues)
+LK-content-newline-denied	Lean/DocString/Parser.lean:1245,1086-1092	linkFn: allowNewlines := false: linebreakFn fails 'Newlines not allowed here' at the newline, the error is merged away by many1Fn, so the content ends there and ']' is expected (recoverEol)
+LK-content-elements	Lean/DocString/Parser.lean:1245	linkFn: emphasis, bold, code, math, role, image inside the link text
+LK-depths-inherited	Lean/DocString/Parser.lean:1245	linkFn: boldDepth/emphDepth of ctxt reach the content (ctxt.inner keeps them)
+LK-tail-to-target	Lean/DocString/Parser.lean:1246	linkFn: ctxt.tail goes to linkTargetFn and becomes the trailing whitespace of the target's last token
+LK-tail-fails	Lean/DocString/Parser.lean:1246	linkFn: the tail fails inside the target: the target's error handling (recovered)
+LK-close-bracket-escaped	Lean/DocString/Parser.lean:1245,692-700	linkFn: '\]' in the content is text (escape), not the closer
+LK-text-chars	Lean/DocString/Parser.lean:1245,692-740	linkFn: characters that stop inline text inside the link text (backtick, '*', '_', '{', '}')
+LK-unicode	Lean/DocString/Parser.lean:1245	linkFn: multi-byte characters in the text and the target
+LK-ctxt-fields	Lean/DocString/Parser.lean:1241-1247	linkFn: boldDepth, emphDepth, baseColumn, allowNewlines in the context
+FN-ok	Lean/DocString/Parser.lean:1249-1254	footnoteFn: [^name]
+FN-opener-fail	Lean/DocString/Parser.lean:1251	footnoteFn: no '[^' (atomicFn' strFn '[^' fails): expected '[^'
+FN-opener-partial	Lean/DocString/Parser.lean:1251	footnoteFn: '[' without '^': atomic failure at the start
+FN-opener-eoi	Lean/DocString/Parser.lean:1251	footnoteFn: end of input in the opener
+FN-in-link	Lean/DocString/Parser.lean:1251,1094-1095	footnoteFn: ctxt.inLink: 'unexpected a link inside a link'
+FN-name-empty	Lean/DocString/Parser.lean:1253,1028-1030	footnoteFn: '[^]' : the name is missing: error expected 'a footnote name' recovered by recoverLineAtErrPos (skip the rest of the line and its newline)
+FN-name-eoi	Lean/DocString/Parser.lean:1253,1028-1030	footnoteFn: end of input after '[^'
+FN-name-stop-char	Lean/DocString/Parser.lean:1253-1254,889-898	footnoteFn: the name stops at '^', '[', backslash, tab: closeRefName reports 'a character other than ...'
+FN-name-newline	Lean/DocString/Parser.lean:1254,889-898	footnoteFn: newline after the name: closeRefName expects ']' and fails
+FN-close-missing-eoi	Lean/DocString/Parser.lean:1254	footnoteFn: name then end of input
+FN-recover-line	Lean/DocString/Parser.lean:1252,883,826-827	footnoteFn: recoverLineAtErrPos: error recorded where the failure was, then the rest of the line and its newline are skipped
+FN-recover-line-eoi	Lean/DocString/Parser.lean:1252,826-827	footnoteFn: the recovery reaches the end of the input without a newline
+FN-tail	Lean/DocString/Parser.lean:1254	footnoteFn: withTrailing ctxt.tail after the closing bracket
+FN-tail-fails	Lean/DocString/Parser.lean:1254	footnoteFn: the tail fails after ']' : recovered by recoverLineAtErrPos
+FN-name-spaces	Lean/DocString/Parser.lean:1253,1029-1030	footnoteFn: spaces inside the name are name characters
+FN-name-unicode	Lean/DocString/Parser.lean:1253,1029-1030	footnoteFn: multi-byte characters in the name
+FN-name-token	Lean/DocString/Parser.lean:1253	footnoteFn: the name is an atom (asTokenFn) in a versoRef node, the tail attaches to the closing bracket's token
+FN-stack-on-failure	Lean/DocString/Parser.lean:1249-1254	footnoteFn: the node Inline.footnote is built on a recovered failure (partial stack with <missing>)
+LT-url-ok	Lean/DocString/Parser.lean:1272-1277	linkTargetFn.url: (url) read as a token node with the URL as an atom
+LT-ref-ok	Lean/DocString/Parser.lean:1267-1271	linkTargetFn.ref: [ref] read as a token node with the name as an atom
+LT-neither	Lean/DocString/Parser.lean:1256-1263	linkTargetFn: neither '[' nor '(' : both alternatives fail without consuming; the error's expected list is replaced by the link target message; the 'unexpected' part and the position stay
+LT-neither-eoi	Lean/DocString/Parser.lean:1256-1263	linkTargetFn: end of input at the target: same replaced message
+LT-url-empty	Lean/DocString/Parser.lean:1265,1274-1276	linkTargetFn.url: '()' : expectedFn 'URL' fails at ')': recovered by recoverEolAtErrPos
+LT-url-empty-eoi	Lean/DocString/Parser.lean:1265	linkTargetFn.url: '(' then the end of the input: EOI error replaced by 'expected URL'
+LT-url-escape	Lean/DocString/Parser.lean:1265,134-145	linkTargetFn.url: escape sequences in the URL: backslash plus any character is one unit ('\)' does not end the URL)
+LT-url-escape-first	Lean/DocString/Parser.lean:1265,134-145	linkTargetFn.url: the URL begins with an escape
+LT-url-backslash-eoi	Lean/DocString/Parser.lean:1265,147-156	linkTargetFn.url: backslash at the end of the input inside the URL (takeUntilEscFn: end-of-input error after consuming)
+LT-url-first-backslash-eoi	Lean/DocString/Parser.lean:1265,134-145	linkTargetFn.url: the URL's first character is a backslash at the end of the input (satisfyEscFn EOI error: expectedFn does not replace it, it is after input consumed)
+LT-url-newline-first	Lean/DocString/Parser.lean:1265	linkTargetFn.url: a newline as the first URL character: expected URL
+LT-url-newline-stop	Lean/DocString/Parser.lean:1265,1276	linkTargetFn.url: newline inside the URL: the URL token stops, ')' fails at the newline, recovered at the newline
+LT-url-unclosed-eoi	Lean/DocString/Parser.lean:1265,1276	linkTargetFn.url: the URL runs to the end of the input: strFn ')' fails with EOI
+LT-url-close-text	Lean/DocString/Parser.lean:1276	linkTargetFn.url: the ')' read as a token; withTrailing tail after it
+LT-url-tail	Lean/DocString/Parser.lean:1276	linkTargetFn.url: the tail is recorded as the trailing whitespace of ')' 
+LT-url-tail-fails	Lean/DocString/Parser.lean:1276	linkTargetFn.url: the tail fails: error after ')' recorded and recovered
+LT-url-spaces	Lean/DocString/Parser.lean:1265	linkTargetFn.url: spaces and other characters inside the URL are part of it (including '[', ']', quotes, unicode)
+LT-url-first-close	Lean/DocString/Parser.lean:1265	linkTargetFn.url: first URL character is ')' (empty URL)
+LT-ref-empty	Lean/DocString/Parser.lean:1266,1269-1271	linkTargetFn.ref: '[]' : 'a reference name' expected, recovered by recoverEolAtErrPos
+LT-ref-eoi	Lean/DocString/Parser.lean:1266	linkTargetFn.ref: '[' then end of input: EOI replaced by 'expected a reference name'
+LT-ref-bad-char	Lean/DocString/Parser.lean:1269-1271,889-898	linkTargetFn.ref: the name stops at '^', '[', backslash or tab: closeRefName's error
+LT-ref-newline	Lean/DocString/Parser.lean:1269-1271	linkTargetFn.ref: newline after the name
+LT-ref-close-text	Lean/DocString/Parser.lean:1270-1271	linkTargetFn.ref: ']' read as a token (closeRefName), withTrailing tail
+LT-ref-tail	Lean/DocString/Parser.lean:1271	linkTargetFn.ref: the tail on ']'
+LT-ref-tail-fails	Lean/DocString/Parser.lean:1271	linkTargetFn.ref: the tail fails
+LT-ref-unclosed-eoi	Lean/DocString/Parser.lean:1269-1271	linkTargetFn.ref: name then end of input
+LT-ref-unicode	Lean/DocString/Parser.lean:1266	linkTargetFn.ref: multi-byte characters in the name
+LT-ref-order	Lean/DocString/Parser.lean:1259	linkTargetFn: ref is tried first, then url (the ref alternative consumes nothing when the character is not '[')
+LT-error-rewrite-kept-pos	Lean/DocString/Parser.lean:1257-1262	linkTargetFn: the error after both alternatives failed keeps its position (the start) and its 'unexpected' text
+LT-direct-notUrlEnd	Lean/DocString/Parser.lean:1265	linkTargetFn.notUrlEnd called directly (the URL token's content parser)
+LT-direct-notRefEnd	Lean/DocString/Parser.lean:1266	linkTargetFn.notRefEnd called directly
+LT-direct-url-ref	Lean/DocString/Parser.lean:1267-1277	linkTargetFn.ref and linkTargetFn.url called directly with a tail (their own errors, without the rewrite)
+IM-ok-url	Lean/DocString/Parser.lean:1279-1286	imageFn: ![alt](url)
+IM-ok-ref	Lean/DocString/Parser.lean:1279-1286	imageFn: ![alt][ref]
+IM-opener-fail	Lean/DocString/Parser.lean:1281	imageFn: no '![' : atomic failure expected '!['
+IM-opener-partial	Lean/DocString/Parser.lean:1281	imageFn: '!' without '[' or '[' without '!' : atomic failure at the start
+IM-opener-eoi	Lean/DocString/Parser.lean:1281	imageFn: end of input in the opener
+IM-alt-empty	Lean/DocString/Parser.lean:1283-1284	imageFn: '![]' : empty alt text (takeUntilEscFn stops at ']' at once, an empty atom)
+IM-alt-escape	Lean/DocString/Parser.lean:1283,147-156	imageFn: escapes in the alt text ('\]' does not end it)
+IM-alt-backslash-eoi	Lean/DocString/Parser.lean:1283,147-156	imageFn: backslash at the end of the input in the alt text: takeUntilEscFn fails after consuming: recoverSkip
+IM-alt-newline	Lean/DocString/Parser.lean:1283	imageFn: a newline ends the alt text; ']' is expected and fails at the newline
+IM-alt-eoi	Lean/DocString/Parser.lean:1283-1285	imageFn: the input ends in the alt text
+IM-alt-chars	Lean/DocString/Parser.lean:1283	imageFn: alt text with any characters other than ']' and newline ('[', '(', '*', '_', '`', '{', unicode)
+IM-close-missing	Lean/DocString/Parser.lean:1284	imageFn: after the alt text a character other than ']' (only a newline or the end of input can be there)
+IM-target-fails	Lean/DocString/Parser.lean:1285,1256-1263	imageFn: linkTargetFn fails after ']': recoverSkip: error recorded at the position where the target failed, nothing skipped
+IM-recover-skip	Lean/DocString/Parser.lean:1282,926-927	imageFn: recoverSkip: recoverFn p skipFn: the error is recovered with the partial stack plus the recovery's items; position stays where p stopped
+IM-tail	Lean/DocString/Parser.lean:1285	imageFn: tail goes to linkTargetFn (default skipFn; eatSpaces; a failing tail)
+IM-tail-fails	Lean/DocString/Parser.lean:1285	imageFn: the tail fails inside the target
+IM-alt-token	Lean/DocString/Parser.lean:1283	imageFn: the alt text token is an atom in a versoImageAlt node (value, leading/trailing positions)
+IM-stack-on-failure	Lean/DocString/Parser.lean:1279-1286	imageFn: Inline.image node built over the partial stack on recovered failure
+RO-opener-fail	Lean/DocString/Parser.lean:1291-1292	roleFn: no '{' : atomicFn' (chFn '{') fails: expected '{'
+RO-opener-eoi	Lean/DocString/Parser.lean:1291-1292	roleFn: end of input at the opener
+RO-name-ok	Lean/DocString/Parser.lean:1304-1306	roleFn: name and arguments read by nameAndArgsFn with tail argEndWs and closes (== '}')
+RO-spaces-after-brace	Lean/DocString/Parser.lean:1305	roleFn.nameAndArgs: withTrailing eatSpaces after the '{' : spaces between '{' and the name belong to the brace token
+RO-no-args	Lean/DocString/Parser.lean:1306	roleFn: a name without arguments
+RO-args	Lean/DocString/Parser.lean:1306	roleFn: arguments: flags, named, anonymous
+RO-name-missing	Lean/DocString/Parser.lean:1297-1300,1306	roleFn: no name after '{' (e.g. '{}'): error expected 'identifier' recovered by closingBraceOnLine (skip to '}' on the line, push it)
+RO-args-error-recovered-brace	Lean/DocString/Parser.lean:1299,1302-1303	roleFn: an error in the name or arguments, a '}' later on the same line: recoverAtErrPos skips to it (closingBraceOnLine consumes it) and reads on; the error is recorded at its position
+RO-args-error-no-brace	Lean/DocString/Parser.lean:1299-1300	roleFn: an error and no '}' on the line (a newline first or the end of input): closingBraceOnLine fails; recoverPendingError (ignoreFn skipToNewline >> noContent): the role has no content and ends at the end of the line
+RO-args-error-brace-after-newline	Lean/DocString/Parser.lean:1302-1303	roleFn: the only '}' is on a later line: not reached by takeUntilFn (stops at newline): atomic failure, no-content path
+RO-closer-char	Lean/DocString/Parser.lean:1307-1311	roleFn.nameAndArgs: the '}' read as a raw token (rawFn, no trailing whitespace)
+RO-closer-eoi	Lean/DocString/Parser.lean:1307-1309	roleFn.nameAndArgs: end of input where '}' or another argument was expected: error with closeMsg
+RO-closer-wrong	Lean/DocString/Parser.lean:1310-1311	roleFn.nameAndArgs: a character that is no argument and no '}': 'unexpected <char>' with closeMsg; the position is set back to the character
+RO-closer-wrong-nl	Lean/DocString/Parser.lean:1310-1311	roleFn.nameAndArgs: a newline there: unexpected newline, closeMsg
+RO-wsfallback	Lean/DocString/Parser.lean:1306	roleFn.nameAndArgs: wsFallback eatSpaces base after the arguments
+RO-bracketed	Lean/DocString/Parser.lean:1315-1318	roleFn: '[' inlines ']' content: atomic '[' as a null-kind node, inlines with ctxt.inner, ']' with ctxt.tail as the closing token's trailing
+RO-bracketed-empty	Lean/DocString/Parser.lean:1317	roleFn: '[]' : manyFn allows zero inlines
+RO-bracketed-unclosed	Lean/DocString/Parser.lean:1317-1318	roleFn: no ']' : error recorded where the content stopped, skip to the end of the line (recoverEolAtErrPos)
+RO-bracketed-eoi	Lean/DocString/Parser.lean:1317-1318	roleFn: end of input in the content
+RO-bracketed-tail	Lean/DocString/Parser.lean:1318	roleFn: ctxt.tail runs after ']' as its trailing whitespace; fails -> recovered
+RO-bracketed-newline	Lean/DocString/Parser.lean:1317	roleFn: a newline inside the bracketed content
+RO-bracketed-nested	Lean/DocString/Parser.lean:1317	roleFn: roles, emphasis, bold, code, links and images inside the content
+RO-bracketed-inner-ctxt	Lean/DocString/Parser.lean:1317	roleFn: the content runs with ctxt.inner (tail := skipFn); inLink and depths are passed on
+RO-nonbracketed	Lean/DocString/Parser.lean:1319-1322,1316	roleFn: no '[' : the content is one delimited inline (emphasis, bold, code, math, role, image) wrapped in a null node, preceded and followed by an empty null node
+RO-nonbracketed-fails	Lean/DocString/Parser.lean:1316,1319-1322	roleFn: no '[' and no delimited inline (text, end of input, newline): atomicFn' nonBracketed fails: the role fails, the error from the content alternatives
+RO-nonbracketed-tail	Lean/DocString/Parser.lean:1320	roleFn: ctxt.tail is passed to the delimited inline
+RO-nonbracketed-atomic	Lean/DocString/Parser.lean:1316	roleFn: atomicFn' nonBracketed: the content is read atomically. Every failing delimited inline reports at its own start position (the inner functions are atomic themselves: mathFn on '$a' says unexpected 'a' at the position of the '$'), so the role's restore is not visible in any input found; the cases are the failing starts (role error at the position after the brace, partial role node kept) and the unterminated forms, which recover inside the role
+RO-nonbracketed-link-image	Lean/DocString/Parser.lean:1319-1322	roleFn: after '{r}' an image (![..](..)) or another role is the content; a link or footnote cannot be (bracketed takes '[')
+RO-noContent	Lean/DocString/Parser.lean:1323-1324	roleFn.noContent pushes three empty null nodes
+RO-closeMsg	Lean/DocString/Parser.lean:1314	roleFn.closeMsg: the text of the message
+RO-node-shape	Lean/DocString/Parser.lean:1290-1292	roleFn: the Inline.role node: '{' name args '}' and the three content slots (null, content, null)
+RO-closes-brace	Lean/DocString/Parser.lean:1306	roleFn: closes := (· == '}') makes the argument recovery stop at '}'
+RO-with-stack-size	Lean/DocString/Parser.lean:1291	roleFn: withCurrentStackSize base: the base is the stack size at the start of the role, used by wsFallback
+RO-after-recovery-pending	Lean/DocString/Parser.lean:1300	roleFn: recoverPendingError turns the failure into a recorded error 'pending error' semantics: the original error message is kept as the recorded one
+RO-direct-nameAndArgsThenContent	Lean/DocString/Parser.lean:1297-1301	roleFn.nameAndArgsThenContent called directly
+RO-direct-closingBraceOnLine	Lean/DocString/Parser.lean:1302-1303	roleFn.closingBraceOnLine called directly
+RO-direct-bracketed	Lean/DocString/Parser.lean:1315-1318	roleFn.bracketed called directly
+RO-direct-nonBracketed	Lean/DocString/Parser.lean:1319-1322	roleFn.nonBracketed called directly
+RO-direct-noContent	Lean/DocString/Parser.lean:1323	roleFn.noContent called directly
+RO-direct-nameAndArgs	Lean/DocString/Parser.lean:1304-1313	roleFn.nameAndArgs called directly
+RO-unicode	Lean/DocString/Parser.lean:1304-1313	roleFn: multi-byte characters in names, arguments, content
+RO-name-forms	Lean/DocString/Parser.lean:1306	roleFn: dotted, guillemet, primed names
+RO-string-arg	Lean/DocString/Parser.lean:1306	roleFn: string, numeric, named, flag and parenthesized arguments
+DL-alternatives	Lean/DocString/Parser.lean:1329-1332	delimitedInlineFn: the order emph, bold, code, math, role, image, link, footnote and the expected-list of the merged error
+DL-link	Lean/DocString/Parser.lean:1331	delimitedInlineFn: link alternative reached
+DL-footnote	Lean/DocString/Parser.lean:1331	delimitedInlineFn: footnote alternative reached
+DL-image	Lean/DocString/Parser.lean:1331	delimitedInlineFn: image alternative reached (tail of ctxt)
+DL-role	Lean/DocString/Parser.lean:1330	delimitedInlineFn: role alternative reached
+DL-all-fail	Lean/DocString/Parser.lean:1329-1331	delimitedInlineFn: no alternative: the merged error message and expected list
+DOC-via-documentFn	Lean/DocString/Parser.lean:2047-2160	the elements reached through documentFn / blocksFn / paraFn
+DOC-via-docComment	Lean/Parser/Term.lean:93-111	the elements reached through the docComment / moduleDoc wrappers (opener, end position, column)
+INL-via-inlineFn	Lean/DocString/Parser.lean:1338	the elements reached through inlineFn
+INL-via-textline	Lean/DocString/Parser.lean:1346-1386	the elements reached through textLineFn
+INL-text-before-after	Lean/DocString/Parser.lean:1235-1240	the elements next to inline text: text before and after
+INL-image-before-link	Lean/DocString/Parser.lean:1329-1332,1281	'!' followed by '[' : image first; '!' without '[' is text; link after
+INL-bang-text	Lean/DocString/Parser.lean:692-710	inlineTextCharFn: '!' followed by '[' is not text
+STUB-blockCommandFn	Lean/DocString/Parser.lean:1932-1953	the pending part blockCommandFn reached next to V3b elements
+STUB-unorderedListFn	Lean/DocString/Parser.lean:1681-1931	the pending part unorderedListFn reached with V3b elements in the item
+STUB-orderedListFn	Lean/DocString/Parser.lean:1681-1931	the pending part orderedListFn reached with V3b elements in the item
+STUB-definitionListFn	Lean/DocString/Parser.lean:1681-1931	the pending part definitionListFn reached
+STUB-codeBlockFn	Lean/DocString/Parser.lean:1681-1931	the pending part codeBlockFn reached
+STUB-directiveFn	Lean/DocString/Parser.lean:1681-1931	the pending part directiveFn reached
+STUB-blockquoteFn	Lean/DocString/Parser.lean:1681-1931	the pending part blockquoteFn reached
+STUB-linkRefFn	Lean/DocString/Parser.lean:1954-1990	the pending part linkRefFn reached: a line that begins with '[name]:'
+STUB-footnoteRefFn	Lean/DocString/Parser.lean:1954-2046	the pending part footnoteRefFn reached: a line that begins with '[^name]:'
+STUB-metadataBlockFn	Lean/DocString/Parser.lean:1567-1599	the pending part metadataBlockFn reached
+STUB-listItemFn	Lean/DocString/Parser.lean:1681-1931	the pending part listItemFn reached through a list
+STUB-descItemFn	Lean/DocString/Parser.lean:1681-1931	the pending part descItemFn reached through a description list
+DEEP-role-160	Lean/DocString/Parser.lean:1290-1322	nesting of 2 x 160 roles with bracketed content: the depth the native guard sees (N3.5)
+DEEP-link-role	Lean/DocString/Parser.lean:1241-1322	nesting of links inside roles inside roles
+LONG-input	Lean/DocString/Parser.lean:1241-1322	inputs of 10,000 characters in names, arguments, urls, alt text, content
+END-moved	Lean/Parser/Term.lean:80-90	end= below the end of the text: text after the end position that the functions read
+START-not-zero	Lean/DocString/Parser.lean:1241-1322	a start position other than 0
+CRLF-lf	Lean/Parser/Term.lean:80-90	CRLF line ends normalized by mkInputContext before any function sees the text
+CR-isolated	Lean/DocString/Parser.lean:1241-1322	an isolated CR reaches the functions
+PENDING-state	Lean/DocString/Parser.lean:1241-1322	a state that already carries an error when the function starts
+EXH-link	Lean/DocString/Parser.lean:1241-1247	every string over a small alphabet through linkFn (intent: reaches the branches of linkFn in every combination)
+EXH-foot	Lean/DocString/Parser.lean:1249-1254	every string over a small alphabet after '[^' through footnoteFn
+EXH-lt	Lean/DocString/Parser.lean:1256-1277	every string over a small alphabet through linkTargetFn and its local functions
+EXH-img	Lean/DocString/Parser.lean:1279-1286	every string over a small alphabet through imageFn
+EXH-role	Lean/DocString/Parser.lean:1290-1324	every string over a small alphabet through roleFn
+EXH-args	Lean/DocString/Parser.lean:948-1053	every string over a small alphabet through argFn / argsFn / nameAndArgsFn
+FUZZ	Lean/DocString/Parser.lean:1241-1328	seeded random strings through the V3b functions
+AF-direct-locals	Lean/DocString/Parser.lean:953-992	the where-functions of argFn called directly: flag, flagName, noSpace, potentiallyNamed, recovering, withParens, mkAnon, mkIdent, mkNamed, mkNamedNoParen (with a prior stack)
+LT-rewrite-some	Lean/DocString/Parser.lean:1257-1262	linkTargetFn: the match on s.errorMsg: some e: the error is rewritten (the expected list replaced by the link target message)
+LT-rewrite-none-unreachable	Lean/DocString/Parser.lean:1263	UNREACHABLE: the arm none of the match on s.errorMsg inside if s.hasError: hasError is errorMsg.isSome, so the none arm cannot be taken

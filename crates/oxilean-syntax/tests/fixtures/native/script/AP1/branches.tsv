@@ -1,0 +1,87 @@
+label	Lean file:line	what it does
+STF-start-pos	Mathlib/Util/Superscript.lean:79	satisfyTokensFn records `start := s.pos` before the first run; the run does not begin at 0 (start > 0, including start at or past the end)
+STF-first-eoi	Mathlib/Util/Superscript.lean:80-81	takeWhile1Fn at the end of the input: satisfyFn gives mkEOIError ('unexpected end of input', the errorMsg argument is NOT used) and the state is returned as it is (stack gets a missing)
+STF-first-mismatch	Mathlib/Util/Superscript.lean:80-81	takeWhile1Fn: the first character is not in toNormal: mkUnexpectedError with errorMsg at the start position (no whitespace skipped before it), state returned as it is
+STF-first-pending	Mathlib/Util/Superscript.lean:81	the state has an error before the call: takeWhile1Fn still reads (satisfyFn does not look at the error), `s.hasError` is true afterwards and the state is returned without whitespace, loop or k
+STF-first-ok	Mathlib/Util/Superscript.lean:82-84	first run of characters of toNormal read, stop recorded, whitespace read, first triple (start, stop, s.pos) built
+STF-ws-none	Mathlib/Util/Superscript.lean:83	whitespace after the run consumes nothing (next character is no whitespace/comment start, or the end of the input)
+STF-ws-spaces	Mathlib/Util/Superscript.lean:83	whitespace after the run consumes spaces and line feeds (also CRLF after normalisation)
+STF-ws-line-comment	Mathlib/Util/Superscript.lean:83,92	whitespace consumes a `--` line comment (to the line feed or the end of the input) and what follows
+STF-ws-block-comment	Mathlib/Util/Superscript.lean:83,92	whitespace consumes a `/- -/` block comment (nested, multi-line, multi-byte) and what follows
+STF-ws-doc-comment-stop	Mathlib/Util/Superscript.lean:83,92	whitespace stops before `/--` or `/-!` (they are tokens, not whitespace); the run of the script ends there
+STF-ws-dash-single	Mathlib/Util/Superscript.lean:83,92	a single `-` or `/` (not starting a comment) after the run: whitespace returns without consuming it
+STF-ws-error-tab	Mathlib/Util/Superscript.lean:83,92	whitespace meets a tab: error 'tabs are not allowed' WITHOUT moving; satisfyTokensFn does not test it; the triple ends at the tab, k receives the state with the error (dropped later, SFN-ws-error-dropped)
+STF-ws-error-cr	Mathlib/Util/Superscript.lean:83,92	whitespace meets an isolated carriage return: error 'isolated carriage returns are not allowed' without moving; not tested by satisfyTokensFn
+STF-ws-error-unterminated	Mathlib/Util/Superscript.lean:83,92	whitespace meets an unterminated block comment: error 'unterminated comment' at the end of the input (position moved to the end); not tested by satisfyTokensFn, the comment is part of the whitespace span
+STF-single	Mathlib/Util/Superscript.lean:96	many = false: no loop, k is called with the one triple (whitespace after the token was read at :83)
+STF-loop-end	Mathlib/Util/Superscript.lean:88-90	loop: takeWhileFn p reads nothing (next character not in toNormal, or the end), so k is called with the tokens read so far
+STF-loop-more	Mathlib/Util/Superscript.lean:91-95	loop: another run read, whitespace read, triple pushed, loop continues
+STF-loop-continues-after-error	Mathlib/Util/Superscript.lean:89-95	loop goes on although the state has an error from whitespace: the character at the error position (tab/CR) is itself in toNormal (custom mapping), so takeWhileFn reads it and a further triple is pushed
+PP-lt-true	Mathlib/Util/Superscript.lean:106-107	partitionPoint: predicate (·.1 ≤ pos) true at m: continue with (m+1, hi)
+PP-lt-false	Mathlib/Util/Superscript.lean:108-109	partitionPoint: predicate false at m: continue with (lo, m)
+PP-base	Mathlib/Util/Superscript.lean:110	partitionPoint: lo ≥ hi, returns lo
+PP-single	Mathlib/Util/Superscript.lean:102-110	partitionPoint over an `aligns` of one entry (no character changes size, every whitespace is one byte)
+PP-many	Mathlib/Util/Superscript.lean:102-110	partitionPoint over an `aligns` of more than 60 entries (binary search several levels deep, both arms many times)
+PP-boundary-eq	Mathlib/Util/Superscript.lean:146	a position equal to the first component of an entry is mapped with that entry (≤, not <)
+PP-index-panic-unreachable	Mathlib/Util/Superscript.lean:105	UNREACHABLE `as[m]!` is out of bounds only when m ≥ as.size, but m = (lo+hi)/2 < hi ≤ as.size inside `lo < hi`
+SFN-init-aligns-zero	Mathlib/Util/Superscript.lean:129	aligns starts as ((0), start) with start = 0
+SFN-init-aligns-start	Mathlib/Util/Superscript.lean:124,129	aligns starts as ((0), start) with start > 0: every mapped position is offset by the run's start
+SFN-tok-char-same-size	Mathlib/Util/Superscript.lean:137	c.utf8Size = m.toNormal[c].utf8Size: no entry is pushed for the character
+SFN-tok-char-shrink	Mathlib/Util/Superscript.lean:137-138	the special character is longer than its normal image: entry (newStr end, pos after the character) pushed
+SFN-tok-char-grow	Mathlib/Util/Superscript.lean:137-138	the special character is shorter than its normal image (custom mapping): entry pushed, newStr grows faster than the source
+SFN-same-1	Mathlib/Util/Superscript.lean:137	1-byte special character with a 1-byte image
+SFN-same-2	Mathlib/Util/Superscript.lean:137	2-byte special character with a 2-byte image
+SFN-same-3	Mathlib/Util/Superscript.lean:137	3-byte special character with a 3-byte image
+SFN-same-4	Mathlib/Util/Superscript.lean:137	4-byte special character with a 4-byte image
+SFN-shrink-3-1	Mathlib/Util/Superscript.lean:137-138	3-byte special character, 1-byte image (most of Mathlib's superscripts)
+SFN-shrink-2-1	Mathlib/Util/Superscript.lean:137-138	2-byte special character, 1-byte image
+SFN-shrink-4-1	Mathlib/Util/Superscript.lean:137-138	4-byte special character, 1-byte image (𐞥)
+SFN-shrink-3-2	Mathlib/Util/Superscript.lean:137-138	3-byte special character, 2-byte image (ᵝ → β)
+SFN-shrink-4-2	Mathlib/Util/Superscript.lean:137-138	4-byte special character, 2-byte image
+SFN-shrink-4-3	Mathlib/Util/Superscript.lean:137-138	4-byte special character, 3-byte image
+SFN-grow-1-2	Mathlib/Util/Superscript.lean:137-138	1-byte special character, 2-byte image
+SFN-grow-1-3	Mathlib/Util/Superscript.lean:137-138	1-byte special character, 3-byte image
+SFN-grow-1-4	Mathlib/Util/Superscript.lean:137-138	1-byte special character, 4-byte image
+SFN-grow-2-3	Mathlib/Util/Superscript.lean:137-138	2-byte special character, 3-byte image
+SFN-grow-2-4	Mathlib/Util/Superscript.lean:137-138	2-byte special character, 4-byte image
+SFN-grow-3-4	Mathlib/Util/Superscript.lean:137-138	3-byte special character, 4-byte image
+SFN-push-space	Mathlib/Util/Superscript.lean:139	every token is followed by one space in newStr, whatever the source whitespace was
+SFN-ws-one	Mathlib/Util/Superscript.lean:140	source whitespace of exactly one byte (a space, or a line feed): no entry pushed
+SFN-ws-newline-one	Mathlib/Util/Superscript.lean:139-140	the one-byte whitespace is a line feed: newStr has a space, no entry, positions still agree
+SFN-ws-zero	Mathlib/Util/Superscript.lean:140-141	no whitespace after the token (end of the input or another character): entry (end, stopWs) pushed
+SFN-ws-many	Mathlib/Util/Superscript.lean:140-141	two or more whitespace bytes: entry pushed
+SFN-ws-comment	Mathlib/Util/Superscript.lean:140-141	whitespace span that is or contains a comment: entry pushed, the comment collapses to one space
+SFN-multi-tokens	Mathlib/Util/Superscript.lean:130-141	several triples: the outer loop over `toks` runs more than once; entries of later tokens use positions after earlier whitespace
+SFN-ictx	Mathlib/Util/Superscript.lean:142	the inner run's input context is mkInputContext newStr "<superscript>": columns and lines are those of newStr (no line feed in it unless a mapping image has one)
+SFN-inner-ok-full	Mathlib/Util/Superscript.lean:143-150	inner parser succeeds and consumes the whole newStr (including the added final space)
+SFN-inner-ok-early	Mathlib/Util/Superscript.lean:149	inner parser succeeds but stops before the end of newStr: there is no check; the outer position is the aligned inner position, inside the run of script characters
+SFN-inner-error	Mathlib/Util/Superscript.lean:149-150	inner parser fails: errorMsg of the inner state, position aligned inner position, stack = outer stack unchanged (then the node wrapper)
+SFN-inner-error-eoi	Mathlib/Util/Superscript.lean:149-150	inner parser fails at the end of newStr (end of input error): aligned position is the end of the run's trailing whitespace
+SFN-ws-error-dropped	Mathlib/Util/Superscript.lean:149	a whitespace error from satisfyTokensFn (tab, CR, unterminated comment) is overwritten by `errorMsg := s'.errorMsg`: the parse succeeds
+SFN-ws-error-then-inner-error	Mathlib/Util/Superscript.lean:149-150	whitespace error and inner error together: the inner error is reported
+SFN-stack-back-top	Mathlib/Util/Superscript.lean:174	only the top of the inner stack is used (the inner parser leaves two or more elements: the others are dropped)
+SFN-tonormal-panic-unreachable	Mathlib/Util/Superscript.lean:134	UNREACHABLE `m.toNormal[ch]!` panics only for a character not in toNormal, but the run was read with toNormal.contains
+ALN-index-panic-unreachable	Mathlib/Util/Superscript.lean:147	UNREACHABLE `aligns[i - 1]!` with i = 0 needs `(0, start).1 ≤ pos` false, but aligns[0].1 = 0 ≤ any position
+ALS-node	Mathlib/Util/Superscript.lean:167	alignSyntax on a node: info and children mapped, kind kept
+ALS-atom	Mathlib/Util/Superscript.lean:168-171	alignSyntax on an atom: info mapped, val kept as the normal text
+ALS-ident	Mathlib/Util/Superscript.lean:172-173	alignSyntax on an identifier: info mapped, rawVal replaced by the source substring (the special characters), val and preresolved kept
+ALS-missing	Mathlib/Util/Superscript.lean:166	alignSyntax on missing, as child of a node (recovery pushes a missing that stays in the tree)
+AI-original	Mathlib/Util/Superscript.lean:157-160	alignInfo on original info: leading, trailing substrings and both positions mapped
+AI-none	Mathlib/Util/Superscript.lean:163	alignInfo on none (every node of the inner tree)
+AI-synthetic-unreachable	Mathlib/Util/Superscript.lean:161-162	UNREACHABLE no parser function of Lean, Lake, Mathlib or ProofWidgets builds SourceInfo.synthetic (grep over the pinned sources: synthetic infos come from macros, elaborators and DocString/Html helpers, never from a ParserFn), so a tree made by the inner parser has only original and none
+ASS-leading	Mathlib/Util/Superscript.lean:154,160	alignSubstr on a leading substring (empty, at the token start)
+ASS-trailing	Mathlib/Util/Superscript.lean:154,160	alignSubstr on a trailing substring (covers the added space, mapped to the source whitespace or comment)
+ASS-clip	Mathlib/Util/Superscript.lean:154	c.substring bounds the substring's stop by the OUTER input context's endPos (`min stopPos c.endPos`); cases set the outer endPos (`end=`) at and inside the run, its whitespace and a comment. No input was found where the min changes a value (aligned stops never pass the outer endPos), see README
+SP-node	Mathlib/Util/Superscript.lean:193	the result is wrapped in node `kind` (on success the node holds the aligned tree; on failure it holds a missing)
+SP-no-dollar	Mathlib/Util/Superscript.lean:196	the character at the position is not `$`: withAntiquotFn runs the script function directly
+SP-antiquot-taken	Mathlib/Util/Superscript.lean:196	`$` at the position and the antiquotation parser succeeds: with .acceptLhs its result is taken (kind term.pseudo.antiquot, pseudo kind, outer lhsPrec set by the antiquotation's leadingNode)
+SP-antiquot-failed-p-tried	Mathlib/Util/Superscript.lean:196	`$` at the position but the antiquotation parser fails: the script function is tried and the errors are merged when both fail at the same position
+SP-acceptlhs-p-not-tried	Mathlib/Util/Superscript.lean:196	`$` is also a special character and p would consume more than the antiquotation: acceptLhs keeps the shorter antiquotation (takeLongest would not)
+SP-aq-anonymous	Mathlib/Util/Superscript.lean:191	`$x` without a kind suffix (anonymous := true, default of mkAntiquot): nameP's second alternative checkNoImmediateColon >> pushNone
+SP-aq-named	Mathlib/Util/Superscript.lean:191	`$x:<antiquotName>`: the argument antiquotName is the accepted name (nonReservedSymbol antiquotName)
+SP-aq-wrong-name	Mathlib/Util/Superscript.lean:191	`$x:<other name>` or `$x:`: the antiquotation fails (expected '<antiquotName>'), p is tried and fails too
+SP-aq-nested	Mathlib/Util/Superscript.lean:191	`$(t)`: antiquotNestedExpr with the term parser (the term category of the environment)
+SP-aq-splice	Mathlib/Util/Superscript.lean:191	`$$x`: escaped antiquotation (manyNoAntiquot of `$`), the splice list holds the extra `$`
+SP-aq-dollar-alone	Mathlib/Util/Superscript.lean:191	`$` followed by the end of the input or by nothing that antiquotExpr accepts
+SP-pending-cleared-by-orelse	Mathlib/Util/Superscript.lean:196	the state has an error before the call and `$` follows: orelseFnCore restores the state for the alternatives and the error is dropped (the result can be ok)
+SP-cache-collision	Mathlib/Util/Superscript.lean:143	the outer category parse cached at position 0 (key: context, parser name, position) must not answer the inner run's key at its position 0: the inner run has a fresh cache (script-cache-collision)

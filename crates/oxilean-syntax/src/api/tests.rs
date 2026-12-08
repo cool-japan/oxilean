@@ -78,9 +78,19 @@ impl CommandParser for Lines {
 }
 
 impl ModuleFrontend for Lines {
-    fn after_header(&self, _input: &InputContext, _header: &Syntax) -> Effect {
+    type Snapshot = ParserModuleContext;
+
+    fn context(&self, snapshot: &ParserModuleContext) -> ParserModuleContext {
+        snapshot.clone()
+    }
+
+    fn after_header(
+        &self,
+        _input: &InputContext,
+        _header: &CommandOutput,
+    ) -> Effect<ParserModuleContext> {
         Effect {
-            context: ParserModuleContext::new(Arc::new(EmptyEnv)),
+            snapshot: ParserModuleContext::new(Arc::new(EmptyEnv)),
             messages: Vec::new(),
         }
     }
@@ -89,19 +99,19 @@ impl ModuleFrontend for Lines {
         &self,
         _input: &InputContext,
         context: &ParserModuleContext,
-        command: &Syntax,
-    ) -> Effect {
-        let text = command.get_arg(0).get_atom_val();
+        command: &CommandOutput,
+    ) -> Effect<ParserModuleContext> {
+        let text = command.syntax.get_arg(0).get_atom_val();
         match text.strip_prefix("namespace ") {
             Some(ns) => Effect {
-                context: ParserModuleContext {
+                snapshot: ParserModuleContext {
                     curr_namespace: Name::dotted(ns),
                     ..context.clone()
                 },
                 messages: Vec::new(),
             },
             None => Effect {
-                context: context.clone(),
+                snapshot: context.clone(),
                 messages: Vec::new(),
             },
         }

@@ -1,0 +1,77 @@
+label	where	what
+IC-defaults	Lean/DocString/Parser.lean:1054-1083	InlineCtxt: the defaults of the structure (allowNewlines true, boldDepth/emphDepth none, inLink false, tail skipFn, baseColumn 0), seen through `{}` passed to linebreakFn / notInLink / the inline functions
+LBF-allow	Lean/DocString/Parser.lean:1087-1088	linebreakFn with allowNewlines: nodeFn Inline.linebreak over asTokenFn (trailing := eatSpaces) of the inner function
+LBF-continues	Lean/DocString/Parser.lean:1089	linebreakFn: lineContinues true -> skipChFn '\n' consumes the newline (token "\n" in a linebreak node)
+LBF-not-continues	Lean/DocString/Parser.lean:1090	linebreakFn: lineContinues false -> s.mkError "newline" (expected newline; linebreak node over a missing)
+LBF-trailing-spaces	Lean/DocString/Parser.lean:1088	linebreakFn: the token's trailing parser eatSpaces consumes the spaces after the newline (only ' ')
+LBF-no-newlines	Lean/DocString/Parser.lean:1091-1092	linebreakFn with allowNewlines false: errorFn "Newlines not allowed here" (a missing is pushed, position unchanged)
+NIL-ok	Lean/DocString/Parser.lean:1095	notInLink: inLink false -> the state unchanged
+NIL-pending-kept	Lean/DocString/Parser.lean:1095	notInLink: inLink false with an error already in the state -> the state (and its error) unchanged
+NIL-in-link	Lean/DocString/Parser.lean:1095	notInLink: inLink true -> mkUnexpectedError "a link inside a link" (a missing pushed, position unchanged)
+NIL-in-link-pending	Lean/DocString/Parser.lean:1095	notInLink: inLink true with an error already in the state -> the error is replaced and a second missing is pushed
+INNER-resets-tail	Lean/DocString/Parser.lean:1098	InlineCtxt.inner: tail := skipFn: the closer of an element nested in emphasis / bold / a link records no trailing whitespace of its own (seen through emphFn, boldFn, linkFn with tail := lineTailWsFn)
+INNER-keeps-fields	Lean/DocString/Parser.lean:1098	InlineCtxt.inner: every other field (allowNewlines, boldDepth, emphDepth, inLink, baseColumn) is kept
+NOU-eoi	Lean/DocString/Parser.lean:1103	newlineOrUnexpected: end of input -> mkEOIError (unexpected end of input; the message argument is not used)
+NOU-newline	Lean/DocString/Parser.lean:1104	newlineOrUnexpected: '\n' -> consumed (an error already in the state stays)
+NOU-other	Lean/DocString/Parser.lean:1105	newlineOrUnexpected: any other character -> mkUnexpectedError "unexpected <describeChar c>" [msg] (position unchanged)
+BC-defaults	Lean/DocString/Parser.lean:1407-1432	BlockCtxt: the defaults of the structure (topLevel true, recordTrailing false, maxDirective none, docStartPosition (1, 0), baseColumn 0), seen through `{}` passed to the block functions
+BTW-skip	Lean/DocString/Parser.lean:1440-1441	blockTrailingWs with recordTrailing false: skipFn (nothing consumed)
+BTW-record	Lean/DocString/Parser.lean:1440-1441	blockTrailingWs with recordTrailing true: lineTailWsFn (spaces and newlines, not tabs)
+BSF-none	Lean/DocString/Parser.lean:1446-1447	blockSepFallback: no recovered error in the state -> the state unchanged (nothing consumed even before spaces)
+BSF-recovered	Lean/DocString/Parser.lean:1446-1448	blockSepFallback: a recovered error exists -> wsFallback lineTailWsFn base (spaces and newlines consumed and recorded as trailing whitespace above `base`)
+MCI-none	Lean/DocString/Parser.lean:1458,1476	minContentIndent?: no content line after the first line -> none (docstring base column = the delimiter columns)
+MCI-min	Lean/DocString/Parser.lean:1473	minContentIndent?: at least one content line -> some (minimum column of the first non-space character of those lines)
+MCI-break	Lean/DocString/Parser.lean:1468	minContentIndent?: the loop stops when the next position passes endPos (the closer's '-' is never read as content)
+MCI-newline	Lean/DocString/Parser.lean:1469-1471	minContentIndent?: a newline resets the column and arms afterNewline
+MCI-min-first	Lean/DocString/Parser.lean:1472-1474	minContentIndent?: the first content line sets result
+MCI-min-update	Lean/DocString/Parser.lean:1473	minContentIndent?: a later content line takes the minimum with result
+MCI-count-col	Lean/DocString/Parser.lean:1475	minContentIndent?: any other character (the first line's, spaces, characters after a line's first one) counts one column (codepoints, tab and CR count one)
+MCI-endpos-guard-unreachable	Lean/DocString/Parser.lean:1460	UNREACHABLE: `endPos <= text.source.rawEndPos` always holds through the wrappers: versoCommentBodyFn clamps endPos to the input's end (Term.lean:73-74); the FileMap functions are not otherwise reached by a parser (callers outside parsers: Server/FileWorker/SemanticHighlighting.lean:838, DocString/Add.lean:171)
+MCI-startpos-guard-unreachable	Lean/DocString/Parser.lean:1462	UNREACHABLE: `startPos <= rawEndPos` always holds: startPos is s.pos after the opener token, before the comment's closer (Term.lean:71)
+MCI-loop-end-unreachable	Lean/DocString/Parser.lean:1465	UNREACHABLE: the loop never ends because i reaches the source's end: the closer '-/' lies after endPos so the `i > endPos` break fires first
+DSB-no-content	Lean/DocString/Parser.lean:1492-1493	docStringBaseColumn: no content line -> the smaller of the opener's and the closer's column
+DSB-content-some	Lean/DocString/Parser.lean:1490-1491	docStringBaseColumn: a content column exists -> min delimCol contentCol
+DSB-content-wins	Lean/DocString/Parser.lean:1491	docStringBaseColumn: the content column is smaller than both delimiter columns and gives the base column
+DSB-delim-open	Lean/DocString/Parser.lean:1487-1489	docStringBaseColumn: the opener's column (codepoints on its line) is the smaller (or equal) delimiter column
+DSB-delim-close	Lean/DocString/Parser.lean:1488-1489	docStringBaseColumn: the closer's column ('-' of '-/') is the smaller delimiter column
+FDS-at-base	Lean/DocString/Parser.lean:1507-1508	BlockCtxt.forDocString: the content starts at or before the base column -> { baseColumn } (docStartPosition stays (1, 0))
+FDS-after-base	Lean/DocString/Parser.lean:1509-1521	BlockCtxt.forDocString: the content starts past the base column -> { docStartPosition := position of the content start, baseColumn }
+FDS-skip-spaces-unreachable	Lean/DocString/Parser.lean:1514-1518	UNREACHABLE: the loop never skips a space: startPos is where the opener's trailing whitespace ends (docCommentOpen: Term.lean:34-48, whitespace or takeWhileFn isWhitespace both consume every ' '), so the character at startPos is never ' '
+FDS-start-beyond-unreachable	Lean/DocString/Parser.lean:1520	UNREACHABLE: `startPos <= rawEndPos` always holds (as for MCI-startpos-guard-unreachable)
+ADS-line-col-ok	Lean/DocString/Parser.lean:1529	atDocStart: same line as docStartPosition and column <= its column -> true
+ADS-line-differs	Lean/DocString/Parser.lean:1529	atDocStart: the line differs from docStartPosition's line -> false whatever the column
+ADS-col-gt	Lean/DocString/Parser.lean:1529	atDocStart: same line but a column past docStartPosition's -> false
+ABA-all-spaces	Lean/DocString/Parser.lean:1537	atBolAt: only ' ' between the line start and pos (empty prefix included) -> true without asking atDocStart
+ABA-docstart	Lean/DocString/Parser.lean:1537	atBolAt: something other than ' ' before pos, atDocStart decides
+AB-pos	Lean/DocString/Parser.lean:1540-1541	atBol: atBolAt at the state's position
+ABC-col-le	Lean/DocString/Parser.lean:1548	atBaseColumn: the column of pos is at most the base column -> true (reached through headerFn's checkNonIndented, Parser.lean:1803-1806)
+ABC-docstart	Lean/DocString/Parser.lean:1548	atBaseColumn: the column is past the base column but atDocStart holds -> true (a header on the docstring's first content line)
+ABC-false	Lean/DocString/Parser.lean:1548	atBaseColumn: past the base column and not at the docstring start -> false (headerFn fails: "'#' (header) to start at column N")
+BOL-ok	Lean/DocString/Parser.lean:1551	bol: atBol -> the state unchanged
+BOL-fail	Lean/DocString/Parser.lean:1552	bol: not at the beginning of a line -> mkErrorAt "beginning of line at <Position>" at the current position (a missing is pushed)
+BT-ok	Lean/DocString/Parser.lean:1555-1559	bolThen: at bol and p succeeds -> p's state
+BT-p-fail	Lean/DocString/Parser.lean:1556-1558	bolThen: at bol, p has an error -> the error replaced by `description` at p's final position
+BT-not-bol	Lean/DocString/Parser.lean:1560	bolThen: not at bol -> mkErrorAt description at the current position (p not run)
+OLM-notbol	Lean/DocString/Parser.lean:1604-1605	lookaheadOrderedListMarker: onlyBlockOpeners fails (something other than spaces and block markers before the position on its line) -> position and stack reset
+OLM-indent-fail	Lean/DocString/Parser.lean:1604-1605	lookaheadOrderedListMarker: checkIndentGe "list marker" fails (column below the saved position's) -> position and stack reset
+OLM-pending	Lean/DocString/Parser.lean:1604-1605	lookaheadOrderedListMarker: an error already in the state makes the first check 'fail' -> position and stack reset, the old error stays
+OLM-no-digits	Lean/DocString/Parser.lean:1608-1609	lookaheadOrderedListMarker: takeWhile1Fn isDigit fails (no ASCII digit; Arabic, fullwidth, superscript digits are not) -> position reset, stack shrunk
+OLM-nat-none-unreachable	Lean/DocString/Parser.lean:1611-1612	UNREACHABLE: takeWhile1Fn (.isDigit) yields a non-empty run of ASCII digits, which String.toNat? always reads (some)
+OLM-eoi	Lean/DocString/Parser.lean:1615	lookaheadOrderedListMarker: end of input right after the digits -> mkEOIError at the start position
+OLM-dot	Lean/DocString/Parser.lean:1618	lookaheadOrderedListMarker: '.' after the digits -> numDot
+OLM-paren	Lean/DocString/Parser.lean:1619	lookaheadOrderedListMarker: ')' after the digits -> parenAfter
+OLM-bad-char	Lean/DocString/Parser.lean:1620-1624	lookaheadOrderedListMarker: another character after the digits -> unexpected '<c>', expected '.' or ')' at the start position
+OLM-no-space	Lean/DocString/Parser.lean:1626-1627	lookaheadOrderedListMarker: neither ' ' nor '\n' after the marker character -> error, position reset
+OLM-after-newline	Lean/DocString/Parser.lean:1626	lookaheadOrderedListMarker: the marker is followed by '\n' (the second alternative of chFn ' ' <|> chFn '\n')
+ULM-notbol	Lean/DocString/Parser.lean:1638-1640	lookaheadUnorderedListMarker: onlyBlockOpeners fails -> position and stack reset
+ULM-indent-fail	Lean/DocString/Parser.lean:1638-1640	lookaheadUnorderedListMarker: checkIndentGe "list marker" fails -> position and stack reset
+ULM-pending	Lean/DocString/Parser.lean:1638-1640	lookaheadUnorderedListMarker: an error already in the state -> position and stack reset, the old error stays
+ULM-eoi	Lean/DocString/Parser.lean:1641	lookaheadUnorderedListMarker: end of input at the marker -> mkEOIError, position and stack reset
+ULM-asterisk	Lean/DocString/Parser.lean:1643	lookaheadUnorderedListMarker: '*' -> asterisk
+ULM-dash	Lean/DocString/Parser.lean:1644	lookaheadUnorderedListMarker: '-' -> dash
+ULM-plus	Lean/DocString/Parser.lean:1645	lookaheadUnorderedListMarker: '+' -> plus
+ULM-bad-char	Lean/DocString/Parser.lean:1646-1647	lookaheadUnorderedListMarker: another character -> unexpected '<c>' (quotes, no word 'unexpected' inside), expected *, - or +; position reset, the stack NOT shrunk
+ULM-no-space	Lean/DocString/Parser.lean:1649-1650	lookaheadUnorderedListMarker: neither ' ' nor '\n' after the marker -> error, position reset, the stack NOT shrunk
+ULM-after-newline	Lean/DocString/Parser.lean:1649	lookaheadUnorderedListMarker: the marker is followed by '\n'
+SSL-original	Lean/DocString/Parser.lean:1675-1677	setStartLeading: the head leaf has original source info -> its leading substring now starts at startPos (the document's start), the rest of the info unchanged (seen as the first number of the first leaf in `leaves`)
+SSL-no-head	Lean/DocString/Parser.lean:1678	setStartLeading: no head info (a document without tokens, or whose head is a missing) -> the syntax unchanged

@@ -1,0 +1,1 @@
+# The cases of the author step AV5 that are not identical after step V5 (w10-v5): each at the named depth limit of the native guard (G-DEPTH; Lean parses them), `id<TAB>step<TAB>part`; written from the replay (w10-v5-work/dump/verso-outcomes-AV5.tsv).

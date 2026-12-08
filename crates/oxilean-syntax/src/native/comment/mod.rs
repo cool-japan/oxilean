@@ -1,6 +1,9 @@
 //! **Plain documentation comments** (phase 3b; `Lean/Parser/Term.lean`: `docCommentOpen`,
 //! `docCommentCloseFn`, `commentBodyFn`, `commentBody`; `Lean/DocString/Parser.lean`:
-//! `ifVersoFn`, `ifVersoModuleDocsFn`, `withoutVersoSyntax`; rules E45 and V1).
+//! `ifVersoFn`, `ifVersoModuleDocsFn`, `withoutVersoSyntax`; rules E45 and V1). The family
+//! `comment` of the registry ([`FAMILY`], [`crate::native::registry`]; moved there in W10 step
+//! S0a1): the primitives `Command.commentBody`, `Command.docCommentOpen` and the hand-written
+//! parsers `Doc.Parser.ifVerso`, `ifVersoModuleDocs`, `withoutVersoSyntax`, all ported.
 //!
 //! `docComment` is `docCommentOpen "/--" >> ifVerso versoCommentBody commentBody >> ppLine`
 //! and `moduleDoc` the same with `"/-!"` and `ifVersoModuleDocs`. The selectors read the
@@ -8,12 +11,16 @@
 //! named gap there. The selectors are here, not with the Verso grammar, because a plain comment
 //! cannot be parsed without them.
 
+use super::faults;
+use super::registry::{opaque, param, primitive, Family, FnArgs, InfoArgs, NativeDef, NativeFunc};
 use crate::engine::sequence::node_fn;
 use crate::env::context::{verso_module_name, verso_name};
+use crate::grammar::combinators::default_info;
+use crate::grammar::{CompileError, NativeParam, ParamKind};
 use crate::name::Name;
 use crate::parser::{
     adapt_uncacheable_context_fn, DataValue, ParserContext, ParserContextCore, ParserFn,
-    ParserState,
+    ParserInfo, ParserState,
 };
 use crate::syntax::{BytePos, SourceInfo, Span, Syntax};
 use crate::token::classes::is_whitespace;
@@ -106,6 +113,16 @@ pub fn comment_body_fn(c: &ParserContext, s: &mut ParserState) {
     let start_pos = s.pos;
     finish_comment_block(true, 1, c, s);
     if s.has_error() {
+        // The planted fault of gate G-ORC (`faults::MESSAGE_SWAPPED`; never without the unit
+        // tests or `instrument-faults`): one message string swapped.
+        if faults::active(faults::COMMENT, faults::MESSAGE_SWAPPED) {
+            if let Some(error) = s.error_msg.as_mut() {
+                if error.unexpected == "unterminated comment" {
+                    error.unexpected =
+                        "tabs are not allowed; please configure your editor to expand them".into();
+                }
+            }
+        }
         return;
     }
     let closer_pos = prev(c, prev(c, s.pos));
@@ -183,4 +200,101 @@ pub fn without_verso_syntax_fn(p: ParserFn) -> ParserFn {
         },
         p,
     )
+}
+
+const P: NativeParam = param("p", ParamKind::Parser);
+const Q: NativeParam = param("q", ParamKind::Parser);
+
+/// The family `comment` of the registry.
+pub static FAMILY: Family = Family {
+    name: "comment",
+    natives: NATIVES,
+    fn_maps: &[],
+    helpers: &[],
+};
+
+static NATIVES: &[NativeDef] = &[
+    NativeDef {
+        spec: primitive("Lean.Parser.Command.commentBody", &[]),
+        lean: "Lean/Parser/Term.lean:159-175 (commentBodyFn), :177-178 (commentBody), :63-70 (docCommentCloseFn)",
+        info: comment_body_info,
+        func: NativeFunc::Ported(comment_body_builder),
+        antiquots: &[],
+    },
+    NativeDef {
+        spec: primitive(
+            "Lean.Parser.Command.docCommentOpen",
+            &[param("sym", ParamKind::Str)],
+        ),
+        lean: "Lean/Parser/Term.lean:29-50",
+        info: doc_comment_open_info,
+        func: NativeFunc::Ported(doc_comment_open_builder),
+        antiquots: &[],
+    },
+    NativeDef {
+        spec: opaque("Lean.Doc.Parser.ifVerso", &[P, Q]),
+        lean: "Lean/DocString/Parser.lean:2250-2252 (ifVersoFn), :2255-2257 (ifVerso)",
+        info: if_verso_info,
+        func: NativeFunc::Ported(if_verso_builder),
+        antiquots: &[],
+    },
+    NativeDef {
+        spec: opaque("Lean.Doc.Parser.ifVersoModuleDocs", &[P, Q]),
+        lean: "Lean/DocString/Parser.lean:2275-2282 (ifVersoModuleDocsFn), :2285-2287 (ifVersoModuleDocs)",
+        info: if_verso_info,
+        func: NativeFunc::Ported(if_verso_module_docs_builder),
+        antiquots: &[],
+    },
+    NativeDef {
+        spec: opaque("Lean.Doc.Parser.withoutVersoSyntax", &[P]),
+        lean: "Lean/DocString/Parser.lean:2304-2309",
+        info: without_verso_syntax_info,
+        func: NativeFunc::Ported(without_verso_syntax_builder),
+        antiquots: &[],
+    },
+];
+
+/// `commentBody`'s information: `node `Lean.Parser.Command.commentBody { fn := … }`
+/// (`Term.lean:177-178`), the node over the default information.
+fn comment_body_info(_: &dyn InfoArgs) -> Result<ParserInfo, CompileError> {
+    Ok(ParserInfo::node(
+        Name::dotted("Lean.Parser.Command.commentBody"),
+        &default_info(),
+    ))
+}
+
+fn comment_body_builder(_: &FnArgs<'_>) -> Result<ParserFn, CompileError> {
+    Ok(comment_body())
+}
+
+/// `docCommentOpen sym`'s information: `symbolInfo sym`, not trimmed (`Term.lean:30`).
+fn doc_comment_open_info(a: &dyn InfoArgs) -> Result<ParserInfo, CompileError> {
+    Ok(ParserInfo::symbol(a.str(0)?))
+}
+
+fn doc_comment_open_builder(a: &FnArgs<'_>) -> Result<ParserFn, CompileError> {
+    Ok(doc_comment_open_fn(a.s(0)?))
+}
+
+/// `ifVerso`, `ifVersoModuleDocs`: `orelseInfo ifVerso.info ifNotVerso.info`
+/// (`DocString/Parser.lean:2256`, `:2286`).
+fn if_verso_info(a: &dyn InfoArgs) -> Result<ParserInfo, CompileError> {
+    Ok(ParserInfo::orelse(a.parser(0)?, a.parser(1)?))
+}
+
+fn if_verso_builder(a: &FnArgs<'_>) -> Result<ParserFn, CompileError> {
+    Ok(if_verso_fn(a.p(0)?, a.p(1)?))
+}
+
+fn if_verso_module_docs_builder(a: &FnArgs<'_>) -> Result<ParserFn, CompileError> {
+    Ok(if_verso_module_docs_fn(a.p(0)?, a.p(1)?))
+}
+
+/// `withoutVersoSyntax p`: `info := p.info` (`DocString/Parser.lean:2309`).
+fn without_verso_syntax_info(a: &dyn InfoArgs) -> Result<ParserInfo, CompileError> {
+    Ok(a.parser(0)?.clone())
+}
+
+fn without_verso_syntax_builder(a: &FnArgs<'_>) -> Result<ParserFn, CompileError> {
+    Ok(without_verso_syntax_fn(a.p(0)?))
 }

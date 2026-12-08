@@ -17,6 +17,9 @@ use crate::name::Name;
 use std::fmt;
 use std::sync::Arc;
 
+/// The fields of a structure instance ([`Value::Struct`]): by name, in the written order.
+pub type StructFields<P> = [(Arc<str>, Value<P>)];
+
 /// A function value: the result of a `lam` node, or a native function taking arguments.
 pub type FnValue<P> = Arc<dyn Fn(&[Value<P>]) -> Result<Value<P>, CompileError> + Send + Sync>;
 
@@ -32,6 +35,12 @@ pub enum Value<P> {
     Str(Arc<str>),
     /// A natural number (`nat`).
     Nat(u64),
+    /// A natural number beyond 64 bits (Lean's `Nat` has no bound): made only by the case
+    /// language of the oracle cases (W10, the merge of the native family `verso`: the case
+    /// `v1b-ci-huge-nat` passes `123456789012345678901234567890`); no tree of the dump denotes
+    /// one. A natural that fits 64 bits is always [`Value::Nat`], so each natural has one form.
+    /// Read by [`crate::native::registry::NatArg`].
+    BigNat(Arc<crate::syntax::lit::Nat>),
     /// An integer (`int`).
     Int(i64),
     /// A name (`name`, `nameAppend`).
@@ -60,6 +69,34 @@ pub enum Value<P> {
     /// argument the engine applies the handler of `recover'` to when it runs. No tree of the
     /// dump denotes one.
     Recovery(crate::engine::RecoveryContext),
+    /// A structure instance `{ f := v, … }`: its fields by name, **in the written order**. A
+    /// field the instance does not give is absent: Lean's default values are not known here
+    /// (this form is generic); the port of a native whose parameter is a structure applies them
+    /// in its own type, which mirrors Lean's `structure` declaration. No tree of the dump
+    /// denotes one: the form exists for the oracle cases of natives whose parameters are
+    /// structures (W10, the harness's case language).
+    Struct(Arc<[(Arc<str>, Value<P>)]>),
+    /// An optional value `none` / `some v` of any type (the dump's own optional values are
+    /// [`Value::OptStr`] and [`Value::OptNat`]). No tree of the dump denotes one.
+    Opt(Option<Arc<Value<P>>>),
+    /// A list or array of values that are not all strings (a list of strings is
+    /// [`Value::Strs`]). No tree of the dump denotes one.
+    List(Arc<[Value<P>]>),
+    /// A constructor application: `.c a b` (the constructor's name as the case writes it,
+    /// without the dot; Lean resolves it against the expected type) or the anonymous
+    /// constructor `⟨a, b⟩` (the anonymous name), with its arguments in order. The port of the
+    /// native that receives it knows the inductive type and reads the constructor by its name;
+    /// nothing here knows a type of Lean. No tree of the dump denotes one.
+    Ctor(Name, Arc<[Value<P>]>),
+    /// A character predicate `Char → Bool` that a family of natives ports and declares (W10
+    /// step S0e): its Lean name (`Name.toString` form; the mangled name of a private function)
+    /// and the Rust function. Made only by a declaration of the registry
+    /// ([`crate::native::registry::predicate`]) for the replay of the oracle cases, and read
+    /// only through [`crate::native::registry::char_predicate`]
+    /// ([`crate::native::registry::FnArgs::char_pred`]). No tree of the dump denotes one, and
+    /// neither the compiler nor the engine takes one (the predicates of the grammar data are
+    /// [`Value::NativeFn`] ids of [`crate::engine::functions`]).
+    CharPred(Arc<str>, crate::native::registry::CharFn),
 }
 
 impl<P> Value<P> {
@@ -69,6 +106,7 @@ impl<P> Value<P> {
             Value::Parser(_) => "parser",
             Value::Str(_) => "string",
             Value::Nat(_) => "natural number",
+            Value::BigNat(_) => "natural number beyond 64 bits",
             Value::Int(_) => "integer",
             Value::Name(_) => "name",
             Value::Bool(_) => "Boolean",
@@ -80,6 +118,11 @@ impl<P> Value<P> {
             Value::NativeFn(_) | Value::NativeClosure(..) => "native function",
             Value::Fn(_) => "function",
             Value::Recovery(_) => "recovery context",
+            Value::Struct(_) => "structure instance",
+            Value::Opt(_) => "optional value",
+            Value::List(_) => "list",
+            Value::Ctor(..) => "constructor application",
+            Value::CharPred(..) => "character predicate",
         }
     }
 
@@ -114,7 +157,8 @@ impl<P> Value<P> {
         }
     }
 
-    /// The natural number, or a type error.
+    /// The natural number, or a type error (also for a natural beyond 64 bits,
+    /// [`Value::BigNat`]: a caller that takes one reads [`crate::native::registry::NatArg`]).
     pub fn as_nat(&self) -> Result<u64, CompileError> {
         match self {
             Value::Nat(n) => Ok(*n),
@@ -137,6 +181,58 @@ impl<P> Value<P> {
             other => Err(other.mismatch("Boolean")),
         }
     }
+
+    /// The fields of a structure instance (written order), or a type error.
+    pub fn as_struct(&self) -> Result<&StructFields<P>, CompileError> {
+        match self {
+            Value::Struct(fields) => Ok(fields),
+            other => Err(other.mismatch("structure instance")),
+        }
+    }
+
+    /// The field `name` of a structure instance: `None` when the instance does not give it (the
+    /// receiver applies Lean's default); a type error when this is no structure instance.
+    pub fn field(&self, name: &str) -> Result<Option<&Value<P>>, CompileError> {
+        Ok(self
+            .as_struct()?
+            .iter()
+            .find(|(f, _)| &**f == name)
+            .map(|(_, v)| v))
+    }
+
+    /// The optional value (`none`: `None`), or a type error.
+    pub fn as_opt(&self) -> Result<Option<&Value<P>>, CompileError> {
+        match self {
+            Value::Opt(v) => Ok(v.as_deref()),
+            other => Err(other.mismatch("optional value")),
+        }
+    }
+
+    /// The elements of a list value, or a type error (a list of strings is [`Value::Strs`]).
+    pub fn as_list(&self) -> Result<&[Value<P>], CompileError> {
+        match self {
+            Value::List(items) => Ok(items),
+            other => Err(other.mismatch("list")),
+        }
+    }
+
+    /// The constructor (the anonymous name for `⟨…⟩`) and its arguments, or a type error.
+    pub fn as_ctor(&self) -> Result<(&Name, &[Value<P>]), CompileError> {
+        match self {
+            Value::Ctor(c, args) => Ok((c, args)),
+            other => Err(other.mismatch("constructor application")),
+        }
+    }
+
+    /// The declared character predicate ([`Value::CharPred`]): its Lean name and its function,
+    /// or a type error. (A predicate of Lean's `Char` or of the grammar data is a
+    /// [`Value::NativeFn`]: [`crate::native::registry::char_predicate`] answers for all three.)
+    pub fn as_char_pred(&self) -> Result<(&str, crate::native::registry::CharFn), CompileError> {
+        match self {
+            Value::CharPred(name, func) => Ok((&**name, *func)),
+            other => Err(other.mismatch("character predicate")),
+        }
+    }
 }
 
 impl<P> fmt::Debug for Value<P> {
@@ -144,6 +240,7 @@ impl<P> fmt::Debug for Value<P> {
         match self {
             Value::Str(s) => write!(f, "Str({s:?})"),
             Value::Nat(n) => write!(f, "Nat({n})"),
+            Value::BigNat(n) => write!(f, "Nat({n})"),
             Value::Int(n) => write!(f, "Int({n})"),
             Value::Name(n) => write!(f, "Name({n})"),
             Value::Bool(b) => write!(f, "Bool({b})"),
@@ -155,6 +252,17 @@ impl<P> fmt::Debug for Value<P> {
             Value::NativeClosure(id, values) => write!(f, "NativeClosure({id}, {values:?})"),
             Value::Recovery(r) => write!(f, "Recovery({r:?})"),
             Value::Mapping(m) => write!(f, "Mapping({})", m.name),
+            Value::Struct(fields) => {
+                f.write_str("Struct(")?;
+                f.debug_map()
+                    .entries(fields.iter().map(|(k, v)| (&**k, v)))
+                    .finish()?;
+                f.write_str(")")
+            }
+            Value::Opt(v) => write!(f, "Opt({v:?})"),
+            Value::List(items) => write!(f, "List({items:?})"),
+            Value::Ctor(c, args) => write!(f, "Ctor({c}, {args:?})"),
+            Value::CharPred(name, _) => write!(f, "CharPred({name})"),
             Value::Parser(_) | Value::Fn(_) => f.write_str(self.kind_name()),
         }
     }
@@ -475,4 +583,80 @@ pub trait GrammarCompiler {
     /// `mkParserOfConstantCore`: the parser a constant denotes, with whether it is a leading
     /// parser. This is what [`crate::parser::ParserEnv::eval_parser_const`] is implemented with.
     fn parser_of_const(&self, name: &Name) -> Result<(bool, Self::Parser), CompileError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Value;
+    use crate::grammar::MappingRecord;
+    use crate::name::Name;
+    use crate::parser::Parser;
+    use std::sync::Arc;
+
+    /// [`Value`] as it was before the case-language value forms (S0c1b), payloads unchanged.
+    #[allow(dead_code)]
+    enum ValueBefore<P> {
+        Parser(P),
+        Str(Arc<str>),
+        Nat(u64),
+        Int(i64),
+        Name(Name),
+        Bool(bool),
+        Char(char),
+        Strs(Arc<[Arc<str>]>),
+        OptStr(Option<Arc<str>>),
+        OptNat(Option<u64>),
+        Mapping(Arc<MappingRecord>),
+        NativeFn(Arc<str>),
+        NativeClosure(Arc<str>, Arc<[Value<P>]>),
+        Fn(super::FnValue<P>),
+        Recovery(crate::engine::RecoveryContext),
+    }
+
+    /// The value forms are each one `Arc` wide and do not grow a value of the engine algebra
+    /// (frame sizes of the category chain depend on it, `tests/engine_depth.rs`).
+    #[test]
+    fn value_forms_do_not_grow_a_value() {
+        let now = std::mem::size_of::<Value<Parser>>();
+        let before = std::mem::size_of::<ValueBefore<Parser>>();
+        eprintln!("size_of Value<Parser>: before {before}, now {now}");
+        assert_eq!(now, before);
+    }
+
+    #[test]
+    fn value_form_accessors() {
+        let s: Value<Parser> = Value::Struct(Arc::from(vec![
+            (Arc::from("b"), Value::Nat(1)),
+            (
+                Arc::from("a"),
+                Value::Opt(Some(Arc::new(Value::Bool(true)))),
+            ),
+        ]));
+        assert_eq!(s.as_struct().map(<[_]>::len), Ok(2));
+        assert_eq!(
+            s.field("b").ok().flatten().and_then(|v| v.as_nat().ok()),
+            Some(1)
+        );
+        assert!(matches!(s.field("c"), Ok(None)));
+        let a = s
+            .field("a")
+            .ok()
+            .flatten()
+            .and_then(|v| v.as_opt().ok())
+            .flatten();
+        assert_eq!(a.and_then(|v| v.as_bool().ok()), Some(true));
+        assert!(Value::<Parser>::Nat(0).field("a").is_err());
+        let inner: Value<Parser> = Value::Ctor(Name::dotted("numDot"), Arc::from(vec![]));
+        let c: Value<Parser> = Value::Ctor(Name::dotted("ordered"), Arc::from(vec![inner]));
+        let c = c.as_ctor().map(|(c, args)| (c.clone(), args.len()));
+        assert_eq!(c.ok(), Some((Name::dotted("ordered"), 1)));
+        let anon: Value<Parser> = Value::Ctor(Name::default(), Arc::from(vec![Value::Nat(1)]));
+        assert!(anon.as_ctor().is_ok_and(|(c, _)| c.is_anonymous()));
+        let l: Value<Parser> = Value::List(Arc::from(vec![Value::Nat(1), Value::Nat(2)]));
+        assert_eq!(l.as_list().map(<[_]>::len), Ok(2));
+        assert_eq!(
+            format!("{s:?}"),
+            "Struct({\"b\": Nat(1), \"a\": Opt(Some(Bool(true)))})"
+        );
+    }
 }

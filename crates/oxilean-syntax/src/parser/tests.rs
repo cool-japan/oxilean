@@ -696,3 +696,34 @@ fn parse_time_open_resolves_in_order() {
         (vec![], vec![])
     );
 }
+
+/// `mkInputContext` (`Lean/Parser/Extension.lean:527-545`). Expected, written before the first
+/// run from Lean's definition: the text is `crlfToLf` of the input; the end is the position
+/// with the same line and column in the normalized text; without normalization nothing
+/// changes; a lone carriage return stays.
+#[test]
+fn mk_input_context_normalizes_line_endings() {
+    let input = "a\r\nb\r\nc";
+    // The whole text: line 3, column 1 is byte 5 of "a\nb\nc".
+    let whole = InputContext::mk_input_context(input, "<input>", true, None);
+    assert_eq!(whole.input_string(), "a\nb\nc");
+    assert_eq!(whole.end_pos(), BytePos::new(5));
+    assert_eq!(whole.file_name(), "<input>");
+    // An end at `b` (byte 3: line 2, column 0) and after it (byte 4: line 2, column 1).
+    for (end, mapped) in [(3, 2), (4, 3), (0, 0), (7, 5)] {
+        let ictx = InputContext::mk_input_context(input, "<input>", true, Some(BytePos::new(end)));
+        assert_eq!(ictx.input_string(), "a\nb\nc");
+        assert_eq!(ictx.end_pos(), BytePos::new(mapped), "end {end}");
+    }
+    // An end past the text is the end of the text.
+    let past = InputContext::mk_input_context(input, "<input>", true, Some(BytePos::new(99)));
+    assert_eq!(past.end_pos(), BytePos::new(5));
+    // Without normalization: `InputContext.mk` with the given end.
+    let raw = InputContext::mk_input_context(input, "<input>", false, Some(BytePos::new(4)));
+    assert_eq!(raw.input_string(), input);
+    assert_eq!(raw.end_pos(), BytePos::new(4));
+    // No `\r\n`: the text and the end as given; a lone `\r` is kept.
+    let plain = InputContext::mk_input_context("a\rb\nc", "<input>", true, Some(BytePos::new(3)));
+    assert_eq!(plain.input_string(), "a\rb\nc");
+    assert_eq!(plain.end_pos(), BytePos::new(3));
+}

@@ -4,13 +4,13 @@
 //! Compiling a grammar against it computes, for every parser, what Lean computes statically: its
 //! first tokens (which decide where the parser is filed, see [`crate::grammar::filing`]), the
 //! tokens it adds to the token table and the node kinds it produces. There are no parser
-//! functions. The information of every native constant comes from [`crate::grammar::natives`],
-//! the one place where it is written; the engine's algebra reuses the same table.
+//! functions. The information of every native constant comes from [`crate::grammar::natives`]
+//! (the engine's primitives) or from the native's one declaration in the registry
+//! ([`crate::native::registry`]); the engine's algebra reuses the same functions.
 
 use super::compile::{CompileError, ParserAlgebra, Value};
 use super::natives::{
-    native_function, native_info, native_spec, parser_fn_map_function, parser_fn_map_unported,
-    NativeSpec,
+    native_function, native_info, native_spec, parser_fn_map_function, NativeSpec,
 };
 use crate::name::Name;
 use crate::parser::{FirstTokens, ParserInfo};
@@ -38,7 +38,7 @@ impl ParserAlgebra for InfoAlgebra {
     fn has_native_fn(&self, id: &str) -> bool {
         native_function(id).is_some()
             || parser_fn_map_function(id).is_some()
-            || parser_fn_map_unported(id).is_some()
+            || crate::native::registry::fn_map_def(id).is_some()
             || super::natives::is_record_lambda(id)
     }
 }

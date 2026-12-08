@@ -48,7 +48,7 @@ pub fn many_aux(p: &ParserFn, c: &ParserContext, s: &mut ParserState) {
             return;
         }
         if ini_pos == s.pos {
-            if active(EngineFault::ManyAcceptsNoProgress) {
+            if active(&EngineFault::ManyAcceptsNoProgress) {
                 return;
             }
             s.mk_unexpected_error(MANY_NO_PROGRESS, Vec::new(), true);
@@ -126,7 +126,7 @@ pub fn sep_by_fn_aux(
         if s.stack_size() > sz + 1 {
             s.mk_node(null_kind(), sz);
         }
-        p_opt = if active(EngineFault::SepByTrailingInverted) {
+        p_opt = if active(&EngineFault::SepByTrailingInverted) {
             !allow_trailing_sep
         } else {
             allow_trailing_sep

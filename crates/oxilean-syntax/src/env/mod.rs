@@ -36,9 +36,14 @@
 //! * The option readers of the parser ([`context::doc_comment_is_verso`],
 //!   [`context::module_doc_is_verso`], [`context::set_option_value`]).
 //!
-//! Not here yet (phase 5): local entries and the local-scope delimiter (`addLocalEntry`,
-//! `setDelimitsLocal`), and the module loop of mode N that applies the entries of the file's
-//! own syntax commands.
+//! * [`stack::ParserStateStack`] (mode N, wave W11): the parser extension's state stack, one
+//!   [`state::OrderedState`] per open scope (`pushScope`, `popScope`, `addEntry`,
+//!   `addScopedEntry`, `addLocalEntry` with the local-scope delimiter `setDelimitsLocal`,
+//!   `activateScoped`; `Lean/ScopedEnvExtension.lean`): local entries leave the state when their
+//!   scope ends, as in Lean, by popping the level they were added to.
+//!
+//! The module loop of mode N that applies the entries of the file's own syntax commands to the
+//! stack is the driver of [`crate::frontend`] (wave W11, steps S2 and S2b), not this module.
 //!
 //! Rules of the studies implemented here: **E41** (options, namespaces and open declarations in
 //! the parser context), **E47** (scoped and local syntax), **C50-C56** (the commands that change
@@ -83,14 +88,15 @@ pub mod context;
 pub mod decls;
 pub mod names;
 pub mod scoped;
+pub mod stack;
 pub mod state;
 pub mod view;
 
 #[cfg(feature = "instrument-faults")]
 pub use context::TrackerFault;
 pub use context::{
-    resolve_namespace, Activated, CommandEffects, ContextTracker, DeclRegistration, EffectSet,
-    ElabIssue, LeanRegistration,
+    resolve_namespace, Activated, CommandEffects, CommandExpander, ContextTracker,
+    DeclRegistration, EffectSet, ElabIssue, LeanRegistration, NoObserver, ScopeObserver,
 };
 pub use decls::{FileDecls, ImportedDecls, ModuleDecls, ModuleView, OwnDecls};
 pub use names::{resolve_global_name, ConstTable, Declarations, ModuleNamespaces, NamespaceSet};

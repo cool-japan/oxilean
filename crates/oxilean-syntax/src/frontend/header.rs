@@ -1,0 +1,384 @@
+//! **The state after the header** (task 5.0): from the imports a header names to the parser
+//! environment Lean's `processHeader` leaves, for headers that import toolchain modules.
+//!
+//! A port of what `processHeaderCore` (`Lean/Elab/Import.lean:141-175`) and
+//! `importModulesCore` (`Lean/Environment.lean:2508-2626`, the module order:
+//! [`crate::module::import_modules`]) give the parser, and of `ParserExtension.mkInitial`
+//! (`Lean/Parser/Extension.lean:401-407`). The rules (design W11, M3):
+//!
+//! 1. **Builtin part, always**: the builtin categories, the builtin parser registrations and the
+//!    builtin aliases are registered by the `lean` process's initialisation, not by import: they
+//!    are in force in every file, a `prelude` file without imports included, ordered by the
+//!    position of their module in the toolchain's initialisation order and their `reg_index`.
+//! 2. **Imported part**: for every module **with data** in the file's module order
+//!    ([`crate::module::ImportedModule::has_data`]): its non-builtin global registrations by
+//!    `reg_index` (tier imported), its declared categories, its scoped registrations into the
+//!    scoped index, its namespaces, its parser-typed constants, its declarations. The parser
+//!    extension exports the same entries at every `.olean` level
+//!    (`Lean/ScopedEnvExtension.lean:155-170`, `exportEntry?` unset).
+//! 3. **What a non-public import hides**: in a `module` file a module reached only through a
+//!    non-public import of a dependency has no data (`needsData` false) and contributes nothing;
+//!    in a file that is not a `module` nothing is hidden.
+//! 4. **Import failure** (`importModules` throws; `processHeaderCore` catches): the environment
+//!    is `mkEmptyEnvironment`, i.e. the builtin part alone, and the error is a message at the
+//!    header's start ([`HeaderIssue`]).
+//!
+//! ```
+//! use oxilean_syntax::api::CommandParser;
+//! use oxilean_syntax::frontend::header::HeaderState;
+//! use oxilean_syntax::frontend::imports::HeaderSyntax;
+//! use oxilean_syntax::frontend::toolchain::Toolchain;
+//! use oxilean_syntax::name::Name;
+//! use oxilean_syntax::parser::{InputContext, ParserEnv};
+//!
+//! let toolchain = Toolchain::shipped().expect("the shipped toolchain builds");
+//! let input = InputContext::new("prelude\n", "<input>");
+//! let header = toolchain.frontend().parse_header(&input);
+//! let state = HeaderState::build(&toolchain, &HeaderSyntax::read(&header.syntax), Name::anonymous());
+//! assert!(state.issues.is_empty());
+//! // A `prelude` file without imports: the ten builtin categories, no module with data.
+//! assert_eq!(state.env.category_names().len(), 10);
+//! assert_eq!(state.order.with_data().count(), 0);
+//! ```
+
+use super::imports::HeaderSyntax;
+use super::toolchain::Toolchain;
+use super::FrontendError;
+use crate::env::decls::{FileDecls, ImportedDecls, ModuleView};
+use crate::env::{
+    ActiveParser, ConstTable, EntryScope, EntrySpec, EntryTier, NamespaceSet, OrderedState, Placed,
+    ScopedIndex, ScopedItem, StateEnv,
+};
+use crate::module::{import_modules, Import, ModuleOrder, OLeanLevel};
+use crate::name::{Name, NameComponent};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Why `importModules` failed for a header (rule 4); the state is then the builtin part alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HeaderIssue {
+    /// A module the import closure reaches whose root no toolchain module has: `findOLean`
+    /// finds no search path entry with a directory or `.olean` of the root
+    /// (`Lean/Util/Path.lean:141-155`, `unknown module prefix …`, followed by the search path).
+    UnknownModulePrefix(Name),
+    /// A module whose root is a toolchain root but which has no `.olean`: `findOLean` gives a
+    /// path, and reading it fails (`Lean/Environment.lean:2482`, `object file … does not exist`).
+    MissingObjectFile(Name),
+    /// A `module` file imports a module that is not a `module`
+    /// (`Lean/Environment.lean:2516-2520`).
+    NonModuleImport(Name),
+    /// A parser registration of a loaded module could not be compiled (a defect of the shipped
+    /// data or of the compiler, never Lean's behaviour).
+    ParserNotBuilt(String),
+    /// The shipped declarations do not read.
+    Data(FrontendError),
+}
+
+impl HeaderIssue {
+    /// The first line of Lean's message. Lean's text names the file system where it does: the
+    /// search path entries after `unknown module prefix` (not given here: the message is its first
+    /// line) and the toolchain's directory in `object file …`, written `<sysroot>` here.
+    pub fn message(&self) -> String {
+        match self {
+            HeaderIssue::UnknownModulePrefix(m) => {
+                format!("unknown module prefix '{}'", m.get_root())
+            }
+            HeaderIssue::MissingObjectFile(m) => {
+                let path: Vec<String> = m
+                    .components()
+                    .iter()
+                    .map(|c| match c {
+                        NameComponent::Str(text) => (*text).to_owned(),
+                        NameComponent::Num(n) => n.to_string(),
+                    })
+                    .collect();
+                format!(
+                    "object file '<sysroot>/lib/lean/{}.olean' of module {m} does not exist",
+                    path.join("/")
+                )
+            }
+            HeaderIssue::NonModuleImport(m) => {
+                format!("cannot import non-`module` {m} from `module`")
+            }
+            HeaderIssue::ParserNotBuilt(e) => format!("parser not built: {e}"),
+            HeaderIssue::Data(e) => e.to_string(),
+        }
+    }
+}
+
+/// A planted defect of the header state (the feature `instrument-faults` only): the gates of the
+/// header (G-A1, G-A2) must catch each.
+#[cfg(feature = "instrument-faults")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeaderFault {
+    /// Load the data of every module of the order, ignoring `has_data` (rule 3 lost).
+    IgnoreHasData,
+    /// The builtin part only for a header that imports something (rule 1 lost for a `prelude`
+    /// file without imports).
+    BuiltinOnlyWithImports,
+    /// The builtin registrations in the reverse of the toolchain's initialisation order (rule 1's
+    /// order lost; the sets are unchanged).
+    BuiltinByFileOrder,
+}
+
+/// The state after a header: the parser environment, the module order, and what failed.
+#[derive(Clone, Debug)]
+pub struct HeaderState {
+    /// The imports of the header (`HeaderSyntax.imports`).
+    pub imports: Vec<Import>,
+    /// The header says `module`.
+    pub is_module: bool,
+    /// The module order with the flags of each module (empty after an import failure).
+    pub order: ModuleOrder,
+    /// The parser environment after the header.
+    pub env: StateEnv,
+    /// Why the import failed (rule 4), or a defect while building the state; empty when the
+    /// state is Lean's.
+    pub issues: Vec<HeaderIssue>,
+    /// Modules whose data the header loads but the crate does not ship (the toolchain modules
+    /// outside `import Lean, Lake`, such as `Lake.Load.Manifest`: their import edges are shipped,
+    /// their parsers, constants, namespaces and declarations are not). Non-empty means the state
+    /// lacks what these modules register: not known to be Lean's.
+    pub data_not_shipped: Vec<Name>,
+}
+
+impl HeaderState {
+    /// The state after `header` with the toolchain's modules (see the
+    /// [module documentation](self)); `main_module` is `env.mainModule` (private names).
+    pub fn build(toolchain: &Toolchain, header: &HeaderSyntax, main_module: Name) -> HeaderState {
+        build(toolchain, header, main_module, None)
+    }
+
+    /// [`HeaderState::build`] with a planted defect ([`HeaderFault`]).
+    #[cfg(feature = "instrument-faults")]
+    pub fn build_with_fault(
+        toolchain: &Toolchain,
+        header: &HeaderSyntax,
+        main_module: Name,
+        fault: HeaderFault,
+    ) -> HeaderState {
+        build(toolchain, header, main_module, Some(fault))
+    }
+}
+
+#[cfg(feature = "instrument-faults")]
+type Fault = Option<HeaderFault>;
+#[cfg(not(feature = "instrument-faults"))]
+type Fault = Option<std::convert::Infallible>;
+
+#[cfg(feature = "instrument-faults")]
+fn has_fault(fault: Fault, which: HeaderFault) -> bool {
+    fault == Some(which)
+}
+
+/// The failure of `importModules` for `order` (rule 4): the first module of the order the source
+/// does not know (Lean reads the `.olean`s in this order and throws at the first it cannot find),
+/// then, for a `module` file, the first direct import that is not a `module`.
+fn import_failure(
+    toolchain: &Toolchain,
+    imports: &[Import],
+    is_module: bool,
+    order: &ModuleOrder,
+) -> Option<HeaderIssue> {
+    if let Some(m) = order
+        .modules()
+        .iter()
+        .find(|m| order.missing().contains(&m.module))
+    {
+        let root = m.module.get_root();
+        let known_root = toolchain
+            .graph()
+            .modules()
+            .iter()
+            .any(|t| t.module.get_root() == root);
+        return Some(if known_root {
+            HeaderIssue::MissingObjectFile(m.module.clone())
+        } else {
+            HeaderIssue::UnknownModulePrefix(m.module.clone())
+        });
+    }
+    if is_module {
+        for i in imports {
+            if toolchain.graph().is_module(&i.module) == Some(false) {
+                return Some(HeaderIssue::NonModuleImport(i.module.clone()));
+            }
+        }
+    }
+    None
+}
+
+fn build(
+    toolchain: &Toolchain,
+    header: &HeaderSyntax,
+    main_module: Name,
+    fault: Fault,
+) -> HeaderState {
+    let _ = &fault;
+    let imports = header.imports();
+    let is_module = header.is_module;
+    let order = import_modules(
+        toolchain.graph(),
+        &imports,
+        OLeanLevel::of_header(is_module),
+    );
+    let mut issues = Vec::new();
+    let failed = import_failure(toolchain, &imports, is_module, &order);
+    let order = match failed {
+        Some(issue) => {
+            issues.push(issue);
+            ModuleOrder::default()
+        }
+        None => order,
+    };
+    // The modules whose data is loaded, with their position in the file's order.
+    let mut with_data: Vec<(u32, &Name)> = Vec::new();
+    for (i, m) in order.modules().iter().enumerate() {
+        #[cfg(feature = "instrument-faults")]
+        let loaded = m.has_data || has_fault(fault, HeaderFault::IgnoreHasData);
+        #[cfg(not(feature = "instrument-faults"))]
+        let loaded = m.has_data;
+        if loaded {
+            with_data.push((u32::try_from(i).unwrap_or(u32::MAX), &m.module));
+        }
+    }
+    let file_position: HashMap<&Name, u32> = with_data.iter().map(|(i, m)| (*m, *i)).collect();
+    let mut state = OrderedState::new();
+    let mut scoped = ScopedIndex::new();
+    let mut consts = ConstTable::new();
+    let insert = |state: &mut OrderedState,
+                  tier: EntryTier,
+                  spec: &EntrySpec,
+                  issues: &mut Vec<HeaderIssue>| {
+        match toolchain.parsers().parser(&spec.cat, &spec.decl) {
+            Ok(parser) => {
+                // A key registered twice keeps its first registration (the state model).
+                let _ = state.insert(
+                    tier,
+                    ActiveParser {
+                        cat: spec.cat.clone(),
+                        decl: spec.decl.clone(),
+                        leading: spec.leading,
+                        prio: spec.prio,
+                        parser,
+                    },
+                );
+            }
+            Err(e) => issues.push(HeaderIssue::ParserNotBuilt(e)),
+        }
+    };
+    // Rule 1: the builtin part.
+    #[cfg(feature = "instrument-faults")]
+    let builtin_part =
+        !(has_fault(fault, HeaderFault::BuiltinOnlyWithImports) && imports.is_empty());
+    #[cfg(not(feature = "instrument-faults"))]
+    let builtin_part = true;
+    if builtin_part {
+        for cat in toolchain.builtin_categories() {
+            state.add_category(cat.name.clone(), cat.decl.clone());
+        }
+        for spec in toolchain.builtin_entries() {
+            #[cfg(feature = "instrument-faults")]
+            let position = if has_fault(fault, HeaderFault::BuiltinByFileOrder) {
+                toolchain
+                    .builtin_position(&spec.reg_module)
+                    .map(|p| u32::MAX - p)
+            } else {
+                toolchain.builtin_position(&spec.reg_module)
+            };
+            #[cfg(not(feature = "instrument-faults"))]
+            let position = toolchain.builtin_position(&spec.reg_module);
+            let Some(module) = position else { continue };
+            let tier = EntryTier::Builtin {
+                module,
+                reg_index: spec.reg_index.unwrap_or(0),
+            };
+            insert(&mut state, tier, spec, &mut issues);
+        }
+    }
+    // Rule 2: the modules with data, in the file's order.
+    let mut data_not_shipped = Vec::new();
+    for (position, module) in &with_data {
+        if toolchain.builtin_position(module).is_none() {
+            data_not_shipped.push((*module).clone());
+        }
+        let Some(data) = toolchain.module_data(module) else {
+            continue;
+        };
+        for cat in &data.categories {
+            state.add_category(cat.name.clone(), cat.decl.clone());
+        }
+        for spec in &data.global {
+            let tier = EntryTier::Imported {
+                module: *position,
+                reg_index: spec.reg_index.unwrap_or(0),
+            };
+            insert(&mut state, tier, spec, &mut issues);
+        }
+        for spec in &data.scoped {
+            if let EntryScope::Scoped(ns) = &spec.scope {
+                scoped.add_imported(
+                    ns.clone(),
+                    Placed {
+                        item: ScopedItem::Parser(spec.clone()),
+                        module: *position,
+                        index: spec.reg_index.unwrap_or(0),
+                    },
+                );
+            }
+        }
+        for (name, info) in &data.consts {
+            consts.insert(name.clone(), info.clone());
+        }
+    }
+    let namespaces = toolchain.namespaces().clone();
+    let loaded = namespaces.loaded_mask(&|m: &Name| file_position.contains_key(m));
+    let import_all: Vec<Name> = order
+        .modules()
+        .iter()
+        .filter(|m| m.import_all)
+        .map(|m| m.module.clone())
+        .collect();
+    let decls = match toolchain.decls() {
+        Ok(index) => {
+            let view = |m: &Name| match order.get(m) {
+                Some(i) if file_position.contains_key(m) && *m != main_module => {
+                    if !is_module || i.import_all {
+                        ModuleView::All
+                    } else {
+                        ModuleView::Exported
+                    }
+                }
+                _ => ModuleView::Hidden,
+            };
+            Some(FileDecls {
+                imported: ImportedDecls::new(index, &view),
+                main_module: main_module.clone(),
+                import_all: Arc::from(import_all.clone()),
+                is_module,
+                ..FileDecls::default()
+            })
+        }
+        Err(e) => {
+            issues.push(HeaderIssue::Data(e));
+            None
+        }
+    };
+    let mut env = StateEnv::new(
+        state,
+        Arc::new(scoped),
+        NamespaceSet::from_modules(namespaces, loaded),
+        Arc::new(consts),
+        main_module,
+        toolchain.parsers().clone(),
+    );
+    env.import_all_modules = Arc::from(import_all);
+    env.decls = decls;
+    HeaderState {
+        imports,
+        is_module,
+        order,
+        env,
+        issues,
+        data_not_shipped,
+    }
+}

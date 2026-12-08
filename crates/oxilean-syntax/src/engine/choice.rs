@@ -61,7 +61,7 @@ pub fn orelse_fn_core(p: ParserFn, q: ParserFn, behavior: OrElseOnAntiquotBehavi
         p(c, s);
         if let Some(error_msg) = s.error_msg.clone() {
             if s.pos == ini_pos {
-                if active(EngineFault::OrelseKeepsError) {
+                if active(&EngineFault::OrelseKeepsError) {
                     s.shrink_stack(ini_sz);
                     s.pos = ini_pos;
                 } else {
@@ -72,11 +72,17 @@ pub fn orelse_fn_core(p: ParserFn, q: ParserFn, behavior: OrElseOnAntiquotBehavi
             }
             return;
         }
+        // `let pBack := s.stxStack.back` (Lean/Parser/Basic.lean:237) is used only behind the
+        // short-circuit `||` of :238, and the compiled Lean reads it only there: after a success
+        // that leaves the stack empty (`skipRestOfLine` at the end of the input, Verso) real
+        // Lean prints no `SyntaxStack.back` panic. So the top is read after the two tests
+        // (the merge of the native family `verso`; cases AV1b v1b-srl-eoi*, AV3a av3a-nel-srl-*,
+        // AV4 av4-sud-*).
+        if behavior == OrElseOnAntiquotBehavior::AcceptLhs || s.stack_size() != ini_sz + 1 {
+            return;
+        }
         let p_back = s.stack_back();
-        if behavior == OrElseOnAntiquotBehavior::AcceptLhs
-            || s.stack_size() != ini_sz + 1
-            || !p_back.is_antiquots()
-        {
+        if !p_back.is_antiquots() {
             return;
         }
         let p_pos = s.pos;
@@ -217,7 +223,7 @@ pub fn with_antiquot_fn(
     let both = orelse_fn_core(antiquot_p, p.clone(), behavior);
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
         if c.input.get(s.pos) == '$'
-            && !(active(EngineFault::AntiquotRefusedAtDepthZero) && c.cacheable.quot_depth == 0)
+            && !(active(&EngineFault::AntiquotRefusedAtDepthZero) && c.cacheable.quot_depth == 0)
         {
             both(c, s);
         } else {
@@ -249,7 +255,7 @@ pub fn with_antiquot_suffix_splice_fn(
             s.restore(ini_sz, ini_pos);
             return;
         }
-        if active(EngineFault::SuffixSpliceNoWrap) {
+        if active(&EngineFault::SuffixSpliceNoWrap) {
             return;
         }
         let size = s.stack_size();

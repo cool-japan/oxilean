@@ -25,6 +25,7 @@ struct CmdKinds {
     deprecated: Name,
     named_name: Name,
     private: Name,
+    attr_kind: Name,
 }
 
 fn cmd_kinds() -> &'static CmdKinds {
@@ -39,6 +40,7 @@ fn cmd_kinds() -> &'static CmdKinds {
         deprecated: Name::dotted("Lean.deprecated"),
         named_name: Name::dotted("Lean.Parser.Command.namedName"),
         private: Name::dotted("Lean.Parser.Command.private"),
+        attr_kind: Name::dotted("Lean.Parser.Term.attrKind"),
     })
 }
 
@@ -61,6 +63,43 @@ pub fn attr_kind_of(stx: &Syntax, curr_namespace: &Name) -> AttrKind {
         Some(x) if x.is_of_kind(&k.local) => AttrKind::Local,
         _ => AttrKind::Global,
     }
+}
+
+/// Whether Lean elaborates the command `stx` with exporting on (`withExporting`, which only a
+/// `module` file honours, `Environment.setExporting`): `elabSyntax` sets
+/// `isExporting := !isLocalAttrKind attrKind` (`Lean/Elab/Syntax.lean`, line 432), and the
+/// commands that expand into a `syntax` command with their `attrKind` (`macro`, `elab`,
+/// `notation`, the mixfix commands, `binder_predicate`; `Lean/Elab/Macro.lean`, line 25,
+/// `Notation.lean`, line 143, `Mixfix.lean`, line 36) and `macro_rules`
+/// (`Lean/Elab/MacroRules.lean`, line 65) do the same: the rule is a `Term.attrKind` among the
+/// command's arguments that is not `local`. `elabSyntaxAbbrev` (line 492) exports for an
+/// explicit `public` visibility; without one it exports when the scope is public
+/// (`public section`), which the context tracker does not follow (`false` then).
+///
+/// ```
+/// use oxilean_syntax::command::syntax_cmd::elaborated_exporting;
+/// use oxilean_syntax::frontend::{FileConfig, Frontend};
+/// let frontend = Frontend::toolchain().expect("shipped data");
+/// let text = "syntax \"x1\" : term\nlocal syntax \"x2\" : term\npublic syntax x3 := num\n";
+/// let out = frontend.parse_file(text, &FileConfig::plain("A.lean"));
+/// let exporting: Vec<bool> =
+///     out.commands[..3].iter().map(|c| elaborated_exporting(&c.output.syntax)).collect();
+/// assert_eq!(exporting, [true, false, true]);
+/// ```
+pub fn elaborated_exporting(stx: &Syntax) -> bool {
+    let k = cmd_kinds();
+    if stx.is_of_kind(&k.syntax_abbrev) {
+        // `visibility := private <|> public`: an optional one that is not `private`.
+        return stx
+            .get_arg(1)
+            .get_args()
+            .first()
+            .is_some_and(|v| !v.is_of_kind(&k.private));
+    }
+    stx.get_args()
+        .iter()
+        .find(|a| a.is_of_kind(&k.attr_kind))
+        .is_some_and(|a| attr_kind_of(a, &Name::anonymous()) != AttrKind::Local)
 }
 
 /// The `attrInstance`s of `optional (Term.attributes)`: `@[` sepBy1 attrInstance ", " `]`.
@@ -188,6 +227,8 @@ pub fn syntax_registration(
     if env.category(&cat_id).is_none() {
         return elab_error(format!("unknown category `{cat_id}`"));
     }
+    // Under `withExporting (isExporting := !isLocalAttrKind attrKind)` (line 432).
+    super::env::check_category_public(env, &cat_id)?;
     // `mkNullNode ps`.
     let syntax_parser = Syntax::mk_null_node(stx.get_arg(7).get_args().to_vec());
     let prec_default = if is_atom_like_syntax(&syntax_parser) {

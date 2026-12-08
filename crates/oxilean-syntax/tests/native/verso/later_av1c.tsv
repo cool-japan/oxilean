@@ -1,0 +1,10 @@
+# The cases of the author step AV1c that need a function of a LATER Verso step (W10 step V1c):
+# case id, the step that ports it, the Lean function the case names (the latest step when it names several).
+# Written 2026-12-08 by w10-v1c-work/later.py from the case expressions, before the first replay.
+# Not pinned (2026-12-08, after the first replay): 11 doc comment cases that real Lean rejects before the body (a tab or a lone CR in the
+# opener's whitespace, or `/-!` where `docComment` expects `/--`); they never reach versoCommentBody and replay identical now.
+# Step V2 (w10-v2, 2026-12-08 14:51): the rows pinned to V2 re-pinned from the replay: identical ones removed, the others to the step of the part stub they reach (Gap) or the function they name (Unported); w10-v2-work/repin.py.
+# Step V3a (w10-v3a, 2026-12-08 15:21): the rows pinned to V3a re-pinned from the replay: identical ones removed, the others to the step of the part stub they reach (Gap) or the function they name (Unported); w10-v3a-work/repin.py.
+# Step V3b (w10-v3b, 2026-12-08 15:45): re-pinned from the replay: identical rows removed, the others to the step of the part stub they reach (Gap), G-DEPTH for the named depth limit; w10-v3b-work/repin.py.
+# Step V4 (w10-v4, 2026-12-08 16:20): re-pinned from the replay: identical rows removed, the others to the step of the part stub they reach (Gap), G-DEPTH for the named depth limit; w10-v4-work/repin.py.
+# Step V5 (w10-v5, 2026-12-08 17:42): re-pinned from the replay after the last stubs were ported: identical rows removed, G-DEPTH for the named depth limit kept; w10-v5-work/repin.py.

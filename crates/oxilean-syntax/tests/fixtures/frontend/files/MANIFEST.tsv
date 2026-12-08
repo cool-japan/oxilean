@@ -1,0 +1,13 @@
+# w11-s2b: own toolchain-only inputs for step S2b of W11 (command macros, scopes); gold.jsonl by goldparse (gold-tools-v2), stats.seconds removed
+# (command: handover/w11-s2b-work/gen-s2b.sh, as gate-data/w9c/bin/gen.sh).
+id	class	group	source	bytes	commands	grammar_records	messages	parse_ok	parse_fail	token_probes	doc_probes	data_messages	diagnostics	regen
+s2b_c01_cmd_macro	A	s2b	w11-s2b/s2b_c01_cmd_macro.lean	869	29	0	0	0	0	0	0	0	0	gold
+s2b_c02_scopes	A	s2b	w11-s2b/s2b_c02_scopes.lean	324	25	0	0	0	0	0	0	0	0	gold
+s2b_c03_namespaced_local	A	s2b	w11-s2b/s2b_c03_namespaced_local.lean	289	12	0	0	0	0	0	0	0	0	gold
+s2b_c04_foreign_elab	A	s2b	w11-s2b/s2b_c04_foreign_elab.lean	517	18	0	0	0	0	0	0	0	0	gold
+s2b_c05_foreign_macro	A	s2b	w11-s2b/s2b_c05_foreign_macro.lean	180	7	0	0	0	0	0	0	0	0	gold
+s2b_c06_weak_in	A	s2b	w11-s2b/s2b_c06_weak_in.lean	441	17	0	0	0	0	0	0	0	0	gold
+s2b_m01_module_private	A	s2b	w11-s2b/s2b_m01_module_private.lean	409	18	0	0	0	0	0	0	0	0	gold
+s2b_m02_module_public	A	s2b	w11-s2b/s2b_m02_module_public.lean	244	6	0	0	0	0	0	0	0	0	gold
+s2b_m03_module_category	A	s2b	w11-s2b/s2b_m03_module_category.lean	451	18	0	0	0	0	0	0	0	0	gold
+s2b_m04_category_public	A	s2b	w11-s2b/s2b_m04_category_public.lean	192	7	0	0	0	0	0	0	0	0	gold

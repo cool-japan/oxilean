@@ -58,7 +58,7 @@ pub fn check_col_gt_fn(error_msg: &str) -> ParserFn {
     let error_msg = error_msg.to_owned();
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
         if let Some((saved, pos)) = positions(c, s) {
-            let greater = if active(EngineFault::ColGtCountsBytes) {
+            let greater = if active(&EngineFault::ColGtCountsBytes) {
                 let saved_pos = c.cacheable.saved_pos.unwrap_or_default();
                 byte_column(c, s.pos) > byte_column(c, saved_pos)
             } else {

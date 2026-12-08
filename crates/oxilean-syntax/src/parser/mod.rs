@@ -214,7 +214,7 @@ fn with_stack_drop(drop: usize, p: &ParserFn, c: &ParserContext, s: &mut ParserS
 pub fn with_reset_cache_fn(p: ParserFn) -> ParserFn {
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
         let saved = std::mem::take(&mut s.cache.parser_cache);
-        if engine_fault(EngineFault::ParserCacheKeptAcrossReset) {
+        if engine_fault(&EngineFault::ParserCacheKeptAcrossReset) {
             s.cache.parser_cache = saved.clone();
         }
         with_stack_drop(0, &p, c, s);
@@ -264,7 +264,7 @@ pub fn with_cache_fn(parser_name: Name, p: ParserFn) -> ParserFn {
             pos: s.pos,
         };
         let cache_off =
-            engine_fault(EngineFault::NoParserCache) || engine_fault(EngineFault::NoCaches);
+            engine_fault(&EngineFault::NoParserCache) || engine_fault(&EngineFault::NoCaches);
         if let Some(entry) = s.cache.parser_cache.get(&key).filter(|_| !cache_off) {
             let entry = entry.clone();
             s.stx_stack.push(entry.stx);
@@ -293,19 +293,19 @@ pub fn with_cache_fn(parser_name: Name, p: ParserFn) -> ParserFn {
 /// (`c.toCacheableParserContext`, Types.lean:561), except under the planted faults of gate G-n
 /// that drop the quotation depth, the forbidden tokens or the precedence from it.
 fn cache_key_context(c: &CacheableParserContext) -> CacheableParserContext {
-    if engine_fault(EngineFault::ParserCacheKeyWithoutPrec) {
+    if engine_fault(&EngineFault::ParserCacheKeyWithoutPrec) {
         return CacheableParserContext {
             prec: 0,
             ..c.clone()
         };
     }
-    if engine_fault(EngineFault::ParserCacheKeyWithoutQuotDepth) {
+    if engine_fault(&EngineFault::ParserCacheKeyWithoutQuotDepth) {
         return CacheableParserContext {
             quot_depth: 0,
             ..c.clone()
         };
     }
-    if engine_fault(EngineFault::ParserCacheKeyWithoutForbidden) {
+    if engine_fault(&EngineFault::ParserCacheKeyWithoutForbidden) {
         return CacheableParserContext {
             forbidden_tks: Arc::from(Vec::new()),
             ..c.clone()

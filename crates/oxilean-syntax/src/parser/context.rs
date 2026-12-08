@@ -36,6 +36,45 @@ impl InputContext {
         }
     }
 
+    /// `Lean.Parser.mkInputContext input fileName normalizeLineEndings endPos`
+    /// (`Lean/Parser/Extension.lean:527-545`): the input context Lean's frontend and language
+    /// server build from the text of a file. With `normalize_line_endings` (Lean's default) the
+    /// text the parsers see is `String.crlfToLf input` ([`crate::module::crlf_to_lf`]), and
+    /// `end_pos` (`None` for the end of the text) is carried over as a line and column:
+    /// `ofPosition` in the normalized text of `toPosition` in the given text (Lean's note: the
+    /// translation keeps the logical line and column of every character). If the mapped end is
+    /// past the normalized text (Lean's `else` branch) the context ends at the end of the text.
+    ///
+    /// Lean asks for a proof of `endPos ≤ input.rawEndPos`; here an `end_pos` past the text is
+    /// clipped to its end.
+    ///
+    /// [`InputContext::new`] is Lean's constructor `InputContext.mk`, which normalizes nothing
+    /// (a carriage return is then an error of the token reader); a caller that parses the text
+    /// of a file as Lean does builds the context with this function.
+    pub fn mk_input_context(
+        input: &str,
+        file_name: &str,
+        normalize_line_endings: bool,
+        end_pos: Option<BytePos>,
+    ) -> InputContext {
+        let whole = BytePos::new(input.len());
+        let end_pos = end_pos.map_or(whole, |end| end.min(whole));
+        if !normalize_line_endings {
+            return InputContext::new(input, file_name).with_end_pos(end_pos);
+        }
+        // "Convert the stop position to a line/column position so crlf translation doesn't
+        // invalidate it" (`Extension.lean:535-538`).
+        let position = FileMap::of_string(input).to_position(end_pos);
+        let normalized = crate::module::crlf_to_lf(input);
+        let ictx = InputContext::new(&normalized, file_name);
+        let mapped = ictx.file_map.of_position(position);
+        if mapped <= BytePos::new(normalized.len()) {
+            ictx.with_end_pos(mapped)
+        } else {
+            ictx
+        }
+    }
+
     /// The same input with another end position (clipped to the length of the text): parsers see
     /// the text as if it ended there (`endPos`; used to parse a part of a text in place, for
     /// example the body of a documentation comment).
@@ -325,7 +364,7 @@ pub struct CacheableParserContext {
     /// `antiquotNestedExpr`). Antiquotations are parsed at **every** depth, also at 0
     /// (`mkAntiquot` and `withAntiquotFn` do not read it); the toolchain's readers are
     /// `evalInsideQuot` ([`crate::engine::quotation`]) and the native Html content parser of
-    /// `Lean/Data/Html/Syntax.lean` (not implemented here, phase 3e).
+    /// `Lean/Data/Html/Syntax.lean` ([`crate::native::html`], ported in W10).
     pub quot_depth: usize,
     /// `suppressInsideQuot`: set by `suppressInsideQuot` at depth 0 (`macro`, `elab`,
     /// `macro_rules`, `elab_rules`); it switches off `evalInsideQuot` inside the quotations that

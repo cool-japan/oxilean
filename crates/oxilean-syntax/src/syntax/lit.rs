@@ -524,10 +524,8 @@ fn decode_str_lit_aux(s: &str, i: usize, acc: String) -> Option<String> {
             if let Some((q, j)) = decode_quoted_char(s, i) {
                 acc.push(q);
                 i = j;
-            } else if let Some(j) = decode_string_gap(s, i) {
-                i = j;
             } else {
-                return None;
+                i = decode_string_gap(s, i)?;
             }
         } else {
             acc.push(c);

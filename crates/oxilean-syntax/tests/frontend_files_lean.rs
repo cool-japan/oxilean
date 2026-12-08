@@ -1,0 +1,713 @@
+//! **Gate G-N0 of mode N** (wave W11, step S2): whole files read from their text alone by
+//! [`Frontend::parse_file`], compared with what real Lean made of them.
+//!
+//! The inputs are the 46 toolchain-only files of `tests/fixtures/w9c/study/` (written by the W9
+//! verifier for the purpose, answered by real Lean with `goldparse` of `gold-tools-v2`:
+//! `gold.jsonl` per file). Nothing of `gold.jsonl` is handed to the driver: the state before
+//! every command is computed from the header and the commands before it. Every command record is
+//! compared with the driver's command at the same index: the tree, the parse messages, the end
+//! position (where the next command starts, unless Lean reported a parse error) and the range
+//! (`stx.getPos?` .. `stx.getTailPos?`); the header tree likewise.
+//!
+//! Rows are split by the driver's own status ([`FrontendState::unknown`]): a command parsed in a
+//! state known to be Lean's, and a command after the first command whose effect the driver does
+//! not know (a **carried gap**, counted apart: such a row may parse differently).
+//!
+//! The expectations were written into the step's log before the first run (`w11-s2.PROGRESS.md`)
+//! from the mode-G pins of the same files (`tests/engine_edge_study.rs`, 1,357 identical
+//! commands, 46 identical headers) and the measured list of commands the command side does not
+//! follow (`gate-data/w9c/mini/not-equal.tsv`): [`FIRST_GAPS`], [`CARRIED_ROWS`],
+//! [`KNOWN_IDENTICAL`].
+//!
+//! With `--features instrument-faults`, [`planted_no_scoped_activation_is_caught`] runs the same
+//! files with the planted fault `FrontendFault::NoScopedActivation`.
+//!
+//! Output (`OXILEAN_SYNTAX_OUT/w11-n0/rows-<run>.tsv`, else below `std::env::temp_dir()`): one
+//! row per command and header.
+
+#[path = "study/mod.rs"]
+mod study;
+
+use oxilean_syntax::canon::print;
+use oxilean_syntax::frontend::{FileConfig, FileOutput, Frontend};
+use oxilean_syntax::name::Name;
+use oxilean_syntax::parser::{InputContext, ParserModuleContext};
+use oxilean_syntax::syntax::BytePos;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+use study::{Class, Fixture};
+
+/// The first command of each file whose effect the driver cannot know (step S2b: the command
+/// macros `mx4` (#7) and `mx9` (#18) of `w9c_c03_macro` are expanded, and the commands without
+/// any macro or elaborator, `#pd8` (`w9c_c06_pdef` #19) and `y21` (`w9c_c07_syntax_more` #59),
+/// are Lean's "elaboration function … has not been implemented" with a known state): the
+/// `elab` command `el3` (#27, Lean code) and `def pd11` (#26, a handler's NotImplemented: `max`
+/// is `Max.max`, as the design and `gate-data/w9c/mini/not-equal.tsv` name it).
+const FIRST_GAPS: [(&str, usize); 2] = [("w9c_c03_macro", 27), ("w9c_c06_pdef", 26)];
+
+/// The command records after those (55 − 28, 43 − 27). Before S2b: 82 (first gaps c03 #7,
+/// c06 #19, c07 #59).
+const CARRIED_ROWS: usize = 43;
+
+/// Known-state rows that differ from Lean, each with its established cause (reported to the
+/// orchestrator as a command-side item, not a rule of the driver):
+///
+/// * `w9c_c06_pdef` #25 (`def u10 := use10 pd10!`): the command before it, `syntax "use10 "
+///   pd10 : term` (#24), names `def pd10 : ParserDescr := ParserDescr.node …` (#23). The handler
+///   of parser-typed definitions answers #23 with no constant and no NotImplemented (a
+///   `ParserDescr` term is not evaluated from source), so the `syntax` handler reports
+///   "unknown parser declaration/category/alias `pd10`" where Lean (gold) registers `use10`.
+///   The mini gate sees NotImplemented at #24 only because its harness marks the gold `def`
+///   record of `pd10` as another task's constant (`tests/command/pass.rs`,
+///   `is_foreign_in_file`); the source alone does not say it.
+const KNOWN_DIFFERENT: [(&str, &str); 1] = [("w9c_c06_pdef", "c25")];
+
+/// Command records parsed in a known state: every one identical.
+/// The known rows of the S2b fixtures that differ, each with its cause: none. (Until the
+/// module-system visibility was ported, `s2b_m01_module_private` #5 differed: `syntax "mq3"
+/// Lean.Parser.Tactic.tacticSeq : term` in a `module` file whose import of `Lean` is not
+/// `public` registers nothing in real Lean, `elabSyntax` running under `withExporting`,
+/// `Lean/Elab/Syntax.lean`, line 432; the driver's public part of the
+/// environment now hides those constants.)
+const S2B_KNOWN_DIFFERENT: [(&str, &str); 0] = [];
+
+const KNOWN_IDENTICAL: usize = 1_357 - CARRIED_ROWS - KNOWN_DIFFERENT.len();
+
+/// Files (and identical headers).
+const FILES: usize = 46;
+
+fn base() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/w9c/study")
+}
+
+fn out_dir() -> PathBuf {
+    let dir = match std::env::var_os("OXILEAN_SYNTAX_OUT") {
+        Some(v) if !v.is_empty() => PathBuf::from(v),
+        _ => std::env::temp_dir().join("oxilean-syntax-w11"),
+    };
+    let dir = dir.join("w11-n0");
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    dir
+}
+
+/// One compared item.
+#[derive(Clone, Debug)]
+struct Row {
+    file: String,
+    item: String,
+    /// `known` or `carried`.
+    state: &'static str,
+    outcome: String,
+    detail: String,
+}
+
+/// `whitespace` from `pos` (where the next command starts after a command that ends at `pos`).
+fn after_ws(input: &InputContext, context: &ParserModuleContext, pos: usize) -> usize {
+    use oxilean_syntax::parser::{run_parser_fn, ParserFn, ParserState};
+    let p: ParserFn = Arc::new(oxilean_syntax::token::whitespace);
+    let mut s = ParserState::new(input.input_string(), BytePos::new(pos));
+    run_parser_fn(
+        &p,
+        input.clone(),
+        context.clone(),
+        context.env.token_table(),
+        &mut s,
+    );
+    s.pos.byte_idx()
+}
+
+fn compare(f: &Fixture, out: &FileOutput, frontend: &Frontend, rows: &mut Vec<Row>) {
+    let Some(header) = f.header.as_ref() else {
+        return;
+    };
+    let id = f.row.id.clone();
+    let push = |rows: &mut Vec<Row>, item: String, state, outcome: &str, detail: String| {
+        rows.push(Row {
+            file: id.clone(),
+            item,
+            state,
+            outcome: outcome.to_owned(),
+            detail,
+        })
+    };
+    let ours = print(&out.header.output.syntax);
+    let header_ok = ours == header.header_tree
+        && out.header.output.gap.is_none()
+        && out.header.header_messages.is_empty() != header.import_failed;
+    push(
+        rows,
+        "h".into(),
+        "known",
+        if header_ok { "identical" } else { "different" },
+        if header_ok {
+            String::new()
+        } else {
+            format!(
+                "ours {ours} (import messages {:?})\ngold {} (import failed {})",
+                out.header.header_messages, header.header_tree, header.import_failed
+            )
+        },
+    );
+    if header.import_failed {
+        return;
+    }
+    let input = InputContext::new(&f.input, &header.file);
+    let commands: Vec<_> = out
+        .commands
+        .iter()
+        .filter(|c| !c.output.syntax.is_of_kind(oxilean_syntax::api::eoi_kind()))
+        .collect();
+    if commands.len() != f.commands.len() {
+        push(
+            rows,
+            "count".into(),
+            "known",
+            "different",
+            format!(
+                "ours {} commands, gold {}",
+                commands.len(),
+                f.commands.len()
+            ),
+        );
+    }
+    for (i, c) in f.commands.iter().enumerate() {
+        let before = if i == 0 {
+            &out.header.after
+        } else {
+            match out.commands.get(i - 1) {
+                Some(step) => &step.after,
+                None => break,
+            }
+        };
+        let state = if before.unknown.is_some() {
+            "carried"
+        } else {
+            "known"
+        };
+        let item = format!("c{i}");
+        let Some(step) = out.commands.get(i) else {
+            push(rows, item, state, "missing", String::new());
+            continue;
+        };
+        if let Some(gap) = &step.output.gap {
+            push(rows, item, state, "engine gap", gap.name());
+            continue;
+        }
+        let tree = print(&step.output.syntax);
+        let gold_msgs: Vec<String> = c
+            .errors
+            .iter()
+            .filter(|e| e.phase == "parse")
+            .map(|e| format!("{}:{}: {}", e.line, e.col, e.msg))
+            .collect();
+        let msgs: Vec<String> = step
+            .output
+            .messages
+            .iter()
+            .map(|m| format!("{}:{}: {}", m.position.line, m.position.column + 1, m.data))
+            .collect();
+        let context = frontend.context(before);
+        let end = after_ws(&input, &context, c.range[1]);
+        let range = step.range.map(|(a, b)| [a.byte_idx(), b.byte_idx()]);
+        if tree != c.tree
+            || step
+                .output
+                .syntax
+                .is_of_kind(oxilean_syntax::api::eoi_kind())
+        {
+            push(
+                rows,
+                item,
+                state,
+                "different",
+                format!("ours {tree}\ngold {}", c.tree),
+            );
+        } else if msgs != gold_msgs {
+            push(
+                rows,
+                item,
+                state,
+                "message mismatch",
+                format!("ours {msgs:?} gold {gold_msgs:?}"),
+            );
+        } else if !c.has_parse_error() && step.output.state.pos.byte_idx() != end {
+            push(
+                rows,
+                item,
+                state,
+                "end different",
+                format!("ours {} gold {end}", step.output.state.pos.byte_idx()),
+            );
+        } else if range != Some(c.range) {
+            push(
+                rows,
+                item,
+                state,
+                "range different",
+                format!("ours {range:?} gold {:?}", c.range),
+            );
+        } else {
+            push(rows, item, state, "identical", String::new());
+        }
+    }
+}
+
+/// Every fixture through the driver; also the first gap of each file.
+fn run(frontend: &Frontend, name: &str) -> (Vec<Row>, BTreeMap<String, (usize, String)>) {
+    run_in(&base(), frontend, name)
+}
+
+/// The S2b fixtures (`tests/fixtures/frontend/files`, answered by real Lean: command macros,
+/// local entries at `end`, a parse error inside a section, `with_weak_namespace` after `… in`,
+/// local parser attributes of namespaced declarations).
+fn base_s2b() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frontend/files")
+}
+
+fn run_in(
+    base: &std::path::Path,
+    frontend: &Frontend,
+    name: &str,
+) -> (Vec<Row>, BTreeMap<String, (usize, String)>) {
+    let mut rows = Vec::new();
+    let mut gaps = BTreeMap::new();
+    for row in study::manifest_in(base) {
+        let f = Fixture::load_in(base, &row);
+        if f.row.class == Class::D {
+            continue;
+        }
+        let Some(header) = f.header.as_ref() else {
+            continue;
+        };
+        let config = FileConfig {
+            main_module: Name::from_display(&header.module).unwrap_or_else(|_| Name::anonymous()),
+            ..FileConfig::plain(&header.file)
+        };
+        let out = frontend.parse_file(&f.input, &config);
+        if let Some(last) = out.commands.last() {
+            if let Some(gap) = &last.after.unknown {
+                gaps.insert(
+                    f.row.id.clone(),
+                    (
+                        gap.command_index.unwrap_or(usize::MAX),
+                        format!("{:?}", gap.cause),
+                    ),
+                );
+            }
+        }
+        compare(&f, &out, frontend, &mut rows);
+    }
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            format!(
+                "{}\t{}\t{}\t{}\t{}",
+                r.file,
+                r.item,
+                r.state,
+                r.outcome,
+                r.detail.replace('\n', " | ")
+            )
+        })
+        .collect();
+    let path = out_dir().join(format!("rows-{name}.tsv"));
+    std::fs::write(&path, lines.join("\n") + "\n")
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    (rows, gaps)
+}
+
+fn count(rows: &[Row]) -> BTreeMap<(String, &'static str, String), usize> {
+    let mut out = BTreeMap::new();
+    for r in rows {
+        let kind = if r.item == "h" { "header" } else { "command" };
+        *out.entry((kind.to_owned(), r.state, r.outcome.clone()))
+            .or_insert(0) += 1;
+    }
+    out
+}
+
+/// G-N0: the 46 files from their text alone.
+#[test]
+fn g_n0_toolchain_files_from_text_alone() {
+    let frontend = Frontend::toolchain().expect("the shipped toolchain builds");
+    let (rows, gaps) = run(&frontend, "default");
+    for ((kind, state, outcome), n) in count(&rows) {
+        eprintln!("G-N0: {kind}\t{state}\t{outcome}\t{n}");
+    }
+    for (file, (index, cause)) in &gaps {
+        eprintln!("G-N0 first gap: {file} #{index}: {cause}");
+    }
+    let not_identical: Vec<&Row> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .collect();
+    for r in not_identical.iter().take(20) {
+        eprintln!(
+            "G-N0 known row not identical: {} {} {}: {}",
+            r.file, r.item, r.outcome, r.detail
+        );
+    }
+    let first: BTreeSet<(String, usize)> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
+    let expected: BTreeSet<(String, usize)> = FIRST_GAPS
+        .iter()
+        .map(|(f, i)| ((*f).to_owned(), *i))
+        .collect();
+    assert_eq!(first, expected, "the first state gap of each file");
+    let headers = rows
+        .iter()
+        .filter(|r| r.item == "h" && r.outcome == "identical")
+        .count();
+    assert_eq!(headers, FILES, "identical headers");
+    let carried = rows
+        .iter()
+        .filter(|r| r.item.starts_with('c') && r.state == "carried")
+        .count();
+    assert_eq!(carried, CARRIED_ROWS, "rows under a carried gap");
+    let known_identical = rows
+        .iter()
+        .filter(|r| r.item.starts_with('c') && r.state == "known" && r.outcome == "identical")
+        .count();
+    let different: BTreeSet<(&str, &str)> = not_identical
+        .iter()
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    assert_eq!(
+        different,
+        KNOWN_DIFFERENT.into_iter().collect::<BTreeSet<_>>(),
+        "the known-state rows that are not identical"
+    );
+    assert_eq!(
+        known_identical, KNOWN_IDENTICAL,
+        "known-state rows identical"
+    );
+}
+
+/// The S2b fixtures from their text alone (expectation written before the first run, from
+/// the fixtures' sources and real Lean's answers): every command macro of
+/// `s2b_c01_cmd_macro` is expanded (a definition, a `syntax` command, two commands, a
+/// namespace with scoped syntax, a local notation in a section, a splice `$xs*`, a hygienic
+/// namespace, a macro that uses a macro) except `computed` (#27, 0-based as gold's `i`: `$(Lean.mkIdent …)`, Lean
+/// code), whose one following record is carried; `s2b_c02` and `s2b_c03` have no gap;
+/// `s2b_c04_foreign_elab` and `s2b_c05_foreign_macro` (the file's elaborator attributes and
+/// `macro_rules` for imported command kinds) get their first gap at the first command of such a
+/// kind (`#check stillKnown`, #15, after `@[command_elab check]`; `#print Nat`, #5, after
+/// `macro_rules | `(#print $x:ident) => …`), and every attribute that names an own kind
+/// (`cmdA`, `cmdN` resolved at `NsA.Inner` as `NsA.cmdN`) leaves the toolchain commands known;
+/// `s2b_c06_weak_in` (`with_weak_namespace` with `… in` on one line, before and inside it; a
+/// weak namespace activates no scoped entry) has no gap; the `module` files `s2b_m01` (Lean
+/// imported without `public`: a non-local `syntax` naming a parser of it registers nothing)
+/// and `s2b_m02` (with `public`), `s2b_m03` (`Lean.Data.Json.Elab` imported without `public`:
+/// "unknown category `json`, must be imported publicly" for a non-local `syntax`, a `json`
+/// item, a `public` syntax abbreviation and a `macro`; the local ones register) and `s2b_m04`
+/// (with `public`) have no gap, and no known row differs ([`S2B_KNOWN_DIFFERENT`]).
+#[test]
+fn g_n0_s2b_fixtures_from_text_alone() {
+    let frontend = Frontend::toolchain().expect("the shipped toolchain builds");
+    let (rows, gaps) = run_in(&base_s2b(), &frontend, "s2b");
+    for ((kind, state, outcome), n) in count(&rows) {
+        eprintln!("G-N0 S2b: {kind}\t{state}\t{outcome}\t{n}");
+    }
+    for r in rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+    {
+        eprintln!(
+            "G-N0 S2b known row not identical: {} {} {}: {}",
+            r.file, r.item, r.outcome, r.detail
+        );
+    }
+    let first: BTreeMap<String, usize> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
+    eprintln!("G-N0 S2b first gaps: {gaps:?}");
+    assert_eq!(
+        first,
+        [
+            ("s2b_c01_cmd_macro".to_owned(), 27),
+            ("s2b_c04_foreign_elab".to_owned(), 15),
+            ("s2b_c05_foreign_macro".to_owned(), 5),
+        ]
+        .into_iter()
+        .collect(),
+        "the first state gap of each file"
+    );
+    let counts = count(&rows);
+    let get = |kind: &str, state: &str, outcome: &str| {
+        counts
+            .get(&(kind.to_owned(), state_name(state), outcome.to_owned()))
+            .copied()
+            .unwrap_or(0)
+    };
+    assert_eq!(
+        get("command", "carried", "identical") + get("command", "carried", "different"),
+        1 + 2 + 1
+    );
+    assert_eq!(get("header", "known", "identical"), 10, "identical headers");
+    assert_eq!(
+        get("command", "known", "identical"),
+        28 + 25 + 12 + 16 + 6 + 17 + 18 + 6 + 18 + 7,
+        "known rows identical"
+    );
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    assert_eq!(
+        different,
+        S2B_KNOWN_DIFFERENT.into_iter().collect::<BTreeSet<_>>(),
+        "known rows not identical"
+    );
+}
+
+/// The regeneration of the S2b fixtures: `goldparse` of `gold-tools-v2` (the binary named by
+/// `OXILEAN_GOLDPARSE_BIN`, run with the toolchain's `LEAN_PATH` set by the caller, one process
+/// per file, the command line of `gate-data/w9c/bin/gen.sh`) writes exactly the recorded
+/// `gold.jsonl` (the header's `stats.seconds` aside).
+#[test]
+fn s2b_fixtures_regenerate() {
+    let Some(bin) = std::env::var_os("OXILEAN_GOLDPARSE_BIN").filter(|b| !b.is_empty()) else {
+        eprintln!("skipped: OXILEAN_GOLDPARSE_BIN is not set");
+        return;
+    };
+    let out = out_dir().join("s2b-regen");
+    std::fs::create_dir_all(&out).unwrap_or_else(|e| panic!("{}: {e}", out.display()));
+    let strip = |line: &str| -> serde_json::Value {
+        let mut v: serde_json::Value = serde_json::from_str(line).expect("a JSON record");
+        if let Some(stats) = v.get_mut("stats").and_then(|s| s.as_object_mut()) {
+            stats.remove("seconds");
+        }
+        v
+    };
+    for row in study::manifest_in(&base_s2b()) {
+        let file = format!("{}.lean", row.id);
+        let status = std::process::Command::new(&bin)
+            .args(["--src", "."])
+            .arg("--out")
+            .arg(&out)
+            .args([
+                "--mode",
+                "full",
+                "--no-elide-body",
+                "--no-elide-by",
+                "--no-mathlib-options",
+                "--force",
+            ])
+            .arg(&file)
+            .current_dir(base_s2b().join(&row.id))
+            .status()
+            .expect("the goldparse binary can be started");
+        assert!(status.success(), "{}: goldparse failed", row.id);
+        let fresh = study::read(&out.join(format!("{}.jsonl", row.id)));
+        let recorded = study::read(&base_s2b().join(&row.id).join("gold.jsonl"));
+        let fresh: Vec<serde_json::Value> = fresh.lines().map(strip).collect();
+        let recorded: Vec<serde_json::Value> = recorded.lines().map(strip).collect();
+        assert!(fresh == recorded, "{}: real Lean's answer changed", row.id);
+    }
+}
+
+fn state_name(state: &str) -> &'static str {
+    if state == "known" {
+        "known"
+    } else {
+        "carried"
+    }
+}
+
+/// The planted fault `NoScopedActivation` (no scoped activation reaches the state stack): rows of
+/// the files that use scoped syntax after `namespace` or `open` differ.
+#[cfg(feature = "instrument-faults")]
+#[test]
+fn planted_no_scoped_activation_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoScopedActivation);
+    let (rows, _) = run(&frontend, "fault-no-scoped-activation");
+    let files: BTreeSet<&str> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .filter(|r| !KNOWN_DIFFERENT.contains(&(r.file.as_str(), r.item.as_str())))
+        .map(|r| r.file.as_str())
+        .collect();
+    eprintln!("NoScopedActivation: files with a known row not identical: {files:?}");
+    // The design named c05, c08 and c09; c09 has no `namespace` and no `open` (its `scoped`
+    // commands are at the top level), so no activation is involved there; e13 activates the
+    // toolchain's scoped `aux_def` with `open Lean.Elab.Command` (its command #10).
+    let expected: BTreeSet<&str> = ["w9c_c05_scoped", "w9c_c08_in_scoped", "w9c_e13_quot"]
+        .into_iter()
+        .collect();
+    assert_eq!(files, expected, "the files the fault shows in");
+    // The S2b fixture of weak namespaces: `open V in with_weak_namespace X …`, `open Z in …` and
+    // `namespace W` activate scoped notations (rows 3, 5, 9, 12).
+    let (rows, _) = run_in(&base_s2b(), &frontend, "fault-no-scoped-activation-s2b");
+    let different: BTreeSet<&str> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| r.file.as_str())
+        .collect();
+    eprintln!("NoScopedActivation S2b: files with a known row not identical: {different:?}");
+    assert!(
+        different.contains("s2b_c06_weak_in"),
+        "the weak-namespace fixture shows the fault"
+    );
+}
+
+/// The planted fault `NoMacroExpansion` (step S2b: the file's command macros are not
+/// expanded): `w9c_c03_macro` gets its first state gap at the first use of a command macro
+/// (`mx4 genx := 5`, #7) again, and every other first gap stays.
+#[cfg(feature = "instrument-faults")]
+#[test]
+fn planted_no_macro_expansion_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoMacroExpansion);
+    let (_, gaps) = run(&frontend, "fault-no-macro-expansion");
+    let first: BTreeSet<(String, usize)> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
+    eprintln!("NoMacroExpansion: first gaps {first:?}");
+    let expected: BTreeSet<(String, usize)> = [("w9c_c03_macro", 7), ("w9c_c06_pdef", 26)]
+        .into_iter()
+        .map(|(f, i)| (f.to_owned(), i))
+        .collect();
+    assert_eq!(first, expected, "the first state gaps under the fault");
+    // The S2b fixtures: the first use of a command macro (`mk_def a1 := 1`, #1).
+    let (_, gaps) = run_in(&base_s2b(), &frontend, "fault-no-macro-expansion-s2b");
+    let first: BTreeSet<(String, usize)> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
+    assert_eq!(
+        first,
+        [
+            ("s2b_c01_cmd_macro".to_owned(), 1),
+            ("s2b_c04_foreign_elab".to_owned(), 15),
+            ("s2b_c05_foreign_macro".to_owned(), 5),
+        ]
+        .into_iter()
+        .collect(),
+        "the first state gaps of the S2b fixtures under the fault"
+    );
+}
+
+/// The planted fault `NoForeignRules` (the file's rules for imported command kinds are
+/// ignored): `s2b_c04` and `s2b_c05` lose their gaps, and `def z1 := zz1` of `s2b_c05` (#6,
+/// where real Lean has the notation `zz1` the expanded `#print Nat` declared) is a known row
+/// that differs.
+#[cfg(feature = "instrument-faults")]
+#[test]
+fn planted_no_foreign_rules_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoForeignRules);
+    let (rows, gaps) = run_in(&base_s2b(), &frontend, "fault-no-foreign-rules");
+    let first: BTreeSet<(String, usize)> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
+    eprintln!("NoForeignRules: first gaps {first:?}");
+    assert_eq!(
+        first,
+        [("s2b_c01_cmd_macro".to_owned(), 27)].into_iter().collect(),
+        "the first state gaps under the fault"
+    );
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("NoForeignRules: known rows not identical {different:?}");
+    assert!(
+        different.iter().any(|(f, _)| *f == "s2b_c05_foreign_macro"),
+        "the row after the expanded `#print` differs"
+    );
+}
+
+/// The planted fault [`FrontendFault::NoExporting`](oxilean_syntax::frontend::FrontendFault)
+/// (the public part of a `module` file's environment ignored) turns exactly the rows after the
+/// hidden registrations different: `s2b_m01` #5 (`mq3` registered from a parser of a private
+/// import) and `s2b_m03` #1, #5, #13 (`jq1`, `jq3`, `jq6` registered in a category of a
+/// private import); no gap appears.
+#[test]
+#[cfg(feature = "instrument-faults")]
+fn planted_no_exporting_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoExporting);
+    let (rows, gaps) = run_in(&base_s2b(), &frontend, "fault-no-exporting");
+    let first: BTreeSet<(String, usize)> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
+    assert_eq!(
+        first,
+        [
+            ("s2b_c01_cmd_macro".to_owned(), 27),
+            ("s2b_c04_foreign_elab".to_owned(), 15),
+            ("s2b_c05_foreign_macro".to_owned(), 5),
+        ]
+        .into_iter()
+        .collect(),
+        "the first state gaps are unchanged under the fault"
+    );
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("NoExporting: known rows not identical {different:?}");
+    assert_eq!(
+        different,
+        [
+            ("s2b_m01_module_private", "c5"),
+            ("s2b_m03_module_category", "c1"),
+            ("s2b_m03_module_category", "c5"),
+            ("s2b_m03_module_category", "c13"),
+        ]
+        .into_iter()
+        .collect(),
+        "the rows after the registrations Lean hides"
+    );
+}
+
+/// Resuming: every command parsed again from the kept snapshot before it gives the same tree,
+/// messages and next snapshot position; the module loop of [`ModuleFrontend::parse_module`]
+/// over the driver gives the same trees as [`Frontend::parse_file`].
+#[test]
+fn snapshots_resume_and_the_module_loop_agrees() {
+    use oxilean_syntax::api::ModuleFrontend;
+    let frontend = Frontend::toolchain().expect("the shipped toolchain builds");
+    for id in ["w9c_c05_scoped", "w9c_c08_in_scoped", "w9c_e19_sections"] {
+        let row = study::manifest_in(&base())
+            .into_iter()
+            .find(|r| r.id == id)
+            .expect("the fixture is listed");
+        let f = Fixture::load_in(&base(), &row);
+        let file = f.header.as_ref().map_or("f.lean", |h| h.file.as_str());
+        let config = FileConfig::plain(file);
+        let out = frontend.parse_file(&f.input, &config);
+        let input = InputContext::new(&f.input, file);
+        for (k, step) in out.commands.iter().enumerate() {
+            let before = if k == 0 {
+                &out.header.after
+            } else {
+                &out.commands[k - 1].after
+            };
+            let again = frontend.command(&input, before, &config);
+            assert_eq!(
+                print(&again.output.syntax),
+                print(&step.output.syntax),
+                "{id} #{k}: resumed tree"
+            );
+            assert_eq!(again.output.messages, step.output.messages, "{id} #{k}");
+            assert_eq!(
+                again.after.parser_state, step.after.parser_state,
+                "{id} #{k}"
+            );
+        }
+        let module = frontend.parse_module(&input);
+        let loop_trees: Vec<String> = module
+            .commands
+            .iter()
+            .map(|c| print(&c.output.syntax))
+            .collect();
+        let file_trees: Vec<String> = out
+            .commands
+            .iter()
+            .map(|c| print(&c.output.syntax))
+            .collect();
+        assert_eq!(loop_trees, file_trees, "{id}: the module loop");
+    }
+}

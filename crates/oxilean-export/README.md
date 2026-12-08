@@ -121,7 +121,7 @@ list.
 oxilean-export = "0.1.7"
 ```
 
-- Size: 5,464 SLOC in 14 source files under `src/` (tokei, 2026-12-07); 147 tests (1 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`)
+- Size: 5,464 SLOC in 14 source files under `src/` (tokei, 2026-12-09); 147 tests (1 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`)
 - License: Apache-2.0
 - Edition: 2021
 - Rust version: 1.89+

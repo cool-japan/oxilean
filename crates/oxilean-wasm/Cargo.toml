@@ -23,7 +23,7 @@ crate-type = ["cdylib", "rlib"]
 oxilean-kernel = { workspace = true }
 oxilean-parse = { workspace = true }
 oxilean-elab = { workspace = true }
-oxiarc-deflate = { workspace = true }
+oxiarc-deflate = { workspace = true, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde-wasm-bindgen = { workspace = true, optional = true }
@@ -34,9 +34,11 @@ getrandom = { workspace = true }
 
 [features]
 default = []
-wasm = ["wasm-bindgen", "serde", "serde-wasm-bindgen"]
+wasm = ["wasm-bindgen", "serde", "serde-wasm-bindgen", "oxiarc-deflate"]
 
 [dev-dependencies]
+# The tests of `share` round-trip through deflate without the feature `wasm`.
+oxiarc-deflate = { workspace = true }
 # The equivalence records plant a fault in the elaborator (test machinery, public only with the
 # feature `planted-faults`).
 oxilean-elab = { workspace = true, features = ["planted-faults"] }

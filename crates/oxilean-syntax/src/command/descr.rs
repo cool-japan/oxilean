@@ -374,7 +374,11 @@ impl Process<'_> {
                     stack_sz: 1,
                 })
             }
-            Some(ParserResolution::Category(_)) => self.process_parser_category(stx, ctx),
+            Some(ParserResolution::Category(cat)) => {
+                // `elabParserName?`'s category case (`Lean/Elab/Syntax.lean`, lines 93-95).
+                super::env::check_category_public(self.env, &cat)?;
+                self.process_parser_category(stx, ctx)
+            }
             Some(ParserResolution::Alias(_)) => {
                 ensure_no_prec(stx)?;
                 self.process_alias(ident, &[], ctx)

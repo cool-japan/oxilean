@@ -139,7 +139,14 @@ fn dollar_prefix(rest: &[ParserInfo]) -> ParserInfo {
 }
 
 /// `mkAntiquot name kind anonymous isPseudoKind` (`Lean/Parser/Basic.lean`).
+///
+/// Under the planted fault [`crate::engine::faults::EngineFault::MkAntiquotIgnoresPseudoKind`]
+/// (gate G-AQ) `is_pseudo_kind` is read as `false`.
 pub fn mk_antiquot(name: &str, kind: &Name, anonymous: bool, is_pseudo_kind: bool) -> ParserInfo {
+    let is_pseudo_kind = is_pseudo_kind
+        && !crate::engine::faults::active(
+            &crate::engine::faults::EngineFault::MkAntiquotIgnoresPseudoKind,
+        );
     let kind = antiquot_kind(kind, is_pseudo_kind);
     let name_p = ParserInfo::node(
         Name::mk_simple("antiquotName"),

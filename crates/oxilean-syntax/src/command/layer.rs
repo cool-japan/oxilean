@@ -223,6 +223,12 @@ impl CommandEnv for LayerEnv<'_> {
         self.base.section_variables()
     }
 
+    /// A category the layer declared is the file's own (its declaration is public, as
+    /// `declare_syntax_cat` makes it); any other is the base's.
+    fn category_needs_public_import(&self, cat: &Name) -> bool {
+        !self.categories.contains_key(cat) && self.base.category_needs_public_import(cat)
+    }
+
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<super::CommandFault> {
         self.base.fault()

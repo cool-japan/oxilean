@@ -24,13 +24,18 @@
 //! its size an expectation) and the timing gate of the plan (a mean of at most 1,500
 //! microseconds per command, setup, headers, preparation, parse and effects together, and no
 //! command over 2 seconds; the parts are reported, the 20 slowest commands written to
-//! `context-engine-engine-slowest.tsv`); the 417,599 identical commands (phase 3d), the commands
-//! of every gap by name, the nesting depths and the 557 constants the base compiler evaluates
+//! `context-engine-engine-slowest.tsv`); the 443,238 identical commands (every command, since
+//! W10), the commands of every gap by name (all 0), the nesting depths and the 566 constants the
+//! base compiler evaluates
 //! are pinned (`context-engine-engine-commands.tsv` has every command); every W8 gate of the pass
 //! must still hold. With the feature `instrument-faults`, `context_engine_fault` runs it once
 //! with the engine fault named by `OXILEAN_ENGINE_FAULT` (G-i on the corpus) and asserts the
 //! expectations it breaks by name ([`engine_fault_caught`]); `fault_parser_of_stack_gap` and
-//! `fault_slow_engine` are the planted faults of the two gates of phase 3d.
+//! `fault_slow_engine` are the planted faults of the two gates of phase 3d. (The pass
+//! `fault_native_stacks_tag_ported` of W10 step S0c2, the planted fault of gate G-NOCHANGE, was
+//! removed at the merge of the native family `crossref`, 2026-12-08: that merge ported its host
+//! `Mathlib.CrossRef.stacksTagNoAntiquot`, and the per-merge gate G-BASE replaces the no-change
+//! pass; see `oxilean_syntax::native::faults`.)
 //!
 //! Every gate fails when a variable it needs is missing. Run the passes one at a time
 //! (`--exact <name>`).
@@ -90,8 +95,11 @@ const ENGINE_MAX_DEPTH: usize = ENGINE_STACK / (4 * 6_000);
 /// the merged W9a run, 547 since phase 3c: the `def` record `mkCategoryAntiquotParser` that the
 /// category antiquotation evaluates, `engine::quotation`; 557 since phase 3d: the toolchain
 /// parser constants that only dynamic quotations name, evaluated by `parserOfStack`'s
-/// `evalParserConst`; the names are written to `<pass>-base-constants.list`).
-const BASE_CONSTANTS: u64 = 557;
+/// `evalParserConst`; 566 since the W10 family `html`: the nine parser constants of
+/// `Lean.Html.Syntax` (`attr`, `attrName`, `attrVal`, `element`, `elementWith`, `interp`,
+/// `interpMany`, `interpWith`, `tagName`) that its natives name; the names are written to
+/// `<pass>-base-constants.list`).
+const BASE_CONSTANTS: u64 = 566;
 
 /// What each engine fault breaks in the engine pass over gold, by name (W9 instrument 2, K1;
 /// the counts of the 3b runs, `w9-3b-work/out/w8d-context/context-engine-fault-*`):
@@ -218,9 +226,11 @@ fn engine_fault_caught(fault: &str) -> Vec<&'static str> {
     }
 }
 
-/// The engine faults and switches of phase 3c (G-n) whose pass is compared row by row with the
-/// run with caches on (`context-engine-engine-commands.tsv`, written by `context_engine` in the
-/// same output directory, which must run first).
+/// The engine faults and switches whose pass is compared row by row with the run without them
+/// (`context-engine-engine-commands.tsv`, written by `context_engine` in the same output
+/// directory, which must run first): those of phase 3c (G-n, the caches). (W10 step S0c2 had
+/// added the planted fault of gate G-NOCHANGE, `NativeStacksTagPorted`; removed with its host at
+/// the merge of the family `crossref`.)
 const CACHE_PASSES: [&str; 7] = [
     "NoParserCache",
     "NoTokenCache",
@@ -238,10 +248,12 @@ const CACHE_PASSES: [&str; 7] = [
 /// the token cache, are expected to occur in no corpus command).
 const CACHE_SWITCHES: [&str; 3] = ["NoParserCache", "NoTokenCache", "NoCaches"];
 
-/// The planted cache faults whose pass must change rows, with the number of rows that differ
-/// from the run with caches on: an expectation of the pass besides [`engine_fault_caught`]
-/// (pinned at the first run of each, 2026-12-02; the brief's other three cache faults change no
-/// row and have the expectation 0 of the gate itself).
+/// The planted faults whose pass must change rows, with the number of rows that differ from
+/// the run without the fault: an expectation of the pass besides [`engine_fault_caught`]
+/// (`ParserCacheKeyWithoutPrec` pinned at its first run, 2026-12-02; the brief's other three
+/// cache faults change no row and have the expectation 0 of the gate itself; W10 step S0c2's
+/// `NativeStacksTagPorted`, 537, was removed with its host at the merge of the family
+/// `crossref`).
 const FAULT_ROWS_DIFFERENT: [(&str, u64); 1] = [("ParserCacheKeyWithoutPrec", 33)];
 
 /// The cache switches that turn the parser cache off: their depth decades are pinned to
@@ -317,7 +329,7 @@ fn engine_pass(name: &'static str, fault: Option<&'static str>) {
                     FAULT_ROWS_DIFFERENT.iter().find(|(f, _)| fault == Some(*f))
                 {
                     gate.expect(
-                        &format!("{f}: rows different from the run with caches on (pinned)"),
+                        &format!("{f}: rows different from the run without the fault (pinned)"),
                         *rows,
                         run.baseline_different,
                     );

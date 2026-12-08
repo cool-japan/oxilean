@@ -15,7 +15,8 @@
 //!   has one`, `tree` (both or neither report one);
 //! * `message mismatch`: gold's tree, other parse messages;
 //! * `not implemented: <name>`: the run reached a gap ([`oxilean_syntax::parser::EngineGap`]),
-//!   by its name.
+//!   by its name (for a part of a native ported in part, the native's name; since W10 the last
+//!   column `gap_part` of the commands table names the part, and is empty in every other row).
 //!
 //! and separately whether the position after the command (ours) is where gold's next command
 //! starts (`end`); for a different tree, the first position of the canonical texts where they
@@ -73,6 +74,7 @@ use super::table::{Gate, Table};
 use oxilean_syntax::api::{CommandOutput, CommandParser, ModuleParserState};
 use oxilean_syntax::canon::print;
 use oxilean_syntax::engine::EngineFrontend;
+use oxilean_syntax::native::registry;
 use oxilean_syntax::parser::{InputContext, ParserModuleContext};
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -121,6 +123,17 @@ pub mod checks {
     /// Phase 3d (E-r): the size of the class of gaps of phase 3e ([`super::PHASE_3E_NAMES`]).
     pub const PHASE_3E_CLASS: &str =
         "engine: gap names of phase 3e (opaque.tsv without the 3 switches of phase 3b, and 2 primitives)";
+    /// W10 (decision N2.5): names of the class of phase 3e ([`super::Phase3e`], read from
+    /// `opaque.tsv`, independent of the registry) without a native of the registry
+    /// (`oxilean_syntax::native::registry`); 0 since step S0a2 moved every family in (covers
+    /// the 8 names of Mathlib's layer that the embedded data cannot check).
+    pub const CLASS_WITHOUT_REGISTRY: &str =
+        "engine: gap names of phase 3e without a native of the registry";
+    /// W10 (decision N2.5): gap names met in the pass (commands and headers) whose registry
+    /// native is declared `Ported` (a ported native never records its own gap; a `Partial` one
+    /// records only part gaps, which count under its name and are not `Ported`).
+    pub const PORTED_GAP_NAMES: &str =
+        "engine: gap names met whose registry native is declared Ported";
     /// Phase 3d (E-r): the switches implemented in phase 3b that `opaque.tsv` lists (all 3).
     pub const OPAQUE_3B_LISTED: &str =
         "engine: hand-written parsers implemented in phase 3b listed in opaque.tsv";
@@ -223,6 +236,15 @@ impl Phase3e {
     pub fn size(&self) -> u64 {
         self.names.len() as u64
     }
+
+    /// W10: the names of the class without a native of the registry.
+    pub fn without_registry_native(&self) -> Vec<&str> {
+        self.names
+            .iter()
+            .map(String::as_str)
+            .filter(|name| registry::native_def(name).is_none())
+            .collect()
+    }
 }
 
 /// The expected and pinned numbers of the engine pass over the gold dump (phase 3d's first run,
@@ -240,44 +262,94 @@ pub mod pinned {
     pub const COMMANDS: u64 = 443_238;
     /// Module headers of the dump.
     pub const HEADERS: u64 = 9_308;
+    // W10, the merge of the native family `interp` (2026-12-08): 417,599 + the 1,127 rows filed
+    // under the family that the port makes identical; the other 5 of its 1,132 rows reach the
+    // gap of the `html` family next (418,726; `rawSymbol` 44).
+    // W10, the merge of the native family `html` (2026-12-08): `IDENTICAL`, `END_EQUAL` and the
+    // gap of `rawSymbol` are the orchestrator's expectation for the pass after this merge,
+    // written before that pass (`handover/w10-pass/EXPECTED-chain.txt`, re-derived for the
+    // order interp, html), not measured values: 418,726 + the 44 rows filed under `rawSymbol`
+    // (39 of the baseline and the 5 that moved from interp), which the port makes identical.
+    // W10, the merge of the native family `crossref` (track T-xref, steps X1 and X2;
+    // 2026-12-08): `IDENTICAL`, `END_EQUAL` and the seven gaps of the family are the
+    // orchestrator's expectation for the pass after this merge, written before that pass
+    // (2026-12-08 13:19, `handover/w10-pass/EXPECTED-chain.txt`, re-derived for the order interp,
+    // html, xref), not measured values: 418,769 before the merge (the pass after `interp`
+    // measured 418,725, one interp row having moved to the gap of `jsxText`, + the 44 rows of
+    // `rawSymbol`) + the 761 rows filed under the family's gaps + that moved row (419,531).
+    // W10, the merge of the native family `script` (track T-script, step P1; 2026-12-08):
+    // `IDENTICAL`, `END_EQUAL` and the gap of `scriptParser` are the orchestrator's expectation
+    // for the pass after this merge, written before that pass (2026-12-08 13:19,
+    // `handover/w10-pass/m-script/EXPECTED.txt`, re-derived for the order interp, html, xref,
+    // script), not measured values: 419,531 + the 213 rows filed under `scriptParser`, which
+    // the port makes identical (419,744).
+    // W10, the merge of the native family `verso` (track T-verso, steps V1a-V5; 2026-12-08, the
+    // last merge of W10): `IDENTICAL`, `END_EQUAL` and the gap of `versoCommentBody` are the
+    // orchestrator's expectation for the pass after this merge, written before that pass
+    // (2026-12-08 17:47, the brief of w10-m-verso), not measured values: 419,744 (mode-G pass
+    // w11-gf-s2 on this tree) + the 23,494 rows filed under `versoCommentBody`, which the port
+    // makes identical (443,238).
     /// Commands identical to gold.
-    pub const IDENTICAL: u64 = 417_599;
+    pub const IDENTICAL: u64 = 443_238;
     /// Commands whose end is gold's next start (every command without a gap).
-    pub const END_EQUAL: u64 = 417_599;
+    pub const END_EQUAL: u64 = 443_238;
     /// Commands that reach a gap, by the gap's name (`not implemented: <name>`).
     pub const GAPS: [(&str, u64); 13] = [
-        ("Lean.Html.Syntax.rawSymbol", 39),
-        ("Lean.Parser.Command.versoCommentBody", 23_494),
-        ("Lean.Parser.interpolatedStrNoAntiquot", 1_132),
+        // Ported by the W10 track `html` (merged 2026-12-08); pinned at 0 so that it stays
+        // ported (44 before).
+        ("Lean.Html.Syntax.rawSymbol", 0),
+        // Ported by the W10 track `verso` (merged 2026-12-08); pinned at 0 so that it stays
+        // ported (23,494 before; the expectation written before the pass).
+        ("Lean.Parser.Command.versoCommentBody", 0),
+        // Ported by the W10 track `interp` (merged 2026-12-08); pinned at 0 so that it stays
+        // ported (1,132 before).
+        ("Lean.Parser.interpolatedStrNoAntiquot", 0),
         // Implemented in phase 3c (`engine::quotation`); pinned at 0 so that it stays implemented.
         ("Lean.Parser.mkCategoryAntiquotParser", 0),
         // Implemented in phase 3d (`engine::stack_parser`); pinned at 0 so that it stays
         // implemented.
         ("Lean.Parser.parserOfStack", 0),
-        ("Mathlib.CrossRef.dlmfIdNoAntiquot", 22),
-        ("Mathlib.CrossRef.lmfdbIdNoAntiquot", 1),
-        ("Mathlib.CrossRef.oeisIdNoAntiquot", 44),
-        ("Mathlib.CrossRef.pibaseIdNoAntiquot", 1),
-        ("Mathlib.CrossRef.stacksTagNoAntiquot", 537),
-        ("Mathlib.CrossRef.wikidataIdNoAntiquot", 154),
-        ("Mathlib.Tactic.Superscript.scriptParser", 213),
-        ("ProofWidgets.Jsx.jsxText", 2),
+        // Ported by the W10 track `xref` (merged 2026-12-08); pinned at 0 so that they stay
+        // ported (22, 1, 44, 1, 537 and 154 before).
+        ("Mathlib.CrossRef.dlmfIdNoAntiquot", 0),
+        ("Mathlib.CrossRef.lmfdbIdNoAntiquot", 0),
+        ("Mathlib.CrossRef.oeisIdNoAntiquot", 0),
+        ("Mathlib.CrossRef.pibaseIdNoAntiquot", 0),
+        ("Mathlib.CrossRef.stacksTagNoAntiquot", 0),
+        ("Mathlib.CrossRef.wikidataIdNoAntiquot", 0),
+        // Ported by the W10 track `script` (merged 2026-12-08); pinned at 0 so that it stays
+        // ported (213 before).
+        ("Mathlib.Tactic.Superscript.scriptParser", 0),
+        // Ported by the W10 track `xref` (merged 2026-12-08); pinned at 0 so that it stays
+        // ported (2 in the pins before, 3 measured after the merge of `interp`).
+        ("ProofWidgets.Jsx.jsxText", 0),
     ];
-    /// The deepest category nesting of a command.
-    pub const DEEPEST: u64 = 37;
+    /// The deepest category nesting of a command (W10: 40, `Mathlib/Tactic/FastInstance.lean`
+    /// #7, a command that stopped at a gap before; 37 while gaps were left).
+    pub const DEEPEST: u64 = 40;
     /// Commands by deepest nesting, by decade (`0` = 0..9). Phase 3d: the 210 commands with a
-    /// dynamic quotation now descend into the quoted body (3c: 414,465 / 28,548 / 217 / 8).
-    pub const DEPTH_DECADES: [(usize, u64); 4] = [(0, 414_406), (10, 28_593), (20, 228), (30, 11)];
+    /// dynamic quotation now descend into the quoted body (3c: 414,465 / 28,548 / 217 / 8;
+    /// 3d: 414,406 / 28,593 / 228 / 11). W10 (set once from the pass after the last merge of the
+    /// wave, 2026-12-08, every row identical): no command stops at a gap any more, so the
+    /// 25,639 commands that ended early at an unported native are counted with their whole
+    /// depth, a doc comment's Verso tree among them.
+    pub const DEPTH_DECADES: [(usize, u64); 5] =
+        [(0, 410_320), (10, 32_598), (20, 304), (30, 15), (40, 1)];
     /// Phase 3c (G-n): commands by deepest nesting with the **parser cache off** (the switches
     /// `NoParserCache` and `NoCaches`; measured in their first run, 2026-12-02, then pinned). A
     /// hit of the parser cache does not descend into the category it answers for, a re-parse
-    /// does: 846 commands nest one or two levels deeper (none shallower, the deepest stays 37),
-    /// 111 of them cross a decade. The depth measures the engine's recursion, not the result:
-    /// every row stays equal to the run with the caches on. Phase 3d (measured 2026-12-04 with
+    /// does: 846 commands nested one or two levels deeper then (none shallower, the deepest
+    /// stayed 37), 111 of them crossed a decade. The depth measures the engine's recursion, not
+    /// the result: every row stays equal to the run with the caches on. Phase 3d (measured
+    /// 2026-12-04 with
     /// the first run's table as the baseline, every row equal): the dynamic quotations' bodies
-    /// (3c: 414,354 / 28,659 / 217 / 8).
-    pub const DEPTH_DECADES_PARSER_CACHE_OFF: [(usize, u64); 4] =
-        [(0, 414_293), (10, 28_704), (20, 230), (30, 11)];
+    /// (3c: 414,354 / 28,659 / 217 / 8; 3d: 414,293 / 28,704 / 230 / 11, 846 commands deeper).
+    /// W10 (measured 2026-12-08 on the tree after the last merge of the wave, every row of the
+    /// three cache-switch runs equal to the run with the caches on): 937 commands nest one or
+    /// two levels deeper, none shallower, 125 of them cross a decade, the deepest stays 40; with
+    /// the token cache alone off no depth changes.
+    pub const DEPTH_DECADES_PARSER_CACHE_OFF: [(usize, u64); 5] =
+        [(0, 410_199), (10, 32_715), (20, 308), (30, 15), (40, 1)];
     /// GK-8: identical commands that report a parse message (the rules `contiguous`,
     /// `last trailing` and `range` skip them). Mathlib compiles, so the dump has no command with
     /// a parse message outside the gaps (counted on the identical commands of the run before the
@@ -286,8 +358,23 @@ pub mod pinned {
     /// GK-8: commands by exception class of the position rules (first run of the rules, w9c-fixes,
     /// 2026-12-06: `Mathlib/Tactic/Have.lean` #11-#13 and `Mathlib/Tactic/Replace.lean` #8, the
     /// token before `$n:optBinderIdent` in a quotation).
-    pub const POSITION_EXCEPTIONS: [(&str, u64); 1] =
-        [(super::positions::exceptions::TRAILING_TAKEN, 4)];
+    ///
+    /// The merge of the native family `script` (W10, 2026-12-08) added the class
+    /// `SCRIPT_MAPPED` (decision N3.3; counted per atom, not per command). Its number comes from
+    /// gold: the atoms under a node of a scriptParser kind, counted by step P1's script
+    /// (`handover/w10-p1-work/script_mapped_count.py`) over every row once every row was
+    /// identical (the pass after the last merge of W10, 2026-12-08): 296 atoms in 154 trees,
+    /// minus the 25 atoms of six commands whose atoms under such a node are the source text
+    /// itself (no mapping, so no exception: `SimplexCategory/Defs.lean` #36,
+    /// `SimplicialObject/Basic.lean` #54 and #155, `InnerProductSpace/PiL2.lean` #21 and #22,
+    /// `Integral/TorusIntegral.lean` #9) = 271; the pass reports the same atoms row by row (148
+    /// commands). Over the 213 rows filed under `scriptParser` alone the same count gave 234 and
+    /// the pass 209 (the same six commands); 39 further trees with 62 atoms were behind a doc
+    /// comment until the Verso family was ported.
+    pub const POSITION_EXCEPTIONS: [(&str, u64); 2] = [
+        (super::positions::exceptions::TRAILING_TAKEN, 4),
+        (super::positions::exceptions::SCRIPT_MAPPED, 271),
+    ];
 }
 
 /// The engine's part of a corpus pass.
@@ -351,12 +438,20 @@ pub struct EngineRun {
     /// file, command.
     pub slowest: Vec<(Timing, String, usize)>,
     /// The row of the command parsed last, until its effects are timed: cells, preparation and
-    /// parse microseconds.
-    pending: Option<(Vec<String>, u64, u64)>,
+    /// parse microseconds, and the gap's part (the column `gap_part`, written last).
+    pending: Option<(Vec<String>, u64, u64, String)>,
+    /// W10 (decision N2.5): commands at a part gap of a native ported in part
+    /// ([`oxilean_syntax::parser::EngineGap::NotImplementedPart`]), by (native, part).
+    pub part_gaps: BTreeMap<(String, String), u64>,
+    /// W10: gap names met (commands and headers) whose registry native is declared `Ported`.
+    pub ported_gap_names: BTreeSet<String>,
     /// Phase 3d: headers at a gap outside phase 3e.
     pub headers_gap_outside_3e: u64,
     /// Phase 3d: the gaps of phase 3e.
     phase_3e: Phase3e,
+    /// The scriptParser kinds of the dump with their mappings (the exception class
+    /// [`positions::exceptions::SCRIPT_MAPPED`]).
+    script_kinds: positions::ScriptKinds,
     /// The output directory and the name of the run (for `<name>-engine-slowest.tsv`).
     dir: PathBuf,
     name: String,
@@ -455,6 +550,7 @@ impl EngineRun {
                     "prepare_us",
                     "effects_us",
                     "own_us",
+                    "gap_part",
                 ],
             ),
             headers: Table::create(
@@ -491,8 +587,11 @@ impl EngineRun {
             over_2s: 0,
             slowest: Vec::new(),
             pending: None,
+            part_gaps: BTreeMap::new(),
+            ported_gap_names: BTreeSet::new(),
             headers_gap_outside_3e: 0,
             phase_3e: Phase3e::read(grammar_root),
+            script_kinds: positions::script_kinds(grammar_root),
             dir: dir.to_path_buf(),
             name: name.to_owned(),
             deepest: 0,
@@ -577,6 +676,9 @@ impl EngineRun {
         }
         let (outcome, diff, at_kind) = if let Some(gap) = &out.gap {
             self.headers_gap += 1;
+            if registry::ported(&gap.name()) == Some(true) {
+                self.ported_gap_names.insert(gap.name());
+            }
             if !self.phase_3e.contains(&gap.name()) {
                 self.headers_gap_outside_3e += 1;
             }
@@ -625,6 +727,18 @@ impl EngineRun {
         self.deepest = self.deepest.max(out.deepest);
         *self.depth_buckets.entry(out.deepest / 10 * 10).or_default() += 1;
         let outcome = classify(&out, state, oracle);
+        let part = out.gap.as_ref().and_then(|g| g.part()).unwrap_or_default();
+        if let Some(gap) = &out.gap {
+            if !part.is_empty() {
+                *self
+                    .part_gaps
+                    .entry((gap.name(), part.clone()))
+                    .or_default() += 1;
+            }
+            if registry::ported(&gap.name()) == Some(true) {
+                self.ported_gap_names.insert(gap.name());
+            }
+        }
         let (name, kind, end, diff, at_kind) = match (&out.gap, outcome) {
             (Some(gap), _) => (
                 format!("not implemented: {}", gap.name()),
@@ -701,7 +815,7 @@ impl EngineRun {
                 }
             }
         }
-        self.pending = Some((cells, prepare_micros, micros));
+        self.pending = Some((cells, prepare_micros, micros, part));
         out
     }
 
@@ -726,6 +840,7 @@ impl EngineRun {
             out.state.pos.byte_idx(),
             !out.messages.is_empty(),
             &skip,
+            &self.script_kinds,
         );
         for (class, what) in excepted {
             *self.positions_excepted.entry(class.to_owned()).or_default() += 1;
@@ -750,7 +865,7 @@ impl EngineRun {
     /// Phase 3d: the effects of the command parsed last took `effects_micros`; its own time is
     /// counted (slowest, over 2 seconds) and its row written.
     pub fn finish_command(&mut self, effects_micros: u64) {
-        let Some((mut cells, prepare, parse)) = self.pending.take() else {
+        let Some((mut cells, prepare, parse, part)) = self.pending.take() else {
             return;
         };
         self.effects_micros += effects_micros;
@@ -774,6 +889,7 @@ impl EngineRun {
         cells.push(prepare.to_string());
         cells.push(effects_micros.to_string());
         cells.push(own.to_string());
+        cells.push(part);
         self.rows.row(&cells);
     }
 
@@ -873,6 +989,22 @@ impl EngineRun {
             outside_3e + self.headers_gap_outside_3e,
         );
         gate.expect(checks::PHASE_3E_CLASS, PHASE_3E_NAMES, self.phase_3e.size());
+        gate.expect(
+            checks::CLASS_WITHOUT_REGISTRY,
+            0,
+            self.phase_3e.without_registry_native().len() as u64,
+        );
+        gate.expect(
+            checks::PORTED_GAP_NAMES,
+            0,
+            self.ported_gap_names.len() as u64,
+        );
+        for ((native, part), n) in &self.part_gaps {
+            gate.report(
+                &format!("engine commands at a part gap: {native} ({part})"),
+                *n,
+            );
+        }
         gate.expect(
             checks::OPAQUE_3B_LISTED,
             OPAQUE_IMPLEMENTED_3B.len() as u64,
@@ -997,6 +1129,17 @@ impl EngineRun {
         self.slowest.sort_by_key(|b| std::cmp::Reverse(b.0));
         self.slowest.truncate(SLOWEST);
         gate.note(format!("engine: {} commands", self.commands));
+        for name in self.phase_3e.without_registry_native() {
+            gate.note(format!("engine gap name without a registry native\t{name}"));
+        }
+        for name in &self.ported_gap_names {
+            gate.note(format!(
+                "engine gap met of a native declared Ported\t{name}"
+            ));
+        }
+        for ((native, part), n) in &self.part_gaps {
+            gate.note(format!("engine part gap\t{native}\t{part}\t{n}"));
+        }
         for (name, n) in &self.outcomes {
             gate.note(format!("engine outcome\t{name}\t{n}"));
         }

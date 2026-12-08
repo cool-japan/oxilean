@@ -7,12 +7,13 @@
 //! (function-valued data): a constant, by its name, or a lambda of the record, `<record>#<k>`.
 //! The engine has a function for the constants of [`crate::grammar::PARSER_FN_MAPS`] (the
 //! toolchain constants of type `ParserFn → ParserFn` whose port it has; the list of all of them
-//! is real Lean's, `tests/fixtures/engine/fn_types.out`). The other constants of that list are
-//! Lean code the engine does not have yet: the Verso helpers of `Lean.Doc.Parser` and
-//! `interpolatedStrFn` (phase 3e), Lake's TOML parser functions (phase 3e),
-//! [`crate::grammar::PARSER_FN_MAPS_UNPORTED`]: `withFn f p` with one of them compiles, keeps
-//! `p`'s information, and its function records the named gap `f` (the not-implemented outcome
-//! of a command that reaches it). A lambda of a record (`<record>#<k>`, code the dump does not
+//! is real Lean's, `tests/fixtures/engine/fn_types.out`). The other constants of that list (the
+//! Verso helpers of `Lean.Doc.Parser`, `interpolatedStrFn`, Lake's TOML parser functions) are
+//! declared by their families in the registry ([`crate::native::registry::FnMapDef`], W10
+//! decision N2.3): [`parser_fn_map`] asks the registry after the engine's own ports, and `withFn
+//! f p` with a registry map that has no port yet compiles, keeps `p`'s information, and its
+//! function records the named gap `f` (the not-implemented outcome of a command that reaches
+//! it). A lambda of a record (`<record>#<k>`, code the dump does not
 //! carry) is not a function the engine can have: by the W9 gatekeeper's decision (fix GK-11)
 //! `withFn <lambda> p` and `adaptCacheableContext <lambda> p` compile, keep `p`'s information,
 //! and their function is the named gap of the lambda's id (`super::algebra::native_fn`, the same
@@ -38,8 +39,9 @@ use super::repetition::{many1_fn, many_aux, many_fn, optional_fn};
 use super::scopes::{
     with_open_decl_fn, with_open_fn, with_set_option_fn, with_set_option_value_fn,
 };
-use crate::grammar::{parser_fn_map_unported, CompileError, Value};
+use crate::grammar::{CompileError, Value};
 use crate::name::Name;
+use crate::native::registry;
 use crate::parser::{
     adapt_cacheable_context_fn, with_reset_cache_fn, CacheableParserContext, Parser, ParserContext,
     ParserFn, ParserState,
@@ -72,7 +74,9 @@ pub const FN_MAP_IDS: &[&str] = &[
     "Lean.Parser.withSetOptionValueFn",
 ];
 
-/// The port of the constant `id` of type `ParserFn → ParserFn`, if the engine has it.
+/// The port of the constant `id` of type `ParserFn → ParserFn`, if the crate has it: one of the
+/// engine's ([`FN_MAP_IDS`]), else the port of a registry family
+/// ([`registry::fn_map_def`] with a `func`; decision N2.3).
 pub fn parser_fn_map(id: &str) -> Option<ParserFnMap> {
     let f: ParserFnMap = match id {
         "Lean.Parser.atomicFn" => atomic_fn,
@@ -86,7 +90,7 @@ pub fn parser_fn_map(id: &str) -> Option<ParserFnMap> {
         "Lean.Parser.withResetCacheFn" => with_reset_cache_fn,
         "Lean.Parser.withSetOptionFn" => with_set_option_fn,
         "Lean.Parser.withSetOptionValueFn" => with_set_option_value_fn,
-        _ => return None,
+        _ => return registry::fn_map_def(id).and_then(|def| def.func),
     };
     Some(f)
 }
@@ -96,7 +100,7 @@ pub fn parser_fn_map(id: &str) -> Option<ParserFnMap> {
 pub fn with_fn_fn(f: impl Fn(ParserFn) -> ParserFn, p: ParserFn) -> ParserFn {
     let mapped = f(p.clone());
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
-        if active(EngineFault::WithFnDropsResult) {
+        if active(&EngineFault::WithFnDropsResult) {
             p(c, s);
         } else {
             mapped(c, s);
@@ -140,9 +144,10 @@ fn function_id(value: &Value<Parser>) -> Result<&str, CompileError> {
 }
 
 /// The function of the native `withFn f p` with `f` a function value of the grammar: the port of
-/// the constant `f` names ([`parser_fn_map`]); for a toolchain constant of the type without a
-/// port ([`crate::grammar::PARSER_FN_MAPS_UNPORTED`], phase 3e) the named gap `f`
-/// ([`not_implemented_fn`]: `f p.fn` is Lean code the engine does not have); any other id is
+/// the constant `f` names ([`parser_fn_map`]); for a toolchain constant of the type that a
+/// registry family declares without a port yet ([`registry::fn_map_def`] with no `func`) the
+/// named gap `f` ([`not_implemented_fn`]: `f p.fn` is Lean code the crate does not have); any
+/// other id is
 /// [`CompileError::UnknownNative`] (a lambda of a record never reaches this function:
 /// `super::algebra::native_fn` makes it the lambda's named gap first).
 pub fn with_fn_native(f: &Value<Parser>, p: ParserFn) -> Result<ParserFn, CompileError> {
@@ -150,7 +155,7 @@ pub fn with_fn_native(f: &Value<Parser>, p: ParserFn) -> Result<ParserFn, Compil
     if let Some(map) = parser_fn_map(id) {
         return Ok(with_fn_fn(map, p));
     }
-    if parser_fn_map_unported(id).is_some() {
+    if registry::fn_map_def(id).is_some() {
         let gap = not_implemented_fn(Name::from_display(id).unwrap_or_else(|_| Name::dotted(id)));
         return Ok(with_fn_fn(move |_| gap.clone(), p));
     }

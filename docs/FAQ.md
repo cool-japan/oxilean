@@ -711,6 +711,6 @@ OxiLean supports metaprogramming via the oxilean-meta crate:
 
 ---
 
-**Last updated:** November 2026
-**OxiLean version:** 0.1.7 (unreleased)
+**Last updated:** December 2026
+**OxiLean version:** 0.1.7
 **Status:** All phases complete

@@ -29,7 +29,7 @@
 //! | [`frontend`] (3b) | [`EngineFrontend`]: `parseHeader`, `parseCommand` with its recovery loop, `mkErrorMessage`, `runParserCategory`, `ParserState.toErrorMsg` | E-j |
 //! | [`core_env`] (3b) | the toolchain environment (every parser of `import Lean, Lake` in Lean's order, scoped registrations, constants, namespaces) and the engine's compiler over it | |
 //! | [`algebra`] | [`EngineAlgebra`]: [`crate::grammar::ParserAlgebra`] with `Parser =` [`crate::parser::Parser`] | |
-//! | [`table`] | the 81 primitives with what the engine does with each and the step that owns the rest (76 implemented, 2 not implemented, 3 omitted) | E-k |
+//! | [`table`] | the 81 primitives with what the engine does with each (since W10: 74 implemented, 4 natives of the registry, 3 omitted) | E-k |
 //! | [`faults`] | planted faults (unit tests and the feature `instrument-faults` only) | |
 //!
 //! The token reader (`tokenFn` with the token cache and the forbidden check, `peekToken`,
@@ -38,10 +38,15 @@
 //! parser cache are [`crate::parser`] (with `keepTop`, `keepNewError`, `keepPrevError`,
 //! `keepLatest`, `replaceLongest` and the debug check of `withCacheFn`). The plain documentation
 //! comments (`commentBody`, `docCommentOpen`, `ifVerso`, `ifVersoModuleDocs`,
-//! `withoutVersoSyntax`) are [`crate::native::comment`]; the Verso body is a named gap of 3e.
-//! After phase 3d the table's open rows are the two primitives of 3e
-//! (`Command.versoCommentBody`, `interpolatedStrNoAntiquot`); with the hand-written parsers of
-//! `opaque.tsv` (3e) they are the only gaps left.
+//! `withoutVersoSyntax`) are [`crate::native::comment`]; the Verso body is
+//! [`crate::native::verso`], ported (until the merge of that W10 track it was a named gap of 3e).
+//! After phase 3d the open primitives were the two of 3e (`Command.versoCommentBody`,
+//! `interpolatedStrNoAntiquot`); with the hand-written parsers of `opaque.tsv` (3e) they were the
+//! only gaps left, and all are ported since the W10 merges except the `toml` family. Since W10 step S0a1 the four primitives whose function is a native (those two
+//! and the two comment primitives) have the status `Native` with their family, and every
+//! native's function is declared once in the registry ([`crate::native::registry`]), which
+//! [`native_fn`] asks after the engine's own primitives. Since the merge of the W10 track
+//! `interp`, `interpolatedStrNoAntiquot` is ported ([`crate::native::interp`]).
 //!
 //! The gates of phase 3b: `tests/engine_oracle.rs` (255 cases against real Lean, 301 since
 //! phase 3d),
@@ -49,8 +54,8 @@
 //! `tests/study_engine.rs` (every header, command and category probe of the study fixtures,
 //! 0 differences outside the gaps listed before the run), `tests/engine_faults.rs` (planted
 //! faults), and over the gold dump the pass `context_engine` of `tests/gold_context.rs`
-//! (443,238 commands: 417,599 identical since phase 3d, 0 different, the rest named gaps of
-//! phase 3e).
+//! (443,238 commands, all identical since the last W10 merge, 0 different, 0 at a named gap;
+//! at the end of phase 3d it had been 417,599 identical and the rest named gaps of phase 3e).
 //! Phase 3c adds `tests/engine_quotations.rs` (107 cases against real Lean in `term`,
 //! `command`, `tactic` and a category of the program's own: antiquotations, splices, quotations,
 //! `evalInsideQuot`, the caches), its planted faults in `tests/engine_faults.rs`, and the cache
@@ -90,7 +95,14 @@
 //!   the category parser of the toolchain environment with its Pratt loop and longest match,
 //!   six shapes of nesting): at most 5,956 bytes per level in a debug build and 3,597 in a
 //!   release build (a 2 MiB stack holds 352 and 583 levels), so 160 levels use 45 % and 27 % of
-//!   it; the test requires at most half. Twice the default nesting on a 2 MiB thread ends with
+//!   it; the test requires at most half. A level of a hand-written parser's own recursion
+//!   ([`crate::native::guard::native_depth_guard`], the same counter) may cost more: the rule
+//!   for native levels (decision N3.5 of the native design, amended at the merge of the family
+//!   `verso_quot`, 2026-12-08) is that 160 levels of the deepest native recursion stay inside a
+//!   2 MiB stack in a debug build, with the margin measured and written down (the Verso
+//!   quotation `role`: at most 8,566 bytes per level, 160 levels 65 % of 2 MiB,
+//!   `tests/native_verso_quot.rs`); no weight per native level and no lower limit, which would
+//!   stop where Lean does not. Twice the default nesting on a 2 MiB thread ends with
 //!   the named gap, not a crash (also tested). (Phase 3a measured 2,720 / 2,128 bytes on the
 //!   chain of 3a primitives alone and had the default at 256; the real chain costs more.)
 //! * a **bigger thread stack where there is one to give**: a driver that runs the engine on a
@@ -111,7 +123,10 @@
 //! `missing`, an error that says "not implemented: name") so that control unwinds. It never
 //! panics. The gap is **sticky**: no backtracking clears it (`restore`, `orelse`, `atomic`,
 //! `optional`, `many`, recovery), so a run that touched an unimplemented primitive is counted as
-//! not implemented even when an alternative succeeded afterwards (the conservative count).
+//! not implemented even when an alternative succeeded afterwards (the conservative count). A
+//! native ported in part (W10, `NativeFunc::Partial` of [`crate::native::registry`]) records
+//! [`crate::parser::EngineGap::NotImplementedPart`] in a sub-function it does not have yet: the
+//! gap's name is the native's, its part ([`crate::parser::EngineGap::part`]) is reported apart.
 //! Callers look at the gap first: the module loop reports it in
 //! [`crate::api::CommandOutput::gap`], the comparison of the gold gates classifies such a
 //! command as `Outcome::NotImplemented` and counts it by the gap's name

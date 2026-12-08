@@ -115,6 +115,22 @@ pub enum EngineFault {
     /// `checkLinebreakBefore`), so trees change too; the position rules catch it besides the
     /// tree comparison.
     TrailingSpanShort,
+    /// W10 gate G-AQ (the native design, decision N4.2 point 3): `comb::mk_antiquot` ignores its
+    /// `is_pseudo_kind` argument (the kind is always `kind.antiquot`, never
+    /// `kind.pseudo.antiquot`), so the information of a pseudo-kind antiquotation differs from the
+    /// one the toolchain's `mkAntiquot` record gives (`Lean/Parser/Basic.lean:1862`).
+    MkAntiquotIgnoresPseudoKind,
+    /// W10 (decision N2.6): a planted fault of a hand-written parser ([`crate::native`]), named
+    /// by its family (`"nested"`, `"guard"`, `"script"`, …) and a string id the family chooses.
+    /// The native code asks [`crate::native::faults::active`]; the families' fault tests
+    /// (`tests/native_<family>_faults.rs`) switch one on with `with_fault`. Step S0b plants
+    /// `nested`/`shares-cache` (gate G-CACHE-UNIT) and `guard`/`removed` (gate G-DEPTH, unit).
+    Native {
+        /// The family (the module of [`crate::native`] or one of step 0's helpers).
+        family: &'static str,
+        /// The fault's id within the family.
+        fault: &'static str,
+    },
 }
 
 #[cfg(any(test, feature = "instrument-faults"))]
@@ -123,15 +139,20 @@ thread_local! {
 }
 
 /// Whether `fault` is switched on for this thread.
+///
+/// The fault is taken by reference: a call site `active(&EngineFault::X)` passes a promoted
+/// constant, so it adds no stack slot to the caller's frame (a [`EngineFault`] is 32 bytes since
+/// [`EngineFault::Native`] holds two strings, and the frames of the category chain in a debug
+/// build are the budget of `tests/engine_depth.rs`).
 #[cfg(any(test, feature = "instrument-faults"))]
-pub(crate) fn active(fault: EngineFault) -> bool {
-    ACTIVE.with(|active| active.get() == Some(fault))
+pub(crate) fn active(fault: &EngineFault) -> bool {
+    ACTIVE.with(|active| active.get().as_ref() == Some(fault))
 }
 
 /// Whether `fault` is switched on: never, without the unit tests and `instrument-faults`.
 #[cfg(not(any(test, feature = "instrument-faults")))]
 #[inline(always)]
-pub(crate) fn active(_fault: EngineFault) -> bool {
+pub(crate) fn active(_fault: &EngineFault) -> bool {
     false
 }
 

@@ -139,6 +139,10 @@ impl CommandEnv for ScopeEnv<'_> {
     fn fault(&self) -> Option<super::CommandFault> {
         self.base.fault()
     }
+
+    fn category_needs_public_import(&self, cat: &Name) -> bool {
+        self.base.category_needs_public_import(cat)
+    }
 }
 
 /// The tree of an anonymous `section` (`Lean.Parser.Command.section`: `sectionHeader`,

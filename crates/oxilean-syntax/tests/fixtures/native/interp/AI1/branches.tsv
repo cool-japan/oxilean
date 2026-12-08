@@ -1,0 +1,111 @@
+label	where	what
+IF-brace	StrInterpolation.lean:15	isQuotableCharForStrInterpolant: `{` is quotable (the first disjunct), so `\{` is an escape
+IF-default	StrInterpolation.lean:15	isQuotableCharForStrInterpolant: any other character goes to isQuotableCharDefault (\\ \" \' \r \n \t)
+IF-not-quotable	StrInterpolation.lean:15	isQuotableCharForStrInterpolant false (`}`, `$`, `0`, a letter, a multi-byte character): the escape falls through to x / u / gap / invalid
+IS-eoi-start	StrInterpolation.lean:48-49	interpolatedStrFn: atEnd at the start position: mkEOIError (no expected list, `missing` pushed, position unchanged)
+IS-start-past-end	StrInterpolation.lean:48	atEnd is `>=`: a start position beyond the input, or beyond end=, is at the end too
+IS-not-quote	StrInterpolation.lean:52-53	the first character is not a double quote: mkError "interpolated string" (expected, no unexpected; `missing` pushed; position unchanged)
+IS-no-leading-ws	StrInterpolation.lean:48-53	the entry does not skip whitespace or comments before the quote: they make it IS-not-quote
+IS-not-quote-multibyte	StrInterpolation.lean:51-53	the first character is a 2, 3 or 4 byte character (the error position stays at the start)
+IS-not-quote-midchar	StrInterpolation.lean:51-53	the start position lies inside a multi-byte character: String.get gives the default character, not a double quote
+IS-open	StrInterpolation.lean:55-56	the quote is consumed by s.next and parse starts with startPos = the quote's position
+IS-start-offset	StrInterpolation.lean:47,55	startPos > 0: the literal atoms start at the quote's byte position, not at 0
+IS-pending-entry	StrInterpolation.lean:47-56	the state has an error before the call: the entry does not look at hasError
+P-eoi	StrInterpolation.lean:21-23	parse: atEnd: mkError "unterminated string literal" then mkNode interpolatedStrKind over everything pushed since the start (the error's `missing` included)
+P-eoi-after-open	StrInterpolation.lean:21-23	end of the input right after the opening quote: the node holds only `missing`
+P-eoi-after-text	StrInterpolation.lean:21-23	end of the input in the middle of literal text
+P-eoi-after-term	StrInterpolation.lean:21-23	end of the input after `}`: the node holds the first literal, the term, and `missing`
+P-eoi-after-escape	StrInterpolation.lean:21-23,31	end of the input after a complete escape (the loop continues after andthenFn)
+P-eoi-after-gap	StrInterpolation.lean:21-23,31	end of the input after a string gap (stringGapFn returns at the end, parse reports it)
+P-eoi-end-cut	StrInterpolation.lean:21	atEnd is relative to end=, not to the string: text past end= is not read by this test
+P-quote	StrInterpolation.lean:27-29	a double quote: mkNodeToken interpolatedStrLitKind startPos true (trailing whitespace taken), then mkNode interpolatedStrKind
+P-quote-empty	StrInterpolation.lean:27-29	the string "": the node holds one literal atom of two characters
+P-quote-after-term	StrInterpolation.lean:27-29	the closing quote after an interpolation: the last literal starts at the `}`
+P-quote-trailing-ws	StrInterpolation.lean:28	whitespace after the closing quote is the literal's trailing (spaces, newlines)
+P-quote-trailing-comment	StrInterpolation.lean:28	a line comment, a block comment or a nested one after the closing quote is trailing too
+P-quote-trailing-doc-stop	StrInterpolation.lean:28	`/--` or `/-!` after the closing quote: whitespace stops before it (doc comments are tokens)
+P-quote-trailing-error	StrInterpolation.lean:28-29	whitespace after the closing quote fails (tab, isolated CR, unterminated block comment): the literal is pushed and the node is built although the state has an error
+P-quote-trailing-stop	StrInterpolation.lean:28	a character that is not whitespace right after the closing quote (including NBSP, U+3000, form feed): trailing is empty
+P-quote-pending	StrInterpolation.lean:28-29	the closing quote with an error already in the state: mkNodeToken pushes nothing (hasError), mkNode adds `missing` when nothing was pushed
+P-quote-escaped	StrInterpolation.lean:30-31	an escaped quote `\"` does not close the string
+P-backslash	StrInterpolation.lean:30-31	a backslash: andthenFn (quotedCharCoreFn isQuotableCharForStrInterpolant true) (parse startPos)
+P-esc-ok	StrInterpolation.lean:31	a complete escape, then parse continues with the same startPos (the escape stays inside the literal)
+P-esc-error-nonode	StrInterpolation.lean:31	the escape fails: andthenFn returns the failed state as it is, no interpolatedStrKind node is built (stack: what was pushed so far plus `missing`)
+P-esc-after-term	StrInterpolation.lean:31,41	an escape after an interpolation: the chunk started at the `}`
+P-brace	StrInterpolation.lean:32-34	a `{`: mkNodeToken pushes the literal chunk (trailing whitespace taken), then the parser argument runs on the same context
+P-brace-ws	StrInterpolation.lean:33	whitespace and comments right after `{` are the trailing of the literal chunk
+P-brace-ws-error	StrInterpolation.lean:33-35	whitespace after `{` fails (tab, isolated CR, unterminated comment): the chunk is pushed, p runs with the error set, the state is returned without node
+P-brace-first-chunk	StrInterpolation.lean:33	the first chunk of the string: its atom starts at the opening quote
+P-brace-later-chunk	StrInterpolation.lean:33,41	a later chunk: its atom starts at the previous `}` (startPos was reset by parse i)
+P-brace-empty-chunk	StrInterpolation.lean:33,41	two interpolations side by side: the chunk between them is `}{`
+P-brace-p-error	StrInterpolation.lean:35	p fails: `if s.hasError then s`: no mkNode, no error of our own; the stack keeps the first chunk
+P-brace-p-fail-before	StrInterpolation.lean:34-35	p fails without consuming input
+P-brace-p-fail-after	StrInterpolation.lean:34-35	p fails after consuming input (the stack keeps its partial result, the position its stop)
+P-brace-p-eoi	StrInterpolation.lean:34-35	p meets the end of the input right after `{`
+P-brace-close	StrInterpolation.lean:39-41	after p the next character is `}`: position after it, parse i (no whitespace is read after `}`)
+P-brace-noclose	StrInterpolation.lean:42-44	after p the next character is not `}`: mkError "'}'" at p's stop position, then mkNode interpolatedStrKind (the node IS built here)
+P-brace-noclose-eoi	StrInterpolation.lean:38,43	after p the input ends: c.get at the end is not `}` (no atEnd test): error "'}'", not "unexpected end of input"
+P-brace-noclose-multibyte	StrInterpolation.lean:38-44	the character after p is a multi-byte character (stop position and error position)
+P-brace-close-beyond-end	StrInterpolation.lean:38-41	c.get i has no atEnd test: a `}` after end= is read and accepted, then parse stops at the end
+P-brace-p-succeeds-empty	StrInterpolation.lean:34-41	p succeeds without pushing anything (skip): the node has two literals and no term
+P-brace-p-two-nodes	StrInterpolation.lean:34-41	p pushes two nodes: the node has them both, odd/even alternation is not enforced
+P-brace-p-zero-width	StrInterpolation.lean:34-41	p succeeds without consuming input and `}` follows
+P-brace-pending	StrInterpolation.lean:33-35	an error already in the state at `{`: mkNodeToken pushes nothing, p runs, the state is returned
+P-brace-nested-string	StrInterpolation.lean:34	p is the term parser and meets another interpolated string (s!"..."), a string literal, braces
+CTX-end-mid-char	Extension.lean:527-545	end= inside a multi-byte character: mkInputContext maps the end position through line and column, so Lean's end lies after the whole character (measured: `"é"` with end=2 parses to the end)
+MN-node	Types.lean:377-388	mkNode builds the node over the pushed items (no error, or an error with items pushed since the start)
+MN-missing	Types.lean:377-383	mkNode with an error and nothing pushed since iniStackSz pushes `missing` instead of a node (the pending-error closers)
+P-pending-cleared-by-p	StrInterpolation.lean:34-41	an error already in the state before `{`: the term parser (category parser, cache restore) returns a state without error, so the string goes on and finishes with the node; the first chunk was never pushed
+P-brace-deep-term	StrInterpolation.lean:34	the term inside the interpolation is itself nested 160 levels (parentheses)
+P-brace-nested-deep	StrInterpolation.lean:34	interpolated strings nested 8, 40 and 160 levels deep through the term parser
+P-brace-multiline	StrInterpolation.lean:33-41	the interpolation spans several lines
+P-escbrace	StrInterpolation.lean:15,31	`\{` is an escape: no interpolation starts
+P-other	StrInterpolation.lean:45-46	any other character: parse startPos c s with the position after it (c.next)
+P-other-multibyte	StrInterpolation.lean:25-26,46	2, 3 and 4 byte characters in the text: c.next advances by the character's bytes
+P-other-ctl	StrInterpolation.lean:45-46	newline, tab, isolated carriage return, NUL, DEL, NBSP, U+2028, BOM in the text are plain text (no whitespace rule inside a string)
+P-other-crlf	StrInterpolation.lean:25,45-46	CRLF in the text: mkInputContext turned it into LF before the native sees it (the atom has LF; positions are those of the normalized text)
+P-other-dollar	StrInterpolation.lean:45-46	`$`, `}` alone, `'`, `--`, `/-` inside the text are plain text
+P-long	StrInterpolation.lean:19-46	a long input (10,000 characters; many escapes; many interpolations): the loop must not grow the stack
+P-saved-pos-cleared	StrInterpolation.lean:59	interpolatedStrNoAntiquot: withoutPosition p clears savedPos? before p (checkColGt / checkColGe pass)
+P-saved-pos-kept	StrInterpolation.lean:34	interpolatedStrFn alone does not clear savedPos?: p sees it (checkColGt / checkColGe fail)
+P-forbidden	StrInterpolation.lean:34,59	withoutPosition does not clear forbiddenTks: p stops at a forbidden token
+P-quot-depth	StrInterpolation.lean:34	the quotation depth of the outer context reaches p (antiquotations inside the term)
+P-prec-ignored	StrInterpolation.lean:17-56	the context's prec has no effect on the native's result
+QC-eoi	Basic.lean:658-659	quotedCharCoreFn at the end: mkEOIError (unexpected end of input, `missing` pushed, no node)
+QC-quotable	Basic.lean:661-662	a quotable character after the backslash: s.next
+QC-x	Basic.lean:663-664	`\x` and two hexDigitFn
+QC-u	Basic.lean:665-666	`\u` and four hexDigitFn
+QC-gap	Basic.lean:667-668	inString: a newline after the backslash starts stringGapFn false (the position is at the newline)
+QC-invalid	Basic.lean:669-670	any other character: mkUnexpectedError "invalid escape sequence" at the position after the backslash (the character is not consumed)
+HEX-eoi	Basic.lean:621-622	hexDigitFn at the end of the input: mkEOIError
+HEX-digit	Basic.lean:625-626	an ASCII digit, a-f or A-F is consumed
+HEX-invalid	Basic.lean:627	any other character (also non-ASCII digits, G, a quote, a multi-byte character): "invalid hexadecimal numeral" at the position after the character
+SG-eoi	Basic.lean:634-635	stringGapFn at the end of the input: returns the state (parse reports the unterminated string)
+SG-newline-first	Basic.lean:637-642	the first newline of a gap: seenNewline := true, continue
+SG-newline-second	Basic.lean:638-640	a second newline: mkUnexpectedError "unexpected additional newline in string gap"
+SG-ws	Basic.lean:643-644	a space, a tab or an isolated CR in a gap is skipped (Char.isWhitespace)
+SG-seen-stop	Basic.lean:645-646	a non-whitespace character after the newline: the gap ends
+SG-no-newline-unreachable	Basic.lean:643-648	UNREACHABLE: quotedCharCoreFn calls stringGapFn false only when the character at the position is a newline, so the first step is always the newline branch (637-642) and seenNewline is true from then on; `expecting newline in string gap` (648) cannot be raised through this caller
+NT-skip-error	Basic.lean:693-694	mkNodeToken with an error in the state returns the state unchanged
+NT-whitespace	Basic.lean:696	mkNodeToken includeWhitespace true: whitespace is run and becomes the trailing
+WS-eoi	Basic.lean:565	whitespace at the end of the input
+WS-tab	Basic.lean:569-570	a tab: error "tabs are not allowed; please configure your editor to expand them" (no missing pushed)
+WS-cr	Basic.lean:571-572	an isolated CR: error "isolated carriage returns are not allowed"
+WS-space	Basic.lean:573	Char.isWhitespace (space, newline) is skipped
+WS-line-comment	Basic.lean:574-578	`--` to the end of the line
+WS-line-comment-eoi	Basic.lean:577	`--` comment that ends with the input
+WS-dash-single	Basic.lean:575-579	a single `-` is not whitespace
+WS-slash-single	Basic.lean:580-589	a single `/` is not whitespace
+WS-block-comment	Basic.lean:580-587	`/- ... -/` skipped, nested comments counted
+WS-block-unterminated	Basic.lean:537-561,587	an unterminated block comment: error "unterminated comment" (no missing pushed)
+WS-doc-stop	Basic.lean:583-584	`/--` and `/-!` are not whitespace: the scan stops before them
+WQ-dollar-anon	Basic.lean:1861-1872,1874-1881	interpolatedStr: `$x` at the start: antiquotation node interpolatedStrKind.antiquot (withAntiquotFn: c.get s.pos == '$')
+WQ-dollar-named	Basic.lean:1863-1866	`$x:interpolatedStr` (the name after the colon is the parser's own name)
+WQ-dollar-other-name	Basic.lean:1863-1866	`$x:term` or another name: nameP fails, checkNoImmediateColon fails, error
+WQ-dollar-paren	Basic.lean:1871	`$(x + 1)`: antiquotNestedExpr
+WQ-dollar-error	Basic.lean:1868-1881	`$` that is no antiquotation (no space allowed, nothing after it): both alternatives fail, errors merged
+WQ-dollar-multi	Basic.lean:1870	`$$x`: manyNoAntiquot of `$` prefixes
+WQ-no-dollar	Basic.lean:1874-1881	no `$` at the start: only p
+WQ-dollar-depth0	Basic.lean:1874-1881	`$x` at quotation depth 0: the wrapper still tries the antiquotation (the depth is checked by the term parser, not here)
+WQ-dollar-in-text	Basic.lean:1874-1881	a `$` inside a string is text, never an antiquotation
+WQ-dollar-pending	Basic.lean:1874-1881	`$x` with an error already in the state

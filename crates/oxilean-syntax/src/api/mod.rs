@@ -218,29 +218,43 @@ impl ModuleOutput {
 
 /// The snapshot after a step, with the messages of the step.
 #[derive(Clone, Debug)]
-pub struct Effect {
+pub struct Effect<S> {
     /// The snapshot for the next command.
-    pub context: ParserModuleContext,
+    pub snapshot: S,
     /// Messages of the step.
     pub messages: Vec<Message>,
 }
 
 /// **The module loop** (mode N): a [`CommandParser`] plus the effects of commands on the
 /// snapshot.
+///
+/// The snapshot ([`ModuleFrontend::Snapshot`]) is everything the parser of the next command
+/// depends on (Lean's `ModuleParserState` with the elaborator's `Command.State`): an editor keeps
+/// one per command and resumes from the one before an edit ([`crate::frontend::FrontendState`]
+/// for the crate's driver). The parser itself reads only the context a snapshot gives
+/// ([`ModuleFrontend::context`]).
 pub trait ModuleFrontend: CommandParser {
-    /// The snapshot the first command is parsed in: the environment of the header's imports
-    /// (built from grammar data, rule E25a), no option, root namespace, nothing open.
-    fn after_header(&self, input: &InputContext, header: &Syntax) -> Effect;
+    /// What is kept between two commands.
+    type Snapshot: Clone + Send + Sync;
 
-    /// The snapshot after `command`: the effect Lean's elaborator has on what the parser reads
-    /// (rules C50-C57: scopes, namespaces, open declarations, options, new syntax, new
-    /// namespaces). A command without such an effect gives the snapshot back unchanged.
+    /// The parser context of a snapshot (`pmctx`: environment, options, current namespace, open
+    /// declarations).
+    fn context(&self, snapshot: &Self::Snapshot) -> ParserModuleContext;
+
+    /// The snapshot the first command is parsed in: the environment of the header's imports,
+    /// the options given, root namespace, nothing open.
+    fn after_header(&self, input: &InputContext, header: &CommandOutput) -> Effect<Self::Snapshot>;
+
+    /// The snapshot after `command` (parsed in `snapshot`): the effect Lean's elaborator has on
+    /// what the parser reads (rules C50-C57: scopes, namespaces, open declarations, options, new
+    /// syntax, new namespaces). A command without such an effect gives the snapshot back
+    /// unchanged.
     fn after_command(
         &self,
         input: &InputContext,
-        context: &ParserModuleContext,
-        command: &Syntax,
-    ) -> Effect;
+        snapshot: &Self::Snapshot,
+        command: &CommandOutput,
+    ) -> Effect<Self::Snapshot>;
 
     /// Parses a whole file: the header, then command after command, each in the snapshot the
     /// previous one left, up to and including the terminal command (the frontend loop of
@@ -248,22 +262,23 @@ pub trait ModuleFrontend: CommandParser {
     fn parse_module(&self, input: &InputContext) -> ModuleOutput {
         let header = self.parse_header(input);
         let Effect {
-            mut context,
+            mut snapshot,
             messages: header_messages,
-        } = self.after_header(input, &header.syntax);
+        } = self.after_header(input, &header);
         let mut state = header.state;
         let mut commands = Vec::new();
         loop {
+            let context = self.context(&snapshot);
             let output = self.parse_command(input, &context, &state);
             let terminal = is_terminal_command(&output.syntax);
             let next_state = output.state;
             let effect = if terminal {
                 Effect {
-                    context: context.clone(),
+                    snapshot: snapshot.clone(),
                     messages: Vec::new(),
                 }
             } else {
-                self.after_command(input, &context, &output.syntax)
+                self.after_command(input, &snapshot, &output)
             };
             commands.push(ModuleCommand {
                 context,
@@ -274,7 +289,7 @@ pub trait ModuleFrontend: CommandParser {
             if terminal {
                 break;
             }
-            context = effect.context;
+            snapshot = effect.snapshot;
             state = next_state;
         }
         ModuleOutput {

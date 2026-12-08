@@ -535,9 +535,9 @@ pub mod signal_util {
         INTERRUPTED.load(Ordering::SeqCst)
     }
     #[cfg(unix)]
-    type LibcSigNum = std::ffi::c_int;
+    pub(super) type LibcSigNum = std::ffi::c_int;
     #[cfg(unix)]
-    const SIGINT: LibcSigNum = 2;
+    pub(super) const SIGINT: LibcSigNum = 2;
     #[cfg(unix)]
     extern "C" {
         /// C standard `signal(2)`: `sighandler_t signal(int, sighandler_t)`

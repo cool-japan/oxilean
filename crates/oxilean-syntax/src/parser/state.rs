@@ -167,6 +167,10 @@ pub const STACK_BACK_PANIC: &str =
 /// parser of the toolchain environment, Pratt loop and longest match included), over six shapes
 /// of nesting: at most 5,956 bytes per level in a debug build and 3,597 in a release build, so
 /// 160 levels use under half of a 2 MiB stack in either; see decision (a) of [`crate::engine`].
+/// The counter is shared with the native depth guard ([`crate::native::guard`]); for native
+/// levels the rule is that 160 levels of the deepest native recursion stay inside a 2 MiB stack
+/// in a debug build (decision N3.5 as amended at the merge of `verso_quot`: its `role` level, the
+/// costliest measured, uses at most 8,566 bytes, 160 of them 65 % of 2 MiB).
 pub const DEFAULT_MAX_DEPTH: usize = 160;
 
 /// A run of the engine that left what Lean does (decisions (a) and (b) of [`crate::engine`]).
@@ -178,14 +182,35 @@ pub enum EngineGap {
     NotImplemented(Name),
     /// The nesting of category parsers reached [`ParserState::max_depth`].
     DepthLimit(usize),
+    /// A native ported in part ([`crate::native::registry::NativeFunc::Partial`]) reached one of
+    /// the Lean sub-functions it does not have yet: the native's name and the sub-function's
+    /// Lean name (`Lean.Doc.Parser.codeFn`, …). Counted under the native's name
+    /// ([`EngineGap::name`]), the part apart ([`EngineGap::part`]).
+    NotImplementedPart {
+        /// The native (its constant's name).
+        native: Name,
+        /// The Lean sub-function not ported yet.
+        part: Name,
+    },
 }
 
 impl EngineGap {
-    /// The name gates count by: the primitive's name, or `depth limit`.
+    /// The name gates count by: the primitive's name, the native's name for a part of it, or
+    /// `depth limit`.
     pub fn name(&self) -> String {
         match self {
             EngineGap::NotImplemented(name) => name.to_string(),
+            EngineGap::NotImplementedPart { native, .. } => native.to_string(),
             EngineGap::DepthLimit(_) => "depth limit".to_owned(),
+        }
+    }
+
+    /// The part of a native ported in part ([`EngineGap::NotImplementedPart`]); `None` for every
+    /// other gap.
+    pub fn part(&self) -> Option<String> {
+        match self {
+            EngineGap::NotImplementedPart { part, .. } => Some(part.to_string()),
+            EngineGap::NotImplemented(_) | EngineGap::DepthLimit(_) => None,
         }
     }
 }
@@ -217,6 +242,9 @@ impl ParserState {
     pub fn mark_gap(&mut self, gap: EngineGap) {
         let text = match &gap {
             EngineGap::NotImplemented(name) => format!("not implemented: {name}"),
+            EngineGap::NotImplementedPart { native, part } => {
+                format!("not implemented: {native} ({part})")
+            }
             EngineGap::DepthLimit(depth) => format!("nesting depth limit {depth} reached"),
         };
         if self.gap.is_none() {

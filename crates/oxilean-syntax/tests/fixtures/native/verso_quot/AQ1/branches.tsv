@@ -1,0 +1,235 @@
+# label	Lean file:line (src/lean/)	what it does
+ONFU-apply	Lean/DocString/Syntax.lean:61-62	onFirstUse: runs the thunk and uses its parser's function (`{ fn := fun c s => (p ()).fn c s }`), info empty; reached by every constant of the file
+AO-ok	Lean/DocString/Syntax.lean:463-469	atomOf: every character of the string matched in order, then rawFn pushes one atom with the trailing whitespace
+AO-empty-string	Lean/DocString/Syntax.lean:464-466	atomOf "": the fold has no step, chars is the identity function, an empty atom is pushed (then trailing whitespace)
+AO-mismatch-first	Lean/DocString/Syntax.lean:465,469	atomOf: the first character differs (satisfyFn error, replaced by mkErrorAt "'<s>'" at the start; both missings stay on the stack)
+AO-mismatch-later	Lean/DocString/Syntax.lean:465,469	atomOf: a later character differs: the error is at the START of the atom, not where it stopped
+AO-eoi-first	Lean/DocString/Syntax.lean:465,469	atomOf: end of input before the first character (mkEOIError replaced by the 'expected' error at the start)
+AO-eoi-later	Lean/DocString/Syntax.lean:465,469	atomOf: end of input after some characters matched
+AO-pending-error	Lean/DocString/Syntax.lean:464-469	atomOf with an error already in the state: andthenFn skips every satisfyFn, st'.hasError is true, the error is replaced by 'expected' at st.pos
+AO-multibyte	Lean/DocString/Syntax.lean:465	atomOf with a string of 2-, 3- and 4-byte characters (positions and the atom's value)
+CR-ok	Lean/DocString/Syntax.lean:476-478	charRun: a run of one or more ch, one atom with the trailing whitespace
+CR-stop-at-other	Lean/DocString/Syntax.lean:477	charRun: the run ends at another character (a second run after whitespace is not read)
+CR-err-first	Lean/DocString/Syntax.lean:478	charRun: the first character is not ch: takeWhile1Fn's error replaced by 'one or more ch' at the start
+CR-err-eoi	Lean/DocString/Syntax.lean:478	charRun: end of input (empty input or start at the end)
+CR-pending-error	Lean/DocString/Syntax.lean:477-478	charRun with an error already in the state: satisfyFn does not look at it, the run is read, the error is replaced by 'one or more ch'
+CR-multibyte	Lean/DocString/Syntax.lean:477	charRun with a multi-byte ch
+CR-long	Lean/DocString/Syntax.lean:477	charRun over a very long run
+CR-quote-char	Lean/DocString/Syntax.lean:478	charRun with ch = a quote or backslash: the message text s!"one or more '{ch}'" with that character
+BA-star	Lean/DocString/Syntax.lean:490	bulletAtom: '*' read as one atom
+BA-dash	Lean/DocString/Syntax.lean:490	bulletAtom: '-' read as one atom
+BA-plus	Lean/DocString/Syntax.lean:490	bulletAtom: '+' read as one atom
+BA-single-char	Lean/DocString/Syntax.lean:490	bulletAtom reads one character only (a second marker character is not part of the atom)
+BA-eoi	Lean/DocString/Syntax.lean:487	bulletAtom: end of input: mkEOIError (unexpected end of input, no expected list, one missing)
+BA-other	Lean/DocString/Syntax.lean:491	bulletAtom: another character: mkErrorAt "'*', '-', or '+'" at the start
+BA-pending-error	Lean/DocString/Syntax.lean:486-490	bulletAtom with an error already in the state: the character is read, rawFn returns the errored state (no atom, the old error stays)
+BA-pending-error-other	Lean/DocString/Syntax.lean:491	bulletAtom with an error already in the state and another character: the new error replaces it
+NA-ok-dot	Lean/DocString/Syntax.lean:499-501	numberAtom: digits then '.'
+NA-ok-paren	Lean/DocString/Syntax.lean:499-501	numberAtom: digits then ')'
+NA-no-digit	Lean/DocString/Syntax.lean:499,501	numberAtom: no digit at the start (takeWhile1Fn error replaced by 'a number followed by . or )')
+NA-eoi-start	Lean/DocString/Syntax.lean:499,501	numberAtom: end of input at the start
+NA-bad-sep	Lean/DocString/Syntax.lean:500-501	numberAtom: digits then another character: error at the START of the number
+NA-eoi-after-digits	Lean/DocString/Syntax.lean:500-501	numberAtom: digits then end of input
+NA-non-ascii-digit	Lean/DocString/Syntax.lean:499	numberAtom: Char.isDigit is ASCII only: other Unicode digits are not digits
+NA-long	Lean/DocString/Syntax.lean:499	numberAtom over a very long digit run
+NA-pending-error	Lean/DocString/Syntax.lean:499-501	numberAtom with an error already in the state
+NA-stops-after-sep	Lean/DocString/Syntax.lean:500	numberAtom reads digits and one separator only (1.2. reads '1.')
+DM-ok	Lean/DocString/Syntax.lean:547	descItemMarker: ':' not followed by another ':' (checked after the atom's trailing whitespace)
+DM-double-colon	Lean/DocString/Syntax.lean:547	descItemMarker: '::' or ': :' fails with unexpected ':' and atomic puts the position back to the start
+DM-not-colon	Lean/DocString/Syntax.lean:547	descItemMarker: atomOf ":" fails (another character or end of input), atomic keeps the start position
+DM-notfollowedby-eoi	Lean/DocString/Syntax.lean:547	descItemMarker: ':' then end of input: the inner satisfyFn fails, notFollowedBy succeeds
+DM-atomic-resets-pos	Lean/DocString/Syntax.lean:547	descItemMarker: atomic makes the failure position the start (stack: one missing, the atom was dropped)
+DM-pending-error	Lean/DocString/Syntax.lean:547	descItemMarker with an error already in the state
+RAW-trailing-ws	Lean/Parser/Basic.lean:593-598	rawAux with trailingWs: whitespace after the token becomes the atom's trailing, position after it
+RAW-no-trailing	Lean/Parser/Basic.lean:593-598	rawAux with trailingWs: nothing follows, an empty trailing
+RAW-ws-error	Lean/Parser/Basic.lean:597-599	rawAux: the whitespace function fails after the token: the state has the error AND the atom on its stack
+WS-eoi	Lean/Parser/Basic.lean:565	whitespace at the end of input
+WS-tab	Lean/Parser/Basic.lean:568-569	whitespace meets a tab: error 'tabs are not allowed...' (no missing pushed)
+WS-cr	Lean/Parser/Basic.lean:570-571	whitespace meets an isolated carriage return: error
+WS-space	Lean/Parser/Basic.lean:572	whitespace skips Char.isWhitespace characters (space, newline)
+WS-line-comment	Lean/Parser/Basic.lean:576	whitespace skips a -- comment to the line end
+WS-line-comment-eoi	Lean/Parser/Basic.lean:576	a -- comment up to the end of input
+WS-dash-other	Lean/Parser/Basic.lean:577	whitespace: '-' followed by another character: stops
+WS-dash-eoi	Lean/Parser/Basic.lean:575-577	whitespace: '-' at the end of input: stops
+WS-block-comment	Lean/Parser/Basic.lean:585	whitespace skips a /- ... -/ comment
+WS-doc-comment-stop	Lean/Parser/Basic.lean:584	whitespace stops at /-- or /-! (they are tokens)
+WS-slash-other	Lean/Parser/Basic.lean:586	whitespace: '/' not followed by '-': stops
+WS-other	Lean/Parser/Basic.lean:587	whitespace stops at a non-whitespace character (also non-ASCII spaces: only space, tab, CR, newline count)
+FCB-nested	Lean/Parser/Basic.lean:556	a nested /- inside a block comment
+FCB-unterminated	Lean/Parser/Basic.lean:560	unterminated block comment: error 'unterminated comment' (no missing pushed from whitespace)
+FCB-slash-dash-slash	Lean/Parser/Basic.lean:537-558	/-/ ...: a block comment that opens with '/-' followed by '/'
+TWA-no-percent	Lean/Parser/Basic.lean:1826-1831	tokenWithAntiquot: the next character is not '%': the state as it is
+TWA-percent-ok	Lean/Parser/Basic.lean:1816-1824	tokenWithAntiquot: %$x, %$_ or %$(t) directly after the token: a token_antiquot node around the atom
+TWA-percent-nested	Lean/Parser/Basic.lean:1812	the %$(t) form: antiquotNestedExpr reads a term with the quotation depth decreased
+TWA-percent-fail	Lean/Parser/Basic.lean:1816-1824	'%' but not a token antiquotation (no $, no name, whitespace before): restore to the position after the token, error cleared, atom kept
+TWA-percent-after-error	Lean/Parser/Basic.lean:1816-1818	the token function failed and the next character is '%': tokenAntiquotFn returns the error state as it is
+TWA-ws-before	Lean/Parser/Basic.lean:1210-1213,1820	% after the token's trailing whitespace: checkNoWsBefore fails, restore
+MC-empty	Lean/DocString/Syntax.lean:511-515	metadataContentsLit: no field at all (empty structInstFields node)
+MC-one-field	Lean/DocString/Syntax.lean:515	one field `x := 1`
+MC-comma-sep	Lean/DocString/Syntax.lean:515	fields separated by ', '
+MC-newline-sep	Lean/DocString/Syntax.lean:515	fields separated by a line break at the same column (sepByIndent's second separator alternative: checkColEq, checkLinebreakBefore, pushNone)
+MC-trailing-sep	Lean/DocString/Syntax.lean:515	allowTrailingSep: a trailing comma
+MC-column-stop	Lean/DocString/Syntax.lean:515	a field at a smaller column ends the list (checkColGe, position saved at the start)
+MC-percent-token	Lean/DocString/Syntax.lean:513	'%%%' is a token while the fields are read: it ends a term where '%' would be read as the operator
+MC-percent-op	Lean/DocString/Syntax.lean:513	a single '%' (the modulo operator) still works with %%% in the token table
+MC-percent-run	Lean/DocString/Syntax.lean:513	longest match of '%' runs: %%%%, %%%%%%, %% (two are not a token)
+MC-error-field	Lean/DocString/Syntax.lean:515	a field fails after consuming input: error with the position of the failure
+MC-aq-anon	Lean/DocString/Syntax.lean:514	$x: the antiquotation of kind structInstFields (anonymous = true)
+MC-aq-named	Lean/DocString/Syntax.lean:514	$x:metadataContents: the named form
+MC-aq-other-name	Lean/DocString/Syntax.lean:514	$x:other: a different name (the antiquotation fails or the fields parser takes over)
+MC-aq-nested	Lean/DocString/Syntax.lean:514	$(t) form
+MC-aq-underscore	Lean/DocString/Syntax.lean:514	$_ form
+MC-aq-escaped	Lean/DocString/Syntax.lean:514	$$x: escaped antiquotation
+MC-aq-longer-wins	Lean/DocString/Syntax.lean:514	withAntiquotFn default behaviour (takeLongest): the antiquotation parses, the fields parser makes more progress ($x := 1) and its result is taken
+MC-aq-same-progress	Lean/DocString/Syntax.lean:514	withAntiquotFn: both parse the same extent ($x alone is also a field): the antiquotation's result is kept
+MC-aq-q-fails	Lean/DocString/Syntax.lean:514	withAntiquotFn: the antiquotation parses and the fields parser fails: the antiquotation's result is returned
+MC-aq-fails	Lean/DocString/Syntax.lean:514	withAntiquotFn: '$' but the antiquotation parser fails: the fields parser is tried
+MC-aq-in-field	Lean/DocString/Syntax.lean:515	an antiquotation inside a field (as value or name) is not the whole-contents antiquotation
+MC-ws-before	Lean/DocString/Syntax.lean:515	whitespace or comments before the first field (before is part of the start)
+MC-start-offset	Lean/DocString/Syntax.lean:515	start not 0 (column of the saved position)
+MC-term-nested	Lean/DocString/Syntax.lean:515	a field whose value is a nested term (calls the term category)
+MC-long	Lean/DocString/Syntax.lean:515	a very long field list
+MC-deep	Lean/DocString/Syntax.lean:515	a deeply nested value
+MC-pending-error	Lean/DocString/Syntax.lean:511-515	an error already in the state
+MC-ctx	Lean/DocString/Syntax.lean:513	quotation depth, precedence, forbidden token, saved position set by the caller
+MC-token-cache	Lean/DocString/Syntax.lean:513	a token read before at the start position stays in the token cache (only parserCache is reset)
+MDL-open-fail	Lean/DocString/Syntax.lean:606-607	the opening delimiter fails: its state is returned
+MDL-contents-fail	Lean/DocString/Syntax.lean:610-611	the contents parser fails: its state is returned (opener stays on the stack)
+MDL-close-fail	Lean/DocString/Syntax.lean:614-615	the closing delimiter fails: its state is returned
+MDL-equal-lengths	Lean/DocString/Syntax.lean:617-619	both delimiters are nodes with one atom and the same length: success
+MDL-unequal-lengths	Lean/DocString/Syntax.lean:619-621	different lengths: error at the closer's start, message with the OPENER's length twice
+MDL-closer-longer	Lean/DocString/Syntax.lean:619-621	the closer is longer than the opener
+MDL-closer-shorter	Lean/DocString/Syntax.lean:619-621	the closer is shorter than the opener
+MDL-opener-not-run	Lean/DocString/Syntax.lean:617,622	the opener is not a node with a single atom (antiquotation): no comparison, success
+MDL-closer-not-run	Lean/DocString/Syntax.lean:617,622	the closer is not a node with a single atom: no comparison, success
+MDL-raw-atom-delims	Lean/DocString/Syntax.lean:595-597,622	the delimiter parser leaves a bare atom (no node): runLength is none for both, success with any lengths
+MDL-token-antiquot-delim	Lean/DocString/Syntax.lean:595-597,622	the delimiter's atom is wrapped by a token_antiquot node (%$x): not a run, no comparison
+MDL-multibyte-ch	Lean/DocString/Syntax.lean:620	ch a multi-byte character: val.length counts characters, the message repeats the character
+MDL-long-run	Lean/DocString/Syntax.lean:619	very long delimiters
+RL-atom	Lean/DocString/Syntax.lean:596	runLength of a node with exactly one atom child: its length in characters
+RL-other	Lean/DocString/Syntax.lean:597	runLength of anything else: none
+MDL-pending-error	Lean/DocString/Syntax.lean:606-607	an error already in the state before the opener
+IC-ok	Lean/DocString/Syntax.lean:629-630	inlineCode: delimiter, a versoCode antiquotation as contents, delimiter of the same length
+IC-longer-delims	Lean/DocString/Syntax.lean:629-630	longer delimiters (two or more backticks)
+IC-aq-whole	Lean/DocString/Syntax.lean:629	$x:code: the antiquotation of the whole inline code node (nodeWithAntiquot with anonymous false)
+IC-aq-whole-no-name	Lean/DocString/Syntax.lean:629	$x without :code (not allowed: anonymous is false) fails
+IC-content-not-antiquot	Lean/DocString/Syntax.lean:630	contents that are not an antiquotation (versoCode only has the antiquotation): error
+IC-open-fail	Lean/DocString/Syntax.lean:630	no backtick at the start
+IC-mismatch	Lean/DocString/Syntax.lean:630	delimiters of different length: the mismatch message
+IC-close-missing	Lean/DocString/Syntax.lean:630	no closing delimiter
+IC-aq-delims	Lean/DocString/Syntax.lean:630	delimiters written as antiquotations $d:codeDelimiter
+IC-ws	Lean/DocString/Syntax.lean:630	whitespace and comments between the parts (trailing whitespace of the delimiter atoms)
+IC-pending-error	Lean/DocString/Syntax.lean:628-630	an error already in the state
+D-versoText-aq	Lean/DocString/Syntax.lean:66	versoText: onFirstUse (mkAntiquot "versoText" decl_name%): only the antiquotation forms ($x, $x:versoText, $(x), $_, $$x) parse; anything else fails
+D-versoText-aq-other	Lean/DocString/Syntax.lean:66	versoText: another antiquotation name, no antiquotation, end of input
+D-versoRef-aq	Lean/DocString/Syntax.lean:70	versoRef: onFirstUse (mkAntiquot "versoRef" decl_name%): only the antiquotation forms ($x, $x:versoRef, $(x), $_, $$x) parse; anything else fails
+D-versoRef-aq-other	Lean/DocString/Syntax.lean:70	versoRef: another antiquotation name, no antiquotation, end of input
+D-versoLinkUrl-aq	Lean/DocString/Syntax.lean:74	versoLinkUrl: onFirstUse (mkAntiquot "versoLinkUrl" decl_name%): only the antiquotation forms ($x, $x:versoLinkUrl, $(x), $_, $$x) parse; anything else fails
+D-versoLinkUrl-aq-other	Lean/DocString/Syntax.lean:74	versoLinkUrl: another antiquotation name, no antiquotation, end of input
+D-versoLinkRefUrl-aq	Lean/DocString/Syntax.lean:78	versoLinkRefUrl: onFirstUse (mkAntiquot "versoLinkRefUrl" decl_name%): only the antiquotation forms ($x, $x:versoLinkRefUrl, $(x), $_, $$x) parse; anything else fails
+D-versoLinkRefUrl-aq-other	Lean/DocString/Syntax.lean:78	versoLinkRefUrl: another antiquotation name, no antiquotation, end of input
+D-versoImageAlt-aq	Lean/DocString/Syntax.lean:82	versoImageAlt: onFirstUse (mkAntiquot "versoImageAlt" decl_name%): only the antiquotation forms ($x, $x:versoImageAlt, $(x), $_, $$x) parse; anything else fails
+D-versoImageAlt-aq-other	Lean/DocString/Syntax.lean:82	versoImageAlt: another antiquotation name, no antiquotation, end of input
+D-versoCode-aq	Lean/DocString/Syntax.lean:86	versoCode: onFirstUse (mkAntiquot "versoCode" decl_name%): only the antiquotation forms ($x, $x:versoCode, $(x), $_, $$x) parse; anything else fails
+D-versoCode-aq-other	Lean/DocString/Syntax.lean:86	versoCode: another antiquotation name, no antiquotation, end of input
+D-versoCodeLine-aq	Lean/DocString/Syntax.lean:90	versoCodeLine: onFirstUse (mkAntiquot "versoCodeLine" decl_name%): only the antiquotation forms ($x, $x:versoCodeLine, $(x), $_, $$x) parse; anything else fails
+D-versoCodeLine-aq-other	Lean/DocString/Syntax.lean:90	versoCodeLine: another antiquotation name, no antiquotation, end of input
+D-versoCodeBlock-aq	Lean/DocString/Syntax.lean:94	versoCodeBlock: onFirstUse (mkAntiquot "versoCodeBlock" decl_name%): only the antiquotation forms ($x, $x:versoCodeBlock, $(x), $_, $$x) parse; anything else fails
+D-versoCodeBlock-aq-other	Lean/DocString/Syntax.lean:94	versoCodeBlock: another antiquotation name, no antiquotation, end of input
+D-ArgVal-str-ok	Lean/DocString/Syntax.lean:380	ArgVal.str: nodeWithAntiquot "ArgVal.str" (anonymous false): the plain form parses
+D-ArgVal-str-aq	Lean/DocString/Syntax.lean:380	ArgVal.str: the antiquotation $x:ArgVal.str (also $(x):, $_:, $$x:)
+D-ArgVal-str-fail	Lean/DocString/Syntax.lean:380	ArgVal.str: failures (wrong start, end of input, $x without the name, another name)
+D-ArgVal-ident-ok	Lean/DocString/Syntax.lean:383	ArgVal.ident: nodeWithAntiquot "ArgVal.ident" (anonymous false): the plain form parses
+D-ArgVal-ident-aq	Lean/DocString/Syntax.lean:383	ArgVal.ident: the antiquotation $x:ArgVal.ident (also $(x):, $_:, $$x:)
+D-ArgVal-ident-fail	Lean/DocString/Syntax.lean:383	ArgVal.ident: failures (wrong start, end of input, $x without the name, another name)
+D-ArgVal-num-ok	Lean/DocString/Syntax.lean:386	ArgVal.num: nodeWithAntiquot "ArgVal.num" (anonymous false): the plain form parses
+D-ArgVal-num-aq	Lean/DocString/Syntax.lean:386	ArgVal.num: the antiquotation $x:ArgVal.num (also $(x):, $_:, $$x:)
+D-ArgVal-num-fail	Lean/DocString/Syntax.lean:386	ArgVal.num: failures (wrong start, end of input, $x without the name, another name)
+D-Arg-anon-ok	Lean/DocString/Syntax.lean:404	Arg.anon: nodeWithAntiquot "anon" (anonymous false): the plain form parses
+D-Arg-anon-aq	Lean/DocString/Syntax.lean:404	Arg.anon: the antiquotation $x:anon (also $(x):, $_:, $$x:)
+D-Arg-anon-fail	Lean/DocString/Syntax.lean:404	Arg.anon: failures (wrong start, end of input, $x without the name, another name)
+D-Arg-named-ok	Lean/DocString/Syntax.lean:408	Arg.named: nodeWithAntiquot "named" (anonymous false): the plain form parses
+D-Arg-named-aq	Lean/DocString/Syntax.lean:408	Arg.named: the antiquotation $x:named (also $(x):, $_:, $$x:)
+D-Arg-named-fail	Lean/DocString/Syntax.lean:408	Arg.named: failures (wrong start, end of input, $x without the name, another name)
+D-Arg-named_no_paren-ok	Lean/DocString/Syntax.lean:412	Arg.named_no_paren: nodeWithAntiquot "named_no_paren" (anonymous false): the plain form parses
+D-Arg-named_no_paren-aq	Lean/DocString/Syntax.lean:412	Arg.named_no_paren: the antiquotation $x:named_no_paren (also $(x):, $_:, $$x:)
+D-Arg-named_no_paren-fail	Lean/DocString/Syntax.lean:412	Arg.named_no_paren: failures (wrong start, end of input, $x without the name, another name)
+D-Arg-flag_on-ok	Lean/DocString/Syntax.lean:417	Arg.flag_on: nodeWithAntiquot "flag_on" (anonymous false): the plain form parses
+D-Arg-flag_on-aq	Lean/DocString/Syntax.lean:417	Arg.flag_on: the antiquotation $x:flag_on (also $(x):, $_:, $$x:)
+D-Arg-flag_on-fail	Lean/DocString/Syntax.lean:417	Arg.flag_on: failures (wrong start, end of input, $x without the name, another name)
+D-Arg-flag_off-ok	Lean/DocString/Syntax.lean:422	Arg.flag_off: nodeWithAntiquot "flag_off" (anonymous false): the plain form parses
+D-Arg-flag_off-aq	Lean/DocString/Syntax.lean:422	Arg.flag_off: the antiquotation $x:flag_off (also $(x):, $_:, $$x:)
+D-Arg-flag_off-fail	Lean/DocString/Syntax.lean:422	Arg.flag_off: failures (wrong start, end of input, $x without the name, another name)
+D-LinkTarget-url-ok	Lean/DocString/Syntax.lean:441	LinkTarget.url: nodeWithAntiquot "url" (anonymous false): the plain form parses
+D-LinkTarget-url-aq	Lean/DocString/Syntax.lean:441	LinkTarget.url: the antiquotation $x:url (also $(x):, $_:, $$x:)
+D-LinkTarget-url-fail	Lean/DocString/Syntax.lean:441	LinkTarget.url: failures (wrong start, end of input, $x without the name, another name)
+D-LinkTarget-ref-ok	Lean/DocString/Syntax.lean:446	LinkTarget.ref: nodeWithAntiquot "ref" (anonymous false): the plain form parses
+D-LinkTarget-ref-aq	Lean/DocString/Syntax.lean:446	LinkTarget.ref: the antiquotation $x:ref (also $(x):, $_:, $$x:)
+D-LinkTarget-ref-fail	Lean/DocString/Syntax.lean:446	LinkTarget.ref: failures (wrong start, end of input, $x without the name, another name)
+D-headerMarker-ok	Lean/DocString/Syntax.lean:521	headerMarker: nodeWithAntiquot "headerMarker" (anonymous false): the plain form parses
+D-headerMarker-aq	Lean/DocString/Syntax.lean:521	headerMarker: the antiquotation $x:headerMarker (also $(x):, $_:, $$x:)
+D-headerMarker-fail	Lean/DocString/Syntax.lean:521	headerMarker: failures (wrong start, end of input, $x without the name, another name)
+D-listMarker-ok	Lean/DocString/Syntax.lean:529	listMarker: nodeWithAntiquot "listMarker" (anonymous false): the plain form parses
+D-listMarker-aq	Lean/DocString/Syntax.lean:529	listMarker: the antiquotation $x:listMarker (also $(x):, $_:, $$x:)
+D-listMarker-fail	Lean/DocString/Syntax.lean:529	listMarker: failures (wrong start, end of input, $x without the name, another name)
+D-emphDelimiter-ok	Lean/DocString/Syntax.lean:551	emphDelimiter: nodeWithAntiquot "emphDelimiter" (anonymous false): the plain form parses
+D-emphDelimiter-aq	Lean/DocString/Syntax.lean:551	emphDelimiter: the antiquotation $x:emphDelimiter (also $(x):, $_:, $$x:)
+D-emphDelimiter-fail	Lean/DocString/Syntax.lean:551	emphDelimiter: failures (wrong start, end of input, $x without the name, another name)
+D-boldDelimiter-ok	Lean/DocString/Syntax.lean:556	boldDelimiter: nodeWithAntiquot "boldDelimiter" (anonymous false): the plain form parses
+D-boldDelimiter-aq	Lean/DocString/Syntax.lean:556	boldDelimiter: the antiquotation $x:boldDelimiter (also $(x):, $_:, $$x:)
+D-boldDelimiter-fail	Lean/DocString/Syntax.lean:556	boldDelimiter: failures (wrong start, end of input, $x without the name, another name)
+D-codeDelimiter-ok	Lean/DocString/Syntax.lean:564	codeDelimiter: nodeWithAntiquot "codeDelimiter" (anonymous false): the plain form parses
+D-codeDelimiter-aq	Lean/DocString/Syntax.lean:564	codeDelimiter: the antiquotation $x:codeDelimiter (also $(x):, $_:, $$x:)
+D-codeDelimiter-fail	Lean/DocString/Syntax.lean:564	codeDelimiter: failures (wrong start, end of input, $x without the name, another name)
+D-codeBlockFence-ok	Lean/DocString/Syntax.lean:571	codeBlockFence: nodeWithAntiquot "codeBlockFence" (anonymous false): the plain form parses
+D-codeBlockFence-aq	Lean/DocString/Syntax.lean:571	codeBlockFence: the antiquotation $x:codeBlockFence (also $(x):, $_:, $$x:)
+D-codeBlockFence-fail	Lean/DocString/Syntax.lean:571	codeBlockFence: failures (wrong start, end of input, $x without the name, another name)
+D-inlineMathMarker-ok	Lean/DocString/Syntax.lean:579	inlineMathMarker: nodeWithAntiquot "inlineMathMarker" (anonymous false): the plain form parses
+D-inlineMathMarker-aq	Lean/DocString/Syntax.lean:579	inlineMathMarker: the antiquotation $x:inlineMathMarker (also $(x):, $_:, $$x:)
+D-inlineMathMarker-fail	Lean/DocString/Syntax.lean:579	inlineMathMarker: failures (wrong start, end of input, $x without the name, another name)
+D-displayMathMarker-ok	Lean/DocString/Syntax.lean:584	displayMathMarker: nodeWithAntiquot "displayMathMarker" (anonymous false): the plain form parses
+D-displayMathMarker-aq	Lean/DocString/Syntax.lean:584	displayMathMarker: the antiquotation $x:displayMathMarker (also $(x):, $_:, $$x:)
+D-displayMathMarker-fail	Lean/DocString/Syntax.lean:584	displayMathMarker: failures (wrong start, end of input, $x without the name, another name)
+D-directiveDelimiter-ok	Lean/DocString/Syntax.lean:589	directiveDelimiter: nodeWithAntiquot "directiveDelimiter" (anonymous false): the plain form parses
+D-directiveDelimiter-aq	Lean/DocString/Syntax.lean:589	directiveDelimiter: the antiquotation $x:directiveDelimiter (also $(x):, $_:, $$x:)
+D-directiveDelimiter-fail	Lean/DocString/Syntax.lean:589	directiveDelimiter: failures (wrong start, end of input, $x without the name, another name)
+D-argVal-aq	Lean/DocString/Syntax.lean:395	argVal: its own pseudo-kind antiquotation ($x, $x:argVal) in front of the alternatives
+D-argVal-fail	Lean/DocString/Syntax.lean:395	argVal: failures and merged 'expected' lists
+D-arg-aq	Lean/DocString/Syntax.lean:431	arg: its own pseudo-kind antiquotation ($x, $x:arg) in front of the alternatives
+D-arg-fail	Lean/DocString/Syntax.lean:431	arg: failures and merged 'expected' lists
+D-linkTarget-aq	Lean/DocString/Syntax.lean:455	linkTarget: its own pseudo-kind antiquotation ($x, $x:linkTarget) in front of the alternatives
+D-linkTarget-fail	Lean/DocString/Syntax.lean:455	linkTarget: failures and merged 'expected' lists
+D-unorderedListMarker-ok	Lean/DocString/Syntax.lean:534	unorderedListMarker: nodeWithAntiquot "listMarker" ``listMarker over one marker parser
+D-unorderedListMarker-aq	Lean/DocString/Syntax.lean:534	unorderedListMarker: $x:listMarker
+D-unorderedListMarker-fail	Lean/DocString/Syntax.lean:534	unorderedListMarker: the other marker kind or no marker
+D-orderedListMarker-ok	Lean/DocString/Syntax.lean:539	orderedListMarker: nodeWithAntiquot "listMarker" ``listMarker over one marker parser
+D-orderedListMarker-aq	Lean/DocString/Syntax.lean:539	orderedListMarker: $x:listMarker
+D-orderedListMarker-fail	Lean/DocString/Syntax.lean:539	orderedListMarker: the other marker kind or no marker
+D-arg-named	Lean/DocString/Syntax.lean:432-434	arg: the parenthesized named argument alternative
+D-arg-flag-on	Lean/DocString/Syntax.lean:433	arg: +flag alternative
+D-arg-flag-off	Lean/DocString/Syntax.lean:433	arg: -flag alternative
+D-arg-named-no-paren	Lean/DocString/Syntax.lean:434	arg: atomic named_no_paren alternative (backtracks to anon when it fails)
+D-arg-anon	Lean/DocString/Syntax.lean:434	arg: the anonymous argument alternative
+D-arg-named-fail-after-consume	Lean/DocString/Syntax.lean:432-434	arg: '(' read then failure: no backtracking into the other alternatives
+D-arg-flag-fail-after-consume	Lean/DocString/Syntax.lean:433	arg: '+' or '-' read then no identifier: failure, no fallback
+D-arg-nnp-backtrack	Lean/DocString/Syntax.lean:434	arg: `x :=` without value: named_no_paren fails after consuming, atomic resets, anon reads x
+D-argval-str	Lean/DocString/Syntax.lean:395-397	argVal: a string literal
+D-argval-ident	Lean/DocString/Syntax.lean:395-397	argVal: an identifier
+D-argval-num	Lean/DocString/Syntax.lean:395-397	argVal: a number literal
+D-argval-fail	Lean/DocString/Syntax.lean:395-397	argVal: none of the three: the merged expected list
+D-linktarget-url	Lean/DocString/Syntax.lean:455-458	linkTarget: the parenthesized URL alternative
+D-linktarget-ref	Lean/DocString/Syntax.lean:455-458	linkTarget: the bracketed reference alternative
+D-url-parts	Lean/DocString/Syntax.lean:441-442	url: '(' versoLinkUrl ')' (only an antiquotation parses as the URL)
+D-ref-parts	Lean/DocString/Syntax.lean:446-447	ref: '[' versoRef ']'
+D-listmarker-bullet	Lean/DocString/Syntax.lean:529-530	listMarker: atomic bulletAtom first
+D-listmarker-number	Lean/DocString/Syntax.lean:529-530	listMarker: numberAtom second, after the bullet failed at the start
+D-listmarker-both-fail	Lean/DocString/Syntax.lean:529-530	listMarker: both alternatives fail: merged errors
+D-math-aq-vs-atom	Lean/DocString/Syntax.lean:579-580,584-585	inlineMathMarker/displayMathMarker: '$' starts both the antiquotation and the marker: the antiquotation is tried first and the marker is the fallback
+D-charrun-in-node	Lean/DocString/Syntax.lean:521-522	a node over charRun: the atom, and the token_antiquot inside the node
+X-crlf-normalized	Lean/Parser/Basic.lean:565-571	CRLF in the input reaches the parsers as LF (mkInputContext normalizes), an isolated CR stays and is a whitespace error
+X-end-moved	Lean/Parser/Basic.lean:518-522	the input context's end position is before the end of the text: atEnd stops there while the reads of Char beyond it do not
+X-start-past-end	Lean/Parser/Basic.lean:518-522	the start position is past the end of the input
+CTX-prec-antiquot	Lean/Parser/Basic.lean:1861-1872	mkAntiquot's leadingNode kind maxPrec: the antiquotation needs c.prec <= maxPrec (1024); at 1025 it fails with the precedence message
+CTX-forbid-token	Lean/Parser/Basic.lean:947	a forbidden token (forbid=): symbols compared by token functions fail with 'forbidden token'; raw atoms (rawFn) are not affected
+CTX-saved-pos	Lean/Parser/Basic.lean:1210	savedPos? set by the caller: no effect on these parsers except where a column check reads it
+X-seq	Lean/DocString/Syntax.lean:463-501	natives in andthen / orelse / many: the failure position of a native is its start, so orelse falls through; stacks accumulate

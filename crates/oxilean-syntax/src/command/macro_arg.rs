@@ -79,14 +79,21 @@ fn is_interpolated_str_term(stx: &Syntax) -> bool {
 }
 
 /// `elabParserName?` (`Lean/Elab/Syntax.lean`, line 90), the part that decides between a
-/// resolution, none and an error: `ambiguous parser` for two or more resolutions. (Its module
-/// system checks, `must be imported publicly` and `must be marked or imported as meta`, are not
-/// ported, as in task 4.1's `toParserDescr`.)
+/// resolution, none and an error: `ambiguous parser` for two or more resolutions, and the
+/// module system's check of a category, `must be imported publicly`
+/// ([`super::env::check_category_public`]). (The check `must be marked or imported as meta` of
+/// a parser, `getIRPhases`, is not ported: the IR phases of the toolchain's constants are not
+/// shipped.)
 fn elab_parser_name(env: &dyn CommandEnv, id: &Syntax) -> HandlerResult<Option<ParserResolution>> {
     let mut found = env.resolve_parser_name(id);
     match found.len() {
         0 => Ok(None),
-        1 => Ok(found.pop()),
+        1 => {
+            if let Some(ParserResolution::Category(cat)) = found.first() {
+                super::env::check_category_public(env, cat)?;
+            }
+            Ok(found.pop())
+        }
         _ => elab_error(format!("ambiguous parser {}", id.get_id())),
     }
 }

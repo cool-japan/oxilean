@@ -59,7 +59,7 @@ pub fn parser_of_stack_fn(offset: usize) -> ParserFn {
             );
             return;
         }
-        let at = if active(EngineFault::ParserOfStackWrongPosition) {
+        let at = if active(&EngineFault::ParserOfStackWrongPosition) {
             // Planted fault: the element one below the named one (`missing` when there is none,
             // as `get!` answers for an index out of range).
             (size - offset - 1).checked_sub(1)
@@ -161,7 +161,7 @@ pub fn parser_of_stack(offset: usize, prec: Prec) -> ParserFn {
         parser_of_stack_fn(offset),
     );
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
-        if active(EngineFault::ParserOfStackGap) {
+        if active(&EngineFault::ParserOfStackGap) {
             gap(c, s);
         } else {
             f(c, s);

@@ -9,22 +9,18 @@
 //!   its tokens in Lean's `collectTokens []` order, its kinds).
 //! * [`table_delta`]: the tokens and `category:decl` entries a registration adds to an
 //!   environment (what the next command's `tok_add` / `akind_add` show).
-//! * [`insert_registration`]: how a registration enters [`OrderedState`] (tier
-//!   [`EntryTier::InFile`]) and, for a scoped one, the [`ScopedIndex`] (`addScopedEntry`: the
-//!   entry is stored for its namespace and is in force at once if the namespace is active).
-//! * [`LocalEntries`]: **the hook for removing `local` entries.** Every local registration is
-//!   recorded with the scope depth it was made at; at `end` of that scope the entries returned
-//!   by [`LocalEntries::end_scope`] are to be removed from the state ([`OrderedState::remove`]).
-//!   Calling it from the `end` command is task 5.1.
+//! * [`insert_registration`]: how a registration enters the parser extension's state stack
+//!   ([`ParserStateStack`], tier [`EntryTier::InFile`]): `addCore` by its attribute kind, so a
+//!   global entry enters every scope's state, a scoped one the scoped index (and the states
+//!   where its namespace is active), and a `local` one the innermost scope's state, which the
+//!   `end` of that scope pops (`addLocalEntry`; this replaced the earlier hook `LocalEntries`).
 
 use super::outcome::{
     not_implemented, AttrKind, CategoryRegistration, HandlerResult, ParserRegistration,
 };
 use super::pdef::ConstInfo;
-use crate::env::{
-    ActiveParser, CategoryDecl, Declarations, EntryKey, EntryScope, EntrySpec, EntryTier,
-    OrderedState, Placed, ScopedIndex, ScopedItem, StateError,
-};
+use crate::env::stack::{ParserStateStack, StackError, StackReport};
+use crate::env::{CategoryDecl, Declarations, EntrySpec, EntryTier};
 use crate::grammar::{CompileError, GrammarCompiler};
 use crate::name::Name;
 use crate::parser::{
@@ -167,6 +163,17 @@ pub trait CommandEnv {
         None
     }
 
+    /// Whether the declaration of the category `cat` is hidden by the module system where the
+    /// command is elaborated: `isExporting` holds (a non-local `syntax` of a `module` file,
+    /// `Lean/Elab/Syntax.lean`, line 432) and `cat.declName` is a constant only without exporting
+    /// (`!(← hasConst cat.declName) && (← withoutExporting <| hasConst cat.declName)`, lines
+    /// 94 and 434), so that Lean answers "unknown category `cat`, must be imported publicly".
+    /// `false` when exporting is off or the environment does not know.
+    fn category_needs_public_import(&self, cat: &Name) -> bool {
+        let _ = cat;
+        false
+    }
+
     /// The planted fault of the handlers (fault tests only).
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<super::CommandFault> {
@@ -193,6 +200,9 @@ pub struct ModuleContextEnv<'a> {
     pub consts: Option<&'a ConstInfoFn<'a>>,
     /// Whether the scope has section variables ([`CommandEnv::section_variables`]).
     pub section_vars: Option<bool>,
+    /// `env.contains` with exporting on (`Environment.isExporting`: the public part of the
+    /// environment), when the command is elaborated with exporting on; `None`: exporting off.
+    pub exporting: Option<&'a dyn Fn(&Name) -> bool>,
     /// The planted fault.
     #[cfg(feature = "instrument-faults")]
     fault: Option<super::CommandFault>,
@@ -213,9 +223,41 @@ impl<'a> ModuleContextEnv<'a> {
             declarations: None,
             consts: None,
             section_vars: None,
+            exporting: None,
             #[cfg(feature = "instrument-faults")]
             fault: None,
         }
+    }
+
+    /// The environment of a command elaborated with exporting on (`withExporting`), where
+    /// `public_contains` is `env.contains` of the public part. The parser context's environment
+    /// is the caller's: it must already resolve names in the public part.
+    ///
+    /// ```
+    /// use oxilean_syntax::command::env::check_category_public;
+    /// use oxilean_syntax::command::ModuleContextEnv;
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::name::Name;
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let text = "module\nimport Lean.Data.Json.Elab\n";
+    /// let out = frontend.parse_file(text, &FileConfig::plain("A.lean"));
+    /// let context = out.header.after.module_context();
+    /// // `Lean.Data.Json.Elab` is imported without `public`: its category `json` is a
+    /// // constant of the private part only.
+    /// let contains = |n: &Name| n.to_string() == "Lean.Parser.Category.json";
+    /// let public_contains = |_: &Name| false;
+    /// let env = ModuleContextEnv::new(&context, Name::mk_simple("A"), &contains);
+    /// let json = Name::mk_simple("json");
+    /// assert!(check_category_public(&env, &json).is_ok()); // exporting off
+    /// let env = env.with_exporting(&public_contains);
+    /// assert!(check_category_public(&env, &json).is_err());
+    /// ```
+    pub fn with_exporting(
+        mut self,
+        public_contains: &'a dyn Fn(&Name) -> bool,
+    ) -> ModuleContextEnv<'a> {
+        self.exporting = Some(public_contains);
+        self
     }
 
     /// The environment that knows whether the scope has section variables.
@@ -311,10 +353,50 @@ impl CommandEnv for ModuleContextEnv<'_> {
         self.section_vars
     }
 
+    fn category_needs_public_import(&self, cat: &Name) -> bool {
+        let Some(public_contains) = self.exporting else {
+            return false;
+        };
+        self.category(cat)
+            .is_some_and(|c| !public_contains(&c.decl_name) && (self.contains)(&c.decl_name))
+    }
+
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<super::CommandFault> {
         self.fault
     }
+}
+
+/// The check of `elabSyntax` and `elabParserName?` on a category under exporting
+/// (`Lean/Elab/Syntax.lean`, lines 93-95 and 433-436): "unknown category `cat`, must be
+/// imported publicly" when [`CommandEnv::category_needs_public_import`] holds.
+///
+/// ```
+/// use oxilean_syntax::command::env::check_category_public;
+/// use oxilean_syntax::command::ModuleContextEnv;
+/// use oxilean_syntax::frontend::{FileConfig, Frontend};
+/// use oxilean_syntax::name::Name;
+/// let frontend = Frontend::toolchain().expect("shipped data");
+/// let text = "module\nimport Lean.Data.Json.Elab\n";
+/// let out = frontend.parse_file(text, &FileConfig::plain("A.lean"));
+/// let context = out.header.after.module_context();
+/// // `Lean.Data.Json.Elab` is imported without `public`: its category `json` is a
+/// // constant of the private part only.
+/// let contains = |n: &Name| n.to_string() == "Lean.Parser.Category.json";
+/// let public_contains = |_: &Name| false;
+/// let env = ModuleContextEnv::new(&context, Name::mk_simple("A"), &contains);
+/// let json = Name::mk_simple("json");
+/// assert!(check_category_public(&env, &json).is_ok()); // exporting off
+/// let env = env.with_exporting(&public_contains);
+/// assert!(check_category_public(&env, &json).is_err());
+/// ```
+pub fn check_category_public(env: &dyn CommandEnv, cat: &Name) -> HandlerResult<()> {
+    if env.category_needs_public_import(cat) {
+        return super::outcome::elab_error(format!(
+            "unknown category `{cat}`, must be imported publicly"
+        ));
+    }
+    Ok(())
 }
 
 /// The alias information a parser environment holds.
@@ -426,134 +508,56 @@ pub fn entry_spec(
 pub struct InFilePlace {
     /// The number of the command.
     pub step: u32,
-    /// The place among the command's registrations.
+    /// The number of the scope operation within the command that adds the entry (activations
+    /// and registrations counted together, in the order they happen; 0 when the caller does
+    /// not count them).
+    pub activation: u32,
+    /// The place among the file's registrations.
     pub index: u32,
     /// The position of the file in the module order (after every imported module).
     pub file_module: u32,
 }
 
-/// **Enters a registration into the state** (`ParserAttribute.add` → `parserExtension.add entry
-/// attrKind`):
+/// **Enters a registration into the state stack** (`ParserAttribute.add` →
+/// `parserExtension.add entry attrKind` → `ScopedEnvExtension.addCore`,
+/// `Lean/ScopedEnvExtension.lean:289-293`) at [`EntryTier::InFile`] `{ step, activation,
+/// module: 0, index }`:
 ///
-/// * global and local: inserted at [`EntryTier::InFile`] `{ step, activation: 0, module: 0,
-///   index }`; a local one is recorded in `locals` at `depth` (the hook of task 5.1);
-/// * scoped in `ns`: added to the [`ScopedIndex`] at the end of `ns`'s list, and inserted at the
-///   same tier when `ns` is active in `state`.
+/// * global: into every scope's state ([`ParserStateStack::add_entry`]);
+/// * scoped in `ns`: at the end of `ns`'s list in the scoped index (place `(file_module,
+///   index)`), and into the states where `ns` is active ([`ParserStateStack::add_scoped_entry`]);
+/// * local: into the innermost scope's state, and below it across levels whose
+///   `delimitsLocal` is off ([`ParserStateStack::add_local_entry`]); popped with the scope.
 ///
 /// `build` compiles the parser the state files (the engine's parser of the description).
-#[allow(clippy::too_many_arguments)]
 pub fn insert_registration(
-    state: &mut OrderedState,
-    scoped: &mut ScopedIndex,
-    locals: &mut LocalEntries,
-    depth: usize,
+    stack: &mut ParserStateStack,
     spec: EntrySpec,
     place: InFilePlace,
     build: &dyn Fn(&EntrySpec) -> Result<Parser, ParserConstError>,
-) -> Result<(), InsertError> {
+) -> Result<StackReport, StackError> {
     let tier = EntryTier::InFile {
         step: place.step,
-        activation: 0,
+        activation: place.activation,
         module: 0,
         index: place.index,
     };
-    let active = match &spec.scope {
-        EntryScope::Scoped(ns) => {
-            scoped.add_in_file(
-                ns.clone(),
-                Placed {
-                    item: ScopedItem::Parser(Arc::new(spec.clone())),
-                    module: place.file_module,
-                    index: place.index,
-                },
-            );
-            state.active_scopes().contains(ns)
-        }
-        EntryScope::Global => true,
-        EntryScope::Local => {
-            locals.record(depth, (spec.cat.clone(), spec.decl.clone()));
-            true
-        }
-    };
-    if !active {
-        return Ok(());
-    }
-    let parser = build(&spec).map_err(InsertError::Parser)?;
-    state
-        .insert(
-            tier,
-            ActiveParser {
-                cat: spec.cat.clone(),
-                decl: spec.decl.clone(),
-                leading: spec.leading,
-                prio: spec.prio,
-                parser,
-            },
-        )
-        .map_err(InsertError::State)
+    stack.add_core(
+        Arc::new(spec),
+        (place.file_module, place.index),
+        tier,
+        build,
+    )
 }
 
-/// Adds a declared category to the state (`addParserCategory`: a global entry).
-pub fn insert_category(state: &mut OrderedState, cat: &CategoryRegistration) {
-    state.add_category(
+/// Adds a declared category to every scope's state (`addParserCategory`,
+/// `Lean/Parser/Extension.lean:430-434`: a global entry, [`ParserStateStack::add_category`]).
+pub fn insert_category(stack: &mut ParserStateStack, cat: &CategoryRegistration) {
+    stack.add_category(
         cat.name.clone(),
         CategoryDecl {
             decl_name: cat.decl_name.clone(),
             behavior: cat.behavior,
         },
     );
-}
-
-/// Why [`insert_registration`] failed.
-#[derive(Clone, Debug)]
-pub enum InsertError {
-    /// The parser could not be built.
-    Parser(ParserConstError),
-    /// The state refused the entry.
-    State(StateError),
-}
-
-/// **The local-entry hook**: the `local` registrations of each open scope.
-#[derive(Clone, Debug, Default)]
-pub struct LocalEntries {
-    by_depth: Vec<Vec<EntryKey>>,
-}
-
-impl LocalEntries {
-    /// No local entry.
-    pub fn new() -> LocalEntries {
-        LocalEntries::default()
-    }
-
-    /// Records a local registration made at scope depth `depth` (0: the outermost scope).
-    pub fn record(&mut self, depth: usize, key: EntryKey) {
-        if self.by_depth.len() <= depth {
-            self.by_depth.resize_with(depth + 1, Vec::new);
-        }
-        self.by_depth[depth].push(key);
-    }
-
-    /// The local registrations made at `depth` or deeper, in registration order, forgotten
-    /// here: what the `end` that closes scope `depth` removes (`stateStackModify` added them to
-    /// the top state only).
-    pub fn end_scope(&mut self, depth: usize) -> Vec<EntryKey> {
-        if depth >= self.by_depth.len() {
-            return Vec::new();
-        }
-        self.by_depth
-            .split_off(depth)
-            .into_iter()
-            .flatten()
-            .collect()
-    }
-
-    /// The number of recorded entries.
-    pub fn len(&self) -> usize {
-        self.by_depth.iter().map(Vec::len).sum()
-    }
-
-    /// No recorded entry.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
 }

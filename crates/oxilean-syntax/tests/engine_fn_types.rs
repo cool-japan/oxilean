@@ -7,11 +7,12 @@
 //! `fn_types.out` is its standard output.
 //!
 //! * `the_ported_ids_are_toolchain_constants`: every id of
-//!   [`oxilean_syntax::grammar::PARSER_FN_MAPS`] is a constant of type `ParserFn → ParserFn`;
-//!   the constants of that type without a port are exactly [`NOT_PORTED`], which is the crate's
-//!   table [`oxilean_syntax::grammar::PARSER_FN_MAPS_UNPORTED`] (their `withFn` is the named gap
-//!   of the constant); there is no constant of type `CacheableParserContext →
-//!   CacheableParserContext`.
+//!   [`oxilean_syntax::grammar::PARSER_FN_MAPS`] (the engine's ports) is a constant of type
+//!   `ParserFn → ParserFn`; the constants of that type the engine does not port are exactly
+//!   [`NOT_PORTED`], which is the set of the registry's function maps
+//!   ([`oxilean_syntax::native::registry::fn_maps`], W10 S0a2: declared by their families, their
+//!   `withFn` the named gap of the constant until the family ports it); there is no constant of
+//!   type `CacheableParserContext → CacheableParserContext`.
 //! * `fault_the_tables_without_one_ported_id`: the planted fault of that check (the ported ids
 //!   without `atomicFn`): exactly the check of the constants without a port fails.
 //! * `fn_types_regenerates` (`OXILEAN_LEAN_BIN`; skipped without it, the crate's convention for
@@ -19,16 +20,18 @@
 
 mod common;
 
-use oxilean_syntax::grammar::{PARSER_FN_MAPS, PARSER_FN_MAPS_UNPORTED};
+use oxilean_syntax::grammar::PARSER_FN_MAPS;
+use oxilean_syntax::native::registry;
 use std::collections::BTreeSet;
 
 const FN_TYPES: &str = include_str!("fixtures/engine/fn_types.out");
 
 /// The toolchain constants of type `ParserFn → ParserFn` the engine has no port of: Lean code of
-/// Lake's TOML parser, of Verso's documentation parser (`Lean.Doc.Parser`, phase 3e) and
-/// `interpolatedStrFn` (phase 3e). No grammar record of the dumps passes one of them to `withFn`
-/// (no record uses `withFn`); a `native` leaf naming one compiles, and `withFn` with it records
-/// the gap named by the constant. Written from real Lean's list.
+/// Lake's TOML parser, of Verso's documentation parser (`Lean.Doc.Parser`) and
+/// `interpolatedStrFn`, declared by the registry's families `toml`, `verso` and `interp` (phase
+/// 3e, W10). No grammar record of the dumps passes one of them to `withFn` (no record uses
+/// `withFn`); a `native` leaf naming one compiles, and `withFn` with it records the gap named by
+/// the constant until its family ports it. Written from real Lean's list.
 const NOT_PORTED: &[&str] = &[
     "Lake.Toml.extendTrailingFn",
     "Lake.Toml.optFn",
@@ -64,8 +67,8 @@ fn constants(ty: &str) -> BTreeSet<&'static str> {
         .collect()
 }
 
-/// The comparison of the crate's tables (`ported`: the ids with a port, `unported`: the ids of
-/// the constants without one) with real Lean's list: the names of the failed checks, with what
+/// The comparison of the crate's tables (`ported`: the ids the engine ports, `unported`: the
+/// registry's function maps) with real Lean's list: the names of the failed checks, with what
 /// differs.
 fn table_failures(ported: &BTreeSet<&str>, unported: &BTreeSet<&str>) -> Vec<String> {
     let lean = constants("ParserFn");
@@ -89,7 +92,7 @@ fn table_failures(ported: &BTreeSet<&str>, unported: &BTreeSet<&str>) -> Vec<Str
     }
     if *unported != listed {
         failures.push(format!(
-            "the crate's table of the constants without a port: {:?}",
+            "the registry's function maps: {:?}",
             unported.symmetric_difference(&listed).collect::<Vec<_>>()
         ));
     }
@@ -102,11 +105,11 @@ fn table_failures(ported: &BTreeSet<&str>, unported: &BTreeSet<&str>) -> Vec<Str
     failures
 }
 
-/// The crate's two tables.
+/// The crate's two tables: the engine's ports and the registry's function maps.
 fn crate_tables() -> (BTreeSet<&'static str>, BTreeSet<&'static str>) {
     (
         PARSER_FN_MAPS.iter().map(|f| f.id).collect(),
-        PARSER_FN_MAPS_UNPORTED.iter().map(|f| f.id).collect(),
+        registry::fn_maps().map(|f| f.id).collect(),
     )
 }
 
@@ -117,10 +120,11 @@ fn the_ported_ids_are_toolchain_constants() {
     assert!(failures.is_empty(), "{failures:#?}");
     let lean = constants("ParserFn");
     eprintln!(
-        "ParserFn → ParserFn: {} constants, {} ported, {} not",
+        "ParserFn → ParserFn: {} constants, {} ported by the engine, {} by registry families ({} of them with a port)",
         lean.len(),
         ported.len(),
-        lean.difference(&ported).count()
+        lean.difference(&ported).count(),
+        registry::fn_maps().filter(|f| f.func.is_some()).count()
     );
 }
 

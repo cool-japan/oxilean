@@ -685,3 +685,123 @@ fn fault_format_ignores_width() {
         &[STDERR],
     );
 }
+
+// --- W10 step S0b (gate G-CACHE-UNIT): the nested-run helpers ---------------------------------
+
+/// The unit case `nested-cache-collision` through the public API (the same case is a unit test of
+/// `oxilean_syntax::native::nested`): the outer run caches a parser at position 0 of `"aaa"`; a
+/// nested run on `"bb"` (`run_nested`) and a rerun from a fresh state (`run_fresh_state`) ask the
+/// same key. Lean's fresh inner cache (`mkParserState`, `Lean/Parser/Extension.lean:547-548`)
+/// gives the inner input's result and leaves the outer cache as it was; `Err` names what broke.
+mod nested {
+    use oxilean_syntax::name::Name;
+    use oxilean_syntax::native::nested::{run_fresh_state, run_nested};
+    use oxilean_syntax::parser::{
+        with_cache_fn, CacheableParserContext, EmptyEnv, InputContext, ParserCacheEntry,
+        ParserCacheKey, ParserContext, ParserFn, ParserModuleContext, ParserState,
+    };
+    use oxilean_syntax::syntax::{BytePos, SourceInfo, Syntax};
+    use oxilean_syntax::token::TokenTable;
+    use std::sync::Arc;
+
+    fn context(input: &str) -> ParserContext {
+        ParserContext::for_run(
+            InputContext::new(input, "<outer>"),
+            ParserModuleContext::new(Arc::new(EmptyEnv)),
+            TokenTable::new(),
+        )
+    }
+
+    /// ASCII letters as one atom, through the parser cache under `letters`.
+    fn cached_letters() -> ParserFn {
+        let letters: ParserFn = Arc::new(|c: &ParserContext, s: &mut ParserState| {
+            let start = s.pos;
+            let mut pos = start;
+            while !c.input.at_end(pos) && c.input.get(pos).is_ascii_alphabetic() {
+                pos = c.input.next(pos);
+            }
+            let text = c.input.extract(start, pos).to_owned();
+            s.push_syntax(Syntax::atom(SourceInfo::None, &text));
+            s.set_pos(pos);
+        });
+        with_cache_fn(Name::mk_simple("letters"), letters)
+    }
+
+    fn top(s: &ParserState) -> String {
+        s.stx_stack
+            .back()
+            .map(|stx| stx.get_atom_val().to_owned())
+            .unwrap_or_default()
+    }
+
+    pub fn nested_cache_collision() -> Result<(), String> {
+        let mut broken = Vec::new();
+        // run_nested: a new input.
+        let c = context("aaa");
+        let mut s = ParserState::new("aaa", BytePos::ZERO);
+        cached_letters()(&c, &mut s);
+        let inner = run_nested(
+            &cached_letters(),
+            InputContext::new("bb", "<superscript>"),
+            &c,
+            &mut s,
+        );
+        if top(&inner) != "bb" {
+            broken.push(format!("run_nested read {:?}", top(&inner)));
+        }
+        if s.cache.parser_cache.len() != 1 {
+            broken.push(format!(
+                "run_nested: outer cache {}",
+                s.cache.parser_cache.len()
+            ));
+        }
+        // run_fresh_state: the same input, an outer entry the input does not give.
+        let mut s = ParserState::new("aaa", BytePos::new(3));
+        s.cache.parser_cache.insert(
+            ParserCacheKey {
+                context: CacheableParserContext::default(),
+                parser_name: Name::mk_simple("letters"),
+                pos: BytePos::ZERO,
+            },
+            ParserCacheEntry {
+                stx: Syntax::atom(SourceInfo::None, "zzz"),
+                lhs_prec: 0,
+                new_pos: BytePos::new(3),
+                error_msg: None,
+            },
+        );
+        let inner = run_fresh_state(&cached_letters(), &c, BytePos::ZERO, &mut s);
+        if top(&inner) != "aaa" {
+            broken.push(format!("run_fresh_state read {:?}", top(&inner)));
+        }
+        if s.cache.parser_cache.len() != 1 {
+            broken.push(format!(
+                "run_fresh_state: outer cache {}",
+                s.cache.parser_cache.len()
+            ));
+        }
+        if broken.is_empty() {
+            Ok(())
+        } else {
+            Err(broken.join("; "))
+        }
+    }
+}
+
+/// G-CACHE-UNIT: without a fault the case holds; with `EngineFault::Native { family: "nested",
+/// fault: "shares-cache" }` it breaks for both helpers. Written before the first run: the inner
+/// runs answer from the outer entries (`"aaa"` for the nested run, which hits the outer entry at
+/// position 0; `"zzz"` for the rerun); a hit stores nothing, so the outer cache counts stay 1.
+#[test]
+fn fault_nested_shares_cache() {
+    assert_eq!(nested::nested_cache_collision(), Ok(()));
+    let fault = EngineFault::Native {
+        family: oxilean_syntax::native::faults::NESTED,
+        fault: oxilean_syntax::native::faults::SHARES_CACHE,
+    };
+    let broken = with_fault(fault, nested::nested_cache_collision);
+    assert_eq!(
+        broken,
+        Err("run_nested read \"aaa\"; run_fresh_state read \"zzz\"".to_owned())
+    );
+}

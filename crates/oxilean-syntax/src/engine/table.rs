@@ -1,6 +1,10 @@
-//! **The 81 primitives of `primitives.tsv` and what the engine does with each** (phases 3a to
-//! 3d: 76 implemented, 2 not implemented with their owning step, 3e, and 3 omitted; the counts
-//! are asserted by the unit test `the_table_counts_are_the_documented_ones`).
+//! **The 81 primitives of `primitives.tsv` and what the engine does with each** (since W10
+//! step S0a1: 74 implemented by the engine, 4 whose function is a native of the registry
+//! ([`PrimitiveStatus::Native`]: `Command.commentBody`, `Command.docCommentOpen` of the family
+//! `comment`, ported; `interpolatedStrNoAntiquot` of `interp`, ported since the merge of its
+//! track; `Command.versoCommentBody` of `verso`), 3 omitted, none partial and none not
+//! implemented; the shape is asserted by the unit test `the_table_counts_are_the_documented_ones`
+//! and no native track changes it).
 //!
 //! Every primitive is either implemented (with the module of the engine that holds its
 //! function), partly implemented (the shape is Lean's, an inner part belongs to a later step),
@@ -10,7 +14,7 @@
 //! machinery of [`super::category`]), `withOpen`, `withOpenDecl`, `withSetOption`,
 //! `withSetOptionValue` ([`super::scopes`]; owned by 3d in phase 3a's table, done in 3b because
 //! the command parser needs them) and `Command.commentBody` / `Command.docCommentOpen`
-//! ([`crate::native::comment`]). Phase 3c added `evalInsideQuot` ([`super::quotation`]); the
+//! ([`crate::native::comment`]; their rows are `Native` since W10). Phase 3c added `evalInsideQuot` ([`super::quotation`]); the
 //! other primitives of 3c's scope (`withAntiquot`, `withAntiquotSuffixSplice`,
 //! `withAntiquotAcceptLhs`, `tokenWithAntiquot`, `addQuotDepth`, `suppressInsideQuot`,
 //! `withCache`, `withResetCache`) were already implemented in 3a and keep their rows; the category
@@ -20,11 +24,13 @@
 //! default: a native the engine does not implement compiles to
 //! [`super::gaps::not_implemented_fn`], which records its name.
 //!
-//! The hand-written parsers of `opaque.tsv` (the other [`crate::grammar::NATIVES`]) are not
-//! primitives; they belong to step 3e ([`OPAQUE_OWNER`]), except the three that choose between
-//! the plain and the Verso documentation comment (`Doc.Parser.ifVerso`, `ifVersoModuleDocs`,
-//! `withoutVersoSyntax`, [`OPAQUE_IMPLEMENTED`]), done in 3b with the plain doc comments
-//! ([`crate::native::comment`]); the Verso body (`Command.versoCommentBody`) stays 3e.
+//! The hand-written parsers of `opaque.tsv` are not primitives and have no row here: whether
+//! one is ported is declared by the registry ([`crate::native::registry`], `NativeFunc`), which
+//! replaced the lists `OPAQUE_IMPLEMENTED` and `OPAQUE_OWNER` in W10 step S0a1. The three that
+//! choose between the plain and the Verso documentation comment (`Doc.Parser.ifVerso`,
+//! `ifVersoModuleDocs`, `withoutVersoSyntax`) are ported (phase 3b, family `comment`); the
+//! others were phase 3e's (W10's native tracks) and are ported since those merged, except the
+//! `toml` family.
 
 /// A later step of phase 3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,25 +82,20 @@ pub enum PrimitiveStatus {
     },
     /// No native code at all (the compiler refuses it): [`crate::grammar::OMITTED_PRIMITIVES`].
     Omitted,
+    /// The function is a native of the registry ([`crate::native::registry`]) in the family
+    /// `family`; the registry declares whether it is ported (W10, decision N2.5).
+    Native {
+        /// The family module (`comment`, `interp`, `verso`).
+        family: &'static str,
+    },
 }
-
-/// The step that owns every hand-written parser of `opaque.tsv` but [`OPAQUE_IMPLEMENTED`].
-pub const OPAQUE_OWNER: Step = Step::S3e;
-
-/// The hand-written parsers of `opaque.tsv` the engine implements (phase 3b, the switches
-/// between the plain and the Verso documentation comment), with the module of their function.
-pub const OPAQUE_IMPLEMENTED: &[(&str, &str)] = &[
-    ("Lean.Doc.Parser.ifVerso", COMMENT),
-    ("Lean.Doc.Parser.ifVersoModuleDocs", COMMENT),
-    ("Lean.Doc.Parser.withoutVersoSyntax", COMMENT),
-];
 
 const fn done(module: &'static str) -> PrimitiveStatus {
     PrimitiveStatus::Implemented { module }
 }
 
-const fn todo(owner: Step) -> PrimitiveStatus {
-    PrimitiveStatus::NotImplemented { owner }
+const fn native(family: &'static str) -> PrimitiveStatus {
+    PrimitiveStatus::Native { family }
 }
 
 const SEQ: &str = "engine::sequence";
@@ -108,7 +109,6 @@ const LEAVES: &str = "token::leaves";
 const PARSER: &str = "parser (with_cache_fn, with_reset_cache_fn)";
 const CAT: &str = "engine::gaps (shape), engine::category (categoryParserFnImpl)";
 const SCOPES: &str = "engine::scopes";
-const COMMENT: &str = "native::comment";
 const QUOT: &str = "engine::quotation";
 const STACK: &str = "engine::stack_parser";
 const FNMAP: &str = "engine::fnmap";
@@ -149,9 +149,9 @@ pub static PRIMITIVES: &[(&str, PrimitiveStatus)] = &[
         "_private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntil",
         done(REC),
     ),
-    ("Lean.Parser.Command.commentBody", done(COMMENT)),
-    ("Lean.Parser.Command.docCommentOpen", done(COMMENT)),
-    ("Lean.Parser.Command.versoCommentBody", todo(Step::S3e)),
+    ("Lean.Parser.Command.commentBody", native("comment")),
+    ("Lean.Parser.Command.docCommentOpen", native("comment")),
+    ("Lean.Parser.Command.versoCommentBody", native("verso")),
     ("Lean.Parser.checkLineEq", done(CHECKS)),
     ("Lean.Parser.identNoAntiquot", done(LEAVES)),
     ("Lean.Parser.many1NoAntiquot", done(REP)),
@@ -171,7 +171,7 @@ pub static PRIMITIVES: &[(&str, PrimitiveStatus)] = &[
     ("Lean.Parser.errorAtSavedPos", done(SEQ)),
     ("Lean.Parser.hexnumNoAntiquot", done(LEAVES)),
     ("Lean.Parser.hygieneInfoNoAntiquot", done(TOK)),
-    ("Lean.Parser.interpolatedStrNoAntiquot", todo(Step::S3e)),
+    ("Lean.Parser.interpolatedStrNoAntiquot", native("interp")),
     ("Lean.Parser.nameLitNoAntiquot", done(LEAVES)),
     ("Lean.Parser.nonReservedSymbolNoAntiquot", done(TOK)),
     ("Lean.Parser.numLitNoAntiquot", done(LEAVES)),

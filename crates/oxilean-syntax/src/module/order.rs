@@ -267,30 +267,35 @@ impl Run<'_> {
             if let Some(&at) = self.order.index.get(&i.module) {
                 // The module is already imported: raise its flags.
                 let known = self.order.modules[at].clone();
-                let import_all = import_all || known.import_all;
-                let is_exported = is_exported || known.is_exported;
-                let needs_data = needs_data || known.has_data;
-                let needs_ir_trans = needs_ir_trans || known.needs_ir_trans;
-                let ir_phases = if ir_phases == known.ir_phases {
+                let merged_import_all = import_all || known.import_all;
+                let merged_is_exported = is_exported || known.is_exported;
+                let merged_needs_data = needs_data || known.has_data;
+                let merged_needs_ir_trans = needs_ir_trans || known.needs_ir_trans;
+                let merged_ir_phases = if ir_phases == known.ir_phases {
                     ir_phases
                 } else {
                     IrPhases::All
                 };
-                if import_all != known.import_all
-                    || is_exported != known.is_exported
-                    || needs_ir_trans != known.needs_ir_trans
-                    || needs_data != known.has_data
-                    || ir_phases != known.ir_phases
+                if merged_import_all != known.import_all
+                    || merged_is_exported != known.is_exported
+                    || merged_needs_ir_trans != known.needs_ir_trans
+                    || merged_needs_data != known.has_data
+                    || merged_ir_phases != known.ir_phases
                 {
                     self.order.modules[at] = ImportedModule {
                         module: known.module.clone(),
-                        import_all,
-                        is_exported,
-                        has_data: needs_data,
-                        needs_ir_trans,
-                        ir_phases,
+                        import_all: merged_import_all,
+                        is_exported: merged_is_exported,
+                        has_data: merged_needs_data,
+                        needs_ir_trans: merged_needs_ir_trans,
+                        ir_phases: merged_ir_phases,
                     };
-                    // Bump the entire closure.
+                    // Bump the entire closure. Lean's `goRec` is bound before the merge
+                    // (`Lean/Environment.lean:2597-2599`), so the closure is visited with the
+                    // flags of this import, not the merged ones: a module reached again through a
+                    // path without `needsIRTrans` makes the modules below it `.all` when they were
+                    // `.comptime` (measured: `Init.SizeOf` in a `module` file importing `Init`,
+                    // `tests/frontend_header_lean.rs`).
                     self.go_rec(
                         &known.module,
                         import_all,
@@ -419,6 +424,27 @@ mod tests {
         let imports = header_imports(false, false, &lines);
         let order = import_modules(&g, &imports, OLeanLevel::of_header(false));
         assert_eq!(names(&order), ["Init", "Q", "S", "P"]);
+    }
+
+    /// `Lean/Environment.lean:2597-2620`: `goRec` is bound before the flags are merged, so a
+    /// module reached again is re-visited with the flags of the new import. `X` is first
+    /// imported with `meta` (`X` and `A` comptime), then plainly (runtime): `X` becomes `all`, and
+    /// the re-visit with the plain import's flags makes `A` `all` too (with the merged flags it
+    /// would stay comptime).
+    #[test]
+    fn a_bumped_module_revisits_its_closure_with_the_new_flags() {
+        let g = graph(&[("X", &[("A", true)]), ("A", &[])]);
+        let line = |meta| ImportLine {
+            module: Name::dotted("X"),
+            public: false,
+            meta,
+            all: false,
+        };
+        let imports = header_imports(true, true, &[line(true), line(false)]);
+        let order = import_modules(&g, &imports, OLeanLevel::of_header(true));
+        assert_eq!(names(&order), ["A", "X"]);
+        let phases: Vec<IrPhases> = order.modules().iter().map(|m| m.ir_phases).collect();
+        assert_eq!(phases, [IrPhases::All, IrPhases::All]);
     }
 
     #[test]

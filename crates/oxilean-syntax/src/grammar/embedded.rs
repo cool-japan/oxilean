@@ -58,13 +58,27 @@ pub const CORE_BUILTIN_TOKENS: &str = include_str!("../../data/core.builtin-toke
 /// of parser-typed definitions ([`crate::command`], task 4.5) fills omitted arguments from.
 pub const CORE_SIGNATURES: &str = include_str!("../../data/core.signatures.jsonl");
 
+/// `data/core.imports.jsonl`: the imports every toolchain module's `.olean` header records
+/// (`ModuleData.imports` with the flags `all`, `exported`, `meta`, and `isModule`), one record per
+/// module: the 2,620 modules of `import Lean, Lake` in their order, then the 37 other `.olean`
+/// files of the toolchain sorted by name; dumped by `tools/lean-grammar-dump`
+/// (`grammardump imports`). Read by [`crate::frontend::imports`].
+pub const CORE_IMPORTS: &str = include_str!("../../data/core.imports.jsonl");
+
+/// `data/core.decls.txt`: every constant of every toolchain module with its `protected` and
+/// `exported` flags and the `export` aliases, front-coded ([`crate::frontend::decls`]), from the
+/// grammar dump's `core.declnames.tsv` and `core.exports.jsonl` (`grammardump decls`).
+pub const CORE_DECLS: &str = include_str!("../../data/core.decls.txt");
+
 /// Every shipped file: (name in `data/`, text), in the order of the checksums of
 /// [`MANIFEST`].
-pub const FILES: [(&str, &str); 11] = [
+pub const FILES: [(&str, &str); 13] = [
     ("core.aliases.jsonl", CORE_ALIASES),
     ("core.builtin-tokens.txt", CORE_BUILTIN_TOKENS),
     ("core.consts.jsonl", CORE_CONSTS),
+    ("core.decls.txt", CORE_DECLS),
     ("core.defs.txt", CORE_DEFS),
+    ("core.imports.jsonl", CORE_IMPORTS),
     ("core.jsonl", CORE_JSONL),
     ("core.mappings.jsonl", CORE_MAPPINGS),
     ("core.modules.txt", CORE_MODULES),

@@ -79,7 +79,10 @@ const COMMANDS: &[&str] = &[
 /// The inputs whose run reaches a primitive the engine does not implement, with the gap's name
 /// (written before the first run; `C 23`, a category antiquotation inside a quotation, gives
 /// Lean's lines since phase 3c).
-const GAP_INPUTS: &[(&str, usize, &str)] = &[("C", 24, "Lean.Parser.Command.versoCommentBody")];
+/// Since the merge of the native family `verso` (2026-12-08) none: the command input 24 (a Verso
+/// doc comment) stopped at the gap of `Lean.Parser.Command.versoCommentBody` until then and is
+/// identical now (36 of 36, measured at that merge).
+const GAP_INPUTS: &[(&str, usize, &str)] = &[];
 
 const PROGRAM: &str = include_str!("fixtures/engine/frontend.lean");
 const LEAN_OUT: &str = include_str!("fixtures/engine/frontend.out");

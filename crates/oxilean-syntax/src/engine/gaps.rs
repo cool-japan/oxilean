@@ -33,24 +33,37 @@ pub fn not_implemented_fn(name: Name) -> ParserFn {
     })
 }
 
+/// The body of the depth guard, one definition for the category guard ([`depth_guard_fn`]) and
+/// the guard of hand-written recursion ([`crate::native::guard::native_depth_guard`]): with the
+/// state `$s` (a `&mut ParserState` binding), at [`ParserState::max_depth`] records
+/// [`EngineGap::DepthLimit`] and fails; otherwise runs `$run` one level deeper (counting
+/// [`ParserState::deepest`] and, when asked, the address of a local of the guard's frame in
+/// [`ParserState::depth_marks`]). A macro, not a function taking a closure, so that the category
+/// guard's frame stays what `tests/engine_depth.rs` measured (a closure call added 674 bytes per
+/// level in a debug build, 5,956 to 6,630, over the half-stack bound).
+macro_rules! guarded_level {
+    ($s:ident, $run:expr) => {{
+        if $s.depth >= $s.max_depth {
+            let depth = $s.depth;
+            $s.mark_gap($crate::parser::EngineGap::DepthLimit(depth));
+        } else {
+            $s.depth += 1;
+            $s.deepest = $s.deepest.max($s.depth);
+            if let Some(marks) = $s.depth_marks.as_mut() {
+                let here = 0u8;
+                marks.push(($s.depth, std::ptr::addr_of!(here) as usize));
+            }
+            $run;
+            $s.depth -= 1;
+        }
+    }};
+}
+pub(crate) use guarded_level;
+
 /// Runs `p` one category level deeper; at [`ParserState::max_depth`] records
 /// [`EngineGap::DepthLimit`] and fails instead.
 pub fn depth_guard_fn(p: ParserFn) -> ParserFn {
-    Arc::new(move |c: &ParserContext, s: &mut ParserState| {
-        if s.depth >= s.max_depth {
-            let depth = s.depth;
-            s.mark_gap(EngineGap::DepthLimit(depth));
-            return;
-        }
-        s.depth += 1;
-        s.deepest = s.deepest.max(s.depth);
-        if let Some(marks) = s.depth_marks.as_mut() {
-            let here = 0u8;
-            marks.push((s.depth, std::ptr::addr_of!(here) as usize));
-        }
-        p(c, s);
-        s.depth -= 1;
-    })
+    Arc::new(move |c: &ParserContext, s: &mut ParserState| guarded_level!(s, p(c, s)))
 }
 
 /// `categoryParserFn catName` (`categoryParserFnImpl`, phase 3b), behind the depth guard.

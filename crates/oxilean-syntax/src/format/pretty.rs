@@ -350,7 +350,7 @@ impl Printer {
         let wk = w.saturating_sub(k);
         let r = space_upto_line_groups(std::iter::once(&probe), k, wk);
         let r2 = merge(wk, r, |w2| space_upto_line_groups(rest.iter().rev(), k, w2));
-        if active(EngineFault::FormatIgnoresWidth) {
+        if active(&EngineFault::FormatIgnoresWidth) {
             // Planted fault: the width is not looked at.
             return !r.found_flattened_hard_line;
         }

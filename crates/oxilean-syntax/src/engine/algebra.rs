@@ -48,16 +48,13 @@ use super::tokens::{
 use super::toolchain::{toolchain_fn, ToolchainApp};
 use crate::grammar::{
     is_record_lambda, native_function, native_info, native_spec, parser_fn_map_function,
-    parser_fn_map_unported, CompileError, NativeSpec, ParserAlgebra, Value,
+    CompileError, NativeSpec, ParserAlgebra, Value,
 };
 use crate::name::Name;
-use crate::native::comment::{
-    comment_body, doc_comment_open_fn, if_verso_fn, if_verso_module_docs_fn,
-    without_verso_syntax_fn,
-};
+use crate::native::registry::{self, FnArgs};
 use crate::parser::{
     with_cache_fn, with_reset_cache_fn, EngineGap, Parser, ParserContext, ParserFn, ParserInfo,
-    ParserState, Prec,
+    ParserState,
 };
 use crate::syntax::BytePos;
 use crate::token::leaves::{
@@ -93,7 +90,7 @@ impl ParserAlgebra for EngineAlgebra {
     fn has_native_fn(&self, id: &str) -> bool {
         (native_function(id).is_some() && has_function(id))
             || (parser_fn_map_function(id).is_some() && parser_fn_map(id).is_some())
-            || parser_fn_map_unported(id).is_some()
+            || registry::fn_map_def(id).is_some()
             || is_record_lambda(id)
     }
 }
@@ -102,86 +99,13 @@ impl ParserAlgebra for EngineAlgebra {
 /// [`EngineFault::InfoOwnOptional`].
 fn engine_info(name: &Name, args: &[Value<Parser>]) -> Result<ParserInfo, CompileError> {
     let info = native_info(name, args)?;
-    if active(EngineFault::InfoOwnOptional) && name.to_string() == "Lean.Parser.optionalNoAntiquot"
+    if active(&EngineFault::InfoOwnOptional) && name.to_string() == "Lean.Parser.optionalNoAntiquot"
     {
         if let Some(Value::Parser(p)) = args.first() {
             return Ok(p.info.clone());
         }
     }
     Ok(info)
-}
-
-/// Typed access to the arguments of a native (already checked against its [`NativeSpec`] by
-/// [`native_info`]).
-struct Args<'a> {
-    name: &'a Name,
-    values: &'a [Value<Parser>],
-}
-
-impl Args<'_> {
-    fn get(&self, i: usize) -> Result<&Value<Parser>, CompileError> {
-        self.values.get(i).ok_or_else(|| CompileError::Arity {
-            name: self.name.clone(),
-            expected: i + 1,
-            found: self.values.len(),
-        })
-    }
-
-    fn p(&self, i: usize) -> Result<ParserFn, CompileError> {
-        Ok(self.get(i)?.as_parser()?.func.clone())
-    }
-
-    fn s(&self, i: usize) -> Result<&str, CompileError> {
-        self.get(i)?.as_str()
-    }
-
-    fn b(&self, i: usize) -> Result<bool, CompileError> {
-        self.get(i)?.as_bool()
-    }
-
-    fn n(&self, i: usize) -> Result<Name, CompileError> {
-        Ok(self.get(i)?.as_name()?.clone())
-    }
-
-    fn offset(&self, i: usize) -> Result<usize, CompileError> {
-        let n = self.get(i)?.as_nat()?;
-        Ok(usize::try_from(n).unwrap_or(usize::MAX))
-    }
-
-    fn prec(&self, i: usize) -> Result<Prec, CompileError> {
-        let n = self.get(i)?.as_nat()?;
-        Ok(Prec::try_from(n).unwrap_or(Prec::MAX))
-    }
-
-    fn int(&self, i: usize) -> Result<i64, CompileError> {
-        match self.get(i)? {
-            Value::Int(n) => Ok(*n),
-            other => Err(CompileError::TypeMismatch {
-                expected: "integer",
-                found: other.kind_name(),
-            }),
-        }
-    }
-
-    fn ch(&self, i: usize) -> Result<char, CompileError> {
-        match self.get(i)? {
-            Value::Char(c) => Ok(*c),
-            other => Err(CompileError::TypeMismatch {
-                expected: "character",
-                found: other.kind_name(),
-            }),
-        }
-    }
-
-    fn strs(&self, i: usize) -> Result<Vec<Token>, CompileError> {
-        match self.get(i)? {
-            Value::Strs(v) => Ok(v.iter().cloned().collect()),
-            other => Err(CompileError::TypeMismatch {
-                expected: "list of strings",
-                found: other.kind_name(),
-            }),
-        }
-    }
 }
 
 /// Applies the handler of `recover'` to a recovery context: the function of the parser it gives.
@@ -243,7 +167,7 @@ fn field_idx() -> ParserFn {
     let with_antiquot =
         with_antiquot_fn(antiquot, p.clone(), OrElseOnAntiquotBehavior::TakeLongest);
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
-        if active(EngineFault::FieldIdxWithoutAntiquot) {
+        if active(&EngineFault::FieldIdxWithoutAntiquot) {
             p(c, s);
         } else {
             with_antiquot(c, s);
@@ -283,7 +207,7 @@ pub fn native_fn(name: &Name, args: &[Value<Parser>]) -> Result<ParserFn, Compil
     if let Some(id) = unported_lambda(args) {
         return Ok(not_implemented_fn(lambda_gap_name(id)));
     }
-    let a = Args { name, values: args };
+    let a = FnArgs::new(name, args);
     let f: ParserFn = match spec.name {
         // Sequence, choice, repetition.
         "Lean.Parser.andthen" => andthen_fn(a.p(0)?, a.p(1)?),
@@ -384,20 +308,19 @@ pub fn native_fn(name: &Name, args: &[Value<Parser>]) -> Result<ParserFn, Compil
         "Lean.Parser.withOpenDecl" => with_open_decl_fn(a.p(0)?),
         "Lean.Parser.withSetOption" => with_set_option_fn(a.p(0)?),
         "Lean.Parser.withSetOptionValue" => with_set_option_value_fn(a.p(0)?),
-        // Phase 3b: plain documentation comments (E45) and the option selectors they need.
-        "Lean.Parser.Command.commentBody" => comment_body(),
-        "Lean.Parser.Command.docCommentOpen" => doc_comment_open_fn(a.s(0)?),
-        "Lean.Doc.Parser.ifVerso" => if_verso_fn(a.p(0)?, a.p(1)?),
-        "Lean.Doc.Parser.ifVersoModuleDocs" => if_verso_module_docs_fn(a.p(0)?, a.p(1)?),
-        "Lean.Doc.Parser.withoutVersoSyntax" => without_verso_syntax_fn(a.p(0)?),
-        // Everything else: not implemented (the table says which step owns it).
-        _ => {
-            debug_assert!(!matches!(
-                primitive_status(spec.name),
-                Some(PrimitiveStatus::Implemented { .. })
-            ));
-            not_implemented_fn(name.clone())
-        }
+        // Every other native: the registry's (W10, `crate::native::registry`: the `Ported` or
+        // `Partial` builder of its family, or its named gap), else not implemented (the table
+        // says which step owns it).
+        _ => match registry::native_def(spec.name) {
+            Some(_) => registry::function(name, &a)?,
+            None => {
+                debug_assert!(!matches!(
+                    primitive_status(spec.name),
+                    Some(PrimitiveStatus::Implemented { .. })
+                ));
+                not_implemented_fn(name.clone())
+            }
+        },
     };
     Ok(f)
 }

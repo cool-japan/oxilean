@@ -1,7 +1,7 @@
 # oxilean-cli — TODO
 
 > Task list for the CLI crate.
-> Last updated: 2026-11-27
+> Last updated: 2026-12-09
 
 ## ✅ Completed
 
@@ -9,7 +9,7 @@
 - [x] Version display
 - [x] Help / usage display
 - [x] Subcommand dispatch
-- [x] **~73,609 SLOC implemented across 298 source files**
+- [x] **~71,989 SLOC implemented across 303 source files**
 
 ---
 

@@ -1,11 +1,11 @@
 # OxiLean — TODO
 
 > Master task list for the OxiLean project.
-> Last updated: 2026-11-27
+> Last updated: 2026-12-09
 >
-> Development version 0.1.7 (unreleased); latest release: 0.1.6 (2026-11-27) — see CHANGELOG.md.
+> Current release: 0.1.7 (2026-12-09); previous release: 0.1.6 (2026-11-27) — see CHANGELOG.md.
 >
-> **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. The project has 19 crates and 1.46M+ lines implemented.
+> **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. v0.1.7 released 2026-12-09. The project has 21 crates and 1.55M+ lines implemented.
 >
 > **Phases 1-5 Status**: The interactive-prover phases (1–5) are complete. The v0.1.3 campaign (Waves 1–4) delivered the independent verify product: oxilean-export, oxilean-verify, oxilean-verify-wasm, plus kernel soundness fixes (BigNat, quotients, struct eta, re-derived recursors, complete level defeq). See TODO_VERIFY.md for full status.
 
@@ -352,17 +352,16 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 
 ---
 
-## Project Status: Phases 1-5 COMPLETE; v0.1.6 released
+## Project Status: Phases 1-5 COMPLETE; v0.1.7 released
 
-**Phases 1-5 complete as of 2026-05-03. v0.1.3 shipped 2026-07-16. v0.1.4 shipped 2026-11-12. v0.1.5 shipped 2026-11-13. v0.1.6 shipped 2026-11-27.**
-- 21 crates, 6,677 files, 1,518,517 lines implemented
-- 35,416 tests passing (workspace; 125 ignored)
+**Phases 1-5 complete as of 2026-05-03. v0.1.3 shipped 2026-07-16. v0.1.4 shipped 2026-11-12. v0.1.5 shipped 2026-11-13. v0.1.6 shipped 2026-11-27. v0.1.7 shipped 2026-12-09.**
+- 21 crates, 6,816 files, 1,559,494 lines implemented
+- 35,735 tests passing (workspace, with doc tests; 137 ignored)
 - 0 warnings
 - Mathlib4 compatibility: 99.4% parse rate after normalization (271,400/272,981 declarations, Mathlib4 `a855d08be9`)
 - 320 curated theorem tests (parse; 22 also elaborated): 100% pass rate
 - oxilean-verify: independent Lean 4 proof checker, three-bucket verdicts (verified/unsupported/rejected)
 - oxilean-verify-wasm: 165 KB gzip (168,785 B, 427,914 B raw at 0.1.4), 0 external deps, 0 unsafe, 41 exports (0.1.3: 144 KB gzip, 147,132 B, 39 exports)
-- 0.1.7 (unreleased): oxilean-library, Lean 4.37's `Init` as dumped by real Lean (`tools/lean-library-dump`), replayed through the kernel (67,292 verified, 0 unsupported, 0 rejected) and cached per module; the export reader keeps every record and writes exports back; gate scripts in `tools/elab-core-gates` (see `TODO_VERIFY.md`, G11 and G12 open)
 
 **v0.1.4 (released 2026-11-12)**:
 - Nested inductives in the kernel (nested-to-mutual elaboration, recursors re-verified by def-eq), for a family without parameters (except C25, C28 and C29, rejected where Lean's kernel accepts them); any other nested inductive is still `unsupported`
@@ -386,6 +385,13 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 - Term rendering is bounded (`RENDER_NODE_LIMIT`, 2,048 subterms)
 - Kernel feature `profile-unfold` (off by default): per-declaration counts of what the kernel unfolds; a diagnostic that changes no verdict
 - Open from this cycle: G6–G8 in `TODO_VERIFY.md` (eight GRH declarations over the default budget, a stack overflow aborting a run, re-measuring `Init` and the Mathlib slice on 0.1.6)
+
+**v0.1.7 (released 2026-12-09)**:
+- New crates: `oxilean-syntax` (base of a port of Lean 4's parser engine, run on grammar data dumped from real Lean; all 443,238 commands of the Mathlib gold dump parse to Lean's tree; a file is read from its text alone when its imports are toolchain modules), `oxilean-library` (Lean 4.37's `Init` as dumped by real Lean, `tools/lean-library-dump`, replayed through the kernel: 67,292 verified, 0 unsupported, 0 rejected, and cached per module; in the workspace, not published with 0.1.7), `oxilean-infoview` (snapshot model and wire protocol between `oxilean lsp` and `oxilean-tui`) and `oxilean-tui` (terminal infoview for tactic proofs)
+- `oxilean-parse`: Lean's tokenizer rules and a syntax environment (`SyntaxEnv`) with scoped notations, `infix` / `notation` / `open` read from source; terms are read by a precedence parser with Lean's precedences (breaking); oracle tests against real Lean v4.37.0-rc1
+- `oxilean-elab`: whole-file frontend with traced tactic steps, a rule for errors (a failure is charged to the user only with a certificate that Lean reports it too), named outcomes for what is not elaborated (`structure`, `class`, `inductive`, `instance`, unsupported tactics); `oxilean lsp` answers `oxilean/plainGoal` and serves the side channel of `oxilean-tui`
+- `oxilean-export` / `oxilean-verify`: the export reader keeps every record and an export writer writes them back byte for byte; the pin moved to the exporter bundled with Lean v4.37.0-rc1 (breaking)
+- Open from this cycle: G11 and G12 in `TODO_VERIFY.md`; tactics build no proof terms yet; the elaborator core of Lean (type classes, `match`, `do`) is not ported
 
 ## Verify Product (0.1.3)
 

@@ -279,6 +279,83 @@ fn kinds() -> &'static Kinds {
     })
 }
 
+/// One scope operation of a command, in Lean's order ([`ContextTracker::elaborate_with`]).
+#[derive(Clone, Debug)]
+enum ScopeOp {
+    Push,
+    Pop,
+    Activate(Name),
+    SetDelimitsLocal(usize),
+    Leaf { stx: Syntax, scope: CommandScope },
+}
+
+/// **What a command does to the scoped environment extensions**, as the tracker elaborates it
+/// ([`ContextTracker::elaborate_with`]): mode N applies these to the parser extension's state
+/// stack ([`crate::env::stack::ParserStateStack`]) and runs the command handlers at the leaves.
+/// Lean's sources: `addScope` / `popScopes` (`pushScope`, `popScope`), `activateScoped`
+/// (`namespace`, `open`), `expandInCmd` (`section C₁ end_local_scope 1 C₂ end`,
+/// `Elab/BuiltinCommand.lean:555-566`; `end_local_scope` is `setDelimitsLocal`,
+/// `Elab/BuiltinCommand.lean:123-125`).
+pub trait ScopeObserver {
+    /// `pushScope` (a scope was added: `namespace`, `section`, the section of `… in`).
+    fn push_scope(&mut self);
+    /// `popScope` (one scope ended).
+    fn pop_scope(&mut self);
+    /// `activateScoped ns` on the innermost scope (the namespace was not active there).
+    fn activate(&mut self, ns: &Name);
+    /// `setDelimitsLocal depth`.
+    fn set_delimits_local(&mut self, depth: usize);
+    /// A command the tracker does not take apart, elaborated in `scope` (the innermost scope
+    /// at that point).
+    fn leaf(&mut self, stx: &Syntax, scope: &CommandScope);
+}
+
+/// **The macro step of `elabCommand`** (`Lean/Elab/Command.lean`, lines 794-803:
+/// `expandMacroImpl?`, then `elabCommand` on the expansion in the command's place) for the
+/// commands the tracker does not take apart: mode N gives the expansions of the command macros
+/// the file defined ([`crate::command::cmd_macro`]); [`ContextTracker::elaborate_with`] and
+/// [`ContextTracker::elaborate`] expand nothing (mode G reads gold's deltas).
+pub trait CommandExpander {
+    /// The expansion of `stx` (elaborated in `scope`), or `None` when no macro of the expander
+    /// applies (the command is then a leaf).
+    ///
+    /// ```
+    /// use oxilean_syntax::env::{CommandExpander, CommandScope, NoObserver};
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::syntax::Syntax;
+    /// use std::sync::Arc;
+    /// // An expander that replaces every leaf by one command (here `namespace B`).
+    /// struct Replace(Syntax);
+    /// impl CommandExpander for Replace {
+    ///     fn expand(&self, _stx: &Syntax, _scope: &CommandScope) -> Option<Syntax> {
+    ///         Some(self.0.clone())
+    ///     }
+    /// }
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let out = frontend.parse_file("#check 1\nnamespace B\n", &FileConfig::plain("A.lean"));
+    /// let mut tracker = out.header.after.scopes.clone();
+    /// let expander = Arc::new(Replace(out.commands[1].output.syntax.clone()));
+    /// tracker.elaborate_expanding(&out.commands[0].output.syntax, &mut NoObserver, expander);
+    /// assert_eq!(tracker.curr_namespace().to_string(), "B");
+    /// ```
+    fn expand(&self, stx: &Syntax, scope: &CommandScope) -> Option<Syntax>;
+}
+
+/// `maxRecDepth`'s default (`defaultMaxRecDepth`, `Init/Prelude.lean`, line 5007).
+const MAX_EXPANSION_DEPTH: usize = 512;
+
+/// The observer that does nothing ([`ContextTracker::elaborate`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoObserver;
+
+impl ScopeObserver for NoObserver {
+    fn push_scope(&mut self) {}
+    fn pop_scope(&mut self) {}
+    fn activate(&mut self, _ns: &Name) {}
+    fn set_delimits_local(&mut self, _depth: usize) {}
+    fn leaf(&mut self, _stx: &Syntax, _scope: &CommandScope) {}
+}
+
 /// **The context tracker** (see the [module documentation](self)).
 #[derive(Clone, Debug)]
 pub struct ContextTracker {
@@ -291,6 +368,19 @@ pub struct ContextTracker {
     next_id: u64,
     effects: CommandEffects,
     activated: Vec<(Name, usize, u64)>,
+    /// The scope operations of the command being elaborated, in Lean's order, recorded only
+    /// for [`ContextTracker::elaborate_with`].
+    ops: Option<Vec<ScopeOp>>,
+    /// The macro step of the command being elaborated ([`ContextTracker::elaborate_expanding`]).
+    expander: Option<Arc<dyn CommandExpander + Send + Sync>>,
+    /// Nested expansions of the command being elaborated (`withIncRecDepth`).
+    expansion_depth: usize,
+}
+
+impl std::fmt::Debug for dyn CommandExpander + Send + Sync {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CommandExpander")
+    }
 }
 
 impl ContextTracker {
@@ -321,6 +411,9 @@ impl ContextTracker {
             next_id: 1,
             effects: CommandEffects::default(),
             activated: Vec::new(),
+            ops: None,
+            expander: None,
+            expansion_depth: 0,
         }
     }
 
@@ -423,6 +516,88 @@ impl ContextTracker {
 
     /// Elaborates the scope effects of one command (its tree as parsed) and returns them.
     pub fn elaborate(&mut self, stx: &Syntax) -> CommandEffects {
+        self.elaborate_core(stx)
+    }
+
+    /// [`ContextTracker::elaborate`], and then the scope operations of the command handed to
+    /// `observer` in the order Lean performs them on the scoped environment extensions
+    /// (`pushScope`, `popScope`, `activateScoped`, `setDelimitsLocal`), with every command the
+    /// tracker does not take apart (a leaf: a declaration, a syntax command, `#check`, …) handed
+    /// over at its place with the scope it is elaborated in ([`ScopeObserver`]). The tracker's
+    /// own state and the returned effects are those of [`ContextTracker::elaborate`].
+    pub fn elaborate_with(
+        &mut self,
+        stx: &Syntax,
+        observer: &mut dyn ScopeObserver,
+    ) -> CommandEffects {
+        self.ops = Some(Vec::new());
+        let effects = self.elaborate_core(stx);
+        let ops = self.ops.take().unwrap_or_default();
+        for op in &ops {
+            match op {
+                ScopeOp::Push => observer.push_scope(),
+                ScopeOp::Pop => observer.pop_scope(),
+                ScopeOp::Activate(ns) => observer.activate(ns),
+                ScopeOp::SetDelimitsLocal(depth) => observer.set_delimits_local(*depth),
+                ScopeOp::Leaf { stx, scope } => observer.leaf(stx, scope),
+            }
+        }
+        effects
+    }
+
+    /// [`ContextTracker::elaborate_with`] with the macro step of `elabCommand`: every command
+    /// the tracker does not take apart is first offered to `expander`, and an expansion is
+    /// elaborated in the command's place (a null node is a list of commands, elaborated in
+    /// order), with its scope operations and leaves handed to `observer` like the command's
+    /// own.
+    ///
+    /// ```
+    /// use oxilean_syntax::env::{CommandExpander, CommandScope, NoObserver};
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::syntax::Syntax;
+    /// use std::sync::Arc;
+    /// // An expander that replaces every leaf by one command (here `namespace B`).
+    /// struct Replace(Syntax);
+    /// impl CommandExpander for Replace {
+    ///     fn expand(&self, _stx: &Syntax, _scope: &CommandScope) -> Option<Syntax> {
+    ///         Some(self.0.clone())
+    ///     }
+    /// }
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let out = frontend.parse_file("#check 1\nnamespace B\n", &FileConfig::plain("A.lean"));
+    /// let mut tracker = out.header.after.scopes.clone();
+    /// let expander = Arc::new(Replace(out.commands[1].output.syntax.clone()));
+    /// tracker.elaborate_expanding(&out.commands[0].output.syntax, &mut NoObserver, expander);
+    /// assert_eq!(tracker.curr_namespace().to_string(), "B");
+    /// ```
+    pub fn elaborate_expanding(
+        &mut self,
+        stx: &Syntax,
+        observer: &mut dyn ScopeObserver,
+        expander: Arc<dyn CommandExpander + Send + Sync>,
+    ) -> CommandEffects {
+        self.expander = Some(expander);
+        let effects = self.elaborate_with(stx, observer);
+        self.expander = None;
+        effects
+    }
+
+    /// The active namespaces of every level, outermost first (the sets the scoped
+    /// extensions' state stacks hold; mode N checks its stack against them).
+    pub fn active_by_level(&self) -> Vec<&BTreeSet<Name>> {
+        self.levels.iter().map(|l| &*l.active).collect()
+    }
+
+    fn record(&mut self, op: impl FnOnce(&ContextTracker) -> ScopeOp) {
+        if self.ops.is_some() {
+            let op = op(self);
+            if let Some(ops) = &mut self.ops {
+                ops.push(op);
+            }
+        }
+    }
+
+    fn elaborate_core(&mut self, stx: &Syntax) -> CommandEffects {
         self.effects = CommandEffects::default();
         self.activated.clear();
         let before = (
@@ -499,6 +674,8 @@ impl ContextTracker {
             let ns = self.curr_namespace().clone();
             self.add_scope(false, String::new(), ns);
             self.elab_command(stx.get_arg(0));
+            // `end_local_scope 1` (`elabEndLocalScope`, `Elab/BuiltinCommand.lean:123-125`).
+            self.record(|_| ScopeOp::SetDelimitsLocal(1));
             self.elab_command(stx.get_arg(2));
             self.elab_end(None);
         } else if *kind == k.with_weak_namespace || *kind == k.with_weak_namespace_mathlib {
@@ -514,9 +691,38 @@ impl ContextTracker {
             }
         } else if *kind == k.export {
             self.elab_export(stx);
+        } else if let Some(expansion) = self.expand(stx) {
+            // `elabCommand`: `expandMacroImpl?`, then the expansion in the command's place; a
+            // null node is a list of commands (`args.forM elabCommand`).
+            self.expansion_depth += 1;
+            if expansion.is_of_kind(crate::syntax::kinds::null()) {
+                for cmd in expansion.get_args() {
+                    self.elab_command(cmd);
+                }
+            } else {
+                self.elab_command(&expansion);
+            }
+            self.expansion_depth -= 1;
         } else {
+            self.record(|t| ScopeOp::Leaf {
+                stx: stx.clone(),
+                scope: t.head().scope.clone(),
+            });
             self.register_declarations(stx);
         }
+    }
+
+    /// The expander's expansion of a command the tracker does not take apart (none without an
+    /// expander).
+    fn expand(&self, stx: &Syntax) -> Option<Syntax> {
+        let expander = self.expander.as_ref()?;
+        // `withIncRecDepth` with the default `maxRecDepth` (512): Lean throws "maximum recursion
+        // depth has been reached"; here the command stays a leaf, which mode N reports as a
+        // macro it did not expand.
+        if self.expansion_depth >= MAX_EXPANSION_DEPTH {
+            return None;
+        }
+        expander.expand(stx, &self.head().scope)
     }
 
     /// `registerNamespace` with the effect recorded.
@@ -536,6 +742,7 @@ impl ContextTracker {
         Arc::make_mut(&mut level.active).insert(ns.clone());
         let id = level.id;
         self.activated.push((ns.clone(), depth, id));
+        self.record(|_| ScopeOp::Activate(ns.clone()));
     }
 
     /// `addScope isNewNamespace header newNamespace`.
@@ -548,6 +755,7 @@ impl ContextTracker {
         level.id = self.next_id;
         self.next_id += 1;
         self.levels.push(level);
+        self.record(|_| ScopeOp::Push);
         if is_new_namespace {
             self.activate(&new_namespace);
         }
@@ -584,6 +792,7 @@ impl ContextTracker {
         for _ in 0..n {
             if self.levels.len() > 1 {
                 let ended = self.levels.pop();
+                self.record(|_| ScopeOp::Pop);
                 #[cfg(feature = "instrument-faults")]
                 if let (TrackerFault::OptionsKeptAtEnd, Some(ended)) = (self.fault, &ended) {
                     self.head_mut().scope.options = ended.scope.options.clone();

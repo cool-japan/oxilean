@@ -281,7 +281,7 @@ impl CommandParser for EngineFrontend {
         context: &ParserModuleContext,
         state: &ModuleParserState,
     ) -> CommandOutput {
-        if active(EngineFault::SlowEngine) {
+        if active(&EngineFault::SlowEngine) {
             slow_engine_wait();
         }
         let p = command_fn();

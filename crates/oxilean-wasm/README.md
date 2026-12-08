@@ -124,12 +124,13 @@ This creates:
 
 The JS-glue dependencies are optional and gated behind the `wasm` feature:
 
+- `oxiarc-deflate` (compression of share fragments)
 - `wasm-bindgen` 0.2.130
 - `serde`
 - `serde-wasm-bindgen` 0.6.5
 
-The crate always depends on `oxilean-kernel`, `oxilean-parse`, `oxilean-elab`
-and `oxiarc-deflate`. On wasm32 it also enables getrandom's `wasm_js` feature
+The crate always depends on `oxilean-kernel`, `oxilean-parse` and
+`oxilean-elab`. On wasm32 it also enables getrandom's `wasm_js` feature
 (getrandom 0.4) for transitive dependencies.
 
 ## Testing

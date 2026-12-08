@@ -19,9 +19,11 @@
 //! * [`Compiler`]: the [`GrammarCompiler`] for any [`ParserAlgebra`] and [`ConstSource`];
 //! * [`InfoAlgebra`]: the algebra whose parser is [`crate::parser::ParserInfo`] (first tokens,
 //!   tokens, kinds), with [`ParserSummary`] for what a `parser` record stores;
-//! * [`natives`]: **the one place where the information of every native constant is written**
-//!   (primitives and hand-written parsers), with the table the engine's algebra reuses
-//!   ([`native_spec`], [`native_info`], [`NATIVE_FUNCTIONS`]; how, in the module documentation);
+//! * [`natives`]: the information of the primitives the engine implements, with the table the
+//!   engine's algebra reuses ([`native_spec`], [`native_info`], [`NATIVE_FUNCTIONS`]; how, in the
+//!   module documentation); every other native (the hand-written parsers and the four primitives
+//!   whose function is in [`crate::native`]) is declared once in its family module of the
+//!   registry ([`crate::native::registry`]), which [`native_spec`] and [`native_info`] ask;
 //! * [`combinators`]: ports of the Lean combinators the natives are written with
 //!   (`mkAntiquot`, `many`, `optional`, …) at the level of information;
 //! * [`filing`](mod@filing): `addLeadingParser`/`addTrailingParser` and `indexed`.
@@ -150,7 +152,6 @@ pub mod filing;
 mod info_algebra;
 mod loader;
 pub mod natives;
-mod natives_toml;
 mod records;
 mod tree;
 
@@ -165,10 +166,9 @@ pub use filing::{add_parser, filing, Filing};
 pub use info_algebra::{InfoAlgebra, ParserSummary};
 pub use loader::{Grammar, GrammarLayer, LayerKind, ParserEntry, ParserKey};
 pub use natives::{
-    is_record_lambda, native_function, native_info, native_spec, parser_fn_map_function,
-    parser_fn_map_unported, HasInfo, NativeFunction, NativeOrigin, NativeParam, NativeSpec,
-    ParamKind, NATIVES, NATIVE_FUNCTIONS, OMITTED_PRIMITIVES, PARSER_FN_MAPS,
-    PARSER_FN_MAPS_UNPORTED,
+    is_record_lambda, native_function, native_info, native_spec, parser_fn_map_function, HasInfo,
+    NativeFunction, NativeOrigin, NativeParam, NativeSpec, ParamKind, NATIVES, NATIVE_FUNCTIONS,
+    OMITTED_PRIMITIVES, PARSER_FN_MAPS,
 };
 pub use records::{
     AliasRecord, CategoryRecord, ConstRecord, DefBody, DefRecord, DumpFallbacks, DumpRunError,

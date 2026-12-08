@@ -1,0 +1,133 @@
+SCF-eoi	Lean/Data/Html/Syntax.lean:55-56	satisfyCharFn at the end of the input: mkEOIError with the expected list [expected]
+SCF-ok	Lean/Data/Html/Syntax.lean:57-58	satisfyCharFn: the predicate holds, one character consumed (next')
+SCF-unexpected	Lean/Data/Html/Syntax.lean:59-60	satisfyCharFn: predicate false, mkUnexpectedError "unexpected character '<c>'" with the expected list [expected]; position stays at the character
+PFM-node-kind	Lean/Data/Html/Syntax.lean:66-72	parseFirstMany builds a node of the given kind holding one atom (kind from the argument; any kind name)
+PFM-first-error	Lean/Data/Html/Syntax.lean:71-72	the first character fails: andthenFn stops, takeWhileFn not run, mkNodeToken returns the error state unchanged (no node, no trailing whitespace read)
+PFM-ok-first-only	Lean/Data/Html/Syntax.lean:71	first character accepted and manyP accepts none of what follows (or the input ends): takeWhileFn consumes nothing
+PFM-ok-many	Lean/Data/Html/Syntax.lean:71	manyP loop (takeWhileFn) consumes several characters, stops at the first rejected one or at the end
+PFM-trailing-ws	Lean/Data/Html/Syntax.lean:72	includeWhitespace true: mkNodeToken reads trailing whitespace (spaces, newlines, CRLF) into the atom's trailing
+PFM-trailing-comment	Lean/Data/Html/Syntax.lean:72	the trailing whitespace includes Lean comments (line, block, nested, doc, module-doc)
+PFM-ws-error	Lean/Data/Html/Syntax.lean:72	the whitespace function itself fails (tab, isolated CR, unterminated block comment): mkNodeToken still pushes the node (it only tests hasError before the whitespace) and the error stays
+PFM-expected-text	Lean/Data/Html/Syntax.lean:71	the argument `expected` reaches the error as its expected list [expected] (also the empty string, quotes, multi-byte)
+PFM-multibyte-first	Lean/Data/Html/Syntax.lean:57-60	a multi-byte first character (2, 3, 4 bytes), accepted or rejected; error message prints the whole character
+PFM-multibyte-many	Lean/Data/Html/Syntax.lean:71	multi-byte characters in the manyP run: positions advance by the character's byte length
+PFM-start-offset	Lean/Data/Html/Syntax.lean:70	startPos = s.pos is not 0 (the atom's value is the text from startPos only); includes a start inside a multi-byte character
+PFM-pending	Lean/Data/Html/Syntax.lean:71	the state has an error before the call: satisfyCharFn does not check it; success keeps the error; a new error replaces it
+PFM-pending-skips-many	Lean/Data/Html/Syntax.lean:71	the state already has an error: satisfyCharFn does not check it and still consumes one character (next' keeps the error), then andthenFn sees hasError and returns without running takeWhileFn, and mkNodeToken returns without a node: position after the first character only
+RS-match	Lean/Data/Html/Syntax.lean:154-155	rawSymbol: j <= endPos and the text from i to j equals sym: setPos j
+RS-eoi	Lean/Data/Html/Syntax.lean:156-157	rawSymbol: no match and c.atEnd i: mkEOIError expected
+RS-mismatch	Lean/Data/Html/Syntax.lean:158-159	rawSymbol: j <= endPos but the text differs and i is not at the end: mkUnexpectedError "unexpected character '<c>'" at i, expected list
+RS-short-input	Lean/Data/Html/Syntax.lean:154	j > endPos (the symbol is longer than the rest of the input) and i not at the end: unexpected character branch even when the rest is a prefix of sym
+RS-default-expected	Lean/Data/Html/Syntax.lean:149	the default `expected` is [s!"'{sym}'"]
+RS-expected-custom	Lean/Data/Html/Syntax.lean:149	an explicit `expected` list reaches the error (empty list, one, several, duplicates, multi-byte)
+RS-trailing-on	Lean/Data/Html/Syntax.lean:151	trailingWs true: rawFn reads whitespace after the symbol into the atom's trailing
+RS-trailing-off	Lean/Data/Html/Syntax.lean:151	trailingWs false (default): whitespace left for the next parser
+RS-trailing-comment	Lean/Data/Html/Syntax.lean:151	with trailingWs the whitespace includes Lean comments
+RS-trailing-error	Lean/Data/Html/Syntax.lean:151	with trailingWs the whitespace function fails (tab, isolated CR, unterminated comment): rawFn's rawAux still pushes the atom, the error stays
+RS-empty-sym	Lean/Data/Html/Syntax.lean:153-154	sym = "": j = i, extract is "", always matches (also at the end and past the end of the input)
+RS-multibyte-sym	Lean/Data/Html/Syntax.lean:153	sym.utf8ByteSize counts bytes: a symbol with 2-, 3-, 4-byte characters
+RS-mid-char	Lean/Data/Html/Syntax.lean:154	i or j falls inside a multi-byte character: String.extract on a non-boundary
+RS-endpos	Lean/Data/Html/Syntax.lean:154,156	c.endPos smaller than the input's length: j <= endPos bound and c.atEnd use the end position while extract and get see the whole string
+RS-start-offset	Lean/Data/Html/Syntax.lean:152	i = s.pos not 0
+RS-pending	Lean/Data/Html/Syntax.lean:151	the state has an error before the call
+TX-ok	Lean/Data/Html/Syntax.lean:219-220	text: takeWhile1Fn isTextChar succeeds, node text with one atom, no trailing whitespace read
+TX-first-eoi	Lean/Data/Html/Syntax.lean:219	text at the end of the input: satisfyFn mkEOIError (expected list is empty, errorMsg only for unexpected)
+TX-first-fail	Lean/Data/Html/Syntax.lean:219	the first character is not a text char: mkUnexpectedError "expected HTML text", no node
+TX-eoi-stop	Lean/Data/Html/Syntax.lean:219	takeWhileFn stops at the end of the input
+TX-stop-lbrace	Lean/Data/Html/Syntax.lean:223	text stops before '{'
+TX-stop-rbrace	Lean/Data/Html/Syntax.lean:223	text stops before '}'
+TX-stop-lt	Lean/Data/Html/Syntax.lean:223	text stops before '<'
+TX-ws-chars	Lean/Data/Html/Syntax.lean:223	isAsciiWhitespace characters (tab, newline, form feed, CR, space) belong to text although they are control characters
+TX-control	Lean/Data/Html/Syntax.lean:223	isControl characters (U+0000-U+001F other than whitespace, U+007F-U+009F) are not text chars
+TX-nonchar	Lean/Data/Html/Syntax.lean:223	isNonCharacter code points (U+FDD0-U+FDEF, U+xFFFE/U+xFFFF of every plane) are not text chars (neighbours are)
+TX-multibyte	Lean/Data/Html/Syntax.lean:223	multi-byte characters, including U+00A0, U+2028, U+FFFD, accepted
+TX-no-trailing-ws	Lean/Data/Html/Syntax.lean:220	mkNodeToken with includeWhitespace false: no whitespace is skipped after the text (the text itself holds spaces; comments are text)
+TX-start-offset	Lean/Data/Html/Syntax.lean:218	startPos not 0
+TX-pending	Lean/Data/Html/Syntax.lean:219	state with an error before the call
+TX-pending-skips-many	Lean/Data/Html/Syntax.lean:219	text on a state with a pending error: takeWhile1Fn = andthenFn satisfyFn takeWhileFn consumes one character and skips takeWhileFn (position after one character)
+TX-endpos	Lean/Data/Html/Syntax.lean:219	end position smaller than the input length: satisfyFn/takeUntilFn use c.atEnd
+CM-start-ok	Lean/Data/Html/Syntax.lean:318	comment start "<!--" accepted, contents begin at i+4
+CM-start-1	Lean/Data/Html/Syntax.lean:311	commentFn: c.get i != '<': mkError "<!--"
+CM-start-2	Lean/Data/Html/Syntax.lean:312	commentFn: '<' then not '!'
+CM-start-3	Lean/Data/Html/Syntax.lean:313	commentFn: "<!" then not '-'
+CM-start-4	Lean/Data/Html/Syntax.lean:314	commentFn: "<!-" then not '-'
+CM-start-eoi	Lean/Data/Html/Syntax.lean:311	empty input / end of input: c.get gives the default character, same error "<!--" (no EOI error)
+CM-start-offset	Lean/Data/Html/Syntax.lean:310	start position not 0 (including inside a multi-byte character)
+CM-no-trailing-ws	Lean/Data/Html/Syntax.lean:323	rawFn commentFn (trailingWs := false): nothing after "-->" is consumed
+CM-pending	Lean/Data/Html/Syntax.lean:309-323	state with an error before the call
+CC-eoi	Lean/Data/Html/Syntax.lean:290-291	commentContentsFn at the end of the input: mkEOIError ["'-->' (end of HTML comment)"]
+CC-close	Lean/Data/Html/Syntax.lean:293-294	"-->" found: setPos i+3
+CC-bang-error	Lean/Data/Html/Syntax.lean:295-296	"--!>" : mkUnexpectedError "HTML comment may not contain '--!>'" at the position of the first dash
+CC-dash-dash-other	Lean/Data/Html/Syntax.lean:292,298	"--" followed by something other than '>' or "!>": advance one character (the second dash starts the next step)
+CC-single-dash	Lean/Data/Html/Syntax.lean:292,305	a single '-' (not followed by '-'): falls to the last else
+CC-dash-at-end	Lean/Data/Html/Syntax.lean:292	'-' as the last character: c.get past the end gives the default character, not '-'
+CC-dashdash-at-end	Lean/Data/Html/Syntax.lean:293-295	"--" at the end: both c.get i+2 and i+3 give the default character
+CC-dashdash-bang-other	Lean/Data/Html/Syntax.lean:295,298	"--!" not followed by '>': advance
+CC-dashdash-bang-end	Lean/Data/Html/Syntax.lean:295	"--!" at the end of the input
+CC-lt-error	Lean/Data/Html/Syntax.lean:299-303	"<!--" inside a comment: mkUnexpectedError "HTML comment may not contain '<!--'" at the '<'
+CC-lt-partial	Lean/Data/Html/Syntax.lean:299-305	'<' followed by a partial "<!--" (each prefix length): advance
+CC-gt-start	Lean/Data/Html/Syntax.lean:317-318	contents beginning with '>' or "->" are accepted (departure from the spec)
+CC-plain-advance	Lean/Data/Html/Syntax.lean:305	any other character: advance by the character's byte length (c.next')
+CC-multibyte	Lean/Data/Html/Syntax.lean:298,305	2-, 3-, 4-byte characters before, inside and after the delimiters: positions advance by the character, lookups at i+1..i+3 are byte offsets
+CC-endpos	Lean/Data/Html/Syntax.lean:290,292-302	c.atEnd uses the end position, c.get does not: lookahead beyond the end position still sees the text
+CW-depth0	Lean/Data/Html/Syntax.lean:518	contentWith: c.quotDepth = 0: contentFn alone, "$" is ordinary text (also the antiquotation spellings $x, $x:content, $(x), $_, $$x)
+CW-depth1	Lean/Data/Html/Syntax.lean:518	contentWith: c.quotDepth > 0: withAntiquotFn antiquotP.fn contentFn (quot=1, 2, 9)
+CW-quot-levels	Lean/Data/Html/Syntax.lean:518	quotation depths above 1 behave like 1 (the test is > 0)
+CW-no-dollar	Lean/Parser/Basic.lean:1874-1880	depth > 0 and the next character is not '$': withAntiquotFn runs p directly (the fast check c.get s.pos == '$')
+CW-aq-wins	Lean/Parser/Basic.lean:226-250,1874	depth > 0, '$' next: the antiquotation parses and is not shorter than contentFn's parse: the antiquotation node (kind Lean.Html.Syntax.content.antiquot) is the result (takeLongest: equal progress keeps the antiquotation)
+CW-aq-longer-loses	Lean/Parser/Basic.lean:226-250	the antiquotation parses but contentFn (text) parses further: contentFn's result replaces it (takeLongest)
+CW-aq-fails	Lean/Parser/Basic.lean:226-232,1861-1872	the antiquotation fails (atomic: position restored): orelseFnCore runs contentFn from the start (errors merged by mergeOrElseErrors only when both fail at the same position)
+CW-aq-kind	Lean/Data/Html/Syntax.lean:510	$x:content accepted (name "content", kind from mkAntiquot "content" contentKind)
+CW-aq-other-kind	Lean/Data/Html/Syntax.lean:510	$x:other (another kind name, or a bare colon): the antiquotation fails, text takes over
+CW-aq-nested	Lean/Parser/Basic.lean:1813	$(term): antiquotNestedExpr with decQuotDepth termParser
+CW-aq-underscore	Lean/Parser/Basic.lean:1814	$_ : the symbol "_" form
+CW-aq-escaped	Lean/Parser/Basic.lean:1865-1870	$$x : manyNoAntiquot of further '$' (escape form)
+CW-aq-in-element	Lean/Data/Html/Syntax.lean:528	the content of an element parsed by contentItemFn gets the same quotation depth: $x at the start of an element's content is an antiquotation
+CW-aq-not-first	Lean/Data/Html/Syntax.lean:511,518	the antiquotation is tried only at the start of the content (before manyAux): later '$' is text
+CW-stop-close	Lean/Data/Html/Syntax.lean:527	"</" ends the content: contentItemFn fails without consuming, manyAux restores and stops without error
+CW-stop-rbrace	Lean/Data/Html/Syntax.lean:531	"}" ends the content: text fails at '}' without consuming
+CW-stop-eoi	Lean/Data/Html/Syntax.lean:523,531	end of input ends the content: c.get gives the default character 'A', text.fn fails at the end without consuming
+CW-empty	Lean/Data/Html/Syntax.lean:511	no item: the content node has no arguments, position unchanged
+CW-many	Lean/Data/Html/Syntax.lean:511	several items in order (text, comment, element, interpolations)
+CW-item-error	Lean/Data/Html/Syntax.lean:511	an item fails after consuming input: manyAux returns the error at the item's position (no restore); the node is built over the partial stack
+CW-custom-item	Lean/Data/Html/Syntax.lean:509-511	contentWith with an item function other than contentItemFn
+CW-no-progress	Lean/Parser/Basic.lean:411-420	item function succeeds without consuming: manyAux error "invalid 'many' parser combinator application, parser did not consume anything"
+CW-pending	Lean/Data/Html/Syntax.lean:518	the state has an error before the call
+CI-text	Lean/Data/Html/Syntax.lean:531	next character not '<' or '{': text.fn
+CI-eoi	Lean/Data/Html/Syntax.lean:523,531	contentItemFn at the end of the input: c.get gives the default character: text.fn fails with the EOI error
+CI-rbrace	Lean/Data/Html/Syntax.lean:531	'}' reaches text.fn which fails "expected HTML text"
+CI-comment	Lean/Data/Html/Syntax.lean:526	"<!" : comment.fn (also errors raised inside the comment)
+CI-lt-bang-bad	Lean/Data/Html/Syntax.lean:526	"<!" that does not start a comment ("<!x", "<!", "<!-", doctype): comment.fn error "expected <!--" at the '<'
+CI-lt-slash	Lean/Data/Html/Syntax.lean:527	"</" : mkError "HTML content" at the '<' position
+CI-element	Lean/Data/Html/Syntax.lean:528	"<" followed by any other character: the element parser (elementWith (contentWith contentItemFn)), the toolchain constant element
+CI-lt-eoi	Lean/Data/Html/Syntax.lean:525,528	"<" as the last character: c.get i+1 gives the default character: element parser, error expected tag name at the end
+CI-interp-many	Lean/Data/Html/Syntax.lean:530	"{" : interpMany first ("{..." with the term and "}")
+CI-interp-single	Lean/Data/Html/Syntax.lean:530	"{" not followed by "...": interpMany fails without consuming, interp parses "{ term }"
+CI-interp-both-fail	Lean/Data/Html/Syntax.lean:530	both alternatives fail at the same position (the "{" itself unreadable: end position at or before it): errors merged
+CI-mid-char	Lean/Data/Html/Syntax.lean:523	start inside a multi-byte character: c.get gives the default character 'A', text.fn
+CI-end-limit	Lean/Data/Html/Syntax.lean:523-531	end position smaller than the input: c.get ignores it, the parsers it dispatches to honour it
+CI-deep	Lean/Data/Html/Syntax.lean:521-528	recursion contentItemFn -> element -> contentWith -> manyAux -> contentItemFn with the nesting of the input (N3.5; 160 / 2 x 160 deep, Lean has no limit; through html% interpolations too)
+EL-selfclose	Lean/Data/Html/Syntax.lean:467-475	elementWith: "<" tagName attrs "/>" (data record over rawSymbol, reached through contentItemFn)
+EL-content	Lean/Data/Html/Syntax.lean:467-475	elementWith: ">" content "</" tagName ">" (end tag name not compared)
+EL-attr-none	Lean/Data/Html/Syntax.lean:469	no attributes
+EL-attr-bool	Lean/Data/Html/Syntax.lean:414-418	attribute without value
+EL-attr-val	Lean/Data/Html/Syntax.lean:416	attribute with "=" and a string value (trailing whitespace after "=")
+EL-attr-interp	Lean/Data/Html/Syntax.lean:417-418	attribute value or attribute from "{ term }" / "{... term }" (trailingWs true)
+EL-attr-error	Lean/Data/Html/Syntax.lean:414-418	attribute errors (bad value, missing value, quotes)
+EL-open-error	Lean/Data/Html/Syntax.lean:469-475	errors in the start tag: no "<", no tag name, no ">" or "/>", expected list ["attribute", "'/>'", "'>'"]
+EL-close-error	Lean/Data/Html/Syntax.lean:471-472	errors in the end tag or a missing one
+IP-single	Lean/Data/Html/Syntax.lean:176-182	interpWith "{": rawSymbol "{" with trailing whitespace, termParser, rawSymbol "}"
+IP-many	Lean/Data/Html/Syntax.lean:176-186	interpWith "{...": the same with "{..."
+IP-trailing-on	Lean/Data/Html/Syntax.lean:178	trailingWs true: whitespace and comments after "}" are consumed into the closing atom
+IP-trailing-off	Lean/Data/Html/Syntax.lean:178	trailingWs false: nothing after "}"
+IP-error	Lean/Data/Html/Syntax.lean:176-178	interpolation errors (no open, term fails before/after consuming, no "}")
+IP-attrval	Lean/Data/Html/Syntax.lean:379-380	attrVal: strLit or interp (trailingWs true)
+IP-attr	Lean/Data/Html/Syntax.lean:414-418	attr alternatives
+CW-aq-wins-content-fails	Lean/Parser/Basic.lean:236-240	the antiquotation parses and contentFn fails after consuming (e.g. "$x<" : the element fails at the end): orelseFnCore returns the antiquotation (restore to its end, push it back)
+CW-pending-restore	Lean/Parser/Basic.lean:226-232,1874-1877	depth > 0 with '$' next on a state that already has an error: antiquotP fails without moving, orelseFnCore restores the state before running contentFn, so the pending error disappears and contentFn's result stands
+CI-pending-restore	Lean/Data/Html/Syntax.lean:530	(interpMany <|> interp) on a state with a pending error: the first alternative fails at the same position and orelse restores the state: the pending error disappears
+CW-multibyte	Lean/Parser/Basic.lean:1861-1872	multi-byte identifier characters after '$' (subscript digit, Greek letter)
+HT-literal	Lean/Data/Html/Syntax.lean:652-655	the term parser html%: "html%" >> rawSymbol "{" >> content >> "}" (data record; the entry that reaches the natives; "}" is an ordinary token with trailing whitespace)
+HT-leading-ws	Lean/Data/Html/Syntax.lean:654-655	whitespace after the token "html%" is consumed by the token (its trailing), so the content does not see it; whitespace after "{" belongs to the content text
+HT-error	Lean/Data/Html/Syntax.lean:655	errors of the literal (no "{", content error, no "}")
+HT-quot	Lean/Data/Html/Syntax.lean:518	the content of a literal parsed at a quotation depth (antiquotation at the start of the content)

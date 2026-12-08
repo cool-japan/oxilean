@@ -78,8 +78,8 @@ fn update_token_cache(start_pos: BytePos, s: &mut ParserState) {
 /// == i`).
 fn cache_hit(start: BytePos, stop: BytePos, pos: BytePos) -> bool {
     if active(Fault::NoTokenCache)
-        || engine_fault(EngineFault::NoTokenCache)
-        || engine_fault(EngineFault::NoCaches)
+        || engine_fault(&EngineFault::NoTokenCache)
+        || engine_fault(&EngineFault::NoCaches)
     {
         return false;
     }
@@ -100,7 +100,7 @@ pub fn token_fn(expected: &[String], c: &ParserContext, s: &mut ParserState) {
         let token = tkc.token.clone();
         let stop_pos = tkc.stop_pos;
         if active(Fault::CacheChecksForbidden)
-            || engine_fault(EngineFault::TokenCacheChecksForbidden)
+            || engine_fault(&EngineFault::TokenCacheChecksForbidden)
         {
             if let Syntax::Atom(atom) = &token {
                 if c.cacheable.forbidden_tks.iter().any(|f| **f == *atom.val) {

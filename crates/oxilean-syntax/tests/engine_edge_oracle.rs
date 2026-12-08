@@ -28,11 +28,11 @@ use std::collections::BTreeMap;
 const PROGRAM: &str = include_str!("fixtures/w9c/oracle.lean");
 const OUT: &str = include_str!("fixtures/w9c/oracle.out");
 
-/// Written before the first run: the inputs that reach `interpolatedStrNoAntiquot` (phase 3e).
-const GAP_CASES: &[(&str, &str)] = &[
-    ("w-term-sbang", "Lean.Parser.interpolatedStrNoAntiquot"),
-    ("w-term-sbang-hole", "Lean.Parser.interpolatedStrNoAntiquot"),
-];
+/// Written before the first run: the inputs that reach a named gap. Until the merge of the
+/// family `interp` (W10, 2026-12-08) `w-term-sbang` and `w-term-sbang-hole` reached
+/// `interpolatedStrNoAntiquot` (phase 3e); it is ported since, so both must give real Lean's
+/// line and no case may reach a gap.
+const GAP_CASES: &[(&str, &str)] = &[];
 
 const T: &str = "(termParser 0)";
 

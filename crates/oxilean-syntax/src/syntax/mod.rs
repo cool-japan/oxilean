@@ -31,7 +31,10 @@
 //! Ported here (each item names its Lean definition): construction (`mkNode`, `mkNullNode`,
 //! `mkAtom`, `mkLit`, …), kinds and pseudo-kinds, arguments, first and last position, head and
 //! tail information and their setters, trailing whitespace, antiquotation recognisers, `reprint`,
-//! `updateLeading`, the two equalities, the syntax stack ([`SyntaxStack`]), and the decoders of
+//! `updateLeading`, the two equalities, the walks that rebuild a tree's source information for the
+//! hand-written parsers (`alignSyntax`, `extendLastTrailing`, `setStartLeading`:
+//! [`Syntax::map_infos`], [`Syntax::map_last_info`], [`Syntax::map_head_info`]; W10), the syntax
+//! stack ([`SyntaxStack`]), and the decoders of
 //! literal values ([`lit`]: `isNatLit?`, `isStrLit?`, `decodeStrLit`, … ported once for every
 //! user: the options of the context tracker, the syntax commands; W9 instrument 2, K3). The
 //! canonical text form is [`crate::canon`].
@@ -40,6 +43,7 @@ mod info;
 pub mod lit;
 mod ops;
 mod stack;
+mod walk;
 
 #[cfg(test)]
 mod tests;
@@ -56,7 +60,10 @@ use std::sync::Arc;
 pub type SyntaxNodeKind = Name;
 
 /// `Lean.Syntax`. See the [module documentation](self).
-#[derive(Clone, Debug, Default)]
+///
+/// `Debug` is written by hand without recursion (`walk`, W10 step S0b); its text is the one
+/// `#[derive(Debug)]` gave.
+#[derive(Clone, Default)]
 pub enum Syntax {
     /// `Syntax.missing`: a part of the tree that is missing because of a parse error. Also the
     /// result of asking for an argument that does not exist.
@@ -70,8 +77,9 @@ pub enum Syntax {
     Ident(Arc<SyntaxIdent>),
 }
 
-/// The fields of `Syntax.node`.
-#[derive(Clone, Debug)]
+/// The fields of `Syntax.node`. `Debug` is written by hand without recursion (as for
+/// [`Syntax`]).
+#[derive(Clone)]
 pub struct SyntaxNode {
     /// Source information; [`SourceInfo::None`] on every node the parser builds.
     pub info: SourceInfo,

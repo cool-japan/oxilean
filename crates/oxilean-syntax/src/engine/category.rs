@@ -58,7 +58,7 @@ fn syntax_name() -> &'static Name {
 /// fault [`EngineFault::IndexWrongIdentBehavior`] (`default` and `symbol` exchanged, `both`
 /// read as `default`).
 fn effective_behavior(behavior: LeadingIdentBehavior) -> LeadingIdentBehavior {
-    if !active(EngineFault::IndexWrongIdentBehavior) {
+    if !active(&EngineFault::IndexWrongIdentBehavior) {
         return behavior;
     }
     match behavior {
@@ -134,7 +134,7 @@ pub fn run_longest_match_parser(
     c: &ParserContext,
     s: &mut ParserState,
 ) {
-    s.lhs_prec = if left.is_some() && !active(EngineFault::TrailingIgnoresLhsPrec) {
+    s.lhs_prec = if left.is_some() && !active(&EngineFault::TrailingIgnoresLhsPrec) {
         start_lhs_prec
     } else {
         MAX_PREC
@@ -198,7 +198,7 @@ pub fn longest_match_step(
             prev_prio
         }
         Ordering::Equal => match prev_error_msg {
-            None if active(EngineFault::LongestMatchFirstOnTie) => {
+            None if active(&EngineFault::LongestMatchFirstOnTie) => {
                 s.keep_prev_error(prev_size, prev_stop_pos, None, prev_lhs_prec);
                 prev_prio
             }
@@ -357,7 +357,7 @@ pub fn leading_parser(
         });
         let _ = tables;
         let antiquot = antiquot_parser.get(c);
-        if active(EngineFault::CategoryAntiquotAfterParsers) {
+        if active(&EngineFault::CategoryAntiquotAfterParsers) {
             // Planted fault (G-o): the category's leading parsers first, the antiquotation only
             // when they fail.
             super::choice::orelse_fn(aux, antiquot)(c, s);

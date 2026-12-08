@@ -50,7 +50,7 @@ pub fn node_fn(n: SyntaxNodeKind, p: ParserFn) -> ParserFn {
     Arc::new(move |c: &ParserContext, s: &mut ParserState| {
         let ini_sz = s.stack_size();
         p(c, s);
-        if active(EngineFault::NodeNoWrapOnFailure) && s.has_error() {
+        if active(&EngineFault::NodeNoWrapOnFailure) && s.has_error() {
             return;
         }
         s.mk_node(n.clone(), ini_sz);
