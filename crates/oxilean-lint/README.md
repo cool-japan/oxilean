@@ -92,7 +92,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxilean-lint = "0.1.7"
+oxilean-lint = "0.1.8"
 ```
 
 ### Running the Engine

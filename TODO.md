@@ -3,7 +3,7 @@
 > Master task list for the OxiLean project.
 > Last updated: 2026-12-09
 >
-> Current release: 0.1.7 (2026-12-09); previous release: 0.1.6 (2026-11-27) — see CHANGELOG.md.
+> Development version 0.1.8 (unreleased); latest release: 0.1.7 (2026-12-09) — see CHANGELOG.md.
 >
 > **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. v0.1.7 released 2026-12-09. The project has 21 crates and 1.55M+ lines implemented.
 >

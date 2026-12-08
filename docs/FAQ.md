@@ -37,7 +37,7 @@ A: OxiLean fills several niches:
 
 ### Q: Is OxiLean production-ready?
 
-A: OxiLean v0.1.7 has all core features complete:
+A: OxiLean v0.1.8 has all core features complete:
 
 - Type checker and kernel (127,951 SLOC in `src/`)
 - Lexer and parser (oxilean-parse)
@@ -712,5 +712,5 @@ OxiLean supports metaprogramming via the oxilean-meta crate:
 ---
 
 **Last updated:** December 2026
-**OxiLean version:** 0.1.7
+**OxiLean version:** 0.1.8 (unreleased)
 **Status:** All phases complete

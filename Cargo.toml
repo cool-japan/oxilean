@@ -25,7 +25,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 authors = ["COOLJAPAN OU (Team KitaSan)"]
 license = "Apache-2.0"
@@ -59,23 +59,23 @@ oxiarc-zstd = "0.4.2"
 sha2 = "0.11.3"
 
 # Internal dependencies
-oxilean-kernel = { path = "crates/oxilean-kernel", version = "0.1.7" }
-oxilean-export = { path = "crates/oxilean-export", version = "0.1.7" }
-oxilean-meta = { path = "crates/oxilean-meta", version = "0.1.7" }
-oxilean-parse = { path = "crates/oxilean-parse", version = "0.1.7" }
-oxilean-elab = { path = "crates/oxilean-elab", version = "0.1.7" }
-oxilean-codegen = { path = "crates/oxilean-codegen", version = "0.1.7" }
-oxilean-runtime = { path = "crates/oxilean-runtime", version = "0.1.7" }
-oxilean-std = { path = "crates/oxilean-std", version = "0.1.7" }
-oxilean-syntax = { path = "crates/oxilean-syntax", version = "0.1.7" }
-oxilean-lint = { path = "crates/oxilean-lint", version = "0.1.7" }
-oxilean-library = { path = "crates/oxilean-library", version = "0.1.7" }
-oxilean-build = { path = "crates/oxilean-build", version = "0.1.7" }
-oxilean-verify = { path = "crates/oxilean-verify", version = "0.1.7" }
-oxilean-verify-wasm = { path = "crates/oxilean-verify-wasm", version = "0.1.7" }
-oxilean-wasm = { path = "crates/oxilean-wasm", version = "0.1.7" }
-oxilean-infoview = { path = "crates/oxilean-infoview", version = "0.1.7" }
-oxilean-tui = { path = "crates/oxilean-tui", version = "0.1.7" }
+oxilean-kernel = { path = "crates/oxilean-kernel", version = "0.1.8" }
+oxilean-export = { path = "crates/oxilean-export", version = "0.1.8" }
+oxilean-meta = { path = "crates/oxilean-meta", version = "0.1.8" }
+oxilean-parse = { path = "crates/oxilean-parse", version = "0.1.8" }
+oxilean-elab = { path = "crates/oxilean-elab", version = "0.1.8" }
+oxilean-codegen = { path = "crates/oxilean-codegen", version = "0.1.8" }
+oxilean-runtime = { path = "crates/oxilean-runtime", version = "0.1.8" }
+oxilean-std = { path = "crates/oxilean-std", version = "0.1.8" }
+oxilean-syntax = { path = "crates/oxilean-syntax", version = "0.1.8" }
+oxilean-lint = { path = "crates/oxilean-lint", version = "0.1.8" }
+oxilean-library = { path = "crates/oxilean-library", version = "0.1.8" }
+oxilean-build = { path = "crates/oxilean-build", version = "0.1.8" }
+oxilean-verify = { path = "crates/oxilean-verify", version = "0.1.8" }
+oxilean-verify-wasm = { path = "crates/oxilean-verify-wasm", version = "0.1.8" }
+oxilean-wasm = { path = "crates/oxilean-wasm", version = "0.1.8" }
+oxilean-infoview = { path = "crates/oxilean-infoview", version = "0.1.8" }
+oxilean-tui = { path = "crates/oxilean-tui", version = "0.1.8" }
 
 # WASM glue for the oxilean-verify-wasm "Kernel in a Tab" shim. Non-optional
 # there (that crate exists only for wasm); listed here for a single version pin.

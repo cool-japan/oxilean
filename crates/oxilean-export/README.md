@@ -118,7 +118,7 @@ list.
 
 ```toml
 [dependencies]
-oxilean-export = "0.1.7"
+oxilean-export = "0.1.8"
 ```
 
 - Size: 5,464 SLOC in 14 source files under `src/` (tokei, 2026-12-09); 147 tests (1 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`)

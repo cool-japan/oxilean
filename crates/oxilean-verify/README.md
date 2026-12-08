@@ -145,7 +145,7 @@ rebuilt), not a cloned tree node.
 
 ```toml
 [dependencies]
-oxilean-verify = "0.1.7"
+oxilean-verify = "0.1.8"
 ```
 
 - Size: 3,302 SLOC in 9 source files under `src/`; 71 tests (5 more, ignored, form the replay gate: `tests/replay_gate.rs`, the replay and its four planted mutations)

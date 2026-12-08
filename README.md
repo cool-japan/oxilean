@@ -897,8 +897,8 @@ cargo build --release
 # Run the REPL
 cargo run --bin oxilean
 
-# Check a file
-cargo run --bin oxilean -- check examples/hello.oxilean
+# Check a file (put the path of your own file here)
+cargo run --bin oxilean -- check path/to/File.lean
 
 # Run tests
 cargo test --workspace
@@ -1001,4 +1001,4 @@ Copyright (c) COOLJAPAN OU (Team KitaSan). Licensed under [Apache-2.0](LICENSE).
 
 ---
 
-**v0.1.7** (2026-12-09) | Current release
+**v0.1.8** (unreleased) | Under active development
