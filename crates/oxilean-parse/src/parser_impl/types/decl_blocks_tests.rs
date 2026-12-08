@@ -477,10 +477,9 @@ fn next_command_is_not_taken_as_constructor_binders() {
 
 #[test]
 fn words_of_the_next_line_are_not_binders_or_arguments() {
-    // `private`, `universe`, ... are not declarations the parser reads, but
-    // they must not be swallowed by the block above them either: the
-    // declaration ends, and the stray word is reported by the next
-    // `parse_decl` instead of being lost.
+    // `private`, `universe`, ... must not be swallowed by the block above
+    // them: the declaration ends, and the next `parse_decl` reads the
+    // modified declaration (or reports the stray word it does not read).
     for src in [
         "inductive C where\n  | red\n  | green\nprivate def foo : Nat := 1",
         "inductive C where\n  | red\n  | green\nuniverse u",
@@ -503,10 +502,30 @@ fn words_of_the_next_line_are_not_binders_or_arguments() {
         for word in ["private", "universe", "noncomputable", "instance"] {
             assert!(!debug.contains(word), "`{src}` swallowed `{word}`: {debug}");
         }
-        assert!(
-            parser.parse_decl().is_err(),
-            "`{src}`: the stray word must be left for the next command"
-        );
+        // A modifier (`private`, `noncomputable`) now starts the next command (Lean's
+        // `declModifiers`, GK-M05); `universe` is a command the parser reads (Lean's
+        // `universe`); `deriving instance` is still a command the parser does not read.
+        let next = parser.parse_decl();
+        if src.contains("\nuniverse u") {
+            assert!(
+                matches!(next.as_ref().map(|d| &d.value), Ok(Decl::Universe { .. })),
+                "`{src}`: the next command is `universe u`: {next:?}"
+            );
+        } else if src.contains("\nprivate def") || src.contains("\nnoncomputable def") {
+            match next {
+                Ok(d) => assert!(
+                    format!("{:?}", d.value).contains("foo"),
+                    "`{src}`: the next command is `foo`: {:?}",
+                    d.value
+                ),
+                Err(e) => panic!("`{src}`: the modified definition must parse, got {e}"),
+            }
+        } else {
+            assert!(
+                next.is_err(),
+                "`{src}`: the stray word must be left for the next command"
+            );
+        }
     }
 }
 
@@ -656,8 +675,10 @@ fn deriving_and_extends_as_identifiers() {
     for src in [
         "def deriving : Nat := 0",
         "def extends : Nat := 0",
-        "theorem t : forall (deriving extends : Nat), deriving = extends := sorry",
-        "def d : Nat := f deriving extends",
+        // In term position `deriving` is the keyword of Lean it is (`optDeriving` after a body):
+        // no term starts with it, so only `extends` is read as an argument there.
+        "theorem t : forall (deriving extends : Nat), extends = extends := sorry",
+        "def d : Nat := f extends",
         "structure S where (extends : Nat) (deriving : Nat)",
     ] {
         parse_full(src);

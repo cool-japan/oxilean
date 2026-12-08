@@ -7,7 +7,10 @@ use std::sync::{Arc, OnceLock};
 
 use super::env::SyntaxEnv;
 use super::reader::read_command;
-use super::types::{NotationError, Origin, ReadCommand, TreeShape};
+use super::types::{
+    prio, Atom, Expansion, NotationDef, NotationError, NotationItem, NotationKind, NotationScope,
+    Origin, ReadCommand, TreeShape,
+};
 use crate::tokens::keys::FIXED_LEXEMES;
 
 /// Lean core's term-level notation commands (Lean v4.37.0-rc1).
@@ -46,6 +49,11 @@ pub const LEGACY_HEADS: &[(&str, &str)] = &[
     ("term-_", "Neg"),
 ];
 
+/// Tokens of Lean's builtin term forms and core macros that OxiLean's term parser reads by
+/// hand (not through a notation command): `Σ` / `Σ'` (`Init/NotationExtra.lean:91-92`, read
+/// by `parser_impl::types::quantifiers`).
+pub const BUILTIN_FORM_TOKENS: &[&str] = &["\u{03A3}", "\u{03A3}'"];
+
 /// A core command the reader did not register.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Skipped {
@@ -64,6 +72,9 @@ fn build() -> CoreBuild {
     let mut env = SyntaxEnv::empty();
     for (lexeme, _) in FIXED_LEXEMES {
         env.add_builtin_token(lexeme);
+    }
+    for token in BUILTIN_FORM_TOKENS {
+        env.add_builtin_token(token);
     }
     let mut skipped = Vec::new();
     // The number of scope levels each open `namespace` line pushed (one per
@@ -91,10 +102,44 @@ fn build() -> CoreBuild {
             }
         }
     }
+    for def in builtin_forms() {
+        env.declare(Arc::new(def));
+    }
     CoreBuild {
         env: env.frozen(),
         skipped,
     }
+}
+
+/// Lean's builtin term forms that OxiLean's term parser reads through the notation tables
+/// (with Lean's precedences), without an expansion ([`Expansion::Builtin`]):
+///
+/// - `subst` (`Lean/Parser/Term.lean:1110`): `trailing_parser:75 " ▸ " >> termParser 75`, the
+///   left-hand side at any precedence (`h ▸ e`, right-nested: `h₁ ▸ h₂ ▸ e`).
+fn builtin_forms() -> Vec<NotationDef> {
+    vec![NotationDef::new(
+        Some("subst".to_string()),
+        NotationKind::Notation,
+        75,
+        vec![
+            NotationItem::Term {
+                name: "h".to_string(),
+                prec: 0,
+            },
+            NotationItem::Atom(Atom::new(" \u{25B8} ")),
+            NotationItem::Term {
+                name: "e".to_string(),
+                prec: 75,
+            },
+        ],
+        Expansion::Builtin("Lean.Parser.Term.subst".to_string()),
+        prio::DEFAULT,
+        NotationScope::Global,
+        Origin::Core {
+            file: "Lean/Parser/Term.lean".to_string(),
+            line: 1110,
+        },
+    )]
 }
 
 fn core_build() -> &'static CoreBuild {

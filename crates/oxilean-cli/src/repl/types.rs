@@ -3,10 +3,7 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use super::functions::*;
-use oxilean_elab::ElabContext;
-use oxilean_kernel::{print_expr, Declaration, Environment, Name, Reducer};
-use oxilean_parse::{Lexer, Parser};
-use oxilean_std::{register_cc_helper, register_omega_helper, register_polyrith_helper};
+use oxilean_kernel::{print_expr, Declaration, Environment, Name};
 use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::fmt::Write as FmtWrite;
@@ -14,7 +11,6 @@ use std::fs;
 use std::io;
 use std::io::Write as IoWrite;
 use std::path::PathBuf;
-use std::time::Instant;
 
 /// Options that control REPL behavior.
 #[derive(Debug, Clone)]
@@ -64,17 +60,9 @@ pub struct ReplState {
 impl ReplState {
     /// Create a new session state.
     pub fn new() -> Self {
-        let mut initial_env = Environment::new();
-        // Register omega helper lemmas so nlinarith Farkas proof reconstruction
-        // produces real kernel-verified proof terms in the REPL session.
-        let _ = register_omega_helper(&mut initial_env);
-        // Register cc and polyrith helpers so their proofs also kernel-verify.
-        if let Err(e) = register_cc_helper(&mut initial_env) {
-            eprintln!("Warning: failed to register cc_helper: {e}");
-        }
-        if let Err(e) = register_polyrith_helper(&mut initial_env) {
-            eprintln!("Warning: failed to register polyrith_helper: {e}");
-        }
+        // The prelude (core types) with the helper lemmas of the automation tactics, as every
+        // tool of the frontend uses it (see `super::frontend_eval`).
+        let initial_env = ReplState::fresh_environment();
         Self {
             env: initial_env,
             mode: ReplMode::Normal,
@@ -107,16 +95,7 @@ impl ReplState {
     }
     /// Reset the entire session state.
     pub fn reset_state(&mut self) {
-        let mut fresh_env = Environment::new();
-        let _ = register_omega_helper(&mut fresh_env);
-        // Register cc and polyrith helpers so their proofs also kernel-verify.
-        if let Err(e) = register_cc_helper(&mut fresh_env) {
-            eprintln!("Warning: failed to register cc_helper: {e}");
-        }
-        if let Err(e) = register_polyrith_helper(&mut fresh_env) {
-            eprintln!("Warning: failed to register polyrith_helper: {e}");
-        }
-        self.env = fresh_env;
+        self.env = ReplState::fresh_environment();
         self.mode = ReplMode::Normal;
         self.undo_stack.clear();
         self.loaded_files.clear();
@@ -268,7 +247,7 @@ impl SyntaxHighlighter {
 /// REPL state.
 pub struct Repl {
     /// Session state.
-    state: ReplState,
+    pub(crate) state: ReplState,
     /// Line number counter.
     pub(crate) line_number: usize,
     /// Command history.
@@ -451,177 +430,6 @@ impl Repl {
         }
         true
     }
-    fn eval_expr(&mut self, input: &str) {
-        let start = Instant::now();
-        let mut lexer = Lexer::new(input);
-        let tokens = lexer.tokenize();
-        let mut parser = Parser::new(tokens);
-        match parser.parse_expr() {
-            Ok(surface_expr) => {
-                let mut ctx = ElabContext::new(&self.state.env);
-                match oxilean_elab::elaborate_expr(&mut ctx, &surface_expr) {
-                    Ok(kernel_expr) => {
-                        println!("  => {}", print_expr(&kernel_expr));
-                        if self.state.options.show_timing {
-                            let elapsed = start.elapsed();
-                            println!("  ({}ms)", elapsed.as_millis());
-                        }
-                    }
-                    Err(e) => {
-                        println!("Elaboration error: {:?}", e);
-                    }
-                }
-            }
-            Err(e) => {
-                self.try_eval_declaration(input, start);
-                if false {
-                    println!("{}", e);
-                }
-            }
-        }
-    }
-    fn try_eval_declaration(&mut self, input: &str, start: Instant) {
-        let mut lexer = Lexer::new(input);
-        let tokens = lexer.tokenize();
-        let mut parser = Parser::new(tokens);
-        match parser.parse_decl() {
-            Ok(_decl) => {
-                println!("  Declaration parsed successfully.");
-                if self.state.options.show_timing {
-                    let elapsed = start.elapsed();
-                    println!("  ({}ms)", elapsed.as_millis());
-                }
-            }
-            Err(e) => {
-                println!("Parse error: {}", e);
-            }
-        }
-    }
-    /// Evaluate a #check command.
-    #[allow(dead_code)]
-    fn eval_command_check(&self, input: &str) {
-        let trimmed = input.trim_start_matches("#check").trim();
-        self.check_expr(trimmed);
-    }
-    /// Evaluate a #eval command.
-    #[allow(dead_code)]
-    fn eval_command_eval(&self, input: &str) {
-        let trimmed = input.trim_start_matches("#eval").trim();
-        let mut lexer = Lexer::new(trimmed);
-        let tokens = lexer.tokenize();
-        let mut parser = Parser::new(tokens);
-        match parser.parse_expr() {
-            Ok(surface_expr) => {
-                let mut ctx = ElabContext::new(&self.state.env);
-                match oxilean_elab::elaborate_expr(&mut ctx, &surface_expr) {
-                    Ok(kernel_expr) => {
-                        let mut reducer = Reducer::new();
-                        let reduced = reducer.whnf(&kernel_expr);
-                        println!("  {}", print_expr(&reduced));
-                    }
-                    Err(e) => {
-                        println!("Elaboration error: {:?}", e);
-                    }
-                }
-            }
-            Err(e) => {
-                println!("Parse error: {}", e);
-            }
-        }
-    }
-    fn show_type(&self, expr: &str) {
-        let mut lexer = Lexer::new(expr);
-        let tokens = lexer.tokenize();
-        let mut parser = Parser::new(tokens);
-        match parser.parse_expr() {
-            Ok(surface_expr) => {
-                let mut ctx = ElabContext::new(&self.state.env);
-                match oxilean_elab::elaborate_expr(&mut ctx, &surface_expr) {
-                    Ok(kernel_expr) => {
-                        let mut tc = oxilean_kernel::TypeChecker::new(&self.state.env);
-                        match tc.infer_type(&kernel_expr) {
-                            Ok(ty) => {
-                                println!("  : {}", print_expr(&ty));
-                            }
-                            Err(e) => {
-                                println!("Type error: {}", e);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        println!("Elaboration error: {:?}", e);
-                    }
-                }
-            }
-            Err(e) => {
-                println!("Parse error: {}", e);
-            }
-        }
-    }
-    fn check_expr(&self, expr: &str) {
-        let mut lexer = Lexer::new(expr);
-        let tokens = lexer.tokenize();
-        let mut parser = Parser::new(tokens);
-        match parser.parse_expr() {
-            Ok(surface_expr) => {
-                let mut ctx = ElabContext::new(&self.state.env);
-                match oxilean_elab::elaborate_expr(&mut ctx, &surface_expr) {
-                    Ok(kernel_expr) => {
-                        let mut tc = oxilean_kernel::TypeChecker::new(&self.state.env);
-                        match tc.infer_type(&kernel_expr) {
-                            Ok(ty) => {
-                                println!("[ok] Expression is well-typed");
-                                println!("  Type: {}", print_expr(&ty));
-                            }
-                            Err(e) => {
-                                println!("[error] Type error: {}", e);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        println!("[error] Elaboration error: {:?}", e);
-                    }
-                }
-            }
-            Err(e) => {
-                println!("[error] Parse error: {}", e);
-            }
-        }
-    }
-    fn load_file(&mut self, path: &str) {
-        let path_buf = PathBuf::from(path);
-        match std::fs::read_to_string(&path_buf) {
-            Ok(contents) => {
-                println!("Loading {}...", path);
-                let mut lexer = Lexer::new(&contents);
-                let tokens = lexer.tokenize();
-                let mut parser = Parser::new(tokens);
-                let mut decl_count = 0;
-                while !parser.is_eof() {
-                    match parser.parse_decl() {
-                        Ok(_decl) => {
-                            decl_count += 1;
-                        }
-                        Err(e) => {
-                            if e.to_string().contains("end of file")
-                                || e.to_string().contains("Eof")
-                            {
-                                break;
-                            }
-                            println!("Parse error in {}: {}", path, e);
-                            return;
-                        }
-                    }
-                }
-                self.state.loaded_files.push(path_buf.clone());
-                self.state.last_loaded = Some(path_buf);
-                println!("  Loaded {} declaration(s) from {}", decl_count, path);
-            }
-            Err(e) => {
-                println!("Failed to read file {}: {}", path, e);
-            }
-        }
-    }
     fn reload_file(&mut self) {
         match self.state.last_loaded.clone() {
             Some(path) => {
@@ -737,79 +545,6 @@ impl Repl {
     fn unset_option(&mut self, key: &str) {
         self.state.unset_option(key);
         println!("Unset {}", key);
-    }
-    fn time_expr(&self, expr: &str) {
-        let start = Instant::now();
-        let mut lexer = Lexer::new(expr);
-        let tokens = lexer.tokenize();
-        let parse_time = start.elapsed();
-        let mut parser = Parser::new(tokens);
-        match parser.parse_expr() {
-            Ok(surface_expr) => {
-                let elab_start = Instant::now();
-                let mut ctx = ElabContext::new(&self.state.env);
-                match oxilean_elab::elaborate_expr(&mut ctx, &surface_expr) {
-                    Ok(kernel_expr) => {
-                        let elab_time = elab_start.elapsed();
-                        let check_start = Instant::now();
-                        let mut tc = oxilean_kernel::TypeChecker::new(&self.state.env);
-                        match tc.infer_type(&kernel_expr) {
-                            Ok(ty) => {
-                                let check_time = check_start.elapsed();
-                                let total = start.elapsed();
-                                println!("  : {}", print_expr(&ty));
-                                println!("  Parse:       {}us", parse_time.as_micros());
-                                println!("  Elaborate:   {}us", elab_time.as_micros());
-                                println!("  Type check:  {}us", check_time.as_micros());
-                                println!("  Total:       {}us", total.as_micros());
-                            }
-                            Err(e) => {
-                                println!("Type error: {}", e);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        println!("Elaboration error: {:?}", e);
-                    }
-                }
-            }
-            Err(e) => {
-                println!("Parse error: {}", e);
-            }
-        }
-    }
-    fn trace_expr(&self, expr: &str) {
-        println!("  [trace] Parsing: {}", expr);
-        let mut lexer = Lexer::new(expr);
-        let tokens = lexer.tokenize();
-        println!("  [trace] Tokenized: {} tokens", tokens.len());
-        let mut parser = Parser::new(tokens);
-        match parser.parse_expr() {
-            Ok(surface_expr) => {
-                println!("  [trace] Parsed: {:?}", surface_expr.value);
-                let mut ctx = ElabContext::new(&self.state.env);
-                match oxilean_elab::elaborate_expr(&mut ctx, &surface_expr) {
-                    Ok(kernel_expr) => {
-                        println!("  [trace] Elaborated: {}", print_expr(&kernel_expr));
-                        let mut tc = oxilean_kernel::TypeChecker::new(&self.state.env);
-                        match tc.infer_type(&kernel_expr) {
-                            Ok(ty) => {
-                                println!("  [trace] Inferred type: {}", print_expr(&ty));
-                            }
-                            Err(e) => {
-                                println!("  [trace] Type error: {}", e);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        println!("  [trace] Elaboration error: {:?}", e);
-                    }
-                }
-            }
-            Err(e) => {
-                println!("  [trace] Parse error: {}", e);
-            }
-        }
     }
     fn undo(&mut self) {
         match self.state.pop_undo() {
@@ -933,30 +668,6 @@ impl Repl {
         println!("    norm_cast             Normalize numeric cast goals");
         println!("    push_cast             Push casts inward");
     }
-    /// Evaluate an expression and print it in normal form.
-    fn eval_to_normal_form(&self, expr: &str) {
-        let mut lexer = oxilean_parse::Lexer::new(expr);
-        let tokens = lexer.tokenize();
-        let mut parser = oxilean_parse::Parser::new(tokens);
-        match parser.parse_expr() {
-            Ok(surface_expr) => {
-                let mut ctx = ElabContext::new(&self.state.env);
-                match oxilean_elab::elaborate_expr(&mut ctx, &surface_expr) {
-                    Ok(kernel_expr) => {
-                        let mut reducer = Reducer::new();
-                        let nf = reducer.whnf(&kernel_expr);
-                        println!("  {}", oxilean_kernel::print_expr(&nf));
-                    }
-                    Err(e) => {
-                        println!("Elaboration error: {:?}", e);
-                    }
-                }
-            }
-            Err(e) => {
-                println!("Parse error: {}", e);
-            }
-        }
-    }
     fn list_axioms(&self) {
         if self.state.axiom_names.is_empty() {
             let mut found = false;
@@ -1070,7 +781,10 @@ impl Repl {
                     }
                 }
                 if loaded_count > 0 {
-                    println!("Loaded {} statement(s) from session file", loaded_count);
+                    println!(
+                        "Read {} statement(s) from the session file (each one's outcome above)",
+                        loaded_count
+                    );
                 }
             }
             Err(e) => {

@@ -30,7 +30,7 @@ A: OxiLean is a pure Rust implementation of an Interactive Theorem Prover (ITP) 
 
 A: OxiLean fills several niches:
 
-1. **Pure Rust** -- 1,469,414 SLOC across 19 crates, all in Rust with no C/Fortran dependencies
+1. **Pure Rust** -- 1,518,517 SLOC across 21 crates, all in Rust with no C/Fortran dependencies
 2. **Rust integration** -- Proofs as first-class Cargo items
 3. **WASM capability** -- Run proofs in browsers via oxilean-wasm bindings
 4. **Pedagogical** -- Clear, auditable design for learning ITP implementation
@@ -51,7 +51,7 @@ A: OxiLean v0.1.7 has all core features complete:
 - Metaprogramming support (oxilean-meta)
 - CLI (oxilean-cli)
 
-OxiLean is suitable for educational and research use. Mathlib4 syntax compatibility stands at 99.4% (271,400 of 272,981 declarations parsed OK after normalization across 8,861 Mathlib4 source files, Mathlib4 commit `a855d08be9`; this is a **parse** number, not a verification number), with 320 hand-adapted Mathlib4 theorems verified through parse + elaboration + tactic execution.
+OxiLean is suitable for educational and research use. Mathlib4 syntax compatibility stands at 99.4% (271,400 of 272,981 declarations parsed OK after normalization across 8,861 Mathlib4 source files, Mathlib4 commit `a855d08be9`; this is a **parse** number, not a verification number), and 320 tests on hand-adapted Mathlib4 theorems check that they parse (22 of them also that they elaborate). Neither is proof checking: tactic proofs build no proof terms yet, so the kernel does not check them (see the README section "What OxiLean elaborates today").
 
 ### Q: Can I use OxiLean for real proofs?
 
@@ -59,7 +59,7 @@ A: Yes, for educational and research purposes. OxiLean supports:
 
 - **Educational proofs** -- Learning formal verification
 - **Research** -- Experimenting with ITP design
-- **Theorem proving** -- 320 hand-adapted Mathlib4 theorems verified through parse + elaboration + tactic execution; 99.4% of 272,981 Mathlib4 declarations parse after normalization (parse, not verification)
+- **Theorem proving** -- 320 tests on hand-adapted Mathlib4 theorems (parse; 22 also elaborated; tactic proofs build no proof terms yet); 99.4% of 272,981 Mathlib4 declarations parse after normalization (parse, not verification)
 - **Formalization projects** -- Standard library with 443K SLOC
 
 ### Q: What's the difference between OxiLean and Lean 4?
@@ -132,7 +132,7 @@ A: OxiLean achieves high compatibility with Lean 4:
 - Module system -- complete
 - Elaboration system -- complete
 - Mathlib4 declarations -- 99.4% parse compatibility (271,400/272,981 after normalization; parse, not verification)
-- Curated theorem proofs -- 320 hand-adapted Mathlib4 theorems (parse + elaboration + tactic execution)
+- Curated theorems -- 320 tests on hand-adapted Mathlib4 theorems (parse; 22 also elaborated)
 
 ### Q: Can I use OxiLean libraries in Lean 4?
 
@@ -383,8 +383,8 @@ This is sound because:
 [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean)
 (`npm install @cooljapan/oxilean`). Its `WasmOxiLean` class provides:
 
-- `check()` -- Parse each declaration and elaborate it in an empty environment (a proof is not checked against its statement)
-- `checkIncremental()` -- The same, reusing the results for unchanged declarations
+- `check()` -- Parse, elaborate and kernel-check each declaration in the prelude environment, as `oxilean check` does
+- `checkIncremental()` -- Re-examine only the declarations whose text changed since the last call; the examination is textual (`sorry`, a missing body, ...), it does not elaborate
 - `repl()` -- Interactive read-eval-print loop
 - `completions()` -- Code completion suggestions
 - `hoverInfo()` -- Hover text at a position
@@ -430,55 +430,137 @@ Potential deployment options:
 
 ### Q: Does OxiLean have LSP support?
 
-**Yes.** OxiLean implements LSP support with the following features:
+**Yes.** `oxilean lsp` (also `oxilean serve` and `oxilean --lsp`) is a language server on
+stdio. Every open file is elaborated by the same frontend as `oxilean check`, again after each
+change, and every range is in LSP units (0-based lines, UTF-16 columns). It provides:
 
-- Code completion (via `completions()` API)
-- Hover information (via `hover_info()` API)
-- Error checking
-- Type information on hover
+- diagnostics from the parser, the elaborator, the tactics and the kernel, with real ranges;
+- hover with the type of the term, binder or name under the cursor (the expected type too when
+  it differs, or why the term was not elaborated), else the tactic state (goals before and
+  after the step under the cursor), else the help of the keyword under the cursor;
+- go to definition, references and document highlights from the elaborator's term information:
+  a local is found by its binder (a local that shadows another is a different symbol), a
+  constant of the same file by its declared name; nothing is guessed from the spelling;
+- completion, signature help, document and workspace symbols, formatting, code actions,
+  semantic tokens and inlay hints;
+- `oxilean/plainGoal` (the result shape of Lean's `$/lean/plainGoal`: `{rendered, goals}`, or
+  `null` outside a tactic proof, and where the goals are not known: after a step that failed or
+  did not run, also when the cursor selects several runs of one step and one of them failed) and `oxilean/tacticState` (the selected steps with their goals
+  before and after and the diff between them);
+- the notification `oxilean/cursorMoved {textDocument: {uri}, position}`;
+- an infoview side channel for `oxilean-tui --attach`: every server writes its own discovery
+  record with the editor's workspace folders (in `$OXILEAN_INFOVIEW_DIR`, else the per-user
+  runtime directory; `--infoview-dir DIR` sets it, `--no-infoview` turns the side channel off)
+  and sends the goals at the editor's cursor to every attached client. The cursor comes from `oxilean/cursorMoved` and from the positions of
+  hover, document highlight, completion, code action and goal requests. The side channel is a
+  Unix socket only you can open; where it cannot be (a socket path that is too long, a system
+  without Unix sockets) the server falls back to TCP on 127.0.0.1 and tells you so in the
+  editor, and a TCP client must present the secret of the discovery record (`oxilean-tui`
+  does). An attached client can ask the editor to show only open documents and files of the
+  workspace folders.
 
 ### Q: Can I use OxiLean in VS Code?
 
-**Yes**, with LSP integration:
+**Yes.** The extension in `crates/oxilean-cli/src/lsp/editor/vscode/` starts `oxilean lsp`
+and sends the cursor to the server on every selection change (debounced). Its settings:
 
 ```json
 {
+  "oxilean.serverPath": "oxilean",
+  "oxilean.serverArgs": ["lsp"],
+  "oxilean.maxDiagnostics": 100,
   "oxilean.checkOnSave": true,
-  "oxilean.tactic.depth": 100,
-  "oxilean.kernel.verbose": false
+  "oxilean.semanticTokens": true,
+  "oxilean.inlayHints": true,
+  "oxilean.infoview.cursorEvents": true,
+  "oxilean.infoview.debounceMs": 100
 }
 ```
 
 ### Q: What about Vim/Neovim?
 
-OxiLean supports both via LSP:
+Neovim 0.11 or later, with the cursor sent to the server so that `oxilean-tui --attach`
+follows the editor:
 
 ```lua
--- Neovim with nvim-lspconfig
-require'lspconfig'.oxilean.setup{}
+vim.filetype.add({ extension = { oxilean = 'oxilean' } })
 
--- Vim with vim-lsp
+vim.lsp.config('oxilean', {
+  cmd = { 'oxilean', 'lsp' },
+  filetypes = { 'lean', 'oxilean' },
+  root_markers = { 'lakefile.lean', 'lakefile.toml', '.git' },
+})
+vim.lsp.enable('oxilean')
+
+-- Send the cursor (debounced, 100 ms) as `oxilean/cursorMoved`.
+local cursor_timer = vim.uv.new_timer()
+vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI' }, {
+  pattern = { '*.lean', '*.oxilean' },
+  callback = function(args)
+    local client = vim.lsp.get_clients({ bufnr = args.buf, name = 'oxilean' })[1]
+    if not client then
+      return
+    end
+    local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+    cursor_timer:stop()
+    cursor_timer:start(100, 0, vim.schedule_wrap(function()
+      client:notify('oxilean/cursorMoved', params)
+    end))
+  end,
+})
+```
+
+Then run `oxilean-tui --attach` in another terminal. Without the autocommand the infoview still
+follows hover, document highlight and completion requests.
+
+Vim with vim-lsp:
+
+```vim
 call lsp#register_server({
     \ 'name': 'oxilean',
     \ 'cmd': ['oxilean', 'lsp'],
-    \ 'allowlist': ['oxilean'],
+    \ 'allowlist': ['lean', 'oxilean'],
     \ })
 ```
 
+### Q: I have several editor windows open. Which one does `oxilean-tui --attach` follow?
+
+Each window starts its own `oxilean lsp`, and each server writes its own discovery record with
+the window's workspace folders. `oxilean-tui --attach` follows:
+
+1. the server named by `--server PID` or `--workspace PATH`;
+2. otherwise the server whose workspace folders contain the terminal's current directory (the
+   most specific folder wins);
+3. otherwise the only server running;
+4. otherwise it shows a selector (workspace folder, file in focus, editor, process id, age);
+   `s` reopens it at any time.
+
+So start one `oxilean-tui --attach` per window, each in its project folder.
+`oxilean-tui --list-servers` (or `--list-servers --json`) prints the servers, live and stale,
+and the one `--attach` would follow from the current directory. When the followed window closes,
+the TUI says it waits for a new server on the same folder and follows it when the window comes
+back; it does not jump to another window's server. Records of servers that crashed are skipped
+by the TUI and removed by the next `oxilean lsp` that starts.
+
 ### Q: Can I debug proofs?
 
-Available and planned features:
+There is no `oxilean debug` command. To follow a proof step by step, use the terminal infoview
+[`oxilean-tui`](../crates/oxilean-tui/README.md):
 
-1. **Step-through tactics** -- Execute tactic by tactic
-2. **Breakpoints** -- Pause at specific points
-3. **Variable inspection** -- See context at each step
-4. **Time profiling** -- Identify slow proofs
-
-Example:
+- every tactic step with its goals before and after and the diff between them (modes 1-3);
+  `n` / `p` move the cursor to the next / previous step;
+- the step that failed and its message, and the named outcome `unsupported tactic: X` for a
+  tactic OxiLean does not run;
+- the time of every step (`m`);
+- `oxilean-tui FILE --line N --col M` standalone, or `oxilean-tui --attach` beside `oxilean lsp`
+  in your editor.
 
 ```bash
-oxilean debug --breakpoint "line 42" myproof.oxilean
+oxilean-tui MyProof.lean --line 42 --col 3
 ```
+
+What OxiLean's elaborator runs today, and where its goals differ from Lean's, is listed in
+the README section "What OxiLean elaborates today".
 
 ---
 

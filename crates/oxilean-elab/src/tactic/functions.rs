@@ -5,8 +5,8 @@
 use oxilean_kernel::Node;
 use oxilean_kernel::{BinderInfo, Expr, Literal, Name};
 
-use super::functions_2::{decompose_app_tactic, parse_numeric_comparison, subst_bvar};
 use super::functions_3::{is_const_named, numeric_comparison_holds};
+use super::functions_4::{decompose_app_tactic, parse_numeric_comparison, subst_bvar};
 use super::types::{Goal, Tactic, TacticError, TacticState, TypeShape};
 
 /// Result type for tactic operations.
@@ -547,6 +547,7 @@ pub fn tactic_split(state: &TacticState) -> TacticResult {
 /// Closes the current goal unsafely (admits the goal without a proof).
 pub fn tactic_sorry(state: &TacticState) -> TacticResult {
     let _goal = get_focused_goal(state)?;
+    super::trace::leaf::count_admitted();
     replace_focused(state, vec![])
 }
 /// Classify an expression into a `TypeShape` for tactic purposes.

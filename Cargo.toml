@@ -8,6 +8,7 @@ members = [
     "crates/oxilean-doc",
     "crates/oxilean-elab",
     "crates/oxilean-export",
+    "crates/oxilean-infoview",
     "crates/oxilean-kernel",
     "crates/oxilean-library",
     "crates/oxilean-lint",
@@ -16,6 +17,7 @@ members = [
     "crates/oxilean-runtime",
     "crates/oxilean-std",
     "crates/oxilean-syntax",
+    "crates/oxilean-tui",
     "crates/oxilean-verify",
     "crates/oxilean-verify-wasm",
     "crates/oxilean-wasm",
@@ -72,6 +74,8 @@ oxilean-build = { path = "crates/oxilean-build", version = "0.1.7" }
 oxilean-verify = { path = "crates/oxilean-verify", version = "0.1.7" }
 oxilean-verify-wasm = { path = "crates/oxilean-verify-wasm", version = "0.1.7" }
 oxilean-wasm = { path = "crates/oxilean-wasm", version = "0.1.7" }
+oxilean-infoview = { path = "crates/oxilean-infoview", version = "0.1.7" }
+oxilean-tui = { path = "crates/oxilean-tui", version = "0.1.7" }
 
 # WASM glue for the oxilean-verify-wasm "Kernel in a Tab" shim. Non-optional
 # there (that crate exists only for wasm); listed here for a single version pin.
@@ -86,6 +90,14 @@ clap = { version = "4.6", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.154"
 anyhow = "1.0"
+
+# Terminal UI (oxilean-tui). ratatui's default `crossterm` feature re-exports crossterm as
+# `ratatui::crossterm`, so crossterm is not listed here: the lock then holds exactly the
+# crossterm ratatui was built against.
+ratatui = "0.30.2"
+unicode-width = "0.2.3"
+# Termination signals (SIGTERM, SIGHUP) for oxilean-tui, so the terminal is restored. Pure Rust.
+signal-hook = "0.4.6"
 
 # Dev-only: temp dirs and benchmarking
 tempfile = "3.27"

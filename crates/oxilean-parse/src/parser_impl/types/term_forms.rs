@@ -105,8 +105,9 @@ impl Parser {
             .get(self.pos + offset)
             .unwrap_or(&self.tokens[self.tokens.len() - 1])
     }
-    /// Span of the most recently consumed token.
-    fn last_span(&self) -> Span {
+    /// Span of the most recently consumed token (the end of a construct that was just
+    /// closed: `)`, `]`, `⟩`, `}`, the last identifier of a path).
+    pub(super) fn last_span(&self) -> Span {
         match self.pos.checked_sub(1).and_then(|p| self.tokens.get(p)) {
             Some(prev) => prev.span.clone(),
             None => self.current().span.clone(),
@@ -209,7 +210,7 @@ impl Parser {
             };
             return Ok(Located::new(SurfaceExpr::LamAlts(vec![alt]), span));
         }
-        let binders = self.parse_binders()?;
+        let binders = self.parse_binders_opt_type()?;
         self.expect_alt_arrow()?;
         let body = self.parse_expr()?;
         let end = body.span.clone();
@@ -217,6 +218,17 @@ impl Parser {
             SurfaceExpr::Lam(binders, Box::new(body)),
             start.merge(&end),
         ))
+    }
+    /// The alternatives `| p => e …` at the current `|` as a pattern-matching `fun` (the right
+    /// side of an instance field defined by alternatives); `start` begins the span.
+    pub(super) fn parse_alternatives_fun(
+        &mut self,
+        start: &Span,
+    ) -> Result<Located<SurfaceExpr>, ParseError> {
+        let alts = self.parse_alternatives(false)?;
+        let end = self.last_span();
+        let alts = Self::keep_alternatives(alts, start)?;
+        Ok(Located::new(SurfaceExpr::LamAlts(alts), start.merge(&end)))
     }
     /// Look ahead over the binders of a `fun`: whether one of them is a
     /// pattern (`⟨…⟩`, or `(…)` whose first top-level separator is a comma
@@ -630,22 +642,30 @@ impl Parser {
 
     // -------------------------------------------------------- let / have
 
-    /// Parse `let x [: T] := v in body` or `let ⟨a, b⟩ [: T] := v in body`.
+    /// Parse `let x [: T] := v; body` (also `in` before the body, and the body on the next
+    /// line) or `let ⟨a, b⟩ [: T] := v; body`.
+    ///
+    /// Lean: `withPosition("let " letDecl) optSemicolon term` (`Lean/Parser/Term.lean`): the
+    /// application arguments of the declaration are `checkColGt` against the column of `let`,
+    /// so a line that starts in that column (or before it) is the body.
     pub(super) fn parse_let(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
         let start = self.current().span.clone();
         self.expect(TokenKind::Let)?;
         if matches!(self.current().kind, TokenKind::LParen | TokenKind::LAngle) {
             return self.parse_pattern_binding(LocalKeyword::Let, start);
         }
-        let name = self.parse_ident()?;
-        let ty = if self.consume(TokenKind::Colon) {
-            Some(Box::new(self.parse_expr()?))
-        } else {
-            None
-        };
-        self.expect(TokenKind::Assign)?;
-        let val = self.parse_expr()?;
-        self.expect(TokenKind::In)?;
+        let (name, ty, val) = self.with_local_position(&start, |p| {
+            let name = p.parse_ident()?;
+            let ty = if p.consume(TokenKind::Colon) {
+                Some(Box::new(p.parse_expr()?))
+            } else {
+                None
+            };
+            p.expect(TokenKind::Assign)?;
+            let val = p.parse_expr()?;
+            Ok((name, ty, val))
+        })?;
+        self.local_body_separator(LocalKeyword::Let)?;
         let body = self.parse_expr()?;
         let end = body.span.clone();
         Ok(Located::new(
@@ -653,19 +673,36 @@ impl Parser {
             start.merge(&end),
         ))
     }
-    /// Parse `have h : T := proof; body` or `have ⟨a, b⟩ [: T] := v; body`.
+    /// Parse `have h : T := proof; body`, `have : T := proof` (the hypothesis is `this`),
+    /// `have h := proof` (the type is a hole), with the body after `;` or on the next line, or
+    /// `have ⟨a, b⟩ [: T] := v; body`.
+    ///
+    /// Lean: `withPosition("have" haveDecl) optSemicolon term`, laid out as `let` is.
     pub(super) fn parse_have(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
         let start = self.current().span.clone();
         self.expect(TokenKind::Have)?;
         if matches!(self.current().kind, TokenKind::LParen | TokenKind::LAngle) {
             return self.parse_pattern_binding(LocalKeyword::Have, start);
         }
-        let name = self.parse_ident()?;
-        self.expect(TokenKind::Colon)?;
-        let ty = self.parse_expr()?;
-        self.expect(TokenKind::Assign)?;
-        let proof = self.parse_expr()?;
-        self.expect(TokenKind::Semicolon)?;
+        let (name, ty, proof) = self.with_local_position(&start, |p| {
+            let name = match p.current().kind {
+                TokenKind::Colon | TokenKind::Assign => "this".to_string(),
+                TokenKind::Underscore => {
+                    p.advance();
+                    "_".to_string()
+                }
+                _ => p.parse_ident()?,
+            };
+            let ty = if p.consume(TokenKind::Colon) {
+                p.parse_expr()?
+            } else {
+                Located::new(SurfaceExpr::Hole, p.current().span.clone())
+            };
+            p.expect(TokenKind::Assign)?;
+            let proof = p.parse_expr()?;
+            Ok((name, ty, proof))
+        })?;
+        self.local_body_separator(LocalKeyword::Have)?;
         let body = self.parse_expr()?;
         let end = body.span.clone();
         Ok(Located::new(
@@ -673,25 +710,58 @@ impl Parser {
             start.merge(&end),
         ))
     }
-    /// The rest of a destructuring `let` (body after `in`) or `have` (body
-    /// after `;`), from its pattern on.
+    /// Runs `body` with the position of a local declaration (`have`, `let`, `suffices`) saved at
+    /// its keyword, Lean's `withPosition`: an application argument must start in a column past
+    /// it (`checkColGt` of `argument`).
+    pub(super) fn with_local_position<R>(
+        &mut self,
+        keyword: &Span,
+        body: impl FnOnce(&mut Self) -> Result<R, ParseError>,
+    ) -> Result<R, ParseError> {
+        let layout = LayoutState {
+            position: Some(keyword.column),
+            arg_col_gt: true,
+            ..self.layout()
+        };
+        self.with_layout(layout, body)
+    }
+    /// Lean's `optSemicolon` before the body of a local declaration: `";" <|>
+    /// checkLinebreakBefore` (real Lean: "expected ';' or line break",
+    /// `tui-r3-parse-work/p4/a_same_line.lean`). OxiLean also reads `in` after `let`.
+    pub(super) fn local_body_separator(&mut self, keyword: LocalKeyword) -> Result<(), ParseError> {
+        if self.consume(TokenKind::Semicolon) {
+            return Ok(());
+        }
+        if keyword == LocalKeyword::Let && self.consume(TokenKind::In) {
+            return Ok(());
+        }
+        if self.linebreak_before() && !self.is_eof() {
+            return Ok(());
+        }
+        Err(crate::error_impl::other_error(
+            "expected ';' or line break".to_string(),
+            self.current().span.clone(),
+        ))
+    }
+    /// The rest of a destructuring `let` or `have` (the body after `;`, `in` for `let`, or a
+    /// line break), from its pattern on.
     fn parse_pattern_binding(
         &mut self,
         keyword: LocalKeyword,
         start: Span,
     ) -> Result<Located<SurfaceExpr>, ParseError> {
-        let pattern = self.parse_atomic_pattern()?;
-        let ty = if self.consume(TokenKind::Colon) {
-            Some(self.parse_expr()?)
-        } else {
-            None
-        };
-        self.expect(TokenKind::Assign)?;
-        let val = self.parse_expr()?;
-        match keyword {
-            LocalKeyword::Let => self.expect(TokenKind::In)?,
-            LocalKeyword::Have => self.expect(TokenKind::Semicolon)?,
-        };
+        let (pattern, ty, val) = self.with_local_position(&start, |p| {
+            let pattern = p.parse_atomic_pattern()?;
+            let ty = if p.consume(TokenKind::Colon) {
+                Some(p.parse_expr()?)
+            } else {
+                None
+            };
+            p.expect(TokenKind::Assign)?;
+            let val = p.parse_expr()?;
+            Ok((pattern, ty, val))
+        })?;
+        self.local_body_separator(keyword)?;
         let body = self.parse_expr()?;
         let span = start.merge(&body.span);
         Ok(Located::new(
@@ -708,29 +778,8 @@ impl Parser {
 
     // -------------------------------------------------------------- do
 
-    /// Parse a do block: `do { item; …; item }` or `do item; …; item`.
-    pub(super) fn parse_do(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
-        let start = self.current().span.clone();
-        self.expect(TokenKind::Do)?;
-        let has_brace = self.consume(TokenKind::LBrace);
-        let mut actions = Vec::new();
-        loop {
-            if has_brace && self.check(&TokenKind::RBrace) {
-                break;
-            }
-            actions.push(self.parse_do_action()?);
-            if !self.consume(TokenKind::Semicolon) {
-                break;
-            }
-        }
-        if has_brace {
-            self.expect(TokenKind::RBrace)?;
-        }
-        let end = self.last_span();
-        Ok(Located::new(SurfaceExpr::Do(actions), start.merge(&end)))
-    }
-    /// Parse one item of a do block.
-    fn parse_do_action(&mut self) -> Result<DoAction, ParseError> {
+    /// Parse one item of a do block (an element OxiLean reads into a term).
+    pub(super) fn parse_do_action(&mut self) -> Result<DoAction, ParseError> {
         if self.consume(TokenKind::Let) {
             if let TokenKind::Ident(_) = &self.current().kind {
                 let name = self.parse_ident()?;
@@ -816,20 +865,48 @@ impl Parser {
             ));
         }
         self.advance();
-        let first = self.parse_expr()?;
+        // `withPosition(calcFirstStep)`: the arguments of the first step's terms start right
+        // of its first column.
+        let first_layout = self.calc_step_layout(self.current().span.column);
+        let (first, first_proof) = self.with_layout(first_layout, |p| {
+            let first = p.parse_expr()?;
+            let proof = if p.consume(TokenKind::Assign) {
+                Some(p.parse_expr()?)
+            } else {
+                None
+            };
+            Ok::<_, ParseError>((first, proof))
+        })?;
         let mut steps = Vec::new();
-        let head = if self.consume(TokenKind::Assign) {
-            let proof = self.parse_expr()?;
-            steps.push(Self::calc_step(first, proof)?);
-            None
-        } else {
-            Some(first)
+        let head = match first_proof {
+            Some(proof) => {
+                steps.push(Self::calc_step(first, proof)?);
+                None
+            }
+            None => Some(first),
         };
-        while self.check(&TokenKind::Semicolon) && self.calc_step_follows() {
-            self.advance();
-            let term = self.parse_expr()?;
-            self.expect(TokenKind::Assign)?;
-            let proof = self.parse_expr()?;
+        // Lean's `calcSteps`: `withPosition(calcFirstStep) withPosition((calcStep ppLine)*)`,
+        // each step `colGe term " := " term`. A step on a line of its own, at or right of the
+        // column of the first of the following steps, continues the chain; so does a step
+        // after `;`.
+        let mut steps_column: Option<usize> = None;
+        loop {
+            if self.check(&TokenKind::Semicolon) && self.calc_step_follows_at(1) {
+                self.advance();
+            } else if self.calc_newline_step_follows(steps_column) {
+                steps_column.get_or_insert(self.current().span.column);
+            } else {
+                break;
+            }
+            let layout = match steps_column {
+                Some(col) => self.calc_step_layout(col),
+                None => self.layout(),
+            };
+            let (term, proof) = self.with_layout(layout, |p| {
+                let term = p.parse_expr()?;
+                p.expect(TokenKind::Assign)?;
+                Ok::<_, ParseError>((term, p.parse_expr()?))
+            })?;
             steps.push(Self::calc_step(term, proof)?);
         }
         let span = start.merge(&self.last_span());
@@ -854,13 +931,16 @@ impl Parser {
         self.pos -= 1;
         follows
     }
-    /// At a `;` inside a calc chain: whether a step follows it, i.e. the
-    /// tokens up to the next `;` / closing bracket hold a `:=` at their top
-    /// level that no `let` / `have` of theirs claims.
-    fn calc_step_follows(&self) -> bool {
+    /// Inside a calc chain: whether a step starts `first` tokens ahead (after a `;`: 1; at
+    /// the current token: 0), i.e. the tokens up to the next `;` / closing bracket / command
+    /// hold a `:=` at their top level that no `let` / `have` of theirs claims.
+    fn calc_step_follows_at(&self, first: usize) -> bool {
         let mut depth = 0usize;
-        let mut i = 1;
+        let mut i = first;
         loop {
+            if i > first && self.is_decl_start_at(self.pos + i) {
+                return false;
+            }
             match &self.token_ahead(i).kind {
                 TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket | TokenKind::LAngle => {
                     depth += 1
@@ -882,6 +962,30 @@ impl Parser {
             }
             i += 1;
         }
+    }
+    /// After a calc step: whether the current token starts a further step on a line of its
+    /// own (Lean's `colGe` against `column`, the column of the first such step, when one was
+    /// read already): it is the first token of its line, not a command, and a `:=` of the
+    /// step follows at the top level.
+    fn calc_newline_step_follows(&mut self, column: Option<usize>) -> bool {
+        let starts_line = match self.pos.checked_sub(1).and_then(|p| self.tokens.get(p)) {
+            Some(prev) => prev.span.line < self.current().span.line,
+            None => false,
+        };
+        starts_line
+            && column.is_none_or(|c| self.current().span.column >= c)
+            && self.position.is_none_or(|p| self.current().span.column > p)
+            && !self.is_decl_start_at(self.pos)
+            && self.can_start_expr()
+            && self.calc_step_follows_at(0)
+    }
+    /// The layout of calc steps saved at `column` (Lean's `withPosition` around the steps,
+    /// also inside brackets): application arguments start right of it.
+    fn calc_step_layout(&self, column: usize) -> super::tactic_block::LayoutState {
+        let mut layout = self.layout();
+        layout.position = Some(column);
+        layout.arg_col_gt = true;
+        layout
     }
     /// Split the relation of a calc step into its sides.
     fn calc_step(

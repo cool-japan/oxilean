@@ -1,0 +1,30 @@
+{"rec":"file","format":1,"file":"r3i_guillemets.lean","lean":"4.37.0-rc1","bytes":329}
+{"rec":"binder","cmd":0,"decl":"«my weird name»","name":"«my weird name»","kind":"const","range":{"byte":[116,133],"start":{"line":3,"character":4},"end":{"line":3,"character":19}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":0,"decl":"«my weird name»","name":"n","kind":"local","range":{"byte":[135,136],"start":{"line":3,"character":21},"end":{"line":3,"character":22}},"pattern":false,"in_tactic":false,"type":"Nat"}
+{"rec":"binder","cmd":1,"decl":"«a b»","name":"«a b»","kind":"const","range":{"byte":[164,171],"start":{"line":5,"character":8},"end":{"line":5,"character":13}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":1,"decl":"«a b»","name":"p","kind":"local","range":{"byte":[173,174],"start":{"line":5,"character":15},"end":{"line":5,"character":16}},"pattern":false,"in_tactic":false,"type":"Prop"}
+{"rec":"binder","cmd":1,"decl":"«a b»","name":"hp","kind":"local","range":{"byte":[184,186],"start":{"line":5,"character":26},"end":{"line":5,"character":28}},"pattern":false,"in_tactic":false,"type":"p"}
+{"rec":"binder","cmd":2,"decl":"Foo.«x y»","name":"Foo.«x y»","kind":"const","range":{"byte":[218,229],"start":{"line":8,"character":4},"end":{"line":8,"character":13}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":3,"decl":"def","name":"def","kind":"const","range":{"byte":[246,253],"start":{"line":10,"character":4},"end":{"line":10,"character":9}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":4,"decl":"«1st»","name":"«1st»","kind":"const","range":{"byte":[274,281],"start":{"line":12,"character":8},"end":{"line":12,"character":13}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"binder","cmd":5,"decl":"«with.dot»","name":"«with.dot»","kind":"const","range":{"byte":[305,317],"start":{"line":14,"character":4},"end":{"line":14,"character":14}},"pattern":false,"in_tactic":false,"type":null}
+{"rec":"scope","cmd":0,"decl":"«my weird name»","range":{"byte":[139,142],"start":{"line":3,"character":25},"end":{"line":3,"character":28}},"kind":"ident","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":0,"decl":"«my weird name»","range":{"byte":[146,149],"start":{"line":3,"character":32},"end":{"line":3,"character":35}},"kind":"ident","in_tactic":false,"locals":["n"]}
+{"rec":"scope","cmd":0,"decl":"«my weird name»","range":{"byte":[153,154],"start":{"line":3,"character":39},"end":{"line":3,"character":40}},"kind":"ident","in_tactic":false,"locals":["n"]}
+{"rec":"scope","cmd":1,"decl":"«a b»","range":{"byte":[177,181],"start":{"line":5,"character":19},"end":{"line":5,"character":23}},"kind":"Lean.Parser.Term.prop","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":1,"decl":"«a b»","range":{"byte":[189,190],"start":{"line":5,"character":31},"end":{"line":5,"character":32}},"kind":"ident","in_tactic":false,"locals":["p"]}
+{"rec":"scope","cmd":1,"decl":"«a b»","range":{"byte":[194,195],"start":{"line":5,"character":36},"end":{"line":5,"character":37}},"kind":"ident","in_tactic":false,"locals":["p","hp"]}
+{"rec":"scope","cmd":1,"decl":"«a b»","range":{"byte":[210,212],"start":{"line":6,"character":8},"end":{"line":6,"character":10}},"kind":"ident","in_tactic":true,"locals":["p","hp"]}
+{"rec":"scope","cmd":2,"decl":"Foo.«x y»","range":{"byte":[232,235],"start":{"line":8,"character":16},"end":{"line":8,"character":19}},"kind":"ident","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":2,"decl":"Foo.«x y»","range":{"byte":[239,240],"start":{"line":8,"character":23},"end":{"line":8,"character":24}},"kind":"num","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":3,"decl":"def","range":{"byte":[256,259],"start":{"line":10,"character":12},"end":{"line":10,"character":15}},"kind":"ident","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":3,"decl":"def","range":{"byte":[263,264],"start":{"line":10,"character":19},"end":{"line":10,"character":20}},"kind":"num","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":4,"decl":"«1st»","range":{"byte":[284,288],"start":{"line":12,"character":16},"end":{"line":12,"character":20}},"kind":"ident","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":4,"decl":"«1st»","range":{"byte":[292,299],"start":{"line":12,"character":24},"end":{"line":12,"character":31}},"kind":"ident","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":5,"decl":"«with.dot»","range":{"byte":[320,323],"start":{"line":14,"character":17},"end":{"line":14,"character":20}},"kind":"ident","in_tactic":false,"locals":[]}
+{"rec":"scope","cmd":5,"decl":"«with.dot»","range":{"byte":[327,328],"start":{"line":14,"character":24},"end":{"line":14,"character":25}},"kind":"num","in_tactic":false,"locals":[]}
+{"rec":"ref","cmd":0,"decl":"«my weird name»","kind":"local","name":"n","const":null,"range":{"byte":[153,154],"start":{"line":3,"character":39},"end":{"line":3,"character":40}},"in_tactic":false,"def":{"byte":[135,136],"start":{"line":3,"character":21},"end":{"line":3,"character":22}}}
+{"rec":"ref","cmd":1,"decl":"«a b»","kind":"local","name":"p","const":null,"range":{"byte":[189,190],"start":{"line":5,"character":31},"end":{"line":5,"character":32}},"in_tactic":false,"def":{"byte":[173,174],"start":{"line":5,"character":15},"end":{"line":5,"character":16}}}
+{"rec":"ref","cmd":1,"decl":"«a b»","kind":"local","name":"p","const":null,"range":{"byte":[194,195],"start":{"line":5,"character":36},"end":{"line":5,"character":37}},"in_tactic":false,"def":{"byte":[173,174],"start":{"line":5,"character":15},"end":{"line":5,"character":16}}}
+{"rec":"ref","cmd":1,"decl":"«a b»","kind":"local","name":"hp","const":null,"range":{"byte":[210,212],"start":{"line":6,"character":8},"end":{"line":6,"character":10}},"in_tactic":true,"def":{"byte":[184,186],"start":{"line":5,"character":26},"end":{"line":5,"character":28}}}
+{"rec":"summary","binders":9,"local_binders":3,"pattern_binders":0,"scopes":15,"multi_scope_ranges":0,"refs":4,"local_refs":4,"const_refs":0}

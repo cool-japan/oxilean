@@ -733,43 +733,35 @@ mod filter_stats_tests {
         assert!(features.contains(&"inlay-hints"));
     }
 }
-/// Finds matching bracket pairs in source text.
+/// Finds matching bracket pairs in source text (positions in LSP terms, converted by the
+/// position mapper, [`oxilean_parse::PositionMap`]).
 #[allow(dead_code)]
 pub fn find_bracket_pairs(source: &str) -> Vec<BracketPairPos> {
+    let map = oxilean_parse::PositionMap::new(source);
     let mut pairs = vec![];
-    let mut stack: Vec<(u32, u32, char)> = vec![];
-    let mut line = 0u32;
-    let mut col = 0u32;
-    for ch in source.chars() {
-        match ch {
+    let mut stack: Vec<(usize, char)> = vec![];
+    for (byte, ch) in source.char_indices() {
+        let matching = match ch {
             '(' | '[' | '{' => {
-                stack.push((line, col, ch));
-            }
-            ')' | ']' | '}' => {
-                let matching = match ch {
-                    ')' => '(',
-                    ']' => '[',
-                    '}' => '{',
-                    _ => unreachable!(),
-                };
-                if let Some(pos) = stack.iter().rposition(|(_, _, open)| *open == matching) {
-                    let (open_line, open_char, _) = stack.remove(pos);
-                    pairs.push(BracketPairPos {
-                        open_line,
-                        open_char,
-                        close_line: line,
-                        close_char: col,
-                    });
-                }
-            }
-            '\n' => {
-                line += 1;
-                col = 0;
+                stack.push((byte, ch));
                 continue;
             }
-            _ => {}
+            ')' => '(',
+            ']' => '[',
+            '}' => '{',
+            _ => continue,
+        };
+        if let Some(pos) = stack.iter().rposition(|(_, open)| *open == matching) {
+            let (open_byte, _) = stack.remove(pos);
+            let open = map.byte_to_lsp(open_byte);
+            let close = map.byte_to_lsp(byte);
+            pairs.push(BracketPairPos {
+                open_line: open.line,
+                open_char: open.character,
+                close_line: close.line,
+                close_char: close.character,
+            });
         }
-        col += ch.len_utf8() as u32;
     }
     pairs
 }

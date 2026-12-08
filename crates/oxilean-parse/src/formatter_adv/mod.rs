@@ -1,5 +1,6 @@
 //! Auto-generated module structure
 
+mod astformatter_impl;
 pub mod astformatter_traits;
 pub mod formatconfig_traits;
 pub mod formatdecisionlog_traits;

@@ -90,16 +90,7 @@ impl fmt::Display for SurfaceExpr {
                 }
                 Ok(())
             }
-            SurfaceExpr::ByTactic(tactics) => {
-                write!(f, "(by")?;
-                for (i, t) in tactics.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ";")?;
-                    }
-                    write!(f, " {}", t.value)?;
-                }
-                write!(f, ")")
-            }
+            SurfaceExpr::ByTactic(block) => write!(f, "({})", block.one_line()),
             SurfaceExpr::Calc(steps) => {
                 write!(f, "(calc")?;
                 for step in steps {

@@ -1,0 +1,4 @@
+# The defaults of Lean v4.37.0-rc1's options autoImplicit and relaxedAutoImplicit (option<TAB>default)
+# (written by data/lean_auto_implicit.lean through real Lean; checked by tests/lean_aliases.rs)
+autoImplicit	true
+relaxedAutoImplicit	true

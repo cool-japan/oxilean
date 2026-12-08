@@ -14,33 +14,39 @@ use super::types::{
 /// Find all info data at a given cursor position.
 ///
 /// Returns info from the most specific (innermost) node first,
-/// then progressively more general (outer) nodes.
+/// then progressively more general (outer) nodes: ordered by kind
+/// (`info_data_range_hint`), and within a kind by range length, then
+/// by depth (deeper first), so of two nested `TacticInfo`s the inner
+/// one comes first.
 pub fn query_at(tree: &InfoTree, pos: usize) -> Vec<InfoData> {
-    let mut results = Vec::new();
-    query_at_inner(tree, pos, &mut results);
-    results.sort_by(|a, b| {
-        let a_size = info_data_range_hint(a);
-        let b_size = info_data_range_hint(b);
-        a_size.cmp(&b_size)
+    let mut found = Vec::new();
+    query_at_inner(tree, pos, 0, &mut found);
+    found.sort_by_key(|(len, depth, data)| {
+        (info_data_range_hint(data), *len, std::cmp::Reverse(*depth))
     });
-    results
+    found.into_iter().map(|(_, _, data)| data).collect()
 }
-fn query_at_inner(tree: &InfoTree, pos: usize, results: &mut Vec<InfoData>) {
+fn query_at_inner(
+    tree: &InfoTree,
+    pos: usize,
+    depth: usize,
+    results: &mut Vec<(usize, usize, InfoData)>,
+) {
     match tree {
         InfoTree::Node { info, children } => {
             if info.contains_pos(pos) {
-                results.push(info.data.clone());
+                results.push((info.range_len(), depth, info.data.clone()));
             }
             for child in children {
                 if child.contains_pos(pos) {
-                    query_at_inner(child, pos, results);
+                    query_at_inner(child, pos, depth + 1, results);
                 }
             }
         }
         InfoTree::Context { children, .. } => {
             for child in children {
                 if child.contains_pos(pos) {
-                    query_at_inner(child, pos, results);
+                    query_at_inner(child, pos, depth + 1, results);
                 }
             }
         }
@@ -54,10 +60,10 @@ fn query_at_inner(tree: &InfoTree, pos: usize, results: &mut Vec<InfoData>) {
 /// Heuristic for sorting info data by specificity.
 fn info_data_range_hint(data: &InfoData) -> usize {
     match data {
-        InfoData::TermInfo { .. } => 0,
-        InfoData::FieldInfo { .. } => 1,
-        InfoData::RefInfo { .. } => 2,
-        InfoData::BinderInfo { .. } => 3,
+        InfoData::RefInfo(_) => 0,
+        InfoData::BinderInfo(_) => 1,
+        InfoData::TermInfo(_) | InfoData::NotElaborated(_) => 2,
+        InfoData::FieldInfo { .. } => 3,
         InfoData::TacticInfo { .. } => 4,
         InfoData::CommandInfo { .. } => 5,
         InfoData::MacroExpansion { .. } => 6,
@@ -65,73 +71,11 @@ fn info_data_range_hint(data: &InfoData) -> usize {
         InfoData::LevelInfo { .. } => 8,
     }
 }
-/// Find the definition of the name under the cursor.
-///
-/// Returns the fully qualified name if the cursor is on a reference
-/// to a definition.
-pub fn find_definition(tree: &InfoTree, pos: usize) -> Option<Name> {
-    let infos = query_at(tree, pos);
-    for info in &infos {
-        match info {
-            InfoData::RefInfo { name, .. } => return Some(name.clone()),
-            InfoData::FieldInfo {
-                struct_name,
-                field_name,
-                ..
-            } => {
-                return Some(struct_name.clone().append_str(format!("{}", field_name)));
-            }
-            InfoData::TermInfo { expr, .. } => {
-                if let Some(name) = extract_const_name(expr) {
-                    return Some(name);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-/// Extract a constant name from an expression.
-fn extract_const_name(expr: &Expr) -> Option<Name> {
-    match expr {
-        Expr::Const(name, _) => Some(name.clone()),
-        Expr::App(func, _) => extract_const_name(func),
-        _ => None,
-    }
-}
-/// Find all references to a name in the info tree.
-///
-/// Returns a list of source ranges `(start, end)` where the name appears.
-pub fn find_references(tree: &InfoTree, name: &Name) -> Vec<(usize, usize)> {
-    let mut results = Vec::new();
-    find_references_inner(tree, name, &mut results);
-    results.sort_by_key(|&(start, _)| start);
-    results.dedup();
-    results
-}
-fn find_references_inner(tree: &InfoTree, name: &Name, results: &mut Vec<(usize, usize)>) {
-    match tree {
-        InfoTree::Node { info, children } => {
-            if references_name(&info.data, name) {
-                results.push(info.stx_range);
-            }
-            for child in children {
-                find_references_inner(child, name, results);
-            }
-        }
-        InfoTree::Context { children, .. } => {
-            for child in children {
-                find_references_inner(child, name, results);
-            }
-        }
-        InfoTree::Hole { .. } => {}
-    }
-}
-/// Check if an info data entry references the given name.
+/// Check if an info data entry references the given name (a constant's full name, a local's or a
+/// binder's name).
 pub(super) fn references_name(data: &InfoData, name: &Name) -> bool {
     match data {
-        InfoData::RefInfo { name: ref_name, .. } => ref_name == name,
-        InfoData::TermInfo { expr, .. } => expr_references_name(expr, name),
+        InfoData::RefInfo(r) => &r.name == name,
         InfoData::FieldInfo {
             struct_name,
             field_name,
@@ -141,158 +85,8 @@ pub(super) fn references_name(data: &InfoData, name: &Name) -> bool {
             decl_name: Some(decl_name),
             ..
         } => decl_name == name,
-        InfoData::BinderInfo {
-            name: binder_name, ..
-        } => binder_name == name,
+        InfoData::BinderInfo(b) => &b.name == name,
         _ => false,
-    }
-}
-/// Check if an expression references a name.
-pub(super) fn expr_references_name(expr: &Expr, name: &Name) -> bool {
-    match expr {
-        Expr::Const(n, _) => n == name,
-        Expr::App(f, a) => expr_references_name(f, name) || expr_references_name(a, name),
-        Expr::Lam(_, _, ty, body) => {
-            expr_references_name(ty, name) || expr_references_name(body, name)
-        }
-        Expr::Pi(_, _, ty, body) => {
-            expr_references_name(ty, name) || expr_references_name(body, name)
-        }
-        Expr::Let(_, ty, val, body) => {
-            expr_references_name(ty, name)
-                || expr_references_name(val, name)
-                || expr_references_name(body, name)
-        }
-        Expr::Proj(_, _, base) => expr_references_name(base, name),
-        _ => false,
-    }
-}
-/// Get hover information at a cursor position.
-///
-/// Combines type information, documentation, and local context
-/// into a single `HoverInfo` structure.
-pub fn hover_info(tree: &InfoTree, pos: usize) -> Option<HoverInfo> {
-    let infos = query_at(tree, pos);
-    if infos.is_empty() {
-        return None;
-    }
-    let range = find_range_at(tree, pos).unwrap_or((pos, pos + 1));
-    let mut hover = HoverInfo::new(range);
-    let lctx = collect_local_context(tree, pos);
-    hover = hover.with_local_context(lctx);
-    for info in &infos {
-        match info {
-            InfoData::TermInfo { expr, type_ } if hover.expr.is_none() => {
-                hover = hover.with_expr(expr.clone()).with_type(type_.clone());
-            }
-            InfoData::RefInfo { name, ty, doc } => {
-                hover = hover.with_name(name.clone());
-                if let Some(ty) = ty {
-                    hover = hover.with_type(ty.clone());
-                }
-                if let Some(doc) = doc {
-                    hover = hover.with_doc(doc.clone());
-                }
-            }
-            InfoData::FieldInfo {
-                struct_name,
-                field_name,
-                field_type,
-            } => {
-                let full_name = struct_name.clone().append_str(format!("{}", field_name));
-                hover = hover.with_name(full_name);
-                if let Some(ty) = field_type {
-                    hover = hover.with_type(ty.clone());
-                }
-            }
-            InfoData::TacticInfo {
-                state_before: _,
-                state_after,
-            } => {
-                hover = hover.with_tactic_state(state_after.clone());
-            }
-            InfoData::BinderInfo { name, ty, .. } => {
-                hover = hover.with_name(name.clone()).with_type(ty.clone());
-            }
-            _ => {}
-        }
-    }
-    if hover.has_content() {
-        Some(hover)
-    } else {
-        None
-    }
-}
-/// Find the source range of the smallest node containing a position.
-fn find_range_at(tree: &InfoTree, pos: usize) -> Option<(usize, usize)> {
-    match tree {
-        InfoTree::Node { info, children } => {
-            if !info.contains_pos(pos) {
-                return None;
-            }
-            for child in children {
-                if let Some(range) = find_range_at(child, pos) {
-                    return Some(range);
-                }
-            }
-            Some(info.stx_range)
-        }
-        InfoTree::Context {
-            children, range, ..
-        } => {
-            if let Some((start, end)) = range {
-                if pos < *start || pos >= *end {
-                    return None;
-                }
-            }
-            for child in children {
-                if let Some(range) = find_range_at(child, pos) {
-                    return Some(range);
-                }
-            }
-            *range
-        }
-        InfoTree::Hole { range, .. } => {
-            if let Some((start, end)) = range {
-                if pos >= *start && pos < *end {
-                    return Some((*start, *end));
-                }
-            }
-            None
-        }
-    }
-}
-/// Collect the local context at a given position.
-fn collect_local_context(tree: &InfoTree, pos: usize) -> Vec<LocalContextEntry> {
-    let mut ctx = Vec::new();
-    collect_local_context_inner(tree, pos, &mut ctx);
-    ctx
-}
-fn collect_local_context_inner(tree: &InfoTree, pos: usize, ctx: &mut Vec<LocalContextEntry>) {
-    match tree {
-        InfoTree::Context {
-            lctx,
-            children,
-            range,
-        } => {
-            let in_range = range
-                .map(|(start, end)| pos >= start && pos < end)
-                .unwrap_or(true);
-            if in_range {
-                ctx.extend(lctx.iter().cloned());
-                for child in children {
-                    collect_local_context_inner(child, pos, ctx);
-                }
-            }
-        }
-        InfoTree::Node { info, children } => {
-            if info.contains_pos(pos) {
-                for child in children {
-                    collect_local_context_inner(child, pos, ctx);
-                }
-            }
-        }
-        InfoTree::Hole { .. } => {}
     }
 }
 /// Trait for walking an info tree, visiting each node.
@@ -383,6 +177,7 @@ fn serialize_inner(tree: &InfoTree, buf: &mut String, indent: usize) {
             lctx,
             children,
             range,
+            ..
         } => {
             buf.push_str(&format!(
                 "{}{{\"type\":\"context\",\"range\":{:?},\"lctx_count\":{},\"children\":[",
@@ -420,21 +215,23 @@ mod tests {
         Info::new(
             start,
             end,
-            InfoData::TermInfo {
-                expr: Expr::Const(Name::str("x"), vec![]),
-                type_: mk_nat(),
-            },
+            InfoData::TermInfo(Box::new(TermData::new(
+                Expr::Const(Name::str("x"), vec![]),
+                mk_nat(),
+            ))),
         )
     }
     fn mk_ref_info(start: usize, end: usize, name: &str) -> Info {
         Info::new(
             start,
             end,
-            InfoData::RefInfo {
+            InfoData::RefInfo(Box::new(RefData {
                 name: Name::str(name),
+                target: RefTarget::Const { def: None },
                 ty: Some(mk_nat()),
+                ty_text: None,
                 doc: None,
-            },
+            })),
         )
     }
     #[test]
@@ -476,10 +273,7 @@ mod tests {
         let info = Info::new(
             10,
             20,
-            InfoData::TermInfo {
-                expr: mk_nat(),
-                type_: mk_nat(),
-            },
+            InfoData::TermInfo(Box::new(TermData::new(mk_nat(), mk_nat()))),
         );
         assert!(info.contains_pos(10));
         assert!(info.contains_pos(15));
@@ -496,10 +290,7 @@ mod tests {
     }
     #[test]
     fn test_info_data_display() {
-        let data = InfoData::TermInfo {
-            expr: mk_nat(),
-            type_: mk_nat(),
-        };
+        let data = InfoData::TermInfo(Box::new(TermData::new(mk_nat(), mk_nat())));
         assert!(format!("{}", data).contains("term"));
         let data = InfoData::CommandInfo {
             name: "def".to_string(),
@@ -643,10 +434,7 @@ mod tests {
         builder.add_leaf(
             5,
             10,
-            InfoData::TermInfo {
-                expr: mk_nat(),
-                type_: mk_nat(),
-            },
+            InfoData::TermInfo(Box::new(TermData::new(mk_nat(), mk_nat()))),
         );
         let tree = builder.pop();
         assert!(tree.is_some());
@@ -669,10 +457,7 @@ mod tests {
         builder.add_leaf(
             5,
             10,
-            InfoData::TermInfo {
-                expr: mk_nat(),
-                type_: mk_nat(),
-            },
+            InfoData::TermInfo(Box::new(TermData::new(mk_nat(), mk_nat()))),
         );
         let tree = builder.pop();
         assert!(tree.is_some());
@@ -694,7 +479,7 @@ mod tests {
         let tree = InfoTree::leaf(mk_term_info(0, 10));
         let results = query_at(&tree, 5);
         assert_eq!(results.len(), 1);
-        assert!(matches!(results[0], InfoData::TermInfo { .. }));
+        assert!(matches!(results[0], InfoData::TermInfo(_)));
     }
     #[test]
     fn test_query_at_nested() {
@@ -713,29 +498,14 @@ mod tests {
     #[test]
     fn test_find_definition_ref() {
         let tree = InfoTree::leaf(mk_ref_info(0, 10, "Nat.add"));
-        let result = find_definition(&tree, 5);
+        let result = find_definition(std::slice::from_ref(&tree), 5).map(|s| s.name);
         assert_eq!(result, Some(Name::str("Nat.add")));
     }
     #[test]
     fn test_find_definition_miss() {
         let tree = InfoTree::leaf(mk_term_info(0, 10));
-        let result = find_definition(&tree, 15);
+        let result = find_definition(std::slice::from_ref(&tree), 15);
         assert!(result.is_none());
-    }
-    #[test]
-    fn test_find_definition_field() {
-        let info = Info::new(
-            0,
-            10,
-            InfoData::FieldInfo {
-                struct_name: Name::str("Foo"),
-                field_name: Name::str("bar"),
-                field_type: None,
-            },
-        );
-        let tree = InfoTree::leaf(info);
-        let result = find_definition(&tree, 5);
-        assert!(result.is_some());
     }
     #[test]
     fn test_find_references_simple() {
@@ -744,7 +514,11 @@ mod tests {
         let ref3 = InfoTree::leaf(mk_ref_info(20, 25, "Nat.mul"));
         let parent = mk_term_info(0, 30);
         let tree = InfoTree::node(parent, vec![ref1, ref2, ref3]);
-        let refs = find_references(&tree, &Name::str("Nat.add"));
+        let refs = find_references(
+            std::slice::from_ref(&tree),
+            &SymbolKey::Const("Nat.add".to_string()),
+            true,
+        );
         assert_eq!(refs.len(), 2);
         assert_eq!(refs[0], (0, 5));
         assert_eq!(refs[1], (10, 15));
@@ -752,7 +526,11 @@ mod tests {
     #[test]
     fn test_find_references_none() {
         let tree = InfoTree::leaf(mk_ref_info(0, 5, "Nat.add"));
-        let refs = find_references(&tree, &Name::str("unknown"));
+        let refs = find_references(
+            std::slice::from_ref(&tree),
+            &SymbolKey::Const("unknown".to_string()),
+            true,
+        );
         assert!(refs.is_empty());
     }
     #[test]
@@ -769,11 +547,13 @@ mod tests {
         let info = Info::new(
             0,
             10,
-            InfoData::RefInfo {
+            InfoData::RefInfo(Box::new(RefData {
                 name: Name::str("Nat.add"),
+                target: RefTarget::Const { def: None },
                 ty: Some(mk_nat()),
+                ty_text: None,
                 doc: Some("Addition of natural numbers".to_string()),
-            },
+            })),
         );
         let tree = InfoTree::leaf(info);
         let hover = hover_info(&tree, 5);
@@ -1034,5 +814,39 @@ mod info_tree_ext_tests {
     fn test_mk_nat_is_const() {
         let n = mk_nat();
         assert!(matches!(n, Expr::Const(_, _)));
+    }
+    #[test]
+    fn test_nested_tactic_infos_innermost_first() {
+        let goal = |n: &str| {
+            TacticStateInfo::with_goals(vec![GoalInfo::new(Expr::Const(Name::str(n), vec![]))])
+        };
+        let mut builder = InfoTreeBuilder::new();
+        builder.push_command_info(0, 40, "theorem".to_string(), None);
+        builder.push_tactic_info(5, 40, goal("outer_before"), goal("outer_after"));
+        builder.push_tactic_info(10, 20, goal("inner_before"), goal("inner_after"));
+        builder.pop();
+        builder.pop();
+        let trees = builder.finish();
+        let tree = &trees[0];
+        let infos = query_at(tree, 12);
+        let tactic_states: Vec<&TacticStateInfo> = infos
+            .iter()
+            .filter_map(|i| match i {
+                InfoData::TacticInfo { state_after, .. } => Some(state_after),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(tactic_states.len(), 2);
+        assert_eq!(
+            tactic_states[0].goals[0].target,
+            Expr::Const(Name::str("inner_after"), vec![])
+        );
+        let hover = hover_info(tree, 12).and_then(|h| h.tactic_state);
+        let target = hover.map(|s| s.goals[0].target.clone());
+        assert_eq!(target, Some(Expr::Const(Name::str("inner_after"), vec![])));
+        // Outside the inner tactic, the outer one.
+        let hover = hover_info(tree, 30).and_then(|h| h.tactic_state);
+        let target = hover.map(|s| s.goals[0].target.clone());
+        assert_eq!(target, Some(Expr::Const(Name::str("outer_after"), vec![])));
     }
 }

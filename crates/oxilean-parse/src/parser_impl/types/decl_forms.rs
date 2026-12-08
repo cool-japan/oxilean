@@ -15,6 +15,17 @@
 use super::*;
 use crate::tokens::Span;
 
+/// The modifier keywords of Lean's `declModifiers` (`visibility`, `protected`,
+/// `noncomputable`, `unsafe`, `partial` / `nonrec`), written before a declaration keyword.
+pub(super) const DECL_MODIFIERS: &[&str] = &[
+    "private",
+    "protected",
+    "noncomputable",
+    "unsafe",
+    "partial",
+    "nonrec",
+];
+
 impl Parser {
     /// Check whether the current token is `abbrev`, `example` or `alias`
     /// used as a declaration keyword (judged by the tokens that follow it).
@@ -29,6 +40,12 @@ impl Parser {
             }
             TokenKind::Ident(s) if s == "example" => self.signature_follows_at(i + 1),
             TokenKind::Ident(s) if s == "alias" => self.alias_follows_at(i + 1),
+            TokenKind::Ident(s) if s == "set_option" => self.set_option_in_at(i),
+            // Lean's `declModifiers`: a modifier keyword before a declaration (or before
+            // another modifier) starts the command.
+            TokenKind::Ident(s) if DECL_MODIFIERS.contains(&s.as_str()) => {
+                self.is_decl_start_at(i + 1)
+            }
             TokenKind::Ident(_) => self.notation_command_at(i),
             _ => false,
         }
@@ -78,6 +95,8 @@ impl Parser {
     pub(super) fn parse_contextual_decl(&mut self) -> Result<Located<Decl>, ParseError> {
         if self.notation_command_at(self.pos) {
             self.parse_notation_command()
+        } else if self.check_ident("set_option") {
+            self.parse_set_option_in()
         } else if self.check_ident("abbrev") {
             self.parse_abbrev()
         } else if self.check_ident("alias") {
@@ -85,6 +104,68 @@ impl Parser {
         } else {
             self.parse_example()
         }
+    }
+    /// Whether `set_option name value in` starts at token `i` (Lean's `set_option` command,
+    /// `"set_option " >> identWithPartialTrailingDot >> ppSpace >> optionValue`, followed by the
+    /// trailing `in` parser of commands). A `set_option` without `in` is no declaration head.
+    /// Inside a tactic sequence `set_option … in tacs` is a tactic: there it starts a command
+    /// only left of the sequence's column, where the sequence has ended anyway.
+    fn set_option_in_at(&self, i: usize) -> bool {
+        let in_sequence = self.tactic_args
+            && self
+                .position
+                .is_none_or(|col| self.token_at(i).span.column >= col);
+        let Some(value) = self.option_name_end_at(i + 1) else {
+            return false;
+        };
+        !in_sequence
+            && matches!(
+                self.token_at(value).kind,
+                TokenKind::Ident(_) | TokenKind::Nat(_) | TokenKind::String(_)
+            )
+            && self.token_at(value + 1).kind == TokenKind::In
+    }
+    /// The index after the option name that starts at token `i` (`pp.all`: an identifier and
+    /// the `.name` parts touching it, Lean's `identWithPartialTrailingDot`), if one starts
+    /// there.
+    fn option_name_end_at(&self, i: usize) -> Option<usize> {
+        if !matches!(self.token_at(i).kind, TokenKind::Ident(_)) {
+            return None;
+        }
+        let mut j = i + 1;
+        while self.token_at(j).kind == TokenKind::Dot
+            && self.token_at(j).span.start == self.token_at(j - 1).span.end
+            && matches!(self.token_at(j + 1).kind, TokenKind::Ident(_))
+            && self.token_at(j + 1).span.start == self.token_at(j).span.end
+        {
+            j += 2;
+        }
+        Some(j)
+    }
+    /// `set_option name value in cmd`: Lean's trailing `in` parses `cmd` with the saved position
+    /// of the `set_option` (see [`Parser::parse_inner_command`]) and elaborates it with the
+    /// option set, in a scope of its own. OxiLean's elaborator reads no option: the result is
+    /// that scope (an anonymous section) holding the command.
+    fn parse_set_option_in(&mut self) -> Result<Located<Decl>, ParseError> {
+        let start = self.current().span.clone();
+        self.advance();
+        match self.option_name_end_at(self.pos) {
+            Some(end) => self.pos = end,
+            None => {
+                self.parse_ident()?;
+            }
+        }
+        self.advance();
+        self.expect(TokenKind::In)?;
+        let inner = self.parse_inner_command()?;
+        let span = start.merge(&inner.span);
+        Ok(Located::new(
+            Decl::SectionDecl {
+                name: String::new(),
+                decls: vec![inner],
+            },
+            span,
+        ))
     }
     /// Parse the part of a definition after its keyword:
     /// `name[.{u, v}] binders [: type] := value`, shared by `def` and
@@ -229,7 +310,7 @@ impl Parser {
             val = Some(self.parse_expr()?);
         } else if self.consume(TokenKind::Where) {
             let saved = self.instance_method_col;
-            let methods = self.parse_instance_methods();
+            let methods = self.parse_instance_methods(indent);
             self.instance_method_col = saved;
             defs = methods?;
         }
@@ -248,23 +329,81 @@ impl Parser {
             start.merge(&end),
         ))
     }
-    /// Parse the `name := body` methods of an `instance ... where` block.
+    /// Parse the fields of an `instance ... where` block (Lean's `whereStructInst`:
+    /// `"where" sepByIndent structInstField "; "`, a field `name binders* (: T)? := e` or
+    /// `name binders* (: T)? | alt …`): a field with binders is `fun binders => e`, one with
+    /// alternatives `fun | alt …`, one with a type `(e : T)`. `indent`: the column of the
+    /// instance's line; a field without `:=` right after its name stands to its right. A later
+    /// field follows a `;` or starts a line in the column of the first field.
     fn parse_instance_methods(
         &mut self,
+        indent: usize,
     ) -> Result<Vec<(String, Located<SurfaceExpr>)>, ParseError> {
         let mut defs = Vec::new();
+        // The column of the first field (`withPosition`) and whether a `;` ended the field
+        // before.
+        let mut first_col: Option<usize> = None;
+        let mut after_semicolon = false;
         while !self.is_eof() && !self.check(&TokenKind::End) && !self.is_decl_start() {
-            if !(matches!(self.current().kind, TokenKind::Ident(_))
-                && self.peek().kind == TokenKind::Assign)
+            if !matches!(self.current().kind, TokenKind::Ident(_)) {
+                break;
+            }
+            // A later field follows a `;`, or starts a line in the column of the first one
+            // (`checkColEq >> checkLinebreakBefore`).
+            // Every later field stands in that column or right of it (`checkColGe`).
+            if let Some(col) = first_col {
+                let column = self.current().span.column;
+                let placed = if after_semicolon {
+                    column >= col
+                } else {
+                    self.linebreak_before() && column == col
+                };
+                if !placed {
+                    break;
+                }
+            }
+            let plain = self.peek().kind == TokenKind::Assign;
+            if !plain
+                && (self.current().span.column <= indent
+                    || self.lean_command_word_at(self.pos).is_some())
             {
                 break;
             }
-            self.instance_method_col = Some(self.current().span.column);
+            let start = self.current().span.clone();
+            first_col.get_or_insert(start.column);
+            self.instance_method_col = Some(start.column);
             let method_name = self.parse_ident()?;
-            self.expect(TokenKind::Assign)?;
-            let method_body = self.parse_expr()?;
-            defs.push((method_name, method_body));
+            let binders = if matches!(
+                self.current().kind,
+                TokenKind::Assign | TokenKind::Bar | TokenKind::Colon
+            ) {
+                Vec::new()
+            } else {
+                self.parse_term_binders()?
+            };
+            let ty = if self.consume(TokenKind::Colon) {
+                Some(self.parse_expr()?)
+            } else {
+                None
+            };
+            let mut body = if self.check(&TokenKind::Bar) {
+                self.parse_alternatives_fun(&start)?
+            } else {
+                self.expect(TokenKind::Assign)?;
+                self.parse_expr()?
+            };
+            if let Some(ty) = ty {
+                let span = body.span.merge(&ty.span);
+                body = Located::new(SurfaceExpr::Ann(Box::new(body), Box::new(ty)), span);
+            }
+            if !binders.is_empty() {
+                let span = start.merge(&body.span);
+                body = Located::new(SurfaceExpr::Lam(binders, Box::new(body)), span);
+            }
+            defs.push((method_name, body));
+            after_semicolon = self.consume(TokenKind::Semicolon);
         }
+        self.where_fields_col = first_col;
         Ok(defs)
     }
 }

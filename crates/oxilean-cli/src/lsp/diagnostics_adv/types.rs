@@ -2,11 +2,14 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use crate::lsp::document::line_byte;
+use crate::lsp::document::{span_start, span_utf16_len};
 use crate::lsp::{
     analyze_document, DiagnosticSeverity, Document, DocumentStore, JsonValue, Location, Range,
     SymbolKind, TextEdit,
 };
 use oxilean_kernel::{Environment, Name};
+use oxilean_parse::PositionMap;
 use oxilean_parse::{Lexer, TokenKind};
 use std::collections::{HashMap, HashSet};
 
@@ -59,10 +62,10 @@ impl<'a> AdvDiagnosticCollector<'a> {
         let mut diagnostics = Vec::new();
         let mut lexer = Lexer::new(&doc.content);
         let tokens = lexer.tokenize();
+        let positions = PositionMap::new(&doc.content);
         for token in &tokens {
             if let TokenKind::Error(msg) = &token.kind {
-                let line = token.span.line.saturating_sub(1) as u32;
-                let col = token.span.column.saturating_sub(1) as u32;
+                let (line, col) = span_start(&positions, &token.span);
                 diagnostics.push(AdvDiagnostic {
                     code: AdvDiagnosticCode::LexError,
                     severity: DiagnosticSeverity::Error,
@@ -82,10 +85,10 @@ impl<'a> AdvDiagnosticCollector<'a> {
         let mut diagnostics = Vec::new();
         let mut lexer = Lexer::new(&doc.content);
         let tokens = lexer.tokenize();
+        let positions = PositionMap::new(&doc.content);
         let mut stack: Vec<(char, u32, u32)> = Vec::new();
         for token in &tokens {
-            let line = token.span.line.saturating_sub(1) as u32;
-            let col = token.span.column.saturating_sub(1) as u32;
+            let (line, col) = span_start(&positions, &token.span);
             match &token.kind {
                 TokenKind::LParen => stack.push(('(', line, col)),
                 TokenKind::LBracket => stack.push(('[', line, col)),
@@ -173,6 +176,7 @@ impl<'a> AdvDiagnosticCollector<'a> {
         let analysis = analyze_document(&doc.uri, &doc.content, self.env);
         let mut lexer = Lexer::new(&doc.content);
         let tokens = lexer.tokenize();
+        let positions = PositionMap::new(&doc.content);
         let mut usage_counts: HashMap<String, usize> = HashMap::new();
         let mut import_names: Vec<String> = Vec::new();
         for token in &tokens {
@@ -238,8 +242,7 @@ impl<'a> AdvDiagnosticCollector<'a> {
         for token in &tokens {
             if let TokenKind::Ident(name) = &token.kind {
                 if name == "sorry" {
-                    let line = token.span.line.saturating_sub(1) as u32;
-                    let col = token.span.column.saturating_sub(1) as u32;
+                    let (line, col) = span_start(&positions, &token.span);
                     diagnostics.push(AdvDiagnostic {
                         code: AdvDiagnosticCode::SorryUsed,
                         severity: DiagnosticSeverity::Warning,
@@ -382,8 +385,8 @@ impl<'a> AdvDiagnosticCollector<'a> {
             match diag.code {
                 AdvDiagnosticCode::UnusedVariable => {
                     if let Some(line) = doc.get_line(diag.range.start.line) {
-                        let start = diag.range.start.character as usize;
-                        let end = (diag.range.end.character as usize).min(line.len());
+                        let start = line_byte(line, diag.range.start.character);
+                        let end = line_byte(line, diag.range.end.character);
                         if start < end && start < line.len() {
                             let name = &line[start..end];
                             if !name.starts_with('_') {
@@ -403,8 +406,8 @@ impl<'a> AdvDiagnosticCollector<'a> {
                 }
                 AdvDiagnosticCode::Shadowing => {
                     if let Some(line) = doc.get_line(diag.range.start.line) {
-                        let start = diag.range.start.character as usize;
-                        let end = (diag.range.end.character as usize).min(line.len());
+                        let start = line_byte(line, diag.range.start.character);
+                        let end = line_byte(line, diag.range.end.character);
                         if start < end && start < line.len() {
                             let name = &line[start..end];
                             diag.fixes.push(AdvQuickFix {

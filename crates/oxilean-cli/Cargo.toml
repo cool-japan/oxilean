@@ -26,8 +26,15 @@ oxilean-parse = { workspace = true }
 oxilean-elab = { workspace = true }
 oxilean-lint = { workspace = true }
 oxilean-std = { workspace = true }
+oxilean-infoview = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
+# The gate tests plant faults in the elaborator and the infoview transports (test machinery,
+# public only with the feature `planted-faults`).
+oxilean-elab = { workspace = true, features = ["planted-faults"] }
+oxilean-infoview = { workspace = true, features = ["planted-faults"] }
 
 [features]
 default = []

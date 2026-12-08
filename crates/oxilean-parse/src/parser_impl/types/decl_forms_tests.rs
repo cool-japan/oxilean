@@ -574,7 +574,8 @@ fn round_trip_instances() {
         // which the parser (expecting `fun x -> e`) does not read back.
         "instance : Add Nat where add := Nat.add",
         "instance instAdd : Add Nat where add := Nat.add",
-        "instance : Monoid Nat where op := f x\n  one := e",
+        // A later field starts a line in the column of the first one (Lean's `sepByIndent`).
+        "instance : Monoid Nat where\n  op := f x\n  one := e",
     ] {
         assert_round_trip(src);
     }
@@ -728,6 +729,28 @@ fn where_method_with_binders_is_not_swallowed_by_the_previous_body() {
             assert_eq!(defs.len(), 2);
             assert!(matches!(defs[0].1.value, SurfaceExpr::App(..)));
         }
+        other => panic!("expected InstanceDecl, got {other:?}"),
+    }
+}
+
+#[test]
+fn where_fields_take_binders_types_and_alternatives() {
+    // `whereStructField`: `name binders* (: T)? := e` or `name binders* (: T)? | alt …`.
+    match parse_full(
+        "instance : C where\n  add x y := f x y\n  zero : Nat := 0\n  neg\n    | a => b\n  one := e",
+    ) {
+        Decl::InstanceDecl { defs, .. } => {
+            let names: Vec<&str> = defs.iter().map(|(n, _)| n.as_str()).collect();
+            assert_eq!(names, ["add", "zero", "neg", "one"]);
+            assert!(matches!(defs[0].1.value, SurfaceExpr::Lam(..)));
+            assert!(matches!(defs[1].1.value, SurfaceExpr::Ann(..)));
+            assert!(matches!(defs[2].1.value, SurfaceExpr::LamAlts(..)));
+        }
+        other => panic!("expected InstanceDecl, got {other:?}"),
+    }
+    // `;` separates fields on one line; the field after it stands right of the first column.
+    match parse_full("instance : C where add := a; mul x := x") {
+        Decl::InstanceDecl { defs, .. } => assert_eq!(defs.len(), 2),
         other => panic!("expected InstanceDecl, got {other:?}"),
     }
 }

@@ -1,0 +1,510 @@
+# The token table of Lean v4.37.0-rc1 (`import Lean, Lake`: every category; copied from
+# crates/oxilean-syntax/data/core.tokens.txt, the grammar dump of real Lean), with how OxiLean's lexer
+# reads each token written alone and what OxiLean does with it. Columns: token, lexing, treatment.
+# lexing: `token` (one token, the whole text), `word` (one identifier or keyword token), `split: …`
+# (several tokens, their texts), `unknown` (the lexer has no token there), `comment` (`/--`, `/-!`:
+# the lexer reads the comment). Pinned by tokens::lean_table tests (lexing column) and by the
+# test of oxilean-parse that compares the first column with oxilean-syntax's data.
+!	token	read whole by the lexer
+!=	token	read whole by the lexer
+!~>	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+#	token	read whole by the lexer
+#[	split: # [	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+#check	split: # check	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#check_assertions	split: # check_assertions	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#check_failure	split: # check_failure	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#check_simp	split: # check_simp	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#check_tactic	split: # check_tactic	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#check_tactic_failure	split: # check_tactic_failure	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#discr_tree_key	split: # discr_tree_key	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#discr_tree_simp_key	split: # discr_tree_simp_key	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#dump_async_env_state	split: # dump_async_env_state	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#eval	split: # eval	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#eval!	split: # eval!	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#exit	split: # exit	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#grind_lint	split: # grind_lint	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#guard	split: # guard	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#guard_expr	split: # guard_expr	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#guard_msgs	split: # guard_msgs	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#guard_panic	split: # guard_panic	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#html	split: # html	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#import_path	split: # import_path	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#info_trees	split: # info_trees	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#print	split: # print	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#reduce	split: # reduce	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#show_deprecated_modules	split: # show_deprecated_modules	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#synth	split: # synth	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#time	split: # time	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#v[	split: # v [	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#version	split: # version	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#where	split: # where	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#widget	split: # widget	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+#with_exporting	split: # with_exporting	read from its parts: `#` and a name, the command `#name term` (parse_hash_cmd); the elaborator decides by the name
+$	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+%	token	read whole by the lexer
+%[	split: % [	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+&	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+&&	token	read whole by the lexer
+&&&	token	read whole by the lexer
+(	token	read whole by the lexer
+)	token	read whole by the lexer
+*	token	read whole by the lexer
+*...	split: * .. .	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+*...*	split: * .. . *	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+*...<	split: * .. . <	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+*...=	split: * .. . =	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+*>	split: * >	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
++	token	read whole by the lexer
+++	token	read whole by the lexer
+,	token	read whole by the lexer
+,*	split: , *	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+,*,?	split: , * , ?	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+,+	split: , +	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+,+,?	split: , + , ?	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+-	token	read whole by the lexer
+->	token	read whole by the lexer
+.	token	read whole by the lexer
+.(	split: . (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+..	token	read whole by the lexer
+...	split: .. .	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+...*	split: .. . *	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+...<	split: .. . <	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+...=	split: .. . =	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+.{	split: . {	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+/	token	read whole by the lexer
+/-!	comment	read whole by the lexer: a doc or module comment
+/--	comment	read whole by the lexer: a doc or module comment
+//	split: / /	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+/\	token	read whole by the lexer
+:	token	read whole by the lexer
+::	token	read whole by the lexer
+:=	token	read whole by the lexer
+:=~	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+:=ₐ	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+:=ₛ	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+:~	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+:ₐ	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+:ₛ	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+;	token	read whole by the lexer
+;*	split: ; *	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+<	token	read whole by the lexer
+<$>	token	read whole by the lexer
+<&&>	token	read whole by the lexer
+<&>	token	read whole by the lexer
+<*	split: < *	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+<*>	split: < * >	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+<+:	token	read whole by the lexer
+<-	token	read whole by the lexer
+<->	token	read whole by the lexer
+<...	split: < .. .	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+<...*	split: < .. . *	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+<...<	split: < .. . <	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+<...=	split: < .. . =	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+<:+	token	read whole by the lexer
+<:+:	token	read whole by the lexer
+<;>	split: < ; >	read from its parts in tactic blocks: the combinator `t <;> t'` (parser_impl::types::tactic_block, then_combinator_at)
+<<<	token	read whole by the lexer
+<=	token	read whole by the lexer
+<=<	token	read whole by the lexer
+<|	split: < |	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+<|>	split: < | >	read from its parts in tactic blocks only (`first <|> second`, tactic_block); not read in terms
+<||>	token	read whole by the lexer
+=	token	read whole by the lexer
+=/=	split: = / =	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+=<<	token	read whole by the lexer
+==	token	read whole by the lexer
+=>	token	read whole by the lexer
+=?=	split: = ? =	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+=~	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+=ₐ	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+=ₛ	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+>	token	read whole by the lexer
+>=	token	read whole by the lexer
+>=>	token	read whole by the lexer
+>>	split: > >	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+>>=	token	read whole by the lexer
+>>>	token	read whole by the lexer
+?	token	read whole by the lexer
+@	token	read whole by the lexer
+@&	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+@[	split: @ [	read from its parts: attributes `@[…]` before a declaration (parse_attributes)
+EStack⟨	split: EStack ⟨	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+Macro.trace[	split: Macro . trace [	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+Prop	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+Sort	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+StateRefT	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+Type	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+[	token	read whole by the lexer
+\	token	read whole by the lexer
+\/	token	read whole by the lexer
+]	token	read whole by the lexer
+]'	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+^	token	read whole by the lexer
+^^	token	read whole by the lexer
+^^^	token	read whole by the lexer
+_	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+`	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(binderPred|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(conv|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(grind_filter|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(grind_mod|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(grind_ref|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(grind|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(json|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(mcasesPat|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(mintroPat|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(mrefinePat|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(mrevertPat|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(rawStx|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(rcasesPat|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(rintroPat|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(sym_discharger|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(sym_dsimp_field|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(sym_dsimproc|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(sym_simp_field|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(sym_simproc|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(tactic|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+`(vcgenDischarge|	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+abbrev	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+add_decl_doc	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+assert!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+assert_not_exists	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+assert_not_imported	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+at	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+attribute	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+axiom	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+bif	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+binder_predicate	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+binop%	split: binop %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+binop_lazy%	split: binop_lazy %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+binrel%	split: binrel %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+binrel_no_prop%	split: binrel_no_prop %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+break	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_cbv_simproc	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_cbv_simproc_decl	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_cbv_simproc_pattern%	split: builtin_cbv_simproc_pattern %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+builtin_dsimproc	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_dsimproc_decl	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_grind_propagator	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_initialize	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_simproc	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_simproc_decl	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+builtin_simproc_pattern%	split: builtin_simproc_pattern %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+by	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+by?	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+by_elab	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+calc	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+catch	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+cbv_eval	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+cbv_simproc	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+cbv_simproc_decl	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+cbv_simproc_pattern%	split: cbv_simproc_pattern %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+class	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+clear%	split: clear %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+coinductive	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+coinductive_fixpoint	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+continue	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+contract_eposts%	split: contract_eposts %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+date(	split: date (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+datespec(	split: datespec (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+datetime(	split: datetime (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+dbg_trace	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+debug_assert!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+decl_name%	split: decl_name %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+declare_bitwise_int_theorems	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_bitwise_uint_theorems	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_command_config_elab	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_command_config_elab_legacy	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_config_elab	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_config_elab_legacy	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_core_config_elab	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_decidable_int_quantifiers	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_decidable_uint_quantifiers	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_eval_bin	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_eval_bin_bitwise	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_eval_bin_bool_pred	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_int_theorems	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_simp_like_tactic	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_sint_simprocs	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_syntax_cat	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_term_config_elab	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_uint_simprocs	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+declare_uint_theorems	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+decreasing_by	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+def	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+def_eval_config_item	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+default_or_ofNonempty%	split: default_or_ofNonempty %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+deprecated_module	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+deprecated_syntax	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+deriving	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+do	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+docs_to_verso	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+dsimproc	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+dsimproc_decl	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+elab	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+elabToSyntax%	split: elabToSyntax %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+elab_rules	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+elab_stx_quot	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+else	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+end	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+ensure_expected_type%	split: ensure_expected_type %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+ensure_type_of%	split: ensure_type_of %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+estack⟨	split: estack ⟨	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+eval_prec	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+eval_prio	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+exact?%	split: exact? %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+example	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+exists	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+export	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+extends	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+f!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+finally	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+for	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+for_in%	split: for_in %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+for_in'%	split: for_in' %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+forall	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+from	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+fun	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+gen_injective_theorems%	split: gen_injective_theorems %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+generalizing	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+grind_annotated	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+grind_pattern	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+grind_propagator	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+have	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+haveI	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+hiding	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+html%	split: html %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+hydrate_opaque_type	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+idbg	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+if	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+import	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+in	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+include	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+include_str	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+inductive	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+inductive_fixpoint	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+inferInstanceAs	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+infix	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+infixl	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+infixr	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+init_grind_norm	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+init_quot	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+initialize	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+instance	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+json%	split: json %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+leading_parser	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+leftact%	split: leftact %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+let	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+letI	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+let_delayed	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+let_expr	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+let_fun	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+let_mvar%	split: let_mvar %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+let_tmp	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+let_λ	split: let_ λ	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+local	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+logNamedError	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+logNamedErrorAt	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+logNamedWarning	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+logNamedWarningAt	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+m!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+macro	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+macro_rules	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+match	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+match_expr	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+matches	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+max_prec	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+meta	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+mod_cast	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+monotonicity_by	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+mut	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+mutual	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+namespace	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+nat_lit	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+no_error_if_unused%	split: no_error_if_unused %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+no_implicit_lambda%	split: no_implicit_lambda %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+no_index	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+nofun	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+nomatch	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+noncomputable	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+nonempty_type	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+nonrec	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+norm_cast_add_elim	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+notation	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+offset(	split: offset (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+omit	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+opaque	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+open	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+panic!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+partial	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+partial_fixpoint	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+postfix	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+prefix	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+println!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+private	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+private_decl%	split: private_decl %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+protected	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+public	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+recall	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+recall?	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+recommended_spelling	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_builtin_option	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_error_explanation	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_grind_attr	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_label_attr	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_linter_set	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_option	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_parser_alias	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_simp_attr	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_sym_dsimp	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_sym_simp	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_sym_simp_attr	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_tactic_tag	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+register_try?_tactic	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+renaming	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+repeat	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+reportDbgIssue!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+reportEMatchIssue!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+reportIssue!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+reprove	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+reset_grind_attrs%	split: reset_grind_attrs %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+return	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+rightact%	split: rightact %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+run_cmd	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+run_elab	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+run_meta	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+s!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+satisfies_binder_pred%	split: satisfies_binder_pred %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+scoped	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+seal	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+section	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+sepBy(	split: sepBy (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+sepBy1(	split: sepBy1 (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+set_library_suggestions	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+set_option	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+show	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+show_panel_widgets	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+show_term	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+show_term_elab	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+simproc	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+simproc_decl	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+simproc_pattern%	split: simproc_pattern %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+sorry	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+struct_inst_default%	split: struct_inst_default %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+structure	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+suffices	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+syntax	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+tactic_alt	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+tactic_extension	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+tactic_name	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+tactic_tag	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+termination_by	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+termination_by?	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+test_extern	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+then	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+theorem	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+throwError	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+throwErrorAt	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+throwNamedError	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+throwNamedErrorAt	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+time(	split: time (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+timezone(	split: timezone (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+trace[	split: trace [	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+trace_goal[	split: trace_goal [	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+trailing_parser	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+try	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+type_of%	split: type_of %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+unicode(	split: unicode (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+unif_hint	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+universe	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+unless	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+unlock_limits	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+unop%	split: unop %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+unreachable!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+unsafe	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+unseal	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+until	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+using	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+using!	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+value_of%	split: value_of %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+variable	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+wait_for_expected_type%	split: wait_for_expected_type %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+wait_if_contains_mvar%	split: wait_if_contains_mvar %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+wait_if_type_contains_mvar%	split: wait_if_type_contains_mvar %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+wait_if_type_mvar%	split: wait_if_type_mvar %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+where	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+while	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+with	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+with_decl_name%	split: with_decl_name %	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+with_weak_namespace	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+without_expected_type	word	read as a word by the lexer: a keyword of OxiLean's grammar or an identifier; the parser decides by the word
+zoned(	split: zoned (	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+{	token	read whole by the lexer
+|	token	read whole by the lexer
+|*	split: | *	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+|>	split: | >	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+|>.	split: | > .	not read: an error of the parser at it names it (`OxiLean's parser does not read the token … yet`)
+||	token	read whole by the lexer
+|||	token	read whole by the lexer
+}	token	read whole by the lexer
+~	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+~>	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+~~~	token	read whole by the lexer
+¬	token	read whole by the lexer
+·	unknown	read in tactic blocks only: the focusing bullet `· tacs` (tactic_block, at_cdot); not read in terms (`(· + 1)`)
+×	token	read whole by the lexer
+×'	token	read whole by the lexer
+Σ	token	read whole by the lexer
+Σ'	token	read whole by the lexer
+λ	token	read whole by the lexer
+•	token	read whole by the lexer
+‹	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+›	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+⁻¹	token	read whole by the lexer
+←	token	read whole by the lexer
+↑	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+→	token	read whole by the lexer
+→ₑ	token	read whole by the lexer
+↓	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+↔	token	read whole by the lexer
+↥	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+↦	token	read whole by the lexer
+⇐	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+⇑	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+⇒	token	read whole by the lexer
+∀	token	read whole by the lexer
+∃	token	read whole by the lexer
+∅	token	read whole by the lexer
+∈	token	read whole by the lexer
+∉	token	read whole by the lexer
+∎	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+∘	token	read whole by the lexer
+∣	token	read whole by the lexer
+∧	token	read whole by the lexer
+∧ₑ	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+∨	token	read whole by the lexer
+∩	token	read whole by the lexer
+∪	token	read whole by the lexer
+≈	token	read whole by the lexer
+≍	token	read whole by the lexer
+≟	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+≠	token	read whole by the lexer
+≤	token	read whole by the lexer
+≥	token	read whole by the lexer
+⊂	token	read whole by the lexer
+⊃	token	read whole by the lexer
+⊆	token	read whole by the lexer
+⊇	token	read whole by the lexer
+⊕	token	read whole by the lexer
+⊕'	token	read whole by the lexer
+⊢	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+⋯	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+⌜	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+⌝	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+□	unknown	not read: the lexer's error names it (`OxiLean's parser does not read the token … yet`)
+▸	token	read whole by the lexer
+⟨	token	read whole by the lexer
+⟩	token	read whole by the lexer
+⦃	token	read whole by the lexer
+⦄	token	read whole by the lexer

@@ -194,7 +194,10 @@ impl Parser {
         Ok(binders)
     }
     /// One bracketed binder group, its binders appended to `binders`.
-    fn parse_binder_bracket_group(&mut self, binders: &mut Vec<Binder>) -> Result<(), ParseError> {
+    pub(super) fn parse_binder_bracket_group(
+        &mut self,
+        binders: &mut Vec<Binder>,
+    ) -> Result<(), ParseError> {
         let group = self.open_group()?;
         if group == Group::Bracket && !self.named_group_follows() {
             let ty = self.parse_expr()?;

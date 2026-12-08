@@ -15,9 +15,16 @@ use std::fmt;
 impl fmt::Display for InfoData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            InfoData::TermInfo { expr, type_ } => {
-                write!(f, "term: {:?} : {:?}", expr, type_)
-            }
+            InfoData::TermInfo(t) => match &t.text {
+                Some(text) => write!(
+                    f,
+                    "term: {} : {}",
+                    text.expr.as_deref().unwrap_or("…"),
+                    text.ty.as_deref().unwrap_or("?")
+                ),
+                None => write!(f, "term: {:?} : {:?}", t.expr, t.ty),
+            },
+            InfoData::NotElaborated(n) => write!(f, "not elaborated ({}): {}", n.form, n.cause),
             InfoData::FieldInfo {
                 struct_name,
                 field_name,
@@ -32,8 +39,8 @@ impl fmt::Display for InfoData {
                 write!(f, "completion: {}", prefix)
             }
             InfoData::LevelInfo { level } => write!(f, "level: {:?}", level),
-            InfoData::BinderInfo { name, .. } => write!(f, "binder: {}", name),
-            InfoData::RefInfo { name, .. } => write!(f, "ref: {}", name),
+            InfoData::BinderInfo(b) => write!(f, "binder: {}", b.name),
+            InfoData::RefInfo(r) => write!(f, "ref: {}", r.name),
         }
     }
 }

@@ -1,0 +1,73 @@
+[package]
+name = "oxilean-tui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/oxilean-tui"
+description = "OxiLean terminal infoview - follows the cursor and shows the proof state under it"
+readme = "README.md"
+# Test data stays in the repository (the golden screens and the recorded streams; the shared step fixtures live in
+# oxilean-elab); the tests that need it skip with a message when it is absent
+# (tests/data_gate), and fail when it is absent inside the repository.
+exclude = ["tests/golden", "tests/streams"]
+keywords = ["lean", "tui", "infoview", "proof-assistant", "terminal"]
+categories = ["command-line-utilities", "development-tools"]
+
+[lib]
+name = "oxilean_tui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "oxilean-tui"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+oxilean-infoview = { workspace = true }
+oxilean-parse = { workspace = true }
+ratatui = { workspace = true }
+serde_json = { workspace = true }
+unicode-width = { workspace = true }
+
+[dev-dependencies]
+oxilean-elab = { workspace = true }
+# The crate's own tests use the planted faults (feature below); a path dev-dependency without a
+# version is left out of the published manifest.
+oxilean-tui = { path = ".", features = ["planted-faults"] }
+
+[features]
+default = []
+# Test machinery: makes the planted faults of the gates public (`faults::{with_fault, TuiFault,
+# ChoiceFault}` and the `fault` fields of `servers::ChoiceContext` / `app::link::LinkConfig`).
+# Not for use; without it no fault exists.
+planted-faults = ["oxilean-infoview/planted-faults"]
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = { workspace = true }
+
+[lints]
+workspace = true
+
+# These test targets plant faults (feature `planted-faults`, switched on for this crate's own
+# tests by the path dev-dependency on itself, which a published package does not carry): without
+# the feature they are not built.
+
+[[test]]
+name = "flow"
+required-features = ["planted-faults"]
+
+[[test]]
+name = "scene"
+required-features = ["planted-faults"]
+
+[[test]]
+name = "servers"
+required-features = ["planted-faults"]
+
+[[test]]
+name = "update"
+required-features = ["planted-faults"]

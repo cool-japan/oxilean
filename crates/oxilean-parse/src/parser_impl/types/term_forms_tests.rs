@@ -323,7 +323,17 @@ fn destructuring_let_and_have() {
         SurfaceExpr::LetPattern(binding) => assert_eq!(binding.keyword, LocalKeyword::Have),
         other => panic!("expected a destructuring have, got {other:?}"),
     }
-    assert_rejected("let \u{27e8}a, b\u{27e9} := p; a");
+    // Lean's `optSemicolon`: `;` or a line break before the body (`let … in` is OxiLean's).
+    for src in [
+        "let \u{27e8}a, b\u{27e9} := p; a",
+        "let \u{27e8}a, b\u{27e9} := p\na",
+    ] {
+        assert!(
+            matches!(parse_full(src), SurfaceExpr::LetPattern(_)),
+            "{src}"
+        );
+    }
+    assert_rejected("let \u{27e8}a, b\u{27e9} := p a");
 }
 
 // -------------------------------------------------------------------- do

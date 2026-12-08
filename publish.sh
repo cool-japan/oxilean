@@ -85,27 +85,37 @@ echo ""
 # oxilean-syntax: the port of Lean's parser engine; depends on no other workspace crate
 TIER1_CRATES=(oxilean-kernel oxilean-syntax)
 # Tier 2: depend only on Tier 1
+# oxilean-std: kernel only; published before oxilean-elab, which depends on it
 TIER2_CRATES=(oxilean-parse oxilean-meta oxilean-std oxilean-codegen oxilean-runtime)
 # Tier 2b (TCB): export reader depends on kernel only
 TIER2B_CRATES=(oxilean-export)
 # Tier 3: depend on Tier 1+2
+# oxilean-elab: kernel + meta + parse + std (Tier 1-2)
 # oxilean-doc: depends on oxilean-parse (Tier 2)
 # oxilean-verify: depends on kernel (T1) + export (T2b)
 TIER3_CRATES=(oxilean-elab oxilean-build oxilean-lint oxilean-doc oxilean-verify)
-# Tier 4: depend on Tier 1-3
+# Tier 3b: the infoview protocol and analyses (elab + kernel + parse); before oxilean-cli,
+# which depends on it
+TIER3B_CRATES=(oxilean-infoview)
+# Tier 4: depend on Tier 1-3b
+# oxilean-cli: also depends on oxilean-infoview (Tier 3b)
 # oxilake: depends on oxilean-build (Tier 3)
 # oxilean-verify-wasm: depends on kernel+export+verify (TCB closure)
 TIER4_CRATES=(oxilean-cli oxilean-wasm oxilake oxilean-verify-wasm)
 # Tier 5: meta / umbrella crate
 TIER5_CRATES=(oxilean)
+# Tier 6: the terminal infoview (infoview + parse; dev-dependency on elab), published last
+TIER6_CRATES=(oxilean-tui)
 
 ALL_TIERS=(
     "1:${TIER1_CRATES[*]}"
     "2:${TIER2_CRATES[*]}"
     "2b:${TIER2B_CRATES[*]}"
     "3:${TIER3_CRATES[*]}"
+    "3b:${TIER3B_CRATES[*]}"
     "4:${TIER4_CRATES[*]}"
     "5:${TIER5_CRATES[*]}"
+    "6:${TIER6_CRATES[*]}"
 )
 
 # Counters

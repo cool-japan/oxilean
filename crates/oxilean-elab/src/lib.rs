@@ -386,6 +386,7 @@
 #![allow(non_snake_case)]
 
 use oxilean_kernel::{Expr, Literal, Name};
+pub mod admit;
 pub mod attribute;
 pub mod bench_support;
 pub mod binder;
@@ -400,6 +401,7 @@ pub mod elaborate;
 pub mod equation;
 /// Error message formatting and reporting infrastructure.
 pub mod error_msg;
+pub mod frontend;
 pub mod implicit;
 pub mod infer;
 /// Info tree for IDE integration (hover, go-to-def, type-on-hover).
@@ -421,6 +423,7 @@ pub mod tactic_auto;
 pub mod trace;
 pub mod typeclass;
 pub mod unify;
+pub mod verdict;
 
 pub mod command_elab;
 pub mod completion_provider;
@@ -443,7 +446,10 @@ pub use binder::{BinderElabResult, BinderTypeResult};
 pub use coercion::{Coercion, CoercionRegistry};
 pub use context::{ElabContext, LocalEntry};
 pub use derive::{DerivableClass, DeriveRegistry, Deriver};
-pub use elab_decl::{elaborate_decl, DeclElabError, DeclElaborator, PendingDecl};
+pub use elab_decl::{
+    elaborate_decl, elaborate_decl_located, DeclElabError, DeclElaborator, LocatedDeclElabError,
+    PendingDecl,
+};
 pub use elaborate::elaborate_expr;
 pub use equation::{DecisionTree, Equation, EquationCompiler, Pattern};
 pub use implicit::{resolve_implicits, resolve_instance, ImplicitArg};

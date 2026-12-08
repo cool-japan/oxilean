@@ -1,0 +1,112 @@
+# oxilean-tui golden flow_twice_selection_moved 140x45
+╭ def twice  ✓ checked  · s01_term_fun.lean ──────────────────────────────────────────────────────────────────────────────── 4/5 Data flow ╮
+│ Data flow of the body of def twice  · 3 nodes  · ✓ complete                                                                              │
+│ header twice (f : Nat → Nat) : Nat → Nat                                                                                                 │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                               ╭ ≔ f ───────────╮  ╭ λ fun x => f (f x) ──╮                                               │
+│                                               │ +f : Nat → Nat │  │  f : Nat → Nat       │                                               │
+│                                               │ ✓ : Nat → Nat  │  │ +x : Nat             │                                               │
+│                                               ╰────────┬───────╯  │ ✓ ⊢ Nat → Nat        │                                               │
+│                                                        │          ╰───────────┬──────────╯                                               │
+│                                                        │                      │                                                          │
+│                                                        ╰──────────────────────│──╮                                                       │
+│                                                                               ╰──│─╮                                                     │
+│                                                                               f×2│ │body x                                               │
+│                                                                      ┏ ⇒ f (f x) ┴━┴━━┓                                                  │
+│                                                                      ┃  f : Nat → Nat ┃                                                  │
+│                                                                      ┃  x : Nat       ┃                                                  │
+│                                                                      ┃ ✓ ⊢ Nat        ┃                                                  │
+│                                                                      ┗━━━━━━━━━━━━━━━━┛                                                  │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+╰ gen 1 · 7 decls · 3 errors · 0 warnings · zoom full · top-down ───────────────────────────────────────────────── 20:15 keyboard [follow] ╯
+ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓ nav │ t flip │ z zoom
+# styles
+aabbbacccccaadddddddddeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbba
+afeeeeeeeeeeeeeccccccccccccccccccccceeeeeeeeeeeddddddddddddddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afeeeeeeeccccceegeeehhhhhhhhheeeehhhhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffiiiifiiiiiiiiiiiiiffjjjjffffffffffffffffjjjjfffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffifkkeeehhhhhhhhhfiffjfkgeeehhhhhhhhhfffffffjfffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffifddeehhhhhhhhhffiffjfkkeeehhhfffffffffffffjfffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffiiiiiiiiiiiiiiiiiiffjfddeehhhhhhhhhffffffffjfffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffflffffffffffjjjjjjjjjjjjjjjjjjjjjjjjfffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffflfffffffffffffffffffffflffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffflllllllllllllllllllllllllllfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffllllllfffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffmmmlfleeeeemfffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffnnnncccccccnnnnnnnffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffnopqrrrsssssssssonffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffnfkgeeehhhfffffffnffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffnfddeehhhffffffffnffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffnnnnnnnnnnnnnnnnnnffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffffffffffffffffddddddddda
+fbeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbbeeeeaaabeeeeeaaabeeeeefffffffffffffffffffffffffffffffff
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#a57dd7 bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#6eaffa bg=Reset mods=-
+h fg=#f5b96e bg=Reset mods=-
+i fg=#78aafa bg=Reset mods=-
+j fg=#c391f5 bg=Reset mods=-
+k fg=#6ecd78 bg=Reset mods=-
+l fg=#696973 bg=Reset mods=-
+m fg=#5ac8dc bg=Reset mods=-
+n fg=#78d282 bg=Reset mods=BOLD
+o fg=#dcdcdc bg=#323255 mods=BOLD
+p fg=#6ecd78 bg=#323255 mods=BOLD
+q fg=#6eaffa bg=#323255 mods=BOLD
+r fg=#82828c bg=#323255 mods=BOLD
+s fg=#f5b96e bg=#323255 mods=BOLD

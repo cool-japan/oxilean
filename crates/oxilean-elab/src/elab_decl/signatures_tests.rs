@@ -111,18 +111,38 @@ fn example_binders_fold_into_type_and_value() {
 
 #[test]
 fn instance_binders_fold_into_type_and_value() {
-    assert_same(
-        "instance i (a : Type) : Type := a",
-        "instance i : forall (a : Type), Type := fun (a : Type) -> a",
+    // Both spellings are the same declaration, and an `instance` is a named outcome (decision
+    // D3 of round 3: OxiLean has no type classes): the same one for both.
+    let with_binders = "instance i (a : Type) : Type := a";
+    let folded = "instance i : forall (a : Type), Type := fun (a : Type) -> a";
+    assert!(!parse(with_binders).signature_binders().is_empty());
+    let a = elaborate_decl(&Environment::new(), &parse(with_binders)).map_err(|e| e.to_string());
+    let b = elaborate_decl(&Environment::new(), &parse(folded)).map_err(|e| e.to_string());
+    assert_eq!(format!("{a:?}"), format!("{b:?}"));
+    assert!(
+        matches!(&a, Err(m) if m.contains("`instance` declarations")),
+        "{a:?}"
     );
 }
 
 #[test]
 fn untyped_binders_fold_with_a_hole_type() {
-    // Both spellings must elaborate (not fail the same way) to the same
-    // declaration whose type is a Pi.
-    assert_same(
-        "def d (a) : Type := Prop",
-        "def d : forall (a : _), Type := fun (a : _) -> Prop",
-    );
+    // Both spellings fold to the same declaration and fail the same way: nothing determines the
+    // type of `a`. Lean 4.37 rejects `def d (a) : Type := Prop` with
+    // "Failed to infer type of binder `a`" (lean.inferBinderTypeFailed); OxiLean names the
+    // undetermined binder type (S2-06 of round 3) instead of handing the kernel a term with a
+    // metavariable.
+    let with_binders = "def d (a) : Type := Prop";
+    let folded = "def d : forall (a : _), Type := fun (a : _) -> Prop";
+    assert!(!parse(with_binders).signature_binders().is_empty());
+    let a = elaborate_decl(&Environment::new(), &parse(with_binders)).map_err(|e| e.to_string());
+    let b = elaborate_decl(&Environment::new(), &parse(folded)).map_err(|e| e.to_string());
+    assert_eq!(format!("{a:?}"), format!("{b:?}"));
+    match a {
+        Err(msg) => assert!(
+            msg.contains("could not determine the type of the binder `a`") && msg.contains("'d'"),
+            "{msg}"
+        ),
+        Ok(p) => panic!("`{with_binders}` must be rejected, got {p:?}"),
+    }
 }

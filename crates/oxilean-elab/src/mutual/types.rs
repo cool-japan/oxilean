@@ -443,12 +443,34 @@ impl WellFoundedRecursion {
     }
     /// Generate a termination proof obligation.
     ///
-    /// Returns an expression representing the proof obligation
-    /// that all recursive calls decrease under the measure.
+    /// Returns a placeholder for the proof that the relation is well-founded
+    /// (`WellFounded rel`, or `WellFounded (InvImage LT.lt measure)` for a measure): OxiLean does
+    /// not prove termination yet, so the proof is a labelled sorry that says so. No pipeline
+    /// calls this yet (only its tests do).
     #[allow(dead_code)]
     pub fn generate_termination_proof(&self) -> Result<Expr, MutualElabError> {
-        if self.measure.is_some() || self.rel.is_some() {
-            Ok(Expr::Const(Name::str("sorry"), vec![]))
+        let app = |f: Expr, a: Expr| {
+            Expr::App(oxilean_kernel::Node::new(f), oxilean_kernel::Node::new(a))
+        };
+        let relation = match (&self.rel, &self.measure) {
+            (Some(rel), _) => Some(rel.clone()),
+            (None, Some(m)) => Some(app(
+                app(
+                    Expr::Const(Name::str("InvImage"), vec![]),
+                    Expr::Const(Name::str("LT.lt"), vec![]),
+                ),
+                Expr::Const(m.clone(), vec![]),
+            )),
+            (None, None) => None,
+        };
+        if let Some(relation) = relation {
+            let obligation = app(Expr::Const(Name::str("WellFounded"), vec![]), relation);
+            Ok(crate::admit::placeholder(
+                &obligation,
+                Some(oxilean_kernel::Level::zero()),
+                None,
+                crate::admit::Placeholder::TerminationProof,
+            ))
         } else {
             Err(MutualElabError::TerminationFailure(
                 "no measure or relation provided".to_string(),

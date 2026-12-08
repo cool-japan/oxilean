@@ -23,7 +23,7 @@ export interface CheckResult {
     declarations: DeclInfo[];
     /** Parse errors. */
     errors: ErrorInfo[];
-    /** Declarations that parsed but did not elaborate. */
+    /** Declarations that parsed but did not elaborate, or that the kernel rejected. */
     warnings: WarningInfo[];
 }
 
@@ -139,8 +139,9 @@ impl WasmOxiLean {
         }
     }
 
-    /// Check OxiLean source code: parse each declaration and elaborate it in
-    /// an empty environment. A proof is not checked against its statement.
+    /// Check OxiLean source code through the elaboration frontend: every
+    /// declaration is parsed, elaborated and kernel-checked in the prelude
+    /// environment, each seeing the ones before it.
     /// Returns a `CheckResult` object.
     #[wasm_bindgen(unchecked_return_type = "CheckResult")]
     pub fn check(&mut self, source: &str) -> Result<JsValue, JsError> {

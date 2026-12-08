@@ -705,6 +705,14 @@ pub struct ServerCapabilities {
     pub code_action_provider: bool,
     /// Whether the server supports semantic tokens (full + range).
     pub semantic_tokens_provider: bool,
+    /// Whether the server supports document highlights.
+    pub document_highlight_provider: bool,
+    /// Whether the server supports inlay hints.
+    pub inlay_hint_provider: bool,
+    /// Whether the server answers the infoview requests (`oxilean/plainGoal`,
+    /// `oxilean/tacticState`) and takes `oxilean/cursorMoved` (announced under
+    /// `experimental.oxilean`).
+    pub infoview: bool,
 }
 
 impl ServerCapabilities {
@@ -721,6 +729,9 @@ impl ServerCapabilities {
             signature_help_provider: true,
             code_action_provider: true,
             semantic_tokens_provider: true,
+            document_highlight_provider: true,
+            inlay_hint_provider: true,
+            infoview: true,
         }
     }
 
@@ -784,6 +795,29 @@ impl ServerCapabilities {
                     ("full".to_string(), JsonValue::Bool(true)),
                     ("range".to_string(), JsonValue::Bool(true)),
                 ]),
+            ));
+        }
+        if self.document_highlight_provider {
+            entries.push((
+                "documentHighlightProvider".to_string(),
+                JsonValue::Bool(true),
+            ));
+        }
+        if self.inlay_hint_provider {
+            entries.push(("inlayHintProvider".to_string(), JsonValue::Bool(true)));
+        }
+        if self.infoview {
+            let yes = || JsonValue::Bool(true);
+            entries.push((
+                "experimental".to_string(),
+                JsonValue::Object(vec![(
+                    "oxilean".to_string(),
+                    JsonValue::Object(vec![
+                        ("plainGoal".to_string(), yes()),
+                        ("tacticState".to_string(), yes()),
+                        ("cursorMoved".to_string(), yes()),
+                    ]),
+                )]),
             ));
         }
         JsonValue::Object(entries)

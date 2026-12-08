@@ -1,4 +1,3 @@
-import * as path from 'path';
 import {
     workspace,
     ExtensionContext,
@@ -6,6 +5,7 @@ import {
     commands,
     StatusBarAlignment,
     StatusBarItem,
+    TextEditor,
 } from 'vscode';
 import {
     LanguageClient,
@@ -15,9 +15,11 @@ import {
     RevealOutputChannelOn,
     State,
 } from 'vscode-languageclient/node';
+import { CursorDebouncer, CURSOR_MOVED } from './cursor';
 
 let client: LanguageClient | undefined;
 let statusBar: StatusBarItem | undefined;
+let cursor: CursorDebouncer | undefined;
 
 export function activate(context: ExtensionContext): void {
     statusBar = window.createStatusBarItem(StatusBarAlignment.Left, 10);
@@ -26,20 +28,54 @@ export function activate(context: ExtensionContext): void {
     statusBar.show();
     context.subscriptions.push(statusBar);
 
+    cursor = new CursorDebouncer((params) => {
+        if (client !== undefined && client.state === State.Running) {
+            client.sendNotification(CURSOR_MOVED, params).catch(() => undefined);
+        }
+    }, infoviewDebounce());
+    context.subscriptions.push({ dispose: () => cursor?.dispose() });
+
     startLanguageServer(context);
 
     context.subscriptions.push(
         commands.registerCommand('oxilean.restartServer', async () => {
             await stopLanguageServer();
             startLanguageServer(context);
+        }),
+        window.onDidChangeTextEditorSelection((event) => trackCursor(event.textEditor)),
+        window.onDidChangeActiveTextEditor((editor) => {
+            if (editor !== undefined) {
+                trackCursor(editor);
+            }
+        }),
+        workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration('oxilean.infoview.debounceMs')) {
+                cursor?.setDelay(infoviewDebounce());
+            }
         })
     );
+}
+
+function infoviewDebounce(): number {
+    return workspace.getConfiguration('oxilean').get<number>('infoview.debounceMs', 100);
+}
+
+/** Queues the cursor of `editor` for `oxilean/cursorMoved` when it shows an OxiLean file. */
+function trackCursor(editor: TextEditor): void {
+    const enabled = workspace
+        .getConfiguration('oxilean')
+        .get<boolean>('infoview.cursorEvents', true);
+    if (!enabled || cursor === undefined || editor.document.languageId !== 'oxilean') {
+        return;
+    }
+    const active = editor.selection.active;
+    cursor.push(editor.document.uri.toString(), active.line, active.character);
 }
 
 function startLanguageServer(context: ExtensionContext): void {
     const config = workspace.getConfiguration('oxilean');
     const serverPath: string = config.get('serverPath', 'oxilean');
-    const serverArgs: string[] = config.get('serverArgs', ['--lsp']);
+    const serverArgs: string[] = config.get('serverArgs', ['lsp']);
 
     const serverOptions: ServerOptions = {
         run: {
@@ -55,10 +91,9 @@ function startLanguageServer(context: ExtensionContext): void {
     };
 
     const clientOptions: LanguageClientOptions = {
-        documentSelector: [
-            { scheme: 'file', language: 'oxilean' },
-        ],
+        documentSelector: [{ scheme: 'file', language: 'oxilean' }],
         synchronize: {
+            configurationSection: 'oxilean',
             fileEvents: workspace.createFileSystemWatcher('**/*.{oxilean,lean}'),
         },
         outputChannelName: 'OxiLean Language Server',
@@ -77,6 +112,11 @@ function startLanguageServer(context: ExtensionContext): void {
         if (event.newState === State.Running) {
             statusBar.text = '$(check) OxiLean';
             statusBar.tooltip = 'OxiLean Language Server running';
+            // The new server knows no cursor yet: send the current one.
+            cursor?.reset();
+            if (window.activeTextEditor !== undefined) {
+                trackCursor(window.activeTextEditor);
+            }
         } else if (event.newState === State.Starting) {
             statusBar.text = '$(sync~spin) OxiLean';
             statusBar.tooltip = 'OxiLean Language Server starting…';
@@ -100,9 +140,6 @@ async function stopLanguageServer(): Promise<void> {
 }
 
 export async function deactivate(): Promise<void> {
+    cursor?.dispose();
     await stopLanguageServer();
 }
-
-// Suppress unused import warning — 'path' is available for future use
-// (e.g. resolving serverPath relative to extension root)
-void path;

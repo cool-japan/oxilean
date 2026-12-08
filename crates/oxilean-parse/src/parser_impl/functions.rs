@@ -185,12 +185,13 @@ mod tests {
     #[test]
     fn test_parse_suffices() {
         let expr =
-            parse_expr_from_str("suffices h : Nat by auto").expect("parse_expr should succeed");
+            parse_expr_from_str("suffices h : Nat by auto\nh").expect("parse_expr should succeed");
         match &expr.value {
-            SurfaceExpr::Suffices(name, _, _) => {
+            // Lean's expansion `have h : T := body; rhs`.
+            SurfaceExpr::Have(name, _, _, _) => {
                 assert_eq!(name, "h");
             }
-            other => panic!("Expected Suffices, got {:?}", other),
+            other => panic!("Expected the expanded suffices, got {:?}", other),
         }
     }
     #[test]
@@ -700,6 +701,21 @@ mod tests {
         );
     }
     #[test]
+    fn test_parse_sort_with_a_numeral_level() {
+        let expr = parse_expr_from_str("Sort 2").expect("parse_expr should succeed");
+        assert_eq!(
+            expr.value,
+            SurfaceExpr::Sort(SortKind::SortU("2".to_string()))
+        );
+        let expr = parse_expr_from_str("Sort 0").expect("parse_expr should succeed");
+        assert_eq!(expr.value, SurfaceExpr::Sort(SortKind::Prop));
+        let expr = parse_expr_from_str("Sort u").expect("parse_expr should succeed");
+        assert_eq!(
+            expr.value,
+            SurfaceExpr::Sort(SortKind::SortU("u".to_string()))
+        );
+    }
+    #[test]
     fn test_parse_empty_tuple() {
         let expr = parse_expr_from_str("()").expect("parse_expr should succeed");
         match &expr.value {
@@ -1009,24 +1025,25 @@ mod tests {
     #[test]
     fn test_parse_suffices_with_tactic() {
         let expr =
-            parse_expr_from_str("suffices h : Nat by simp").expect("parse_expr should succeed");
+            parse_expr_from_str("suffices h : Nat by simp\nh").expect("parse_expr should succeed");
         match &expr.value {
-            SurfaceExpr::Suffices(name, ty, tactic) => {
+            SurfaceExpr::Have(name, ty, _, tactic) => {
                 assert_eq!(name, "h");
                 let _ = (ty, tactic);
             }
-            other => panic!("Expected Suffices, got {:?}", other),
+            other => panic!("Expected the expanded suffices, got {:?}", other),
         }
     }
     #[test]
     fn test_parse_suffices_complex_type() {
-        let expr = parse_expr_from_str("suffices h : forall x, x = x by simp")
+        let expr = parse_expr_from_str("suffices h : forall x, x = x by simp\nh")
             .expect("parse_expr should succeed");
         match &expr.value {
-            SurfaceExpr::Suffices(name, _, _) => {
+            // Lean's expansion `have h : T := body; rhs`.
+            SurfaceExpr::Have(name, _, _, _) => {
                 assert_eq!(name, "h");
             }
-            other => panic!("Expected Suffices, got {:?}", other),
+            other => panic!("Expected the expanded suffices, got {:?}", other),
         }
     }
     #[test]

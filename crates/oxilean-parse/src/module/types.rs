@@ -183,6 +183,8 @@ impl Module {
             | Decl::Variable { .. }
             | Decl::Open { .. }
             | Decl::Attribute { .. }
+            | Decl::AttributeCommand { .. }
+            | Decl::Include { .. }
             | Decl::HashCmd { .. } => None,
         }
     }

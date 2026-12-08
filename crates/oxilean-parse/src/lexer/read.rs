@@ -134,7 +134,8 @@ pub struct Lexeme {
     /// First character.
     pub start: usize,
     /// One past the last character (for an error, the position after the
-    /// offending input, at least one character past `start`).
+    /// offending input, at least one character past `start`; for a literal error
+    /// ([`LITERAL_ERRORS`]) the position where reading goes on, which may be `start`).
     pub end: usize,
     /// The parts of an identifier or name literal (empty otherwise).
     pub parts: Vec<IdentPart>,
@@ -156,6 +157,13 @@ impl Lexeme {
             end.max(start + 1),
         )
     }
+    /// The error of a literal as Lean's tokenizer reports it (see [`LITERAL_ERRORS`]): `start`
+    /// is where Lean puts the message, `end` where its command loop reads on after it (the
+    /// next character when the error is at the start of the literal, `Lean/Parser/Module.lean`
+    /// `consumeInput`; the error position itself otherwise). `end` may equal `start`.
+    fn literal_error(msg: &str, start: usize, end: usize) -> Lexeme {
+        Lexeme::simple(LexemeKind::Error(msg.to_string()), start, end.max(start))
+    }
     /// The same lexeme reported from `start` (an error inside a token is
     /// reported at the token's start, as Lean's tokenizer does).
     fn starting_at(mut self, start: usize) -> Lexeme {
@@ -170,6 +178,38 @@ impl Lexeme {
     pub fn is_error(&self) -> bool {
         matches!(self.kind, LexemeKind::Error(_))
     }
+}
+
+/// Lean's message for an unterminated string literal.
+pub const UNTERMINATED_STRING: &str = "unterminated string literal";
+
+/// Lean's message for a literal cut by the end of the input (`mkEOIError`).
+const UNEXPECTED_END: &str = "unexpected end of input";
+
+/// The errors of a literal, with Lean's texts (`Lean/Parser/Basic.lean`: `strLitFnAux`,
+/// `charLitFnAux`, `quotedCharCoreFn`, `hexDigitFn`, `rawStrLitFnAux`, `identFnAux`;
+/// `StrInterpolation.lean`: `interpolatedStrFn`). Each stands where Lean puts it, and the input
+/// after it is read on as Lean's command loop reads it on (`Lean/Parser/Module.lean`,
+/// `parseCommand`): an unterminated literal does not swallow the commands after it. A
+/// command that meets one does not parse, and the error is this text at this place.
+pub const LITERAL_ERRORS: &[&str] = &[
+    UNTERMINATED_STRING,
+    "unterminated raw string literal",
+    "unterminated identifier escape",
+    "invalid escape sequence",
+    "invalid hexadecimal numeral",
+    "missing end of character literal",
+    UNEXPECTED_END,
+    "expected unterminated string literal",
+];
+
+/// Whether `msg` is one of [`LITERAL_ERRORS`].
+pub fn is_literal_error_message(msg: &str) -> bool {
+    LITERAL_ERRORS.contains(&msg)
+}
+
+fn is_literal_error(kind: &LexemeKind) -> bool {
+    matches!(kind, LexemeKind::Error(msg) if is_literal_error_message(msg))
 }
 
 /// `whitespace`: skip spaces, newlines and comments from `pos`. Returns the
@@ -232,10 +272,12 @@ fn read_ident_parts(src: &[char], mut pos: usize) -> Result<(Vec<IdentPart>, usi
                 pos += 1;
             }
             if pos >= src.len() {
-                return Err(Lexeme::error(
+                // `identFnAux`: `mkUnexpectedErrorAt … startPart`, the character after the `«`
+                // of the part; the command loop reads on from there.
+                return Err(Lexeme::literal_error(
                     "unterminated identifier escape",
-                    start,
-                    src.len(),
+                    start + 1,
+                    start + 1,
                 ));
             }
             pos += 1;
@@ -285,6 +327,7 @@ pub fn read_raw_ident(src: &[char], pos: usize) -> Option<Lexeme> {
             end,
             parts,
         },
+        Err(e) if is_literal_error(&e.kind) => e,
         Err(e) => e.starting_at(pos),
     })
 }
@@ -398,39 +441,40 @@ fn read_scientific(src: &[char], start: usize, mut pos: usize) -> Lexeme {
 }
 
 /// `quotedCharCoreFn`: the escape after a `\` at `pos` (the character after
-/// the backslash). Returns the end of the escape. Lean's escapes (`\\ \" \'
-/// \r \n \t`, `\xHH`, `\uHHHH`, and in strings a newline gap) plus
-/// OxiLean's `\u{H…}` and `\0`.
-fn read_escape(src: &[char], pos: usize, in_string: bool) -> Result<usize, usize> {
+/// the backslash). Returns the end of the escape, or Lean's error: its position
+/// and message (`hexDigitFn` for a digit of `\x` / `\u`, the end of the input,
+/// an escape Lean does not know). Lean's escapes (`\\ \" \' \r \n \t`,
+/// `\xHH`, `\uHHHH`, and in strings a newline gap) plus OxiLean's `\u{H…}` and
+/// `\0`.
+fn read_escape(src: &[char], pos: usize, in_string: bool) -> Result<usize, (usize, &'static str)> {
     let at = |i: usize| src.get(i).copied();
-    let hex = |i: usize| at(i).is_some_and(|c| c.is_ascii_hexdigit());
-    match at(pos) {
-        Some('\\' | '"' | '\'' | 'r' | 'n' | 't' | '0') => Ok(pos + 1),
-        Some('x') => {
-            if hex(pos + 1) && hex(pos + 2) {
-                Ok(pos + 3)
-            } else {
-                Err(pos + 1)
+    // `hexDigitFn` at each of `count` positions from `from`.
+    let hex_digits = |from: usize, count: usize| -> Result<usize, (usize, &'static str)> {
+        for i in from..from + count {
+            match at(i) {
+                None => return Err((i, UNEXPECTED_END)),
+                Some(c) if c.is_ascii_hexdigit() => {}
+                Some(_) => return Err((i, "invalid hexadecimal numeral")),
             }
         }
+        Ok(from + count)
+    };
+    match at(pos) {
+        None => Err((pos, UNEXPECTED_END)),
+        Some('\\' | '"' | '\'' | 'r' | 'n' | 't' | '0') => Ok(pos + 1),
+        Some('x') => hex_digits(pos + 1, 2),
         Some('u') if at(pos + 1) == Some('{') => {
             let mut i = pos + 2;
-            while hex(i) {
+            while at(i).is_some_and(|c| c.is_ascii_hexdigit()) {
                 i += 1;
             }
             if i > pos + 2 && at(i) == Some('}') {
                 Ok(i + 1)
             } else {
-                Err(i)
+                Err((i, "invalid escape sequence"))
             }
         }
-        Some('u') => {
-            if (1..=4).all(|k| hex(pos + k)) {
-                Ok(pos + 5)
-            } else {
-                Err(pos + 1)
-            }
-        }
+        Some('u') => hex_digits(pos + 1, 4),
         Some('\n') if in_string => {
             // A string gap: newline, then whitespace.
             let mut i = pos + 1;
@@ -439,7 +483,7 @@ fn read_escape(src: &[char], pos: usize, in_string: bool) -> Result<usize, usize
             }
             Ok(i)
         }
-        _ => Err(pos),
+        _ => Err((pos, "invalid escape sequence")),
     }
 }
 
@@ -448,11 +492,14 @@ fn read_string(src: &[char], start: usize) -> Lexeme {
     let mut pos = start + 1;
     loop {
         match src.get(pos).copied() {
-            None => return Lexeme::error("unterminated string literal", start, src.len()),
+            // `mkUnexpectedErrorAt … startPos`: at the opening quote; the rest of the input is
+            // read again from the character after it, so the commands after it stay.
+            None => return Lexeme::literal_error(UNTERMINATED_STRING, start, start + 1),
             Some('"') => return Lexeme::simple(LexemeKind::Str, start, pos + 1),
             Some('\\') => match read_escape(src, pos + 1, true) {
                 Ok(end) => pos = end,
-                Err(at) => return Lexeme::error("invalid escape sequence", start, at),
+                // At the escape; reading goes on there.
+                Err((at, msg)) => return Lexeme::literal_error(msg, at, at),
             },
             Some(_) => pos += 1,
         }
@@ -463,17 +510,20 @@ fn read_string(src: &[char], start: usize) -> Lexeme {
 fn read_char(src: &[char], start: usize) -> Lexeme {
     let mut pos = start + 1;
     match src.get(pos).copied() {
-        None => return Lexeme::error("unterminated character literal", start, pos),
+        None => return Lexeme::literal_error(UNEXPECTED_END, pos, pos),
         Some('\\') => match read_escape(src, pos + 1, false) {
             Ok(end) => pos = end,
-            Err(at) => return Lexeme::error("invalid escape sequence", start, at),
+            Err((at, msg)) => return Lexeme::literal_error(msg, at, at),
         },
         Some(_) => pos += 1,
     }
     if src.get(pos) == Some(&'\'') {
         Lexeme::simple(LexemeKind::Char, start, pos + 1)
     } else {
-        Lexeme::error("missing end of character literal", start, pos)
+        // Lean has read the character after the literal's character too: the error is after it
+        // (at the end of the input when there is none), and reading goes on there.
+        let at = (pos + 1).min(src.len());
+        Lexeme::literal_error("missing end of character literal", at, at)
     }
 }
 
@@ -496,7 +546,9 @@ fn read_raw_string(src: &[char], start: usize) -> Lexeme {
     pos += 1; // the opening `"`
     loop {
         match src.get(pos).copied() {
-            None => return Lexeme::error("unterminated raw string literal", start, src.len()),
+            None => {
+                return Lexeme::literal_error("unterminated raw string literal", start, start + 1)
+            }
             Some('"') => {
                 let closing = (1..=hashes).all(|k| src.get(pos + k) == Some(&'#'));
                 if closing {
@@ -539,6 +591,7 @@ pub fn read_token(src: &[char], pos: usize, env: &SyntaxEnv) -> Option<Lexeme> {
                 end,
                 parts,
             },
+            Err(e) if is_literal_error(&e.kind) => e,
             Err(e) => e.starting_at(pos),
         });
     }
@@ -554,6 +607,9 @@ pub fn read_token(src: &[char], pos: usize, env: &SyntaxEnv) -> Option<Lexeme> {
     if is_id_first(c) || is_id_begin_escape(c) {
         let (parts, end) = match read_ident_parts(src, pos) {
             Ok(r) => r,
+            // An unterminated `«` is reported at its part (`identFnAux`); another error at the
+            // identifier's start.
+            Err(e) if is_literal_error(&e.kind) => return Some(e),
             Err(e) => return Some(e.starting_at(pos)),
         };
         return Some(match token {
@@ -667,5 +723,76 @@ mod tests {
         assert_eq!(lex("`foo.bar")[0].0, LexemeKind::NameLit);
         assert_eq!(texts("r#\"a\"b\"# x"), ["r#\"a\"b\"#", "x"]);
         assert_eq!(texts("r x"), ["r", "x"]);
+    }
+
+    /// Every lexeme of `src` read on after errors as Lean's command loop does: (kind, start, end).
+    fn lex_on(src: &str) -> Vec<(LexemeKind, usize, usize)> {
+        let env = SyntaxEnv::core();
+        let chars: Vec<char> = src.chars().collect();
+        let mut out = Vec::new();
+        let mut pos = 0;
+        loop {
+            pos = match skip_whitespace(&chars, pos) {
+                Ok(p) => p,
+                Err(e) => {
+                    out.push((e.kind.clone(), e.start, e.end));
+                    break;
+                }
+            };
+            let Some(l) = read_token(&chars, pos, &env) else {
+                break;
+            };
+            assert!(l.end > pos, "the lexer moves on: {l:?} at {pos} in {src:?}");
+            out.push((l.kind.clone(), l.start, l.end));
+            pos = l.end;
+        }
+        out
+    }
+
+    fn error(msg: &str, start: usize, end: usize) -> (LexemeKind, usize, usize) {
+        (LexemeKind::Error(msg.to_string()), start, end)
+    }
+
+    /// The literal errors stand where Lean reports them (records of
+    /// `tui-r3-parse3-work/probe3/`, real Lean v4.37.0-rc1) and the input after them is read
+    /// on: an unterminated literal does not swallow the rest of the file (S2-03).
+    #[test]
+    fn literal_errors_stand_at_leans_place_and_reading_goes_on() {
+        // An unterminated string: at the quote, then on from the character after it.
+        let l = lex_on("x \"ab\ntheorem");
+        assert_eq!(l[1], error(UNTERMINATED_STRING, 2, 3));
+        assert_eq!((l[2].1, l[2].2), (3, 5), "{l:?}");
+        assert_eq!((l[3].1, l[3].2), (6, 13), "{l:?}");
+        // A raw string: at the `r`, on from the `#`.
+        let l = lex_on("r#\"ab");
+        assert_eq!(l[0], error("unterminated raw string literal", 0, 1));
+        // `«` without `»`: after the `«` of its part (records `probe4/g3`, `g5`, `g8`), and the
+        // text after it is read.
+        let l = lex_on("a.«b c");
+        assert_eq!(l[0], error("unterminated identifier escape", 3, 3), "{l:?}");
+        assert_eq!((l[1].1, l[1].2), (3, 4), "{l:?}");
+        // A bad escape: at the character after the backslash; reading goes on there.
+        let l = lex_on("\"a\\qb\"");
+        assert_eq!(l[0], error("invalid escape sequence", 3, 3), "{l:?}");
+        assert_eq!((l[1].1, l[1].2), (3, 5), "{l:?}");
+        let l = lex_on("\"\\x4z\"");
+        assert_eq!(l[0], error("invalid hexadecimal numeral", 4, 4), "{l:?}");
+        // A character literal without its end: after the character that follows.
+        let l = lex_on("'ab x");
+        assert_eq!(
+            l[0],
+            error("missing end of character literal", 3, 3),
+            "{l:?}"
+        );
+        let l = lex_on("'\\q'");
+        assert_eq!(l[0], error("invalid escape sequence", 2, 2), "{l:?}");
+        let l = lex_on("'a");
+        assert_eq!(
+            l[0],
+            error("missing end of character literal", 2, 2),
+            "{l:?}"
+        );
+        let l = lex_on("'");
+        assert_eq!(l[0], error(UNEXPECTED_END, 1, 1), "{l:?}");
     }
 }

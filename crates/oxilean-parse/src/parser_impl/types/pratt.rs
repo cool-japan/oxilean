@@ -113,8 +113,16 @@ struct Outcome {
 
 /// The key of the term cache: token position, precedence, and every parser
 /// field a term parse reads (`no_arrow`, `instance_method_col`,
-/// `leading_prec`).
-pub(in crate::parser_impl) type MemoKey = (usize, u32, bool, Option<usize>, u32);
+/// `leading_prec`, and the layout state of tactic blocks: `position`,
+/// `tactic_args`, `bar_ends_tactic`).
+pub(in crate::parser_impl) type MemoKey = (
+    usize,
+    u32,
+    bool,
+    Option<usize>,
+    u32,
+    super::tactic_block::LayoutState,
+);
 
 /// A cached term parse: its result, the position it ended at and the ties
 /// it recorded.
@@ -137,6 +145,7 @@ impl Parser {
             self.no_arrow,
             self.instance_method_col,
             self.leading_prec,
+            self.layout(),
         );
         if let Some(hit) = self.memo.get(&key) {
             self.pos = hit.end;
@@ -209,6 +218,24 @@ impl Parser {
                 if self.ident_is_token(&name) {
                     return None;
                 }
+                // The parts of a declaration after its body (`termination_by`, `decreasing_by`,
+                // `deriving`, …) are keywords of Lean: no term starts with them.
+                if super::lean_continuations::continuations()
+                    .get(name.as_str())
+                    .is_some_and(|r| r.declaration)
+                {
+                    return None;
+                }
+                // Inside a tactic block Lean's reserved words (`at`, `using`, …) are keywords
+                // that end the term (`rw [h] at h'`, `change t at h`).
+                if self.tactic_args
+                    && crate::tactic_parser::names::listed(
+                        crate::tactic_parser::names::RESERVED_WORDS,
+                        &name,
+                    )
+                {
+                    return None;
+                }
                 if name == "calc" && self.calc_chain_follows() {
                     prec::LEAD
                 } else {
@@ -238,6 +265,8 @@ impl Parser {
             | TokenKind::Show
             | TokenKind::By => prec::LEAD,
             TokenKind::Do => prec::ARG,
+            // `Σ` / `Σ'` (Lean's `leadPrec` macros of `Init/NotationExtra.lean`).
+            TokenKind::Symbol(_) if self.sigma_combinator().is_some() => prec::LEAD,
             // No builtin leading form (a notation keyed by the token may
             // still start a term).
             TokenKind::Axiom
@@ -361,7 +390,10 @@ impl Parser {
         prec: u32,
     ) -> Result<Located<SurfaceExpr>, ParseError> {
         loop {
-            if self.is_eof() {
+            // Nothing trails a `by` block: its tactic sequence reads every token a tactic can
+            // take, and what is left (`skip <|> …`, a stray `<`) is not continued as a term
+            // (real Lean: "unexpected token '<|>'; expected command").
+            if self.is_eof() || matches!(expr.value, SurfaceExpr::ByTactic(_)) {
                 return Ok(expr);
             }
             let candidates = self.trailing_candidates();
@@ -390,6 +422,10 @@ impl Parser {
     /// The trailing candidates at the current token.
     fn trailing_candidates(&mut self) -> Vec<Candidate> {
         let mut out = Vec::new();
+        // Inside a tactic block `<;>` (lexed `<` `;` `>`) combines tactics: it ends the term.
+        if self.tactic_args && self.at_then_combinator() {
+            return out;
+        }
         // Tokens that end a term (`)`, `,`, `then`, `:=`, `|` …) are not
         // special-cased: they start no argument because no leading form of
         // precedence `arg` or more is indexed by them, and no trailing form
@@ -423,9 +459,18 @@ impl Parser {
     /// instance method).
     fn app_arg_may_start(&mut self) -> bool {
         self.ws_before()
+            && self.arg_column_ok()
             && !self.at_contextual_decl_line_start()
+            && !self.at_lean_command_word_token()
             && !self.at_instance_method_start()
             && self.can_start_arg()
+    }
+
+    /// Whether the current token is a word with which a command of Lean starts (a keyword of
+    /// Lean, see `lean_commands`), not the first part of a dotted identifier (`prefix.foo` is
+    /// one identifier for Lean's tokenizer).
+    fn at_lean_command_word_token(&self) -> bool {
+        self.at_lean_command_keyword() && !self.ident_continues_dotted()
     }
 
     /// Whether a term of precedence `arg` can start at the current token:
@@ -621,15 +666,18 @@ impl Parser {
         self.parse_expr_prec(prec::ARG)
     }
 
-    /// Parse a named argument: `(x := expr)`
+    /// Parse a named argument: `(x := expr)` (Lean: `withoutPosition` inside).
     fn parse_named_arg(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
+        self.without_position(|p| p.parse_named_arg_inner())
+    }
+    fn parse_named_arg_inner(&mut self) -> Result<Located<SurfaceExpr>, ParseError> {
         let start = self.current().span.clone();
         self.expect(TokenKind::LParen)?;
         let name = self.parse_ident()?;
         self.expect(TokenKind::Assign)?;
         let val = self.parse_expr()?;
         self.expect(TokenKind::RParen)?;
-        let end = self.current().span.clone();
+        let end = self.last_span();
         Ok(Located::new(
             SurfaceExpr::NamedArg(
                 Box::new(Located::new(SurfaceExpr::Hole, start.clone())),
@@ -738,38 +786,50 @@ impl Parser {
         }
         let span = start.merge(&end);
         let op_span = first_atom_span.unwrap_or_else(|| start.clone());
-        let expr = match (&def.shape, args.as_slice()) {
-            (TreeShape::Legacy(head), [a]) => {
-                let head = Located::new(SurfaceExpr::Var(head.clone()), op_span);
-                Located::new(SurfaceExpr::App(Box::new(head), Box::new(a.clone())), span)
-            }
-            (TreeShape::Legacy(head), [a, b]) => {
-                let head = Located::new(SurfaceExpr::Var(head.clone()), op_span);
-                let app1 = Located::new(
-                    SurfaceExpr::App(Box::new(head), Box::new(a.clone())),
-                    span.clone(),
-                );
-                Located::new(SurfaceExpr::App(Box::new(app1), Box::new(b.clone())), span)
-            }
-            (TreeShape::Legacy(head), _) => {
-                return Err(crate::error_impl::other_error(
-                    format!(
-                        "the legacy-shaped notation `{head}` takes one or two arguments, not {}",
-                        args.len()
-                    ),
-                    span,
-                ))
-            }
-            (TreeShape::Notation, _) => Located::new(
-                SurfaceExpr::Notation(Box::new(NotationApp {
-                    def: NotationRef(def.clone()),
-                    args,
-                })),
-                span,
-            ),
-        };
+        let expr = notation_tree(def, args, span, op_span)?;
         Ok((expr, def.prec))
     }
+}
+
+/// The tree a notation produces from its arguments (see [`TreeShape`]): the legacy
+/// `App(App(Var(head), a), b)` / `App(Var(head), a)` shapes, or a [`SurfaceExpr::Notation`]
+/// node. `op_span` is the span of the notation's first atom (the head's span in a legacy tree).
+pub(super) fn notation_tree(
+    def: &Arc<NotationDef>,
+    args: Vec<Located<SurfaceExpr>>,
+    span: crate::tokens::Span,
+    op_span: crate::tokens::Span,
+) -> Result<Located<SurfaceExpr>, ParseError> {
+    Ok(match (&def.shape, args.as_slice()) {
+        (TreeShape::Legacy(head), [a]) => {
+            let head = Located::new(SurfaceExpr::Var(head.clone()), op_span);
+            Located::new(SurfaceExpr::App(Box::new(head), Box::new(a.clone())), span)
+        }
+        (TreeShape::Legacy(head), [a, b]) => {
+            let head = Located::new(SurfaceExpr::Var(head.clone()), op_span);
+            let app1 = Located::new(
+                SurfaceExpr::App(Box::new(head), Box::new(a.clone())),
+                span.clone(),
+            );
+            Located::new(SurfaceExpr::App(Box::new(app1), Box::new(b.clone())), span)
+        }
+        (TreeShape::Legacy(head), _) => {
+            return Err(crate::error_impl::other_error(
+                format!(
+                    "the legacy-shaped notation `{head}` takes one or two arguments, not {}",
+                    args.len()
+                ),
+                span,
+            ))
+        }
+        (TreeShape::Notation, _) => Located::new(
+            SurfaceExpr::Notation(Box::new(NotationApp {
+                def: NotationRef(def.clone()),
+                args,
+            })),
+            span,
+        ),
+    })
 }
 
 /// Whether a number token is spelled as a field index: positive, with

@@ -85,9 +85,10 @@ fn heq_u1() -> Expr {
     Expr::Const(Name::str("HEq"), vec![Level::succ(Level::zero())])
 }
 
-/// `@Eq` at universe level 0 (for `p : Prop`).
+/// `@Eq Prop`: an equation between propositions lives at universe level 1 (`Prop : Type`), so it
+/// is `Eq.{1}` (`Eq.{0}` would need `Prop : Prop`, which the kernel rejects).
 fn eq_prop() -> Expr {
-    Expr::Const(Name::str("Eq"), vec![Level::zero()])
+    eq_u1()
 }
 
 /// `@Eq Prop p True`
@@ -181,13 +182,10 @@ fn ty_eq_trans() -> Expr {
 /// - After {a : α} (Implicit): a=bvar(0), β=bvar(1), α=bvar(2)
 /// - After {b : α} (Implicit): b=bvar(0), a=bvar(1), β=bvar(2), α=bvar(3)
 /// - After (f : α → β) (Default): f=bvar(0), b=bvar(1), a=bvar(2), β=bvar(3), α=bvar(4)
-///   f's type = Pi(Default, "_", bvar(4 — but measured BEFORE f is bound) = α_at_that_depth)
-///   At the point where f's type is written: stack=[b,a,β,α] → α=bvar(3), β=bvar(2)
-///   f : α → β = Pi(Default, "_", bvar(3), bvar(3))  ...but bvar(3) for return β would be...
-///   Actually: Pi("_", α, β) in context [b,a,β,α] → α=bvar(3), β=bvar(2)
-///   So f : bvar(3) → bvar(2)
-/// - h domain (in context [f,b,a,β,α]): `@Eq α a b` → α=bvar(4), a=bvar(3), b=bvar(2)
-///   eq_app(bvar(4), bvar(3), bvar(2))
+/// - f's type is written in the context [b,a,β,α] (before f is bound): α=bvar(3), β=bvar(2);
+///   under the binder `_` of the arrow, β moves to bvar(3): `f : Pi("_", bvar(3), bvar(3))`
+/// - h's type is written in the context [f,b,a,β,α]: `@Eq α a b` with α=bvar(4), a=bvar(2),
+///   b=bvar(1): `eq_app(bvar(4), bvar(2), bvar(1))`
 /// - After h: stack=[h,f,b,a,β,α]; h=bvar(0), f=bvar(1), b=bvar(2), a=bvar(3), β=bvar(4), α=bvar(5)
 /// - conclusion: `@Eq β (f a) (f b)` → β=bvar(4), f=bvar(1), a=bvar(3), b=bvar(2)
 ///   eq_app(bvar(4), app(bvar(1), bvar(3)), app(bvar(1), bvar(2)))
@@ -206,12 +204,13 @@ fn ty_congr_arg() -> Expr {
                     bvar(2),
                     pi_default(
                         "f",
-                        // f : α → β; in context [b,a,β,α]: α=bvar(3), β=bvar(2)
+                        // f : α → β; in context [b,a,β,α]: α=bvar(3), β=bvar(2), and
+                        // bvar(3) under the arrow's binder
                         pi_default("_", bvar(3), bvar(3)),
                         pi_default(
                             "h",
-                            // @Eq α a b; in context [f,b,a,β,α]: α=bvar(4), a=bvar(3), b=bvar(2)
-                            eq_app(bvar(4), bvar(3), bvar(2)),
+                            // @Eq α a b; in context [f,b,a,β,α]: α=bvar(4), a=bvar(2), b=bvar(1)
+                            eq_app(bvar(4), bvar(2), bvar(1)),
                             // @Eq β (f a) (f b); after h: β=bvar(4), f=bvar(1), a=bvar(3), b=bvar(2)
                             eq_app(bvar(4), app(bvar(1), bvar(3)), app(bvar(1), bvar(2))),
                         ),

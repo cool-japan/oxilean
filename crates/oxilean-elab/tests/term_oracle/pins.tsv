@@ -1,0 +1,1210 @@
+gk01_legacy	binder	115	match
+gk01_legacy	binder	1	not elaborated: not reached, the command failed (unsupported tactic: funext)
+gk01_legacy	binder	1	not elaborated: not reached, the command failed (unsupported tactic: revert)
+gk01_legacy	ref	96	match
+gk01_legacy	ref	2	not elaborated: not reached, the command failed (unsupported tactic: change)
+gk01_legacy	ref	2	not elaborated: not reached, the command failed (unsupported tactic: clear)
+gk01_legacy	ref	1	not elaborated: not reached, the command failed (unsupported tactic: ext)
+gk01_legacy	ref	2	not elaborated: not reached, the command failed (unsupported tactic: funext)
+gk01_legacy	ref	2	not elaborated: not reached, the command failed (unsupported tactic: revert)
+gk01_legacy	ref	3	not elaborated: not reached, the command failed (unsupported tactic: simp)
+gk01_legacy	ref	1	not elaborated: not reached, the command failed (unsupported tactic: simpa)
+gk01_legacy	ref	2	not elaborated: not reached, the command failed (unsupported tactic: subst)
+gk01_legacy	ref	1	not elaborated: not reached, the command failed (unsupported tactic: symm)
+gk01_legacy	scope	179	match
+gk01_legacy	scope	2	not elaborated: not reached, the command failed (unsupported tactic: change)
+gk01_legacy	scope	2	not elaborated: not reached, the command failed (unsupported tactic: clear)
+gk01_legacy	scope	1	not elaborated: not reached, the command failed (unsupported tactic: ext)
+gk01_legacy	scope	3	not elaborated: not reached, the command failed (unsupported tactic: funext)
+gk01_legacy	scope	2	not elaborated: not reached, the command failed (unsupported tactic: revert)
+gk01_legacy	scope	3	not elaborated: not reached, the command failed (unsupported tactic: simp)
+gk01_legacy	scope	1	not elaborated: not reached, the command failed (unsupported tactic: simpa)
+gk01_legacy	scope	2	not elaborated: not reached, the command failed (unsupported tactic: subst)
+gk01_legacy	scope	1	not elaborated: not reached, the command failed (unsupported tactic: symm)
+gk02_user	binder	59	match
+gk02_user	ref	3	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk02_user	ref	72	match
+gk02_user	scope	7	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk02_user	scope	167	match
+gk03_env	binder	62	match
+gk03_env	ref	13	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk03_env	ref	50	match
+gk03_env	ref	1	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+gk03_env	ref	2	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (forall)
+gk03_env	ref	1	not elaborated: not reached, the command failed (not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it )
+gk03_env	scope	17	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk03_env	scope	3	in a tactic: an rcases pattern is not a term in OxiLean
+gk03_env	scope	111	match
+gk03_env	scope	1	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+gk03_env	scope	3	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (forall)
+gk03_env	scope	1	not elaborated: not reached, the command failed (not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it )
+gk04_syntax	binder	96	match
+gk04_syntax	binder	4	no command: OxiLean's parser did not parse it
+gk04_syntax	ref	3	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk04_syntax	ref	98	match
+gk04_syntax	ref	4	no command: OxiLean's parser did not parse it
+gk04_syntax	scope	2	in a tactic: a `?_` hole is made by the tactic, not elaborated
+gk04_syntax	scope	7	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk04_syntax	scope	2	in a tactic: an rcases pattern is not a term in OxiLean
+gk04_syntax	scope	191	match
+gk04_syntax	scope	8	no command: OxiLean's parser did not parse it
+gk05_state	binder	51	match
+gk05_state	ref	6	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk05_state	ref	53	match
+gk05_state	ref	2	not elaborated: not reached, the command failed (unsupported tactic: simp)
+gk05_state	ref	2	not elaborated: not reached, the command failed (unsupported tactic: subst)
+gk05_state	scope	8	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk05_state	scope	2	in a tactic: an rcases pattern is not a term in OxiLean
+gk05_state	scope	130	match
+gk05_state	scope	2	not elaborated: not reached, the command failed (unsupported tactic: simp)
+gk05_state	scope	2	not elaborated: not reached, the command failed (unsupported tactic: subst)
+gk09_orelse	binder	11	match
+gk09_orelse	ref	8	match
+gk09_orelse	ref	1	not elaborated: not reached, the command failed (OxiLean could not check this step: cannot read the term `hp <|> exact hq`: expected expres)
+gk09_orelse	scope	13	match
+gk09_orelse	scope	3	not elaborated: not reached, the command failed (OxiLean could not check this step: cannot read the term `hp <|> exact hq`: expected expres)
+gk10_combinators	binder	35	match
+gk10_combinators	ref	2	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk10_combinators	ref	32	match
+gk10_combinators	scope	2	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+gk10_combinators	scope	2	in a tactic: an rcases pattern is not a term in OxiLean
+gk10_combinators	scope	65	match
+gk11_unknown_field	binder	14	match
+gk11_unknown_field	ref	14	match
+gk11_unknown_field	ref	1	not elaborated: Invalid field `foo`: The environment does not contain `List.foo`, so it is not possible to (app)
+gk11_unknown_field	scope	38	match
+gk11_unknown_field	scope	2	not elaborated: Invalid field `foo`: The environment does not contain `List.foo`, so it is not possible to (app)
+gk11_unknown_field	scope	1	not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load (it has its own (projection)
+gk12_misc	binder	75	match
+gk12_misc	ref	85	match
+gk12_misc	scope	2	in a tactic: a `?_` hole is made by the tactic, not elaborated
+gk12_misc	scope	157	match
+gk13_private	binder	33	match
+gk13_private	ref	32	match
+gk13_private	ref	1	not elaborated: `id` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+gk13_private	scope	48	match
+gk13_private	scope	1	not elaborated: `id` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+p01_heuristic_close	binder	20	match
+p01_heuristic_close	ref	13	match
+p01_heuristic_close	scope	22	match
+p02_logic_tactics	binder	50	match
+p02_logic_tactics	ref	41	match
+p02_logic_tactics	ref	2	not elaborated: not reached, the command failed (unsupported tactic: simp)
+p02_logic_tactics	scope	68	match
+p02_logic_tactics	scope	2	not elaborated: not reached, the command failed (unsupported tactic: simp)
+p10_simp2	binder	13	match
+p10_simp2	ref	9	match
+p10_simp2	ref	4	not elaborated: not reached, the command failed (unsupported tactic: simp)
+p10_simp2	scope	17	match
+p10_simp2	scope	4	not elaborated: not reached, the command failed (unsupported tactic: simp)
+p11_ppgoal	binder	11	match
+p11_ppgoal	ref	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+p11_ppgoal	ref	10	match
+p11_ppgoal	scope	3	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+p11_ppgoal	scope	21	match
+p12_ppgoal	binder	11	match
+p12_ppgoal	ref	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+p12_ppgoal	ref	10	match
+p12_ppgoal	scope	3	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+p12_ppgoal	scope	21	match
+p13_steppable	binder	19	match
+p13_steppable	ref	18	match
+p13_steppable	scope	35	match
+p14_decl_heads	binder	40	match
+p14_decl_heads	ref	19	match
+p14_decl_heads	ref	1	no command: OxiLean's parser did not parse it
+p14_decl_heads	scope	118	match
+p14_decl_heads	scope	10	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `instance` declarations yet (it would have to c)
+p1_allgoals_abort	binder	5	match
+p1_allgoals_abort	ref	5	match
+p1_allgoals_abort	scope	10	match
+p2_anygoals_recover	binder	5	match
+p2_anygoals_recover	ref	4	match
+p2_anygoals_recover	scope	8	match
+p3_first_nested_by	binder	5	match
+p3_first_nested_by	ref	5	match
+p3_first_nested_by	scope	8	match
+p4_shadow	binder	10	match
+p4_shadow	ref	11	match
+p4_shadow	scope	20	match
+p5_steps	binder	25	match
+p5_steps	ref	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+p5_steps	ref	29	match
+p5_steps	scope	3	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+p5_steps	scope	54	match
+p6_sorry	binder	9	match
+p6_sorry	ref	9	match
+p6_sorry	scope	19	match
+p7_layout	binder	9	match
+p7_layout	ref	12	match
+p7_layout	scope	18	match
+p8_fake	binder	40	match
+p8_fake	ref	20	match
+p8_fake	scope	40	match
+p9_simp	binder	25	match
+p9_simp	binder	1	not elaborated: not reached, the command failed (unsupported tactic: simp)
+p9_simp	ref	26	match
+p9_simp	ref	2	not elaborated: not reached, the command failed (unsupported tactic: simp)
+p9_simp	scope	1	in a tactic: a `?_` hole is made by the tactic, not elaborated
+p9_simp	scope	57	match
+p9_simp	scope	3	not elaborated: not reached, the command failed (unsupported tactic: simp)
+r2_binder_goals	binder	29	match
+r2_binder_goals	ref	2	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r2_binder_goals	ref	31	match
+r2_binder_goals	scope	2	in a tactic: a `?_` hole is made by the tactic, not elaborated
+r2_binder_goals	scope	2	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r2_binder_goals	scope	82	match
+r3_attribute_command	binder	15	match
+r3_attribute_command	ref	7	match
+r3_attribute_command	ref	2	not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HMul.hMul`, throug (app)
+r3_attribute_command	ref	6	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+r3_attribute_command	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not apply attributes yet (`attribute [reducible]`): it found )
+r3_attribute_command	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HM)
+r3_attribute_command	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+r3_attribute_command	ref	2	not elaborated: not reached, the command failed (not elaborated: uses `Q.q_add` (line 21), which OxiLean did not elaborate)
+r3_attribute_command	ref	1	not elaborated: not reached, the command failed (not elaborated: uses `s1` (line 8), which OxiLean did not elaborate)
+r3_attribute_command	ref	3	not elaborated: not reached, the command failed (not elaborated: uses `t1` (line 1), which OxiLean did not elaborate)
+r3_attribute_command	ref	1	not elaborated: not reached, the command failed (not elaborated: uses `t2` (line 2), which OxiLean did not elaborate)
+r3_attribute_command	scope	25	match
+r3_attribute_command	scope	3	not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HMul.hMul`, throug (app)
+r3_attribute_command	scope	9	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+r3_attribute_command	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not apply attributes yet (`attribute [reducible]`): it found )
+r3_attribute_command	scope	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HM)
+r3_attribute_command	scope	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+r3_attribute_command	scope	2	not elaborated: not reached, the command failed (not elaborated: uses `Q.q_add` (line 21), which OxiLean did not elaborate)
+r3_attribute_command	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `s1` (line 8), which OxiLean did not elaborate)
+r3_attribute_command	scope	3	not elaborated: not reached, the command failed (not elaborated: uses `t1` (line 1), which OxiLean did not elaborate)
+r3_attribute_command	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `t2` (line 2), which OxiLean did not elaborate)
+r3_binder_notations	binder	83	match
+r3_binder_notations	binder	1	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+r3_binder_notations	binder	1	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+r3_binder_notations	binder	1	not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load (it has its own  (forall)
+r3_binder_notations	binder	1	not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load (it has its own  (notation)
+r3_binder_notations	binder	2	not elaborated: `PSigma` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+r3_binder_notations	binder	2	not elaborated: `Sigma` is a constant of Lean's library, which OxiLean does not load (it has its own prelu (app)
+r3_binder_notations	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT)
+r3_binder_notations	binder	3	not elaborated: not reached, the command failed (not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load )
+r3_binder_notations	ref	4	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3_binder_notations	ref	64	match
+r3_binder_notations	ref	2	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+r3_binder_notations	ref	2	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+r3_binder_notations	ref	3	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+r3_binder_notations	ref	1	not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load (it has its own  (app)
+r3_binder_notations	ref	2	not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load (it has its own  (forall)
+r3_binder_notations	ref	1	not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load (it has its own  (notation)
+r3_binder_notations	ref	2	not elaborated: `PSigma` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+r3_binder_notations	ref	2	not elaborated: `Sigma` is a constant of Lean's library, which OxiLean does not load (it has its own prelu (app)
+r3_binder_notations	ref	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT)
+r3_binder_notations	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+r3_binder_notations	ref	3	not elaborated: not reached, the command failed (not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load )
+r3_binder_notations	scope	4	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3_binder_notations	scope	9	in a tactic: an rcases pattern is not a term in OxiLean
+r3_binder_notations	scope	179	match
+r3_binder_notations	scope	5	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+r3_binder_notations	scope	4	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+r3_binder_notations	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+r3_binder_notations	scope	6	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+r3_binder_notations	scope	3	not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load (it has its own  (app)
+r3_binder_notations	scope	4	not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load (it has its own  (forall)
+r3_binder_notations	scope	2	not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load (it has its own  (notation)
+r3_binder_notations	scope	5	not elaborated: `PSigma` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+r3_binder_notations	scope	14	not elaborated: `Sigma` is a constant of Lean's library, which OxiLean does not load (it has its own prelu (app)
+r3_binder_notations	scope	6	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT)
+r3_binder_notations	scope	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+r3_binder_notations	scope	6	not elaborated: not reached, the command failed (not elaborated: `Membership` is a constant of Lean's library, which OxiLean does not load )
+r3_binder_notations	scope	4	not elaborated: not reached, the command failed (not elaborated: `PSigma` is a constant of Lean's library, which OxiLean does not load (it )
+r3_binder_notations	scope	6	not elaborated: not reached, the command failed (not elaborated: `Sigma` is a constant of Lean's library, which OxiLean does not load (it h)
+r3_comment_after_by	binder	3	match
+r3_comment_after_by	ref	2	match
+r3_comment_after_by	scope	3	match
+r3_comment_combinator	binder	5	match
+r3_comment_combinator	ref	4	match
+r3_comment_combinator	scope	7	match
+r3_comment_later_tactic	binder	5	match
+r3_comment_later_tactic	ref	5	match
+r3_comment_later_tactic	scope	8	match
+r3_cut_declarations	binder	21	match
+r3_cut_declarations	binder	10	no command: OxiLean's parser did not parse it
+r3_cut_declarations	ref	21	match
+r3_cut_declarations	ref	6	no command: OxiLean's parser did not parse it
+r3_cut_declarations	ref	2	not elaborated: OxiLean does not elaborate the notation `▸` yet: Lean elaborates it with its own elaborato (notation)
+r3_cut_declarations	ref	1	not elaborated: not reached, the command failed (OxiLean's parser does not read the token `<|` yet: OxiLean cannot read the term `id <| hp`)
+r3_cut_declarations	scope	38	match
+r3_cut_declarations	scope	23	no command: OxiLean's parser did not parse it
+r3_cut_declarations	scope	4	not elaborated: OxiLean does not elaborate the notation `▸` yet: Lean elaborates it with its own elaborato (notation)
+r3_cut_declarations	scope	3	not elaborated: not reached, the command failed (OxiLean's parser does not read the token `<|` yet: OxiLean cannot read the term `id <| hp`)
+r3_error_position	binder	14	match
+r3_error_position	binder	22	no command: OxiLean's parser did not parse it
+r3_error_position	ref	15	match
+r3_error_position	ref	15	no command: OxiLean's parser did not parse it
+r3_error_position	scope	21	match
+r3_error_position	scope	33	no command: OxiLean's parser did not parse it
+r3_local_layout	binder	55	match
+r3_local_layout	binder	2	no command: OxiLean's parser did not parse it
+r3_local_layout	binder	1	not elaborated: not reached, the command failed (unsupported tactic: let)
+r3_local_layout	binder	1	not elaborated: not reached, the command failed (unsupported tactic: suffices)
+r3_local_layout	ref	66	match
+r3_local_layout	ref	1	not elaborated: not reached, the command failed (unsupported tactic: let)
+r3_local_layout	ref	3	not elaborated: not reached, the command failed (unsupported tactic: suffices)
+r3_local_layout	scope	107	match
+r3_local_layout	scope	6	no command: OxiLean's parser did not parse it
+r3_local_layout	scope	1	not elaborated: not reached, the command failed (unsupported tactic: let)
+r3_local_layout	scope	3	not elaborated: not reached, the command failed (unsupported tactic: suffices)
+r3_scope_errors	binder	11	match
+r3_scope_errors	binder	4	no command: OxiLean's parser did not parse it
+r3_scope_errors	ref	11	match
+r3_scope_errors	ref	2	no command: OxiLean's parser did not parse it
+r3_scope_errors	ref	1	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (app)
+r3_scope_errors	ref	1	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (notation)
+r3_scope_errors	ref	1	not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load (it has its own (app)
+r3_scope_errors	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `H)
+r3_scope_errors	scope	27	match
+r3_scope_errors	scope	23	no command: OxiLean's parser did not parse it
+r3_scope_errors	scope	1	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (app)
+r3_scope_errors	scope	2	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (notation)
+r3_scope_errors	scope	3	not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load (it has its own (app)
+r3_scope_errors	scope	1	not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load (it has its own (projection)
+r3_scope_errors	scope	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `H)
+r3_unclosed_bracket	binder	4	match
+r3_unclosed_bracket	binder	8	no command: OxiLean's parser did not parse it
+r3_unclosed_bracket	ref	3	match
+r3_unclosed_bracket	ref	9	no command: OxiLean's parser did not parse it
+r3_unclosed_bracket	scope	6	match
+r3_unclosed_bracket	scope	17	no command: OxiLean's parser did not parse it
+r3_unread_commands	binder	20	match
+r3_unread_commands	binder	4	no command: OxiLean's parser did not parse it
+r3_unread_commands	binder	1	not elaborated: OxiLean does not elaborate universe parameters yet (`u`) (forall)
+r3_unread_commands	binder	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3_unread_commands	ref	14	match
+r3_unread_commands	ref	5	no command: OxiLean's parser did not parse it
+r3_unread_commands	ref	3	not elaborated: OxiLean does not elaborate universe parameters yet (`u`) (forall)
+r3_unread_commands	ref	2	not elaborated: uses `Color` (line 15), which OxiLean did not elaborate (forall)
+r3_unread_commands	ref	1	not elaborated: uses `Color` (line 15), which OxiLean did not elaborate (ident)
+r3_unread_commands	scope	26	match
+r3_unread_commands	scope	20	no command: OxiLean's parser did not parse it
+r3_unread_commands	scope	4	not elaborated: OxiLean does not elaborate universe parameters yet (`u`) (forall)
+r3_unread_commands	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`u`))
+r3_unread_commands	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `Color` (line 15), which OxiLean did not elaborate)
+r3_unread_commands	scope	3	not elaborated: uses `Color` (line 15), which OxiLean did not elaborate (forall)
+r3_variable_commands	binder	23	match
+r3_variable_commands	ref	21	match
+r3_variable_commands	ref	1	no command: OxiLean's parser did not parse it
+r3_variable_commands	ref	1	not elaborated: `Inhabited` is a constant of Lean's library, which OxiLean does not load (it has its own p (app)
+r3_variable_commands	ref	1	not elaborated: uses `α` (line 1), which OxiLean did not elaborate (ident)
+r3_variable_commands	scope	47	match
+r3_variable_commands	scope	1	no declaration (command)
+r3_variable_commands	scope	1	not elaborated: `Inhabited` is a constant of Lean's library, which OxiLean does not load (it has its own p (app)
+r3_variable_commands	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `α` (line 1), which OxiLean did not elaborate)
+r3e_cut_by_body	binder	3	match
+r3e_cut_by_body	ref	2	match
+r3e_cut_by_body	scope	3	match
+r3e_cut_no_goals	binder	3	match
+r3e_cut_no_goals	ref	3	match
+r3e_cut_no_goals	scope	4	match
+r3e_cut_semicolon	binder	3	match
+r3e_cut_semicolon	ref	2	match
+r3e_cut_semicolon	scope	3	match
+r3e_cut_seq	binder	5	match
+r3e_cut_seq	ref	4	match
+r3e_cut_seq	scope	7	match
+r3e_d1a_blame_valid	binder	126	match
+r3e_d1a_blame_valid	binder	4	not elaborated: OxiLean does not elaborate universe parameters yet (`v`) (forall)
+r3e_d1a_blame_valid	binder	1	not elaborated: OxiLean does not elaborate universe parameters yet (`w`) (forall)
+r3e_d1a_blame_valid	binder	2	not elaborated: `And.casesOn` is a name Lean generates for a declaration of its library (or reserves for i (app)
+r3e_d1a_blame_valid	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3e_d1a_blame_valid	binder	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3e_d1a_blame_valid	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3e_d1a_blame_valid	ref	117	match
+r3e_d1a_blame_valid	ref	8	not elaborated: OxiLean does not elaborate universe parameters yet (`v`) (forall)
+r3e_d1a_blame_valid	ref	2	not elaborated: OxiLean does not elaborate universe parameters yet (`w`) (forall)
+r3e_d1a_blame_valid	ref	2	not elaborated: `And.casesOn` is a name Lean generates for a declaration of its library (or reserves for i (app)
+r3e_d1a_blame_valid	ref	1	not elaborated: `Classical.byContradiction` is a constant of Lean's library, which OxiLean does not load ( (app)
+r3e_d1a_blame_valid	ref	2	not elaborated: `Eq.mp` is a constant of Lean's library, which OxiLean does not load (it has its own prelu (app)
+r3e_d1a_blame_valid	ref	1	not elaborated: `Nat.noConfusion` is a name Lean generates for a declaration of its library (or reserves f (app)
+r3e_d1a_blame_valid	ref	2	not elaborated: `Nat.succ.injEq` is a name Lean generates for a declaration of its library (or reserves fo (app)
+r3e_d1a_blame_valid	ref	3	not elaborated: `Or.casesOn` is a name Lean generates for a declaration of its library (or reserves for it (app)
+r3e_d1a_blame_valid	ref	1	not elaborated: `climb` refers to the declaration itself (`climb`): OxiLean does not elaborate recursion y (app)
+r3e_d1a_blame_valid	ref	1	not elaborated: `climb` refers to the declaration itself (`climb`): OxiLean does not elaborate recursion y (ident)
+r3e_d1a_blame_valid	ref	2	not elaborated: `congrFun` is a constant of Lean's library, which OxiLean does not load (it has its own pr (app)
+r3e_d1a_blame_valid	ref	1	not elaborated: `spinUnsafe` refers to the declaration itself (`spinUnsafe`): OxiLean does not elaborate r (app)
+r3e_d1a_blame_valid	ref	1	not elaborated: `spinUnsafe` refers to the declaration itself (`spinUnsafe`): OxiLean does not elaborate r (ident)
+r3e_d1a_blame_valid	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3e_d1a_blame_valid	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3e_d1a_blame_valid	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`v`))
+r3e_d1a_blame_valid	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`w`))
+r3e_d1a_blame_valid	ref	1	not elaborated: not reached, the command failed (not elaborated: uses `Light` (line 31), which OxiLean did not elaborate)
+r3e_d1a_blame_valid	ref	2	not elaborated: not reached, the command failed (not elaborated: uses `Marked` (line 53), which OxiLean did not elaborate)
+r3e_d1a_blame_valid	ref	1	not elaborated: uses `Light` (line 31), which OxiLean did not elaborate (app)
+r3e_d1a_blame_valid	ref	4	not elaborated: uses `Light` (line 31), which OxiLean did not elaborate (forall)
+r3e_d1a_blame_valid	ref	2	not elaborated: uses `Light` (line 31), which OxiLean did not elaborate (ident)
+r3e_d1a_blame_valid	ref	1	not elaborated: uses `Light` (line 31), which OxiLean did not elaborate (projection)
+r3e_d1a_blame_valid	ref	1	not elaborated: uses `Pair2` (line 41), which OxiLean did not elaborate (app)
+r3e_d1a_blame_valid	ref	1	not elaborated: uses `Pair2` (line 41), which OxiLean did not elaborate (ident)
+r3e_d1a_blame_valid	ref	1	not elaborated: uses `Pair2` (line 41), which OxiLean did not elaborate (projection)
+r3e_d1a_blame_valid	ref	2	not elaborated: uses `p0` (line 45), which OxiLean did not elaborate (ident)
+r3e_d1a_blame_valid	ref	2	not elaborated: uses `p0` (line 45), which OxiLean did not elaborate (projection)
+r3e_d1a_blame_valid	scope	318	match
+r3e_d1a_blame_valid	scope	11	not elaborated: OxiLean does not elaborate universe parameters yet (`v`) (forall)
+r3e_d1a_blame_valid	scope	2	not elaborated: OxiLean does not elaborate universe parameters yet (`w`) (forall)
+r3e_d1a_blame_valid	scope	4	not elaborated: `And.casesOn` is a name Lean generates for a declaration of its library (or reserves for i (app)
+r3e_d1a_blame_valid	scope	1	not elaborated: `Classical.byContradiction` is a constant of Lean's library, which OxiLean does not load ( (app)
+r3e_d1a_blame_valid	scope	2	not elaborated: `Eq.mp` is a constant of Lean's library, which OxiLean does not load (it has its own prelu (app)
+r3e_d1a_blame_valid	scope	1	not elaborated: `Nat.noConfusion` is a name Lean generates for a declaration of its library (or reserves f (app)
+r3e_d1a_blame_valid	scope	2	not elaborated: `Nat.succ.injEq` is a name Lean generates for a declaration of its library (or reserves fo (app)
+r3e_d1a_blame_valid	scope	3	not elaborated: `Or.casesOn` is a name Lean generates for a declaration of its library (or reserves for it (app)
+r3e_d1a_blame_valid	scope	4	not elaborated: `climb` refers to the declaration itself (`climb`): OxiLean does not elaborate recursion y (app)
+r3e_d1a_blame_valid	scope	2	not elaborated: `congrFun` is a constant of Lean's library, which OxiLean does not load (it has its own pr (app)
+r3e_d1a_blame_valid	scope	1	not elaborated: `spinUnsafe` refers to the declaration itself (`spinUnsafe`): OxiLean does not elaborate r (app)
+r3e_d1a_blame_valid	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3e_d1a_blame_valid	scope	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3e_d1a_blame_valid	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3e_d1a_blame_valid	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`v`))
+r3e_d1a_blame_valid	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`w`))
+r3e_d1a_blame_valid	scope	3	not elaborated: not reached, the command failed (not elaborated: uses `Light` (line 31), which OxiLean did not elaborate)
+r3e_d1a_blame_valid	scope	10	not elaborated: not reached, the command failed (not elaborated: uses `Marked` (line 53), which OxiLean did not elaborate)
+r3e_d1a_blame_valid	scope	4	not elaborated: not reached, the command failed (not elaborated: uses `Pair2` (line 41), which OxiLean did not elaborate)
+r3e_d1a_blame_valid	scope	2	not elaborated: not reached, the command failed (not elaborated: uses `p0` (line 45), which OxiLean did not elaborate)
+r3e_d1a_blame_valid	scope	1	not elaborated: uses `Light` (line 31), which OxiLean did not elaborate (app)
+r3e_d1a_blame_valid	scope	6	not elaborated: uses `Light` (line 31), which OxiLean did not elaborate (forall)
+r3e_d1a_blame_valid	scope	2	not elaborated: uses `Pair2` (line 41), which OxiLean did not elaborate (app)
+r3e_d1a_blame_valid	scope	2	not elaborated: uses `p0` (line 45), which OxiLean did not elaborate (app)
+r3e_d1a_blame_valid	scope	2	not elaborated: uses `p0` (line 45), which OxiLean did not elaborate (projection)
+r3e_d1b_blame_wrong	binder	71	match
+r3e_d1b_blame_wrong	ref	66	match
+r3e_d1b_blame_wrong	ref	1	not elaborated: not reached, the command failed (Tactic `cases` failed: major premise type is not an inductive type)
+r3e_d1b_blame_wrong	scope	139	match
+r3e_d1b_blame_wrong	scope	1	not elaborated: not reached, the command failed (Tactic `cases` failed: major premise type is not an inductive type)
+r3e_d2_numerals	binder	46	match
+r3e_d2_numerals	ref	6	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3e_d2_numerals	ref	37	match
+r3e_d2_numerals	ref	1	not elaborated: `Nat.succ_ne_zero` is a constant of Lean's library, which OxiLean does not load (it has it (app)
+r3e_d2_numerals	scope	18	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3e_d2_numerals	scope	175	match
+r3e_d2_numerals	scope	1	not elaborated: `Nat.succ_ne_zero` is a constant of Lean's library, which OxiLean does not load (it has it (app)
+r3e_d3_structure	binder	48	match
+r3e_d3_structure	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3e_d3_structure	binder	23	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3e_d3_structure	binder	1	not elaborated: not reached, the command failed (not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate)
+r3e_d3_structure	binder	1	not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate (forall)
+r3e_d3_structure	binder	2	not elaborated: uses `Tagged` (line 19), which OxiLean did not elaborate (forall)
+r3e_d3_structure	ref	17	match
+r3e_d3_structure	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3e_d3_structure	ref	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3e_d3_structure	ref	7	not elaborated: not reached, the command failed (not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate)
+r3e_d3_structure	ref	7	not elaborated: not reached, the command failed (not elaborated: uses `Span` (line 1), which OxiLean did not elaborate)
+r3e_d3_structure	ref	3	not elaborated: not reached, the command failed (not elaborated: uses `Tagged` (line 19), which OxiLean did not elaborate)
+r3e_d3_structure	ref	2	not elaborated: not reached, the command failed (not elaborated: uses `Wide` (line 33), which OxiLean did not elaborate)
+r3e_d3_structure	ref	1	not elaborated: uses `Opts` (line 38), which OxiLean did not elaborate (ident)
+r3e_d3_structure	ref	1	not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate (app)
+r3e_d3_structure	ref	1	not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate (forall)
+r3e_d3_structure	ref	1	not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate (ident)
+r3e_d3_structure	ref	3	not elaborated: uses `Span` (line 1), which OxiLean did not elaborate (app)
+r3e_d3_structure	ref	12	not elaborated: uses `Span` (line 1), which OxiLean did not elaborate (forall)
+r3e_d3_structure	ref	5	not elaborated: uses `Span` (line 1), which OxiLean did not elaborate (ident)
+r3e_d3_structure	ref	2	not elaborated: uses `Span` (line 1), which OxiLean did not elaborate (projection)
+r3e_d3_structure	ref	2	not elaborated: uses `Tagged` (line 19), which OxiLean did not elaborate (app)
+r3e_d3_structure	ref	8	not elaborated: uses `Tagged` (line 19), which OxiLean did not elaborate (forall)
+r3e_d3_structure	ref	2	not elaborated: uses `Tagged` (line 19), which OxiLean did not elaborate (ident)
+r3e_d3_structure	ref	1	not elaborated: uses `Wide` (line 33), which OxiLean did not elaborate (ident)
+r3e_d3_structure	ref	1	not elaborated: uses `Witness` (line 27), which OxiLean did not elaborate (ident)
+r3e_d3_structure	scope	62	match
+r3e_d3_structure	scope	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3e_d3_structure	scope	18	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3e_d3_structure	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `Opts` (line 38), which OxiLean did not elaborate)
+r3e_d3_structure	scope	9	not elaborated: not reached, the command failed (not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate)
+r3e_d3_structure	scope	20	not elaborated: not reached, the command failed (not elaborated: uses `Span` (line 1), which OxiLean did not elaborate)
+r3e_d3_structure	scope	6	not elaborated: not reached, the command failed (not elaborated: uses `Tagged` (line 19), which OxiLean did not elaborate)
+r3e_d3_structure	scope	3	not elaborated: not reached, the command failed (not elaborated: uses `Wide` (line 33), which OxiLean did not elaborate)
+r3e_d3_structure	scope	3	not elaborated: not reached, the command failed (not elaborated: uses `Witness` (line 27), which OxiLean did not elaborate)
+r3e_d3_structure	scope	1	not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate (app)
+r3e_d3_structure	scope	2	not elaborated: uses `Sized` (line 44), which OxiLean did not elaborate (forall)
+r3e_d3_structure	scope	3	not elaborated: uses `Span` (line 1), which OxiLean did not elaborate (app)
+r3e_d3_structure	scope	20	not elaborated: uses `Span` (line 1), which OxiLean did not elaborate (forall)
+r3e_d3_structure	scope	1	not elaborated: uses `Span` (line 1), which OxiLean did not elaborate (projection)
+r3e_d3_structure	scope	2	not elaborated: uses `Tagged` (line 19), which OxiLean did not elaborate (app)
+r3e_d3_structure	scope	16	not elaborated: uses `Tagged` (line 19), which OxiLean did not elaborate (forall)
+r3e_d3_structure	scope	1	not elaborated: uses `Wide` (line 33), which OxiLean did not elaborate (forall)
+r3e_d4_kernel	binder	68	match
+r3e_d4_kernel	ref	76	match
+r3e_d4_kernel	ref	2	not elaborated: Application type mismatch: The argument (anonymous constructor)
+r3e_d4_kernel	ref	2	not elaborated: Application type mismatch: The argument (app)
+r3e_d4_kernel	scope	152	match
+r3e_d4_kernel	scope	2	not elaborated: Application type mismatch: The argument (anonymous constructor)
+r3e_d4_kernel	scope	2	not elaborated: Application type mismatch: The argument (app)
+r3e_d5_status	binder	51	match
+r3e_d5_status	ref	44	match
+r3e_d5_status	ref	3	no declaration (command)
+r3e_d5_status	scope	97	match
+r3e_d5_status	scope	2	no declaration (command)
+r3e_d5_status	scope	10	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `instance` declarations yet (it would have to c)
+r3e_d6_classes	binder	55	match
+r3e_d6_classes	binder	1	no command: OxiLean's parser did not parse it
+r3e_d6_classes	binder	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3e_d6_classes	ref	62	match
+r3e_d6_classes	ref	8	no command: OxiLean's parser did not parse it
+r3e_d6_classes	ref	4	no declaration (command)
+r3e_d6_classes	ref	1	not elaborated: not reached, the command failed (not elaborated: uses `Tone` (line 28), which OxiLean did not elaborate)
+r3e_d6_classes	ref	2	not elaborated: uses `Tone` (line 28), which OxiLean did not elaborate (app)
+r3e_d6_classes	ref	3	not elaborated: uses `Tone` (line 28), which OxiLean did not elaborate (forall)
+r3e_d6_classes	ref	2	not elaborated: uses `Tone` (line 28), which OxiLean did not elaborate (ident)
+r3e_d6_classes	ref	1	not elaborated: uses `Tone` (line 28), which OxiLean did not elaborate (projection)
+r3e_d6_classes	scope	143	match
+r3e_d6_classes	scope	9	no command: OxiLean's parser did not parse it
+r3e_d6_classes	scope	4	no declaration (command)
+r3e_d6_classes	scope	3	not elaborated: not reached, the command failed (not elaborated: uses `Tone` (line 28), which OxiLean did not elaborate)
+r3e_d6_classes	scope	2	not elaborated: uses `Tone` (line 28), which OxiLean did not elaborate (app)
+r3e_d6_classes	scope	4	not elaborated: uses `Tone` (line 28), which OxiLean did not elaborate (forall)
+r3e_distinct_tactics	binder	41	match
+r3e_distinct_tactics	ref	36	match
+r3e_distinct_tactics	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+r3e_distinct_tactics	scope	71	match
+r3e_distinct_tactics	scope	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+r3e_distinct_terms	binder	24	match
+r3e_distinct_terms	ref	24	match
+r3e_distinct_terms	scope	44	match
+r3e_duplicate_name	binder	6	match
+r3e_duplicate_name	ref	3	match
+r3e_duplicate_name	ref	1	not declared: its statement failed (`N.b` has already been declared)
+r3e_duplicate_name	ref	1	not declared: its statement failed (`a` has already been declared)
+r3e_duplicate_name	ref	1	not declared: its statement failed (`c` has already been declared)
+r3e_duplicate_name	ref	1	not declared: its statement failed (`t1` has already been declared)
+r3e_duplicate_name	scope	10	match
+r3e_duplicate_name	scope	1	not declared: its statement failed (`N.b` has already been declared)
+r3e_duplicate_name	scope	1	not declared: its statement failed (`a` has already been declared)
+r3e_duplicate_name	scope	1	not declared: its statement failed (`c` has already been declared)
+r3e_duplicate_name	scope	1	not declared: its statement failed (`t1` has already been declared)
+r3e_rfl_shapes	binder	26	match
+r3e_rfl_shapes	ref	21	match
+r3e_rfl_shapes	scope	41	match
+r3e_scope_variable	binder	6	match
+r3e_scope_variable	ref	6	match
+r3e_scope_variable	scope	8	match
+r3e_tactic_sites	binder	34	match
+r3e_tactic_sites	ref	34	match
+r3e_tactic_sites	scope	51	match
+r3f_cases_literal	binder	30	match
+r3f_cases_literal	ref	4	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3f_cases_literal	ref	19	match
+r3f_cases_literal	ref	2	not elaborated: `Nat.noConfusion` is a name Lean generates for a declaration of its library (or reserves f (app)
+r3f_cases_literal	scope	12	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3f_cases_literal	scope	92	match
+r3f_cases_literal	scope	2	not elaborated: `Nat.noConfusion` is a name Lean generates for a declaration of its library (or reserves f (app)
+r3f_class_instances	binder	10	match
+r3f_class_instances	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3f_class_instances	binder	3	not elaborated: not reached, the command failed (not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate)
+r3f_class_instances	binder	1	not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate (forall)
+r3f_class_instances	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3f_class_instances	ref	6	not elaborated: not reached, the command failed (not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate)
+r3f_class_instances	ref	3	not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate (app)
+r3f_class_instances	ref	1	not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate (forall)
+r3f_class_instances	ref	1	not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate (ident)
+r3f_class_instances	ref	1	not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate (projection)
+r3f_class_instances	ref	1	not elaborated: uses `myNat` (line 14), which OxiLean did not elaborate (ident)
+r3f_class_instances	scope	9	match
+r3f_class_instances	scope	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3f_class_instances	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `instance` declarations yet (it would have to c)
+r3f_class_instances	scope	22	not elaborated: not reached, the command failed (not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate)
+r3f_class_instances	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `myNat` (line 14), which OxiLean did not elaborate)
+r3f_class_instances	scope	3	not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate (app)
+r3f_class_instances	scope	2	not elaborated: uses `Shape` (line 1), which OxiLean did not elaborate (forall)
+r3f_class_instances	scope	1	not elaborated: uses `myNat` (line 14), which OxiLean did not elaborate (app)
+r3f_indexed_self	binder	10	match
+r3f_indexed_self	binder	4	no command: OxiLean's parser did not parse it
+r3f_indexed_self	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3f_indexed_self	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_indexed_self	ref	1	match
+r3f_indexed_self	ref	6	no command: OxiLean's parser did not parse it
+r3f_indexed_self	ref	9	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3f_indexed_self	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_indexed_self	ref	2	not elaborated: not reached, the command failed (not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate)
+r3f_indexed_self	ref	2	not elaborated: uses `Vec` (line 1), which OxiLean did not elaborate (app)
+r3f_indexed_self	ref	1	not elaborated: uses `Vec` (line 1), which OxiLean did not elaborate (ascription)
+r3f_indexed_self	ref	1	not elaborated: uses `Vec` (line 1), which OxiLean did not elaborate (ident)
+r3f_indexed_self	ref	3	not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate (app)
+r3f_indexed_self	ref	1	not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate (forall)
+r3f_indexed_self	ref	1	not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate (ident)
+r3f_indexed_self	ref	2	not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate (projection)
+r3f_indexed_self	scope	15	match
+r3f_indexed_self	scope	14	no command: OxiLean's parser did not parse it
+r3f_indexed_self	scope	23	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3f_indexed_self	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_indexed_self	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `Vec` (line 1), which OxiLean did not elaborate)
+r3f_indexed_self	scope	4	not elaborated: not reached, the command failed (not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate)
+r3f_indexed_self	scope	3	not elaborated: uses `Vec` (line 1), which OxiLean did not elaborate (app)
+r3f_indexed_self	scope	1	not elaborated: uses `Vec` (line 1), which OxiLean did not elaborate (ascription)
+r3f_indexed_self	scope	3	not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate (app)
+r3f_indexed_self	scope	1	not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate (forall)
+r3f_indexed_self	scope	1	not elaborated: uses `Wrapper` (line 10), which OxiLean did not elaborate (projection)
+r3f_inductive_plain	binder	7	match
+r3f_inductive_plain	binder	1	no command: OxiLean's parser did not parse it
+r3f_inductive_plain	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3f_inductive_plain	binder	1	not elaborated: uses `Color` (line 1), which OxiLean did not elaborate (forall)
+r3f_inductive_plain	ref	2	match
+r3f_inductive_plain	ref	8	no command: OxiLean's parser did not parse it
+r3f_inductive_plain	ref	2	not elaborated: not reached, the command failed (not elaborated: uses `Color` (line 1), which OxiLean did not elaborate)
+r3f_inductive_plain	ref	2	not elaborated: uses `Color` (line 1), which OxiLean did not elaborate (app)
+r3f_inductive_plain	ref	4	not elaborated: uses `Color` (line 1), which OxiLean did not elaborate (forall)
+r3f_inductive_plain	ref	2	not elaborated: uses `Color` (line 1), which OxiLean did not elaborate (ident)
+r3f_inductive_plain	ref	1	not elaborated: uses `Color` (line 1), which OxiLean did not elaborate (projection)
+r3f_inductive_plain	scope	10	match
+r3f_inductive_plain	scope	9	no command: OxiLean's parser did not parse it
+r3f_inductive_plain	scope	3	not elaborated: not reached, the command failed (not elaborated: uses `Color` (line 1), which OxiLean did not elaborate)
+r3f_inductive_plain	scope	2	not elaborated: uses `Color` (line 1), which OxiLean did not elaborate (app)
+r3f_inductive_plain	scope	6	not elaborated: uses `Color` (line 1), which OxiLean did not elaborate (forall)
+r3f_mutual_deriving	binder	7	match
+r3f_mutual_deriving	binder	7	no command: OxiLean's parser did not parse it
+r3f_mutual_deriving	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_mutual_deriving	ref	3	match
+r3f_mutual_deriving	ref	10	no command: OxiLean's parser did not parse it
+r3f_mutual_deriving	ref	1	not elaborated: not reached, the command failed (not elaborated: uses `Even` (line 2), which OxiLean did not elaborate)
+r3f_mutual_deriving	ref	1	not elaborated: uses `Even` (line 2), which OxiLean did not elaborate (ident)
+r3f_mutual_deriving	ref	2	not elaborated: uses `Pt` (line 11), which OxiLean did not elaborate (forall)
+r3f_mutual_deriving	ref	1	not elaborated: uses `Pt` (line 11), which OxiLean did not elaborate (ident)
+r3f_mutual_deriving	scope	7	match
+r3f_mutual_deriving	scope	33	no command: OxiLean's parser did not parse it
+r3f_mutual_deriving	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_mutual_deriving	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `Even` (line 2), which OxiLean did not elaborate)
+r3f_mutual_deriving	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `Pt` (line 11), which OxiLean did not elaborate)
+r3f_mutual_deriving	scope	1	not elaborated: uses `Even` (line 2), which OxiLean did not elaborate (app)
+r3f_mutual_deriving	scope	3	not elaborated: uses `Pt` (line 11), which OxiLean did not elaborate (forall)
+r3f_namespace_gap	binder	8	match
+r3f_namespace_gap	binder	1	no command: OxiLean's parser did not parse it
+r3f_namespace_gap	ref	8	match
+r3f_namespace_gap	ref	1	not elaborated: uses `N.bad` (line 3), which OxiLean did not elaborate (ident)
+r3f_namespace_gap	ref	1	not elaborated: uses `N.bad` (line 3), which OxiLean did not elaborate (projection)
+r3f_namespace_gap	scope	17	match
+r3f_namespace_gap	scope	6	no command: OxiLean's parser did not parse it
+r3f_namespace_gap	scope	2	not elaborated: not reached, the command failed (not elaborated: uses `N.bad` (line 3), which OxiLean did not elaborate)
+r3f_namespace_gap	scope	4	not elaborated: uses `N.bad` (line 3), which OxiLean did not elaborate (app)
+r3f_not_ne	binder	46	match
+r3f_not_ne	ref	50	match
+r3f_not_ne	scope	122	match
+r3f_other_eliminators	binder	14	match
+r3f_other_eliminators	binder	1	not elaborated: not reached, the command failed (unsupported tactic: match)
+r3f_other_eliminators	ref	4	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3f_other_eliminators	ref	12	match
+r3f_other_eliminators	ref	1	not elaborated: not reached, the command failed (unsupported tactic: match)
+r3f_other_eliminators	scope	4	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3f_other_eliminators	scope	2	in a tactic: an rcases pattern is not a term in OxiLean
+r3f_other_eliminators	scope	22	match
+r3f_other_eliminators	scope	3	not elaborated: not reached, the command failed (unsupported tactic: match)
+r3f_repeat_ok	binder	5	match
+r3f_repeat_ok	ref	5	match
+r3f_repeat_ok	scope	9	match
+r3f_scopes_nested	binder	11	match
+r3f_scopes_nested	ref	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3f_scopes_nested	ref	14	match
+r3f_scopes_nested	scope	3	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+r3f_scopes_nested	scope	37	match
+r3f_scopes_nested	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate this `match` yet: it needs Lean's match compila)
+r3f_scopes_parse_error	binder	18	match
+r3f_scopes_parse_error	binder	1	no command: OxiLean's parser did not parse it
+r3f_scopes_parse_error	ref	21	match
+r3f_scopes_parse_error	ref	2	not elaborated: Lean resolves `Inner.i1` to `Outer.Inner.i1` through a namespace in force, and OxiLean doe (app)
+r3f_scopes_parse_error	ref	1	not elaborated: Lean resolves `Inner.i1` to `Outer.Inner.i1` through a namespace in force, and OxiLean doe (projection)
+r3f_scopes_parse_error	scope	39	match
+r3f_scopes_parse_error	scope	6	no command: OxiLean's parser did not parse it
+r3f_scopes_parse_error	scope	2	not elaborated: Lean resolves `Inner.i1` to `Outer.Inner.i1` through a namespace in force, and OxiLean doe (app)
+r3f_scopes_parse_error	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate this `match` yet: it needs Lean's match compila)
+r3f_section_vars	binder	12	match
+r3f_section_vars	ref	13	match
+r3f_section_vars	scope	20	match
+r3f_struct_namespace	binder	12	match
+r3f_struct_namespace	binder	1	no command: OxiLean's parser did not parse it
+r3f_struct_namespace	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_struct_namespace	ref	3	match
+r3f_struct_namespace	ref	1	no command: OxiLean's parser did not parse it
+r3f_struct_namespace	ref	6	not elaborated: not reached, the command failed (not elaborated: uses `Geo.Vec2` (line 3), which OxiLean did not elaborate)
+r3f_struct_namespace	ref	8	not elaborated: uses `Geo.Vec2` (line 3), which OxiLean did not elaborate (forall)
+r3f_struct_namespace	ref	2	not elaborated: uses `Geo.Vec2` (line 3), which OxiLean did not elaborate (ident)
+r3f_struct_namespace	ref	2	not elaborated: uses `Geo.Vec2` (line 3), which OxiLean did not elaborate (projection)
+r3f_struct_namespace	scope	8	match
+r3f_struct_namespace	scope	4	no command: OxiLean's parser did not parse it
+r3f_struct_namespace	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_struct_namespace	scope	12	not elaborated: not reached, the command failed (not elaborated: uses `Geo.Vec2` (line 3), which OxiLean did not elaborate)
+r3f_struct_namespace	scope	13	not elaborated: uses `Geo.Vec2` (line 3), which OxiLean did not elaborate (forall)
+r3f_universes	binder	16	match
+r3f_universes	binder	5	not elaborated: OxiLean does not elaborate universe parameters yet (`u`) (forall)
+r3f_universes	ref	3	match
+r3f_universes	ref	9	not elaborated: OxiLean does not elaborate universe parameters yet (`u`) (forall)
+r3f_universes	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`u`))
+r3f_universes	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`w`))
+r3f_universes	ref	1	not elaborated: uses `pairFst` (line 3), which OxiLean did not elaborate (ident)
+r3f_universes	ref	2	not elaborated: uses `γ` (line 16), which OxiLean did not elaborate (forall)
+r3f_universes	ref	1	not elaborated: uses `γ` (line 16), which OxiLean did not elaborate (ident)
+r3f_universes	scope	15	match
+r3f_universes	scope	12	not elaborated: OxiLean does not elaborate universe parameters yet (`u`) (forall)
+r3f_universes	scope	1	not elaborated: OxiLean does not elaborate universe parameters yet (`w`) (forall)
+r3f_universes	scope	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`u`))
+r3f_universes	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate universe parameters yet (`w`))
+r3f_universes	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `pairFst` (line 3), which OxiLean did not elaborate)
+r3f_universes	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `γ` (line 16), which OxiLean did not elaborate)
+r3f_universes	scope	3	not elaborated: uses `pairFst` (line 3), which OxiLean did not elaborate (app)
+r3f_universes	scope	3	not elaborated: uses `γ` (line 16), which OxiLean did not elaborate (forall)
+r3f_wrapped_decls	binder	13	match
+r3f_wrapped_decls	binder	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class inductive` declarations yet (it would ha)
+r3f_wrapped_decls	binder	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+r3f_wrapped_decls	binder	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_wrapped_decls	ref	6	match
+r3f_wrapped_decls	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class inductive` declarations yet (it would ha)
+r3f_wrapped_decls	ref	4	not elaborated: uses `Doc` (line 2), which OxiLean did not elaborate (forall)
+r3f_wrapped_decls	ref	2	not elaborated: uses `Doc` (line 2), which OxiLean did not elaborate (ident)
+r3f_wrapped_decls	ref	2	not elaborated: uses `Hidden` (line 6), which OxiLean did not elaborate (forall)
+r3f_wrapped_decls	ref	1	not elaborated: uses `Hidden` (line 6), which OxiLean did not elaborate (ident)
+r3f_wrapped_decls	scope	13	match
+r3f_wrapped_decls	scope	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class inductive` declarations yet (it would ha)
+r3f_wrapped_decls	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+r3f_wrapped_decls	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `Doc` (line 2), which OxiLean did not elaborate)
+r3f_wrapped_decls	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `Hidden` (line 6), which OxiLean did not elaborate)
+r3f_wrapped_decls	scope	7	not elaborated: uses `Doc` (line 2), which OxiLean did not elaborate (forall)
+r3f_wrapped_decls	scope	3	not elaborated: uses `Hidden` (line 6), which OxiLean did not elaborate (forall)
+r3g_apply_fail	binder	54	match
+r3g_apply_fail	ref	52	match
+r3g_apply_fail	scope	124	match
+r3g_decl_heads	binder	36	match
+r3g_decl_heads	binder	1	not declared: its statement failed (Type mismatch)
+r3g_decl_heads	ref	27	match
+r3g_decl_heads	ref	1	no command: OxiLean's parser did not parse it
+r3g_decl_heads	scope	64	match
+r3g_hash_commands	binder	5	match
+r3g_hash_commands	ref	10	match
+r3g_hash_commands	ref	4	no declaration (command)
+r3g_hash_commands	scope	34	match
+r3g_hash_commands	scope	7	no declaration (command)
+r3g_specialize	binder	56	match
+r3g_specialize	binder	1	printer: Lean elides a proof as `⋯` (`pp.proofs`), OxiLean prints it
+r3g_specialize	ref	86	match
+r3g_specialize	scope	185	match
+r3g_unknown_names	binder	24	match
+r3g_unknown_names	ref	14	match
+r3g_unknown_names	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+r3g_unknown_names	ref	1	not elaborated: `List.reverse` is a constant of Lean's library, which OxiLean does not load (it has its ow (app)
+r3g_unknown_names	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+r3g_unknown_names	ref	1	not elaborated: not reached, the command failed (not elaborated: `List.reverse` is a constant of Lean's library, which OxiLean does not loa)
+r3g_unknown_names	scope	43	match
+r3g_unknown_names	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+r3g_unknown_names	scope	1	not elaborated: `List.reverse` is a constant of Lean's library, which OxiLean does not load (it has its ow (app)
+r3g_unknown_names	scope	2	not elaborated: `List.reverse` is a constant of Lean's library, which OxiLean does not load (it has its ow (projection)
+r3g_unknown_names	scope	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+r3g_unknown_names	scope	3	not elaborated: not reached, the command failed (not elaborated: `List.reverse` is a constant of Lean's library, which OxiLean does not loa)
+r3h_do_layout	binder	35	match
+r3h_do_layout	binder	2	no command: OxiLean's parser did not parse it
+r3h_do_layout	binder	16	not elaborated: `Id` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+r3h_do_layout	binder	1	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+r3h_do_layout	binder	5	not elaborated: not reached, the command failed (not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it )
+r3h_do_layout	binder	1	not elaborated: the binder group's type (`Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel, ident)
+r3h_do_layout	ref	3	match
+r3h_do_layout	ref	1	no command: OxiLean's parser did not parse it
+r3h_do_layout	ref	31	not elaborated: `Id` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+r3h_do_layout	ref	3	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+r3h_do_layout	ref	12	not elaborated: not reached, the command failed (not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it )
+r3h_do_layout	scope	60	match
+r3h_do_layout	scope	4	no command: OxiLean's parser did not parse it
+r3h_do_layout	scope	2	not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+r3h_do_layout	scope	106	not elaborated: `Id` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+r3h_do_layout	scope	5	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+r3h_do_layout	scope	1	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app), locals differ
+r3h_do_layout	scope	8	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (forall)
+r3h_do_layout	scope	1	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (ident), locals differ
+r3h_do_layout	scope	18	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+r3h_do_layout	scope	43	not elaborated: not reached, the command failed (not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it )
+r3h_lit_char_eof	binder	3	match
+r3h_lit_char_eof	binder	1	no command: OxiLean's parser did not parse it
+r3h_lit_char_eof	ref	3	match
+r3h_lit_char_eof	scope	4	match
+r3h_lit_char_eof	scope	1	no command: OxiLean's parser did not parse it
+r3h_lit_escape	binder	6	match
+r3h_lit_escape	binder	1	no command: OxiLean's parser did not parse it
+r3h_lit_escape	ref	6	match
+r3h_lit_escape	scope	8	match
+r3h_lit_escape	scope	1	no command: OxiLean's parser did not parse it
+r3h_lit_interp_eof	binder	3	match
+r3h_lit_interp_eof	binder	2	no command: OxiLean's parser did not parse it
+r3h_lit_interp_eof	ref	3	match
+r3h_lit_interp_eof	ref	1	no command: OxiLean's parser did not parse it
+r3h_lit_interp_eof	scope	4	match
+r3h_lit_interp_eof	scope	4	no command: OxiLean's parser did not parse it
+r3h_lit_multiline	binder	9	match
+r3h_lit_multiline	binder	1	no command: OxiLean's parser did not parse it
+r3h_lit_multiline	ref	9	match
+r3h_lit_multiline	scope	12	match
+r3h_lit_multiline	scope	1	no command: OxiLean's parser did not parse it
+r3h_lit_raw	binder	6	match
+r3h_lit_raw	binder	1	no command: OxiLean's parser did not parse it
+r3h_lit_raw	ref	6	match
+r3h_lit_raw	scope	8	match
+r3h_lit_raw	scope	1	no command: OxiLean's parser did not parse it
+r3h_lit_string	binder	14	match
+r3h_lit_string	binder	3	no command: OxiLean's parser did not parse it
+r3h_lit_string	ref	15	match
+r3h_lit_string	scope	22	match
+r3h_lit_string	scope	4	no command: OxiLean's parser did not parse it
+r3h_lit_tactic	binder	3	match
+r3h_lit_tactic	binder	4	no command: OxiLean's parser did not parse it
+r3h_lit_tactic	ref	3	match
+r3h_lit_tactic	ref	2	no command: OxiLean's parser did not parse it
+r3h_lit_tactic	scope	4	match
+r3h_lit_tactic	scope	4	no command: OxiLean's parser did not parse it
+r3h_where_fields	binder	13	match
+r3h_where_fields	binder	10	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3h_where_fields	binder	3	not elaborated: not reached, the command failed (not elaborated: uses `Size` (line 4), which OxiLean did not elaborate)
+r3h_where_fields	ref	3	match
+r3h_where_fields	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+r3h_where_fields	ref	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3h_where_fields	ref	14	not elaborated: not reached, the command failed (not elaborated: uses `Size` (line 4), which OxiLean did not elaborate)
+r3h_where_fields	ref	3	not elaborated: not reached, the command failed (not elaborated: uses `Two` (line 24), which OxiLean did not elaborate)
+r3h_where_fields	scope	10	match
+r3h_where_fields	scope	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+r3h_where_fields	scope	12	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `class` declarations yet (it would have to gene)
+r3h_where_fields	scope	27	not elaborated: not reached, the command failed (not elaborated: uses `Size` (line 4), which OxiLean did not elaborate)
+r3h_where_fields	scope	6	not elaborated: not reached, the command failed (not elaborated: uses `Two` (line 24), which OxiLean did not elaborate)
+r3i_export_names	binder	44	match
+r3i_export_names	ref	25	match
+r3i_export_names	ref	2	not elaborated: Lean resolves `some` to `Option.some` (an `export` alias of Lean's `Init`), a constant of  (app)
+r3i_export_names	ref	1	not elaborated: Unknown identifier `foo` (app)
+r3i_export_names	ref	1	not elaborated: Unknown identifier `foo` (ident)
+r3i_export_names	scope	124	match
+r3i_export_names	scope	4	no declaration (command)
+r3i_export_names	scope	2	not elaborated: Lean resolves `max` to `Max.max` (an `export` alias of Lean's `Init`), a constant of Lean' (app)
+r3i_export_names	scope	2	not elaborated: Lean resolves `min` to `Min.min` (an `export` alias of Lean's `Init`), a constant of Lean' (app)
+r3i_export_names	scope	4	not elaborated: Lean resolves `some` to `Option.some` (an `export` alias of Lean's `Init`), a constant of  (app)
+r3i_export_names	scope	1	not elaborated: Lean resolves `toString` to `ToString.toString` (an `export` alias of Lean's `Init`), a co (app)
+r3i_export_names	scope	1	not elaborated: Unknown identifier `Foo.bar` (app)
+r3i_export_names	scope	1	not elaborated: Unknown identifier `Foo.bar` (forall)
+r3i_export_names	scope	1	not elaborated: Unknown identifier `foo` (app)
+r3i_export_names	scope	1	not elaborated: Unknown identifier `foo` (app), locals differ
+r3i_export_names	scope	1	not elaborated: Unknown identifier `foo` (forall)
+r3i_export_names	scope	1	not elaborated: Unknown identifier `foo` (ident), locals differ
+r3i_export_names	scope	1	not elaborated: not reached, the command failed (Unknown identifier `Foo.bar`)
+r3i_export_names	scope	1	not elaborated: not reached, the command failed (not elaborated: Lean resolves `some` to `Option.some` (an `export` alias of Lean's `Init`))
+r3i_export_names	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate auto-bound implicit arguments yet: Lean binds t)
+r3i_guillemets	binder	9	match
+r3i_guillemets	ref	4	match
+r3i_guillemets	scope	15	match
+r3i_let_fun	binder	28	match
+r3i_let_fun	ref	19	match
+r3i_let_fun	scope	67	match
+r3i_not_run	binder	29	match
+r3i_not_run	ref	29	match
+r3i_not_run	ref	1	not elaborated: not reached, the command failed (unsupported tactic: simp)
+r3i_not_run	scope	46	match
+r3i_not_run	scope	1	not elaborated: not reached, the command failed (unsupported tactic: simp)
+r3i_pairs	binder	37	match
+r3i_pairs	binder	2	no command: OxiLean's parser did not parse it
+r3i_pairs	binder	1	not elaborated: `Sigma` is a constant of Lean's library, which OxiLean does not load (it has its own prelu (app)
+r3i_pairs	ref	30	match
+r3i_pairs	ref	1	no command: OxiLean's parser did not parse it
+r3i_pairs	ref	1	not elaborated: OxiLean does not elaborate a `match` whose alternatives bind pattern variables (`x`) yet:  (match)
+r3i_pairs	ref	2	not elaborated: `Prod.fst` is a constant of Lean's library, which OxiLean does not load (it has its own pr (app)
+r3i_pairs	ref	1	not elaborated: `Sigma` is a constant of Lean's library, which OxiLean does not load (it has its own prelu (app)
+r3i_pairs	scope	121	match
+r3i_pairs	scope	8	no command: OxiLean's parser did not parse it
+r3i_pairs	scope	1	not elaborated: OxiLean does not elaborate a `match` whose alternatives bind pattern variables (`x`) yet:  (match)
+r3i_pairs	scope	3	not elaborated: `Prod.fst` is a constant of Lean's library, which OxiLean does not load (it has its own pr (app)
+r3i_pairs	scope	7	not elaborated: `Sigma` is a constant of Lean's library, which OxiLean does not load (it has its own prelu (app)
+r3i_pairs	scope	3	not elaborated: not reached, the command failed (not elaborated: `Sigma` is a constant of Lean's library, which OxiLean does not load (it h)
+r3i_prelude_soundness	binder	48	match
+r3i_prelude_soundness	ref	45	match
+r3i_prelude_soundness	scope	164	match
+r3i_repeat_runs	binder	11	match
+r3i_repeat_runs	ref	17	match
+r3i_repeat_runs	scope	25	match
+r3j_aborted_runs	binder	42	match
+r3j_aborted_runs	ref	51	match
+r3j_aborted_runs	scope	6	in a tactic: a `?_` hole is made by the tactic, not elaborated
+r3j_aborted_runs	scope	108	match
+r3j_aborted_runs	scope	6	not elaborated: not reached, the command failed (unsolved goals)
+r3j_compiler_noncomputable	binder	26	match
+r3j_compiler_noncomputable	ref	31	match
+r3j_compiler_noncomputable	scope	83	match
+r3j_failed_run	binder	41	match
+r3j_failed_run	ref	44	match
+r3j_failed_run	scope	6	in a tactic: a `?_` hole is made by the tactic, not elaborated
+r3j_failed_run	scope	82	match
+s01_term_fun	binder	31	match
+s01_term_fun	ref	39	match
+s01_term_fun	ref	2	not elaborated: OxiLean does not elaborate a pattern-matching `fun` whose alternatives bind pattern variab (fun)
+s01_term_fun	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s01_term_fun	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s01_term_fun	scope	109	match
+s01_term_fun	scope	3	not elaborated: OxiLean does not elaborate a pattern-matching `fun` whose alternatives bind pattern variab (fun)
+s01_term_fun	scope	4	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s01_term_fun	scope	6	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s02_term_match_calc	binder	19	match
+s02_term_match_calc	binder	3	no command: OxiLean's parser did not parse it
+s02_term_match_calc	binder	1	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s02_term_match_calc	ref	2	calc: the step relations are not elaborated (only the step proofs)
+s02_term_match_calc	ref	14	match
+s02_term_match_calc	ref	3	no command: OxiLean's parser did not parse it
+s02_term_match_calc	ref	2	not elaborated: OxiLean does not elaborate a `match` whose alternatives bind pattern variables (`hp`) yet: (match)
+s02_term_match_calc	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s02_term_match_calc	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s02_term_match_calc	ref	4	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s02_term_match_calc	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s02_term_match_calc	ref	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+s02_term_match_calc	scope	1	calc: the step relations are not elaborated (only the step proofs)
+s02_term_match_calc	scope	36	match
+s02_term_match_calc	scope	14	no command: OxiLean's parser did not parse it
+s02_term_match_calc	scope	8	not elaborated: OxiLean does not elaborate a `match` whose alternatives bind pattern variables (`hp`) yet: (match)
+s02_term_match_calc	scope	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s02_term_match_calc	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s02_term_match_calc	scope	6	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s02_term_match_calc	scope	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s02_term_match_calc	scope	8	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+s03_intro_exact_apply	binder	25	match
+s03_intro_exact_apply	ref	29	match
+s03_intro_exact_apply	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s03_intro_exact_apply	scope	2	in a tactic: a `?_` hole is made by the tactic, not elaborated
+s03_intro_exact_apply	scope	57	match
+s03_intro_exact_apply	scope	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s04_cases_rcases_obtain	binder	26	match
+s04_cases_rcases_obtain	binder	1	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+s04_cases_rcases_obtain	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT)
+s04_cases_rcases_obtain	ref	2	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+s04_cases_rcases_obtain	ref	21	match
+s04_cases_rcases_obtain	ref	1	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+s04_cases_rcases_obtain	ref	2	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+s04_cases_rcases_obtain	ref	1	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s04_cases_rcases_obtain	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT)
+s04_cases_rcases_obtain	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+s04_cases_rcases_obtain	scope	4	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+s04_cases_rcases_obtain	scope	1	in a tactic: an rcases pattern is not a term in OxiLean
+s04_cases_rcases_obtain	scope	52	match
+s04_cases_rcases_obtain	scope	2	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+s04_cases_rcases_obtain	scope	4	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+s04_cases_rcases_obtain	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s04_cases_rcases_obtain	scope	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT)
+s04_cases_rcases_obtain	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+s05_induction_simp_omega	binder	21	match
+s05_induction_simp_omega	binder	2	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (app)
+s05_induction_simp_omega	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `H)
+s05_induction_simp_omega	ref	10	match
+s05_induction_simp_omega	ref	4	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (app)
+s05_induction_simp_omega	ref	2	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (notation)
+s05_induction_simp_omega	ref	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s05_induction_simp_omega	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (forall)
+s05_induction_simp_omega	ref	2	not elaborated: OxiLean does not elaborate the notation `<` yet: Lean elaborates it as `LT.lt`, through a  (app)
+s05_induction_simp_omega	ref	2	not elaborated: OxiLean does not elaborate the notation `<` yet: Lean elaborates it as `LT.lt`, through a  (forall)
+s05_induction_simp_omega	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `H)
+s05_induction_simp_omega	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s05_induction_simp_omega	scope	42	match
+s05_induction_simp_omega	scope	6	not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HMul.hMul`, throug (app)
+s05_induction_simp_omega	scope	12	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (app)
+s05_induction_simp_omega	scope	2	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (notation)
+s05_induction_simp_omega	scope	1	not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `HAppend.hAppend`, (projection)
+s05_induction_simp_omega	scope	5	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s05_induction_simp_omega	scope	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (forall)
+s05_induction_simp_omega	scope	2	not elaborated: OxiLean does not elaborate the notation `<` yet: Lean elaborates it as `LT.lt`, through a  (app)
+s05_induction_simp_omega	scope	5	not elaborated: OxiLean does not elaborate the notation `<` yet: Lean elaborates it as `LT.lt`, through a  (forall)
+s05_induction_simp_omega	scope	6	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `++` yet: Lean elaborates it as `H)
+s05_induction_simp_omega	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s06_have_show_specialize	binder	25	match
+s06_have_show_specialize	ref	31	match
+s06_have_show_specialize	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s06_have_show_specialize	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s06_have_show_specialize	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s06_have_show_specialize	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s06_have_show_specialize	ref	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+s06_have_show_specialize	scope	65	match
+s06_have_show_specialize	scope	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s06_have_show_specialize	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s06_have_show_specialize	scope	5	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s06_have_show_specialize	scope	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s06_have_show_specialize	scope	12	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+s07_structure_combinators	binder	23	match
+s07_structure_combinators	binder	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `%` yet: Lean elaborates it as `HM)
+s07_structure_combinators	ref	28	match
+s07_structure_combinators	ref	1	not elaborated: OxiLean does not elaborate the notation `%` yet: Lean elaborates it as `HMod.hMod`, throug (app)
+s07_structure_combinators	ref	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `%` yet: Lean elaborates it as `HM)
+s07_structure_combinators	scope	3	in a tactic: a `?_` hole is made by the tactic, not elaborated
+s07_structure_combinators	scope	52	match
+s07_structure_combinators	scope	3	not elaborated: OxiLean does not elaborate the notation `%` yet: Lean elaborates it as `HMod.hMod`, throug (app)
+s07_structure_combinators	scope	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `%` yet: Lean elaborates it as `HM)
+s08_first_try_repeat	binder	22	match
+s08_first_try_repeat	ref	27	match
+s08_first_try_repeat	scope	47	match
+s09_unicode	binder	36	match
+s09_unicode	ref	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+s09_unicode	ref	34	match
+s09_unicode	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s09_unicode	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s09_unicode	scope	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+s09_unicode	scope	1	in a tactic: an rcases pattern is not a term in OxiLean
+s09_unicode	scope	73	match
+s09_unicode	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s09_unicode	scope	3	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s10_fail_mid	binder	10	match
+s10_fail_mid	ref	8	match
+s10_fail_mid	ref	1	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+s10_fail_mid	ref	2	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+s10_fail_mid	scope	15	match
+s10_fail_mid	scope	2	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+s10_fail_mid	scope	7	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+s10_fail_mid	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT)
+s11_fail_nested	binder	13	match
+s11_fail_nested	ref	16	match
+s11_fail_nested	scope	29	match
+s12_unsolved_sorry	binder	13	match
+s12_unsolved_sorry	ref	10	match
+s12_unsolved_sorry	ref	3	not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HMul.hMul`, throug (app)
+s12_unsolved_sorry	scope	22	match
+s12_unsolved_sorry	scope	8	not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HMul.hMul`, throug (app)
+s13_do_io	binder	7	match
+s13_do_io	binder	4	no command: OxiLean's parser did not parse it
+s13_do_io	binder	5	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+s13_do_io	ref	6	no command: OxiLean's parser did not parse it
+s13_do_io	ref	13	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+s13_do_io	scope	10	match
+s13_do_io	scope	27	no command: OxiLean's parser did not parse it
+s13_do_io	scope	3	not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+s13_do_io	scope	63	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+s14_do_state	binder	5	match
+s14_do_state	binder	5	no command: OxiLean's parser did not parse it
+s14_do_state	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+s14_do_state	binder	1	not elaborated: not reached, the command failed (not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it)
+s14_do_state	binder	3	not elaborated: not reached, the command failed (not elaborated: `StateM` is a constant of Lean's library, which OxiLean does not load (it )
+s14_do_state	ref	4	no command: OxiLean's parser did not parse it
+s14_do_state	ref	1	not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it has its own pre (app)
+s14_do_state	ref	4	not elaborated: not reached, the command failed (not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it)
+s14_do_state	ref	6	not elaborated: not reached, the command failed (not elaborated: `StateM` is a constant of Lean's library, which OxiLean does not load (it )
+s14_do_state	ref	1	not elaborated: uses `tick` (line 3), which OxiLean did not elaborate (ident)
+s14_do_state	scope	8	match
+s14_do_state	scope	32	no command: OxiLean's parser did not parse it
+s14_do_state	scope	3	not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it has its own pre (app)
+s14_do_state	scope	5	not elaborated: `StateM` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+s14_do_state	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+s14_do_state	scope	13	not elaborated: not reached, the command failed (not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it)
+s14_do_state	scope	21	not elaborated: not reached, the command failed (not elaborated: `StateM` is a constant of Lean's library, which OxiLean does not load (it )
+s14_do_state	scope	4	not elaborated: uses `tick` (line 3), which OxiLean did not elaborate (app)
+s14_do_state	scope	1	not elaborated: uses `tick` (line 3), which OxiLean did not elaborate (projection)
+s15_defs_match	binder	9	match
+s15_defs_match	binder	12	no command: OxiLean's parser did not parse it
+s15_defs_match	binder	3	not elaborated: not reached, the command failed (not elaborated: uses `sumList` (line 8), which OxiLean did not elaborate)
+s15_defs_match	ref	2	match
+s15_defs_match	ref	14	no command: OxiLean's parser did not parse it
+s15_defs_match	ref	4	not elaborated: not reached, the command failed (not elaborated: uses `sumList` (line 8), which OxiLean did not elaborate)
+s15_defs_match	ref	1	not elaborated: uses `fib` (line 3), which OxiLean did not elaborate (ident)
+s15_defs_match	ref	4	not elaborated: uses `headOr` (line 12), which OxiLean did not elaborate (app)
+s15_defs_match	ref	1	not elaborated: uses `headOr` (line 12), which OxiLean did not elaborate (ident)
+s15_defs_match	ref	6	not elaborated: uses `sumList` (line 8), which OxiLean did not elaborate (app)
+s15_defs_match	ref	1	not elaborated: uses `sumList` (line 8), which OxiLean did not elaborate (ident)
+s15_defs_match	scope	21	match
+s15_defs_match	scope	51	no command: OxiLean's parser did not parse it
+s15_defs_match	scope	7	not elaborated: not reached, the command failed (not elaborated: uses `sumList` (line 8), which OxiLean did not elaborate)
+s15_defs_match	scope	2	not elaborated: uses `fib` (line 3), which OxiLean did not elaborate (app)
+s15_defs_match	scope	6	not elaborated: uses `headOr` (line 12), which OxiLean did not elaborate (app)
+s15_defs_match	scope	11	not elaborated: uses `sumList` (line 8), which OxiLean did not elaborate (app)
+s16_structures	binder	13	match
+s16_structures	binder	2	no command: OxiLean's parser did not parse it
+s16_structures	binder	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+s16_structures	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+s16_structures	binder	1	not elaborated: the binder group's type (uses `Point` (line 3), which OxiLean did not elaborate, ident)
+s16_structures	ref	2	match
+s16_structures	ref	11	no command: OxiLean's parser did not parse it
+s16_structures	ref	1	not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HMul.hMul`, throug (app)
+s16_structures	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s16_structures	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `instance` declarations yet (it would have to c)
+s16_structures	ref	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HM)
+s16_structures	ref	1	not elaborated: not reached, the command failed (not elaborated: uses `Color` (line 21), which OxiLean did not elaborate)
+s16_structures	ref	11	not elaborated: not reached, the command failed (not elaborated: uses `Point` (line 3), which OxiLean did not elaborate)
+s16_structures	ref	5	not elaborated: uses `Color` (line 21), which OxiLean did not elaborate (forall)
+s16_structures	ref	2	not elaborated: uses `Color` (line 21), which OxiLean did not elaborate (ident)
+s16_structures	ref	5	not elaborated: uses `Point` (line 3), which OxiLean did not elaborate (forall)
+s16_structures	ref	2	not elaborated: uses `Point` (line 3), which OxiLean did not elaborate (ident)
+s16_structures	scope	17	match
+s16_structures	scope	13	no command: OxiLean's parser did not parse it
+s16_structures	scope	2	not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HMul.hMul`, throug (app)
+s16_structures	scope	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s16_structures	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `inductive` declarations yet (it would have to )
+s16_structures	scope	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `instance` declarations yet (it would have to c)
+s16_structures	scope	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+s16_structures	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `*` yet: Lean elaborates it as `HM)
+s16_structures	scope	1	not elaborated: not reached, the command failed (not elaborated: uses `Color` (line 21), which OxiLean did not elaborate)
+s16_structures	scope	18	not elaborated: not reached, the command failed (not elaborated: uses `Point` (line 3), which OxiLean did not elaborate)
+s16_structures	scope	7	not elaborated: uses `Color` (line 21), which OxiLean did not elaborate (forall)
+s16_structures	scope	7	not elaborated: uses `Point` (line 3), which OxiLean did not elaborate (forall)
+s16_structures	scope	1	not elaborated: uses `Point` (line 3), which OxiLean did not elaborate (ident), locals differ
+s17_term_in_tactic	binder	15	match
+s17_term_in_tactic	binder	1	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s17_term_in_tactic	ref	8	match
+s17_term_in_tactic	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s17_term_in_tactic	ref	1	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+s17_term_in_tactic	ref	2	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+s17_term_in_tactic	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s17_term_in_tactic	ref	4	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s17_term_in_tactic	ref	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s17_term_in_tactic	ref	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+s17_term_in_tactic	scope	1	in a tactic: a `?_` hole is made by the tactic, not elaborated
+s17_term_in_tactic	scope	22	match
+s17_term_in_tactic	scope	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s17_term_in_tactic	scope	2	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (app)
+s17_term_in_tactic	scope	7	not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT.gt`, through a  (forall)
+s17_term_in_tactic	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s17_term_in_tactic	scope	6	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (forall)
+s17_term_in_tactic	scope	5	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+s17_term_in_tactic	scope	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `>` yet: Lean elaborates it as `GT)
+s17_term_in_tactic	scope	7	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE)
+s18_term_forms	binder	42	match
+s18_term_forms	binder	7	no command: OxiLean's parser did not parse it
+s18_term_forms	binder	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (let)
+s18_term_forms	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+s18_term_forms	ref	26	match
+s18_term_forms	ref	14	no command: OxiLean's parser did not parse it
+s18_term_forms	ref	8	not elaborated: OxiLean does not elaborate a `match` with several scrutinees yet: it needs Lean's match co (match)
+s18_term_forms	ref	4	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s18_term_forms	ref	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (let)
+s18_term_forms	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s18_term_forms	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (if)
+s18_term_forms	scope	99	match
+s18_term_forms	scope	24	no command: OxiLean's parser did not parse it
+s18_term_forms	scope	15	not elaborated: OxiLean does not elaborate a `match` with several scrutinees yet: it needs Lean's match co (match)
+s18_term_forms	scope	4	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+s18_term_forms	scope	5	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (let)
+s18_term_forms	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+s18_term_forms	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (if)
+s18_term_forms	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+v01_linear_long	binder	35	match
+v01_linear_long	ref	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v01_linear_long	ref	56	match
+v01_linear_long	ref	1	not elaborated: not reached, the command failed (unsupported tactic: symm)
+v01_linear_long	scope	4	in a tactic: a `?_` hole is made by the tactic, not elaborated
+v01_linear_long	scope	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v01_linear_long	scope	2	in a tactic: an rcases pattern is not a term in OxiLean
+v01_linear_long	scope	106	match
+v01_linear_long	scope	1	not elaborated: not reached, the command failed (unsupported tactic: symm)
+v02_nested_focus	binder	28	match
+v02_nested_focus	ref	2	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v02_nested_focus	ref	35	match
+v02_nested_focus	scope	2	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v02_nested_focus	scope	1	in a tactic: an rcases pattern is not a term in OxiLean
+v02_nested_focus	scope	62	match
+v03_combinators	binder	30	match
+v03_combinators	ref	33	match
+v03_combinators	scope	3	in a tactic: a `?_` hole is made by the tactic, not elaborated
+v03_combinators	scope	63	match
+v04_have_nested	binder	25	match
+v04_have_nested	ref	36	match
+v04_have_nested	scope	59	match
+v05_calc_induction	binder	27	match
+v05_calc_induction	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+v05_calc_induction	binder	2	not elaborated: not reached, the command failed (not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load)
+v05_calc_induction	ref	3	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v05_calc_induction	ref	22	match
+v05_calc_induction	ref	4	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+v05_calc_induction	ref	1	not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load (it has its own (app)
+v05_calc_induction	ref	1	not elaborated: `Nat.succ_ne_zero` is a constant of Lean's library, which OxiLean does not load (it has it (app)
+v05_calc_induction	ref	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+v05_calc_induction	ref	1	not elaborated: not reached, the command failed (not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load)
+v05_calc_induction	ref	5	not elaborated: not reached, the command failed (unsupported tactic: calc)
+v05_calc_induction	scope	5	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v05_calc_induction	scope	3	in a tactic: an rcases pattern is not a term in OxiLean
+v05_calc_induction	scope	71	match
+v05_calc_induction	scope	6	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+v05_calc_induction	scope	3	not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load (it has its own (app)
+v05_calc_induction	scope	1	not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load (it has its own (projection)
+v05_calc_induction	scope	1	not elaborated: `Nat.succ_ne_zero` is a constant of Lean's library, which OxiLean does not load (it has it (app)
+v05_calc_induction	scope	6	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HA)
+v05_calc_induction	scope	3	not elaborated: not reached, the command failed (not elaborated: `List.length` is a constant of Lean's library, which OxiLean does not load)
+v05_calc_induction	scope	7	not elaborated: not reached, the command failed (unsupported tactic: calc)
+v06_fail_positions	binder	42	match
+v06_fail_positions	ref	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v06_fail_positions	ref	46	match
+v06_fail_positions	scope	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v06_fail_positions	scope	73	match
+v07_unknown_unsolved	binder	36	match
+v07_unknown_unsolved	binder	1	not elaborated: not reached, the command failed (unsupported tactic: funext)
+v07_unknown_unsolved	ref	34	match
+v07_unknown_unsolved	ref	2	not elaborated: not reached, the command failed (unsupported tactic: funext)
+v07_unknown_unsolved	ref	2	not elaborated: not reached, the command failed (unsupported tactic: subst)
+v07_unknown_unsolved	scope	75	match
+v07_unknown_unsolved	scope	3	not elaborated: not reached, the command failed (unsupported tactic: funext)
+v07_unknown_unsolved	scope	2	not elaborated: not reached, the command failed (unsupported tactic: subst)
+v08_parse_errors	binder	19	match
+v08_parse_errors	binder	1	no command: OxiLean's parser did not parse it
+v08_parse_errors	ref	21	match
+v08_parse_errors	scope	32	match
+v08_parse_errors	scope	3	no command: OxiLean's parser did not parse it
+v09_unterminated_comment	binder	8	match
+v09_unterminated_comment	ref	7	match
+v09_unterminated_comment	scope	11	match
+v10_unterminated_string	binder	6	match
+v10_unterminated_string	binder	1	no command: OxiLean's parser did not parse it
+v10_unterminated_string	ref	8	match
+v10_unterminated_string	scope	12	match
+v10_unterminated_string	scope	1	no command: OxiLean's parser did not parse it
+v11_term_functional	binder	32	match
+v11_term_functional	binder	11	no command: OxiLean's parser did not parse it
+v11_term_functional	binder	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (let)
+v11_term_functional	binder	1	not elaborated: Unknown identifier `β` (forall)
+v11_term_functional	binder	4	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+v11_term_functional	binder	1	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate auto-bound implicit arguments yet: Lean binds t)
+v11_term_functional	ref	23	match
+v11_term_functional	ref	15	no command: OxiLean's parser did not parse it
+v11_term_functional	ref	2	not elaborated: OxiLean does not elaborate a `match` whose alternatives bind pattern variables (`hp`) yet: (match)
+v11_term_functional	ref	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+v11_term_functional	ref	3	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (let)
+v11_term_functional	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+v11_term_functional	ref	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (if)
+v11_term_functional	ref	5	not elaborated: Unknown identifier `β` (forall)
+v11_term_functional	ref	1	not elaborated: Unknown identifier `β` (ident)
+v11_term_functional	ref	2	not elaborated: `id` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+v11_term_functional	ref	3	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate auto-bound implicit arguments yet: Lean binds t)
+v11_term_functional	ref	1	not elaborated: uses `Pair` (line 23), which OxiLean did not elaborate (ident)
+v11_term_functional	scope	63	match
+v11_term_functional	scope	37	no command: OxiLean's parser did not parse it
+v11_term_functional	scope	8	not elaborated: OxiLean does not elaborate a `match` whose alternatives bind pattern variables (`hp`) yet: (match)
+v11_term_functional	scope	2	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (app)
+v11_term_functional	scope	5	not elaborated: OxiLean does not elaborate the notation `+` yet: Lean elaborates it as `HAdd.hAdd`, throug (let)
+v11_term_functional	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (app)
+v11_term_functional	scope	2	not elaborated: OxiLean does not elaborate the notation `≤` yet: Lean elaborates it as `LE.le`, through a  (if)
+v11_term_functional	scope	7	not elaborated: Unknown identifier `β` (forall)
+v11_term_functional	scope	1	not elaborated: Unknown identifier `β` (forall), locals differ
+v11_term_functional	scope	1	not elaborated: Unknown identifier `β` (ident), locals differ
+v11_term_functional	scope	2	not elaborated: `id` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+v11_term_functional	scope	2	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate `structure` declarations yet (it would have to )
+v11_term_functional	scope	7	not elaborated: not reached, the command failed (not elaborated: OxiLean does not elaborate auto-bound implicit arguments yet: Lean binds t)
+v11_term_functional	scope	1	not elaborated: not reached, the command failed (not elaborated: `id` is a constant of Lean's library, which OxiLean does not load (it has )
+v11_term_functional	scope	3	not elaborated: not reached, the command failed (not elaborated: uses `Pair` (line 23), which OxiLean did not elaborate)
+v12_do_code	binder	13	match
+v12_do_code	binder	12	no command: OxiLean's parser did not parse it
+v12_do_code	binder	6	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+v12_do_code	binder	3	not elaborated: not reached, the command failed (not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it )
+v12_do_code	binder	1	not elaborated: not reached, the command failed (not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it)
+v12_do_code	binder	1	not elaborated: the binder group's type (`Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel, ident)
+v12_do_code	ref	11	no command: OxiLean's parser did not parse it
+v12_do_code	ref	2	not elaborated: not reached, the command failed (not elaborated: `Except` is a constant of Lean's library, which OxiLean does not load (it )
+v12_do_code	ref	9	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+v12_do_code	ref	8	not elaborated: not reached, the command failed (not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it )
+v12_do_code	ref	1	not elaborated: not reached, the command failed (not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it)
+v12_do_code	scope	19	match
+v12_do_code	scope	74	no command: OxiLean's parser did not parse it
+v12_do_code	scope	2	not elaborated: `Except` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+v12_do_code	scope	4	not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has its own prelude  (app)
+v12_do_code	scope	3	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app)
+v12_do_code	scope	1	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (app), locals differ
+v12_do_code	scope	6	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (forall)
+v12_do_code	scope	1	not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it has its own prel (ident), locals differ
+v12_do_code	scope	3	not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it has its own pre (app)
+v12_do_code	scope	12	not elaborated: not reached, the command failed (not elaborated: `Except` is a constant of Lean's library, which OxiLean does not load (it )
+v12_do_code	scope	58	not elaborated: not reached, the command failed (not elaborated: `IO` is a constant of Lean's library, which OxiLean does not load (it has )
+v12_do_code	scope	26	not elaborated: not reached, the command failed (not elaborated: `Option` is a constant of Lean's library, which OxiLean does not load (it )
+v12_do_code	scope	7	not elaborated: not reached, the command failed (not elaborated: `ReaderT` is a constant of Lean's library, which OxiLean does not load (it)
+v13_unicode_text	binder	24	match
+v13_unicode_text	binder	1	no command: OxiLean's parser did not parse it
+v13_unicode_text	ref	26	match
+v13_unicode_text	ref	1	no command: OxiLean's parser did not parse it
+v13_unicode_text	ref	1	parser gap: in text real Lean's parser skipped after a parse error
+v13_unicode_text	scope	2	in a tactic: a `?_` hole is made by the tactic, not elaborated
+v13_unicode_text	scope	43	match
+v13_unicode_text	scope	3	no command: OxiLean's parser did not parse it
+v14_crlf_bom	binder	8	match
+v14_crlf_bom	ref	9	match
+v14_crlf_bom	scope	15	match
+v15_long_line	binder	66	match
+v15_long_line	ref	96	match
+v15_long_line	scope	159	match
+v19_lsp_edited	binder	42	match
+v19_lsp_edited	ref	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v19_lsp_edited	ref	46	match
+v19_lsp_edited	scope	1	in a tactic: a name the tactic reads itself (`cases`/`rcases`/`obtain`/`induction` target or alternative), not elaborated
+v19_lsp_edited	scope	73	match

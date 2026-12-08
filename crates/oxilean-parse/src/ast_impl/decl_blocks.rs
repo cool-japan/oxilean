@@ -11,7 +11,7 @@
 //! - [`DeclModifier`]: `private` / `protected` on a constructor or a field;
 //! - [`AliasNames`]: the new names of an `alias`, single or iff form.
 //!
-//! [`FieldDecl`](super::FieldDecl) and [`Constructor`](super::Constructor)
+//! [`FieldDecl`] and [`Constructor`]
 //! stay in `types.rs` next to the other declaration parts; their helper
 //! methods (`full_type`, ...) are here.
 

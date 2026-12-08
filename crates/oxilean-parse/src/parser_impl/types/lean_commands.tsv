@@ -1,0 +1,112 @@
+# The words that start a command of Lean v4.37.0-rc1 in a file without imports: the first tokens
+# of the leading parsers of the category `command` that are builtin or declared in `Init`. Each is
+# a keyword of Lean: never an identifier, never an application argument. Columns: word, kind
+# (`command`: starts a command; `prefix`: a modifier or attribute kind written before one, such as
+# `private` or `local`), term (`term` when a leading term parser starts with it too, such as
+# `open … in t`), Lean parsers. Derived from crates/oxilean-syntax/data/core.jsonl; pinned by the
+# lean_commands tests.
+abbrev	command	-	Lean.Parser.Command.declaration
+assert_not_exists	command	-	Lean.Parser.Command.assertNotExists
+assert_not_imported	command	-	Lean.Parser.Command.assertNotImported
+attribute	command	-	Lean.Parser.Command.attribute
+axiom	command	-	Lean.Parser.Command.declaration
+binder_predicate	command	-	Lean.Parser.Command.binderPredicate
+builtin_cbv_simproc	command	-	Lean.Parser.«command__Builtin_cbv_simproc____(_):=_»
+builtin_cbv_simproc_decl	command	-	Lean.Parser.«command_Builtin_cbv_simproc_decl_(_):=_»
+builtin_cbv_simproc_pattern%	command	-	Lean.Parser.cbvSimprocPatternBuiltin
+builtin_dsimproc	command	-	Lean.Parser.«command__Builtin_dsimproc__[_]_(_):=_»
+builtin_dsimproc_decl	command	-	Lean.Parser.«command_Builtin_dsimproc_decl_(_):=_»
+builtin_grind_propagator	command	-	Lean.Parser.«command_Builtin_grind_propagator____:=_»
+builtin_initialize	command	-	Lean.Parser.Command.initialize
+builtin_simproc	command	-	Lean.Parser.«command__Builtin_simproc__[_]_(_):=_»
+builtin_simproc_decl	command	-	Lean.Parser.«command_Builtin_simproc_decl_(_):=_»
+builtin_simproc_pattern%	command	-	Lean.Parser.simprocPatternBuiltin
+cbv_simproc	command	-	Lean.Parser.«command__Cbv_simproc____(_):=_»
+cbv_simproc_decl	command	-	Lean.Parser.«command_Cbv_simproc_decl_(_):=_»
+cbv_simproc_pattern%	command	-	Lean.Parser.cbvSimprocPattern
+class	command	-	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration
+coinductive	command	-	Lean.Parser.Command.declaration
+declare_bitwise_int_theorems	command	-	commandDeclare_bitwise_int_theorems__
+declare_bitwise_uint_theorems	command	-	commandDeclare_bitwise_uint_theorems__
+declare_decidable_int_quantifiers	command	-	commandDeclare_decidable_int_quantifiers__
+declare_decidable_uint_quantifiers	command	-	commandDeclare_decidable_uint_quantifiers__
+declare_int_theorems	command	-	commandDeclare_int_theorems__
+declare_simp_like_tactic	command	-	Lean.Parser.Tactic.declareSimpLikeTactic
+declare_syntax_cat	command	-	Lean.Parser.Command.syntaxCat
+declare_uint_theorems	command	-	commandDeclare_uint_theorems__
+def	command	-	Lean.Parser.Command.declaration
+deprecated_module	command	-	Lean.Parser.Command.deprecated_module
+deprecated_syntax	command	-	Lean.Parser.Command.deprecatedSyntax
+deriving	command	-	Lean.Parser.Command.deriving
+docs_to_verso	command	-	Lean.Parser.Command.docs_to_verso
+dsimproc	command	-	Lean.Parser.«command__Dsimproc__[_]_(_):=_»
+dsimproc_decl	command	-	Lean.Parser.«command_Dsimproc_decl_(_):=_»
+elab	command	-	Lean.Parser.Command.elab
+elab_rules	command	-	Lean.Parser.Command.elab_rules
+end	command	-	Lean.Parser.Command.end
+example	command	-	Lean.Parser.Command.declaration
+export	command	-	Lean.Parser.Command.export
+gen_injective_theorems%	command	-	Lean.Parser.Command.genInjectiveTheorems
+grind_annotated	command	-	Lean.Parser.Command.grindAnnotated
+grind_pattern	command	-	Lean.Parser.Command.grindPattern
+grind_propagator	command	-	Lean.Parser.«command_Grind_propagator___(_):=_»
+import	command	-	Lean.Parser.Command.import
+include	command	-	Lean.Parser.Command.include
+inductive	command	-	Lean.Parser.Command.declaration
+infix	command	-	Lean.Parser.Command.mixfix
+infixl	command	-	Lean.Parser.Command.mixfix
+infixr	command	-	Lean.Parser.Command.mixfix
+init_grind_norm	command	-	Lean.Parser.Command.initGrindNorm
+init_quot	command	-	Lean.Parser.Command.init_quot
+initialize	command	-	Lean.Parser.Command.initialize
+instance	command	-	Lean.Parser.Command.declaration
+local	prefix	-	Lean.Parser.Command.binderPredicate Lean.Parser.Command.declaration Lean.Parser.Command.elab Lean.Parser.Command.elab_rules Lean.Parser.Command.grindPattern Lean.Parser.Command.macro Lean.Parser.Command.macro_rules Lean.Parser.Command.mixfix Lean.Parser.Command.notation Lean.Parser.Command.syntax Lean.Parser.«command__Builtin_cbv_simproc____(_):=_» Lean.Parser.«command__Builtin_dsimproc__[_]_(_):=_» Lean.Parser.«command__Builtin_simproc__[_]_(_):=_» Lean.Parser.«command__Cbv_simproc____(_):=_» Lean.Parser.«command__Dsimproc__[_]_(_):=_» Lean.Parser.«command__Simproc__[_]_(_):=_» Lean.«command__Unif_hint____Where_|_-⊢__»
+macro	command	-	Lean.Parser.Command.macro
+macro_rules	command	-	Lean.Parser.Command.macro_rules
+meta	prefix	-	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration Lean.Parser.Command.initialize Lean.Parser.Command.section
+mutual	command	-	Lean.Parser.Command.mutual
+namespace	command	-	Lean.Parser.Command.namespace
+noncomputable	prefix	-	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration Lean.Parser.Command.initialize Lean.Parser.Command.section
+nonrec	prefix	-	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration Lean.Parser.Command.initialize
+norm_cast_add_elim	command	-	Lean.Parser.Tactic.normCastAddElim
+notation	command	-	Lean.Parser.Command.notation
+omit	command	-	Lean.Parser.Command.omit
+opaque	command	-	Lean.Parser.Command.declaration
+open	command	term	Lean.Parser.Command.open
+partial	prefix	-	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration Lean.Parser.Command.initialize
+postfix	command	-	Lean.Parser.Command.mixfix
+prefix	command	-	Lean.Parser.Command.mixfix
+private	prefix	-	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration Lean.Parser.Command.initialize Lean.Parser.Command.syntaxAbbrev Lean.Parser.Command.variable
+protected	prefix	-	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration Lean.Parser.Command.initialize
+public	prefix	-	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration Lean.Parser.Command.initialize Lean.Parser.Command.section Lean.Parser.Command.syntaxAbbrev Lean.Parser.Command.variable
+recall	command	-	Lean.Parser.Command.recallCmd
+recall?	command	-	Lean.Parser.Command.recallQuestionCmd
+recommended_spelling	command	-	Lean.Parser.Command.recommended_spelling
+register_error_explanation	command	-	Lean.Parser.Command.registerErrorExplanationStx
+register_sym_dsimp	command	-	Lean.Parser.Command.registerSymDSimp
+register_sym_simp	command	-	Lean.Parser.Command.registerSymSimp
+register_tactic_tag	command	-	Lean.Parser.Command.register_tactic_tag
+register_try?_tactic	command	-	Lean.Parser.Command.registerTryTactic
+reset_grind_attrs%	command	-	Lean.Parser.resetGrindAttrs
+run_cmd	command	-	Lean.runCmd
+run_elab	command	-	Lean.runElab
+run_meta	command	-	Lean.runMeta
+scoped	prefix	-	Lean.Parser.Command.binderPredicate Lean.Parser.Command.declaration Lean.Parser.Command.elab Lean.Parser.Command.elab_rules Lean.Parser.Command.grindPattern Lean.Parser.Command.macro Lean.Parser.Command.macro_rules Lean.Parser.Command.mixfix Lean.Parser.Command.notation Lean.Parser.Command.syntax Lean.Parser.«command__Builtin_cbv_simproc____(_):=_» Lean.Parser.«command__Builtin_dsimproc__[_]_(_):=_» Lean.Parser.«command__Builtin_simproc__[_]_(_):=_» Lean.Parser.«command__Cbv_simproc____(_):=_» Lean.Parser.«command__Dsimproc__[_]_(_):=_» Lean.Parser.«command__Simproc__[_]_(_):=_» Lean.«command__Unif_hint____Where_|_-⊢__»
+seal	command	-	Lean.Parser.commandSeal__
+section	command	-	Lean.Parser.Command.section
+set_library_suggestions	command	-	Lean.setLibrarySuggestionsCmd
+set_option	command	term	Lean.Parser.Command.set_option
+simproc	command	-	Lean.Parser.«command__Simproc__[_]_(_):=_»
+simproc_decl	command	-	Lean.Parser.«command_Simproc_decl_(_):=_»
+simproc_pattern%	command	-	Lean.Parser.simprocPattern
+structure	command	-	Lean.Parser.Command.declaration
+syntax	command	-	Lean.Parser.Command.syntax Lean.Parser.Command.syntaxAbbrev
+tactic_extension	command	-	Lean.Parser.Command.tactic_extension
+theorem	command	-	Lean.Parser.Command.declaration
+unif_hint	command	-	Lean.«command__Unif_hint____Where_|_-⊢__»
+universe	command	-	Lean.Parser.Command.universe
+unlock_limits	command	-	Lean.Parser.Command.unlock_limits
+unsafe	prefix	term	Lean.Parser.Command.classAbbrev Lean.Parser.Command.declaration Lean.Parser.Command.initialize
+unseal	command	-	Lean.Parser.commandUnseal__
+variable	command	-	Lean.Parser.Command.variable
+with_weak_namespace	command	-	Lean.Parser.Command.withWeakNamespace

@@ -4,14 +4,21 @@
 
 use crate::error::WasmResult;
 use crate::types::*;
-use oxilean_elab::{elaborate_decl, DeclElabError};
+use oxilean_elab::frontend::{
+    self, accepted, command_label, declare, diagnostic_sentence, elaborate_term, status_sentence,
+    DiagnosticCause, EnvSetup, FrontendDiagnostic, FrontendOptions, TermResult,
+};
+use oxilean_elab::DeclElabError;
 use oxilean_kernel::Environment;
-use oxilean_parse::{print_decl, print_expr, AliasNames, Decl, Lexer, Located, Parser};
+use oxilean_parse::{print_decl, print_expr, AliasNames, Decl, Located, Parser};
 
 /// Main OxiLean WASM interface
 pub struct OxiLean {
     session_id: String,
     history: Vec<String>,
+    /// The REPL's environment: the prelude, then every declaration the REPL accepted (made at
+    /// the first REPL input).
+    repl_env: Option<Environment>,
 }
 
 impl OxiLean {
@@ -20,11 +27,40 @@ impl OxiLean {
         OxiLean {
             session_id: generate_session_id(),
             history: Vec::new(),
+            repl_env: None,
         }
     }
 
-    /// Check an OxiLean source string and return results
+    /// The REPL's environment, made from the prelude on first use.
+    fn repl_env(&mut self) -> &mut Environment {
+        self.repl_env
+            .get_or_insert_with(|| frontend::environment(EnvSetup::Prelude).0)
+    }
+
+    /// Check an OxiLean source string and return results.
+    ///
+    /// Every command is parsed, elaborated and kernel-checked by the frontend
+    /// ([`oxilean_elab::frontend::elaborate_source`]) in the prelude environment, each
+    /// declaration seeing the ones before it. A parse error is an error and makes `success`
+    /// false; a declaration that does not elaborate, or that the kernel rejects, is reported in
+    /// `warnings`. This check does not promise verification (it fails on parse errors only), so
+    /// admitted proofs are shown and do not fail it: Lean's warning for the user's `sorry`
+    /// (`declaration uses \`sorry\``) and OxiLean's own for a tactic proof the kernel did not
+    /// check (`unverified proof: …`, OxiLean's tactics build no proof terms yet) are reported in
+    /// `warnings` too. Every error and warning carries its position (1-based line, 1-based column
+    /// counted in UTF-16 code units, as JavaScript strings count).
     pub fn check(&mut self, source: &str) -> CheckResult {
+        let (mut env, _) = frontend::environment(EnvSetup::Prelude);
+        self.check_in(source, &mut env, &FrontendOptions::default())
+    }
+
+    /// [`OxiLean::check`] in a given environment and with given frontend options.
+    pub fn check_in(
+        &mut self,
+        source: &str,
+        env: &mut Environment,
+        opts: &FrontendOptions,
+    ) -> CheckResult {
         if source.trim().is_empty() {
             return CheckResult {
                 success: true,
@@ -33,77 +69,95 @@ impl OxiLean {
                 warnings: vec![],
             };
         }
-
-        // Parse the source with error recovery
-        let mut parse_errors: Vec<String> = Vec::new();
-        let decls = parse_source_recovering(source, &mut parse_errors);
-
-        // If we got absolutely no declarations (hard parse failure), fall back
-        if decls.is_empty() && !parse_errors.is_empty() {
-            let errors = parse_errors
-                .iter()
-                .map(|msg| ErrorInfo {
-                    message: msg.clone(),
-                    line: None,
-                    column: None,
-                    source: Some("parser".to_string()),
-                })
-                .collect();
-            return CheckResult {
-                success: false,
-                declarations: vec![],
-                errors,
-                warnings: vec![],
-            };
-        }
-
-        // Elaborate each declaration against a fresh environment
-        let env = Environment::new();
+        let file = frontend::elaborate_source(source, env, opts);
         let mut declarations: Vec<DeclInfo> = Vec::new();
         let mut errors: Vec<ErrorInfo> = Vec::new();
         let mut warnings: Vec<WarningInfo> = Vec::new();
-
-        // Convert parse errors to ErrorInfo
-        for msg in &parse_errors {
-            errors.push(ErrorInfo {
-                message: msg.clone(),
-                line: None,
-                column: None,
-                source: Some("parser".to_string()),
-            });
+        for diag in &file.diagnostics {
+            if let DiagnosticCause::Parse(e) = &diag.cause {
+                errors.push(ErrorInfo {
+                    message: e.to_string(),
+                    line: Some(diag.range.start.line + 1),
+                    column: Some(diag.range.start.character + 1),
+                    source: Some("parser".to_string()),
+                });
+            }
         }
-
-        for located in &decls {
-            let decl = &located.value;
-
-            // Extract declaration info from AST (parse-level)
-            if let Some(info) = decl_info_from_parse(decl) {
-                // Attempt elaboration for richer type info
-                match elaborate_decl(&env, decl) {
-                    Ok(pending) => {
-                        // Use elaborated type string if available
-                        let ty_str = pending_decl_type_string(&pending);
-                        declarations.push(DeclInfo {
-                            name: info.name,
-                            kind: info.kind,
-                            ty: ty_str,
-                        });
-                    }
-                    Err(elab_err) => {
-                        // Use the parse-level type info and record elaboration warning
-                        declarations.push(info);
-                        let warn_msg = format_elab_error(&elab_err);
-                        warnings.push(WarningInfo {
-                            message: warn_msg,
-                            line: None,
-                            column: None,
-                        });
+        for (index, decl) in file.decls.iter().enumerate() {
+            // Non-declaration commands (Import, Open, Variable, etc.) are ignored. The kind and
+            // name are those of the declaration inside its attributes and modifiers; an
+            // `example` and an anonymous `instance` have no name (the frontend's `None`: the
+            // parser's internal key `_example_N` is on no surface).
+            let surface = oxilean_elab::frontend::inner_decl(&decl.surface);
+            let Some(mut info) = decl_info_from_parse(surface) else {
+                continue;
+            };
+            if decl.name.is_none() {
+                info.name = String::new();
+            }
+            if surface.is_example() {
+                info.kind = DeclKind::Other("example".to_string());
+            }
+            let admitted_cause = |d: &FrontendDiagnostic| {
+                matches!(
+                    d.cause,
+                    DiagnosticCause::UsesSorry(_)
+                        | DiagnosticCause::Unverified(_)
+                        | DiagnosticCause::Unimplemented(_)
+                )
+            };
+            for d in file
+                .diagnostics
+                .iter()
+                .filter(|d| d.decl == Some(index) && admitted_cause(d))
+            {
+                let message = match &d.cause {
+                    DiagnosticCause::Unverified(e) => format!("unverified proof: {e}"),
+                    DiagnosticCause::Unimplemented(e) => format!("unimplemented: {e}"),
+                    _ => d.message.clone(),
+                };
+                warnings.push(warning_at(message, d));
+            }
+            let diag = file
+                .diagnostics
+                .iter()
+                .find(|d| d.decl == Some(index) && !admitted_cause(d));
+            match (&decl.ty, diag) {
+                (Some(ty), None) => declarations.push(DeclInfo {
+                    name: info.name,
+                    kind: info.kind,
+                    ty: lean_text(env, ty),
+                }),
+                (Some(ty), Some(diag)) => {
+                    // Elaborated, but rejected by the kernel or with a failed proof (added with
+                    // the proof admitted): the elaborated type, and a warning named after the
+                    // diagnostic's cause.
+                    declarations.push(DeclInfo {
+                        name: info.name,
+                        kind: info.kind,
+                        ty: lean_text(env, ty),
+                    });
+                    let stage = match &diag.cause {
+                        DiagnosticCause::Tactic(_) => "tactic",
+                        DiagnosticCause::Elaboration(_) => "elaboration",
+                        _ => "kernel",
+                    };
+                    warnings.push(warning_at(
+                        format!("{stage} warning: {}", diag.message),
+                        diag,
+                    ));
+                }
+                (None, diag) => {
+                    // Use the parse-level type info and record elaboration warning
+                    declarations.push(info);
+                    if let Some(diag) = diag {
+                        if let DiagnosticCause::Elaboration(e) = &diag.cause {
+                            warnings.push(warning_at(format_elab_error(e), diag));
+                        }
                     }
                 }
             }
-            // Non-declaration commands (Import, Open, Variable, etc.) are ignored
         }
-
         let success = errors.is_empty();
         CheckResult {
             success,
@@ -113,52 +167,85 @@ impl OxiLean {
         }
     }
 
-    /// Execute a REPL command
+    /// Execute a REPL command. Everything is elaborated by the frontend
+    /// ([`oxilean_elab::frontend`]) in the REPL's environment (the prelude and the declarations
+    /// accepted so far):
+    ///
+    /// - `#check e`: `e : T` with the elaborated type; a term OxiLean cannot elaborate gives
+    ///   `success: false` and the reason ("not elaborated: …" or the error), never the input as
+    ///   its own type;
+    /// - `#eval e`: the weak head normal form of the elaborated `e` (the kernel's reducer, no
+    ///   unfolding of definitions);
+    /// - a declaration: each command with the frontend's status; `success` only when every
+    ///   command was accepted (and it is then in the environment).
     pub fn repl(&mut self, input: &str) -> ReplResult {
         self.history.push(input.to_string());
-
         let trimmed = input.trim();
-
-        if let Some(expr_str) = trimmed.strip_prefix("#check ") {
-            // Try to parse and type-check the expression
-            let type_str = infer_type_string(expr_str);
-            ReplResult {
-                output: format!("{} : {}", expr_str, type_str),
+        let term_result = |output: String, result: TermResult| match result {
+            TermResult::Elaborated { .. } => ReplResult {
+                output,
                 goals: vec![],
                 success: true,
                 error: None,
-            }
+            },
+            TermResult::NotElaborated(why) => ReplResult {
+                output: String::new(),
+                goals: vec![],
+                success: false,
+                error: Some(why),
+            },
+        };
+        if let Some(expr_str) = trimmed.strip_prefix("#check ") {
+            let env = self.repl_env();
+            let result = elaborate_term(expr_str, env);
+            let output = match &result {
+                TermResult::Elaborated { ty, .. } => {
+                    format!("{} : {}", expr_str.trim(), lean_text(env, ty))
+                }
+                TermResult::NotElaborated(_) => String::new(),
+            };
+            term_result(output, result)
         } else if trimmed == "#help" {
             ReplResult {
-                output: "#check <expr>  -- check type\n#eval <expr>   -- evaluate\n#print <name>  -- print definition\n#quit          -- exit".to_string(),
+                output: "#check <expr>  -- check type\n#eval <expr>   -- evaluate (weak head normal form)\n<declaration>  -- elaborate and add it".to_string(),
                 goals: vec![],
                 success: true,
                 error: None,
             }
         } else if let Some(expr) = trimmed.strip_prefix("#eval ") {
-            ReplResult {
-                output: format!("= {}", expr),
-                goals: vec![],
-                success: true,
-                error: None,
-            }
+            let env = self.repl_env();
+            let result = elaborate_term(expr, env);
+            let output = match &result {
+                TermResult::Elaborated { value, .. } => {
+                    let nf = oxilean_kernel::Reducer::new().whnf(value);
+                    lean_text(env, &nf)
+                }
+                TermResult::NotElaborated(_) => String::new(),
+            };
+            term_result(output, result)
         } else if !trimmed.is_empty() {
-            // Try to parse and elaborate as a declaration
-            let tokens = Lexer::new(trimmed).tokenize();
-            let mut parser = Parser::new(tokens);
-            match parser.parse_decl() {
-                Ok(_located) => ReplResult {
-                    output: String::new(),
-                    goals: vec![],
-                    success: true,
-                    error: None,
-                },
-                Err(e) => ReplResult {
-                    output: String::new(),
-                    goals: vec![],
-                    success: false,
-                    error: Some(format!("parse error: {e}")),
-                },
+            let env = self.repl_env();
+            let file = declare(trimmed, env);
+            let mut lines = Vec::new();
+            let mut problems = Vec::new();
+            for d in &file.diagnostics {
+                if matches!(d.cause, DiagnosticCause::Parse(_)) {
+                    problems.push(diagnostic_sentence(d));
+                }
+            }
+            for (index, decl) in file.decls.iter().enumerate() {
+                let line = format!("{}: {}", command_label(decl), status_sentence(&file, index));
+                if !accepted(decl.status) {
+                    problems.push(line.clone());
+                }
+                lines.push(line);
+            }
+            let success = problems.is_empty() && !file.decls.is_empty();
+            ReplResult {
+                output: lines.join("\n"),
+                goals: vec![],
+                success,
+                error: (!problems.is_empty()).then(|| problems.join("\n")),
             }
         } else {
             ReplResult {
@@ -195,30 +282,28 @@ impl OxiLean {
         items
     }
 
-    /// Get hover info at a position
-    pub fn hover_info(&self, source: &str, line: u32, _col: u32) -> Option<String> {
+    /// Hover info at a position (0-based line, UTF-16 column): the declaration there, as the
+    /// frontend elaborated it in the prelude environment: `name : type` with the elaborated
+    /// type, or `name : not elaborated: …` (the frontend's reason) when it was not elaborated.
+    pub fn hover_info(&self, source: &str, line: u32, col: u32) -> Option<String> {
         if source.trim().is_empty() {
             return None;
         }
-
-        // Parse the source and find a declaration spanning the given position
-        let mut errs = Vec::new();
-        let decls = parse_source_recovering(source, &mut errs);
-
-        // Find a decl whose span covers (line, col)
-        for located in &decls {
-            let span = &located.span;
-            // span.line is 1-indexed; line param is 0-indexed
-            let span_line = span.line as u32;
-            if span_line == line + 1 || (span_line <= line + 1) {
-                if let Some(name) = decl_name(&located.value) {
-                    let ty_hint = decl_type_hint(&located.value);
-                    return Some(format!("{} : {}", name, ty_hint));
-                }
-            }
-        }
-
-        None
+        let (mut env, _) = frontend::environment(EnvSetup::Prelude);
+        let mut opts = FrontendOptions::default();
+        opts.info_tree = false;
+        opts.timing = false;
+        opts.trace_tactics = false;
+        let file = frontend::elaborate_source(source, &mut env, &opts);
+        let byte = file
+            .positions
+            .lsp_to_byte(oxilean_parse::LspPosition::new(line, col));
+        let (index, decl) = file.decls_at_byte(byte).last()?;
+        let name = decl.name.clone().unwrap_or_else(|| command_label(decl));
+        Some(match &decl.ty {
+            Some(ty) if accepted(decl.status) => format!("{name} : {}", lean_text(&env, ty)),
+            _ => format!("{name} : {}", status_sentence(&file, index)),
+        })
     }
 
     /// Format OxiLean source code
@@ -292,6 +377,12 @@ fn parse_source_recovering(source: &str, errors: &mut Vec<String>) -> Vec<Locate
     }
 
     decls
+}
+
+/// A declaration's type as Lean prints it (the elaborator's port of Lean's printer: a labelled
+/// `sorryAx` is `sorry`, `Bool.true` is `true`; GK-m09).
+fn lean_text(env: &oxilean_kernel::Environment, ty: &oxilean_kernel::Expr) -> String {
+    oxilean_elab::tactic::trace::render::print_expr(env, ty, &std::collections::HashMap::new())
 }
 
 /// Extract a `DeclInfo` from a parsed `Decl` using surface-level information.
@@ -373,21 +464,6 @@ fn decl_name(decl: &Decl) -> Option<String> {
     }
 }
 
-/// Get a human-readable type hint from a parsed `Decl`.
-fn decl_type_hint(decl: &Decl) -> String {
-    match decl {
-        Decl::Theorem { .. }
-        | Decl::Definition { .. }
-        | Decl::Axiom { .. }
-        | Decl::InstanceDecl { .. } => signature_type_hint(decl),
-        Decl::Inductive { ty, .. } => ty
-            .as_ref()
-            .map_or_else(|| "_".to_string(), |t| print_expr(&t.value)),
-        Decl::Structure { .. } | Decl::ClassDecl { .. } => "Type".to_string(),
-        _ => "_".to_string(),
-    }
-}
-
 /// The type hint of an axiom, definition, theorem or instance: its type
 /// with the binders of the signature folded in (`∀ (n : Nat), P n` for
 /// `theorem t (n : Nat) : P n`); for a definition written without a type,
@@ -415,50 +491,17 @@ fn completion_kind_for_decl(decl: &Decl) -> CompletionKind {
     }
 }
 
-/// Get a type string from a `PendingDecl` (after elaboration).
-fn pending_decl_type_string(pending: &oxilean_elab::PendingDecl) -> String {
-    use oxilean_elab::PendingDecl;
-    use oxilean_kernel::prettyprint::print_expr as kernel_print;
-    match pending {
-        PendingDecl::Theorem { ty, .. }
-        | PendingDecl::Definition { ty, .. }
-        | PendingDecl::Axiom { ty, .. }
-        | PendingDecl::Inductive { ty, .. }
-        | PendingDecl::Opaque { ty, .. } => kernel_print(ty),
-    }
-}
-
 /// Format a `DeclElabError` as a human-readable string.
 fn format_elab_error(err: &DeclElabError) -> String {
     format!("elaboration warning: {}", err)
 }
 
-/// Try to infer the type of a surface expression string.
-/// Returns a best-effort string (may just return the expression unchanged).
-fn infer_type_string(expr_str: &str) -> String {
-    // Parse the expression string
-    let tokens = Lexer::new(expr_str).tokenize();
-    let mut parser = Parser::new(tokens);
-    match parser.parse_expr() {
-        Ok(located) => {
-            // We have a parsed expression; try to elaborate it
-            let env = Environment::new();
-            let mut ctx = oxilean_elab::ElabContext::new(&env);
-            match oxilean_elab::elaborate_expr(&mut ctx, &located) {
-                Ok(kernel_expr) => {
-                    use oxilean_kernel::prettyprint::print_expr as kernel_print;
-                    kernel_print(&kernel_expr)
-                }
-                Err(_) => {
-                    // Fall back: show the parsed surface expression
-                    print_expr(&located.value)
-                }
-            }
-        }
-        Err(_) => {
-            // Cannot parse: return expression string as-is
-            expr_str.to_string()
-        }
+/// A warning at the start of a diagnostic's range (1-based line, 1-based UTF-16 column).
+fn warning_at(message: String, diag: &FrontendDiagnostic) -> WarningInfo {
+    WarningInfo {
+        message,
+        line: Some(diag.range.start.line + 1),
+        column: Some(diag.range.start.character + 1),
     }
 }
 
@@ -539,6 +582,51 @@ pub fn version() -> &'static str {
 mod tests {
     use super::*;
 
+    /// The WebAssembly `check` does not promise verification: admitted proofs are warnings, and
+    /// `success` stays true.
+    #[test]
+    fn test_declaration_types_print_as_lean_prints_them() {
+        // GK-m09: a definition whose type failed has the type `sorry` (Lean's `g : sorry`),
+        // never the raw labelled `sorryAx … tag`; Bool's constructors print `true` / `false`.
+        let mut ox = OxiLean::new();
+        let result = ox.check(
+            "def g : Foo.Typ := 1
+def b : Bool := Bool.true
+theorem c : Bool.true = true := rfl
+",
+        );
+        let types: Vec<(&str, &str)> = result
+            .declarations
+            .iter()
+            .map(|d| (d.name.as_str(), d.ty.as_str()))
+            .collect();
+        assert!(types.contains(&("g", "sorry")), "{types:?}");
+        assert!(types.contains(&("b", "Bool")), "{types:?}");
+        assert!(types.contains(&("c", "true = true")), "{types:?}");
+    }
+
+    #[test]
+    fn test_check_reports_admitted_proofs_as_warnings() {
+        let mut ox = OxiLean::new();
+        let src = "theorem s (p : Prop) : p := sorry\ntheorem t (p : Prop) (hp : p) : p := by\n  exact hp\n";
+        let result = ox.check(src);
+        assert!(result.success);
+        let messages: Vec<&str> = result.warnings.iter().map(|w| w.message.as_str()).collect();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert_eq!(messages[0], "declaration uses `sorry`");
+        assert!(
+            messages[1].starts_with("unverified proof: "),
+            "{messages:?}"
+        );
+        assert_eq!(result.declarations.len(), 2);
+        // A failed proof: the declaration is added (its proof admitted), its error a warning.
+        let failed = ox.check("theorem f (p q : Prop) (hp : p) : q := by\n  exact hp\n");
+        assert!(failed.success);
+        assert_eq!(failed.declarations.len(), 1);
+        assert_eq!(failed.warnings.len(), 1, "{:?}", failed.warnings);
+        assert!(failed.warnings[0].message.starts_with("tactic warning: "));
+    }
+
     #[test]
     fn test_check_empty() {
         let mut ox = OxiLean::new();
@@ -590,20 +678,41 @@ mod tests {
             .iter()
             .map(|d| d.name.as_str())
             .collect();
-        assert_eq!(
-            names,
-            vec![
-                "T",
-                "_example_1",
-                "_example_2",
-                "o",
-                "instT",
-                "inst_Inhabited"
-            ]
-        );
+        // An `example` and an anonymous `instance` have no name (R3-m1).
+        assert_eq!(names, vec!["T", "", "", "o", "instT", ""]);
+        assert!(matches!(&result.declarations[1].kind, DeclKind::Other(k) if k == "example"));
+        assert!(result
+            .declarations
+            .iter()
+            .all(|d| !d.name.contains("_example")));
         assert!(matches!(result.declarations[4].kind, DeclKind::Instance));
         // The anonymous instance reports its full type, not only `Nat`.
         assert_eq!(result.declarations[5].ty, "Inhabited Nat");
+    }
+
+    /// R3-E6: a declaration behind an attribute, a modifier or a doc comment is listed with the
+    /// kind and name of the declaration inside.
+    #[test]
+    fn test_check_wrapped_declarations_keep_kind_and_name() {
+        let mut ox = OxiLean::new();
+        let src = "@[simp] theorem w1 (p : Prop) (hp : p) : p := hp\n\n\
+                   /-- doc -/\n@[inline] def w2 (n : Nat) : Nat := n\n\n\
+                   private theorem w3 (p : Prop) (hp : p) : p := hp\n";
+        let result = ox.check(src);
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        let shown: Vec<(String, String)> = result
+            .declarations
+            .iter()
+            .map(|d| (d.kind.to_string(), d.name.clone()))
+            .collect();
+        assert_eq!(
+            shown,
+            vec![
+                ("theorem".to_string(), "w1".to_string()),
+                ("definition".to_string(), "w2".to_string()),
+                ("theorem".to_string(), "w3".to_string()),
+            ]
+        );
     }
 
     #[test]
@@ -620,6 +729,49 @@ mod tests {
         let result = ox.repl("#check Nat");
         assert!(result.success);
         assert!(result.output.contains("Nat"));
+    }
+
+    #[test]
+    fn test_repl_goes_through_the_frontend() {
+        let mut ox = OxiLean::new();
+        // A declaration that parses but does not elaborate is not accepted.
+        let bad = ox.repl("theorem bad (n : Nat) : n = no_such_thing := rfl");
+        assert!(!bad.success, "{bad:?}");
+        let why = bad.error.clone().unwrap_or_default();
+        assert!(why.contains("theorem bad: not "), "{why}");
+        assert!(!why.contains("NameNotFound"), "{why}");
+        // An accepted one is in the environment from then on.
+        let good = ox.repl("theorem good (p : Prop) (hp : p) : p := hp");
+        assert!(good.success, "{good:?}");
+        let check = ox.repl("#check good");
+        assert!(check.success, "{check:?}");
+        assert_eq!(check.output, "good : ∀ (p : Prop), p → p");
+        // A term OxiLean cannot elaborate is not shown as its own type.
+        let unknown = ox.repl("#check no_such_thing_xyz");
+        assert!(!unknown.success, "{unknown:?}");
+        assert!(unknown.output.is_empty(), "{unknown:?}");
+        assert!(
+            unknown
+                .error
+                .as_deref()
+                .unwrap_or_default()
+                .contains("no_such_thing_xyz"),
+            "{unknown:?}"
+        );
+        // `#eval` evaluates; it never echoes its input.
+        let eval = ox.repl("#eval Nat.succ Nat.zero");
+        assert!(eval.success, "{eval:?}");
+        assert_ne!(eval.output, "= Nat.succ Nat.zero");
+    }
+
+    #[test]
+    fn test_hover_info_names_a_declaration_that_was_not_elaborated() {
+        let ox = OxiLean::new();
+        let src = "theorem ok (p : Prop) (hp : p) : p := hp\ntheorem bad (n : Nat) : n = no_such_thing := rfl\n";
+        let ok = ox.hover_info(src, 0, 9).unwrap_or_default();
+        assert_eq!(ok, "ok : ∀ (p : Prop), p → p");
+        let bad = ox.hover_info(src, 1, 9).unwrap_or_default();
+        assert!(bad.starts_with("bad : not "), "{bad}");
     }
 
     #[test]

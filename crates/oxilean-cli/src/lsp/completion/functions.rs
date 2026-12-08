@@ -2,6 +2,7 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use crate::lsp::document::line_byte;
 use crate::lsp::{
     analyze_document, CompletionItem, CompletionItemKind, Document, MarkupContent, Position, Range,
 };
@@ -14,10 +15,6 @@ use super::types::{
     SmartCompletionProvider, TacticEntry, TypeExpectationSource,
 };
 
-/// Check if a byte is an identifier character.
-pub fn is_ident_char(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'\''
-}
 /// Command-level keywords.
 pub const COMMAND_KEYWORDS: &[&str] = &[
     "def",
@@ -952,8 +949,8 @@ pub fn hash_command_completions() -> Vec<CompletionItem> {
 /// Try to infer the expected type at a cursor position from surrounding context.
 pub fn infer_expected_type(doc: &Document, pos: &Position) -> Option<ExpectedTypeInfo> {
     if let Some(line) = doc.get_line(pos.line) {
-        let col = pos.character as usize;
-        let before = &line[..col.min(line.len())];
+        let col = line_byte(line, pos.character);
+        let before = &line[..col];
         if let Some(colon_pos) = before.rfind(':') {
             let after_colon = before[colon_pos + 1..].trim_start();
             if !after_colon.is_empty() && !after_colon.contains(":=") {
@@ -1006,7 +1003,7 @@ pub fn postfix_templates() -> Vec<PostfixTemplate> {
 pub fn postfix_completions(doc: &Document, pos: &Position) -> Vec<CompletionItem> {
     let mut items = Vec::new();
     if let Some(line) = doc.get_line(pos.line) {
-        let col = (pos.character as usize).min(line.len());
+        let col = line_byte(line, pos.character);
         let before = &line[..col];
         if let Some(dot_pos) = before.rfind('.') {
             let suffix = &before[dot_pos..];

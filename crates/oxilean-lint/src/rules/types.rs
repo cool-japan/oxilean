@@ -732,11 +732,13 @@ impl IdentityApplicationRule {
 /// Very long proof blocks are hard to read and maintain. Consider breaking them
 /// into smaller lemmas using `have` or extracting helper theorems.
 pub struct LongProofRule {
-    /// Maximum number of tactic lines before warning.
+    /// Maximum number of tactic steps before warning (the field keeps its historical name):
+    /// every written tactic of the proof's `by` blocks counts, nested ones included
+    /// ([`oxilean_parse::TacticBlock::tactic_count`]).
     pub max_tactic_lines: usize,
 }
 impl LongProofRule {
-    /// Create a new instance with the default threshold of 50 tactic lines.
+    /// Create a new instance with the default threshold of 50 tactic steps.
     pub fn new() -> Self {
         Self {
             max_tactic_lines: 50,
@@ -746,10 +748,12 @@ impl LongProofRule {
     pub fn with_threshold(max_tactic_lines: usize) -> Self {
         Self { max_tactic_lines }
     }
-    /// Count the total number of tactic lines in an expression tree.
+    /// Count the tactic steps in an expression tree: every written tactic of its `by` blocks,
+    /// nested ones included (`· simp` counts two, the focus and `simp`; `a <;> b` three, the
+    /// combinator and both operands), the unit Lean's info tree has a tactic node for.
     pub(super) fn count_tactic_lines(&self, expr: &SurfaceExpr) -> usize {
         match expr {
-            SurfaceExpr::ByTactic(tactics) => tactics.len(),
+            SurfaceExpr::ByTactic(block) => block.tactic_count(),
             SurfaceExpr::App(f, arg) => {
                 self.count_tactic_lines(&f.value) + self.count_tactic_lines(&arg.value)
             }
@@ -852,7 +856,12 @@ impl SorryInProofRule {
     pub(super) fn contains_sorry(expr: &SurfaceExpr) -> bool {
         match expr {
             SurfaceExpr::Var(name) => name == "sorry",
-            SurfaceExpr::ByTactic(tactics) => tactics.iter().any(|t| t.value.trim() == "sorry"),
+            // The tactic `sorry`, or `sorry` in an argument of a tactic (`exact sorry`).
+            SurfaceExpr::ByTactic(block) => {
+                block.tactics().iter().any(|w| w.node.name() == "sorry")
+                    || block.terms().iter().any(|t| Self::contains_sorry(&t.value))
+                    || block.tokens().iter().any(|t| t.value == "sorry")
+            }
             SurfaceExpr::App(f, arg) => {
                 Self::contains_sorry(&f.value) || Self::contains_sorry(&arg.value)
             }
@@ -979,10 +988,10 @@ impl DeprecatedTacticRule {
         span: &Span,
     ) {
         match &expr.value {
-            SurfaceExpr::ByTactic(tactics) => {
-                for tactic in tactics {
-                    let tactic_str = tactic.value.trim();
-                    let tactic_name = tactic_str.split_whitespace().next().unwrap_or("");
+            SurfaceExpr::ByTactic(block) => {
+                // Every written tactic of the block, nested ones included.
+                for written in block.tactics() {
+                    let tactic_name = written.node.name();
                     if let Some(advice) = self.deprecated.get(tactic_name) {
                         ctx.emit(
                             LintDiagnostic::new(

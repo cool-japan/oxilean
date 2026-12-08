@@ -49,8 +49,15 @@ pub fn cli_main() {
                 check_file(&args[2]);
             }
             "repl" => run_repl(),
-            "lsp" | "serve" => {
-                if let Err(e) = crate::lsp::server::run_server_stdio() {
+            "lsp" | "serve" | "--lsp" => {
+                let options = match crate::lsp::server::ServerOptions::from_args(&args[2..]) {
+                    Ok(o) => o,
+                    Err(e) => {
+                        eprintln!("{}", e);
+                        process::exit(2);
+                    }
+                };
+                if let Err(e) = crate::lsp::server::run_server_stdio(&options) {
                     eprintln!("LSP server error: {}", e);
                     process::exit(1);
                 }
@@ -80,15 +87,15 @@ fn run_repl() {
 }
 pub fn check_file(path: &str) {
     match fs::read_to_string(path) {
-        Ok(contents) => match crate::commands::check_source(&contents) {
-            Ok(()) => {
-                println!("✓ File checked successfully");
+        Ok(contents) => {
+            // Every diagnostic, once, as Lean's command line prints them.
+            let (report, result) = crate::commands::check_report(path, &contents);
+            print!("{report}");
+            match result {
+                Ok(()) => println!("✓ File checked successfully"),
+                Err(e) => process::exit(e.code.as_u32() as i32),
             }
-            Err(e) => {
-                eprintln!("Error: {}", e.message);
-                process::exit(e.code.as_u32() as i32);
-            }
-        },
+        }
         Err(e) => {
             eprintln!("Failed to read file {}: {}", path, e);
             process::exit(1);
@@ -108,7 +115,8 @@ fn print_help() {
     println!("  oxilean check <file>    Check a file");
     println!("  oxilean repl            Start REPL");
     println!("  oxilean lsp             Start LSP server (stdio transport)");
-    println!("  oxilean serve           Start LSP server (alias for lsp)");
+    println!("  oxilean serve           Start LSP server (alias for lsp; also --lsp)");
+    println!("    lsp options:          [--no-infoview] [--infoview-dir DIR] [--verbose]");
     println!(
         "  oxilean playground      Serve WASM playground locally [--port N] [--dir D] [--no-open]"
     );
@@ -984,7 +992,7 @@ pub fn builtin_subcommands() -> Vec<SubcommandEntry> {
         },
         SubcommandEntry {
             name: "serve",
-            aliases: &["lsp"],
+            aliases: &["lsp", "--lsp"],
             description: "Start the LSP server",
         },
         SubcommandEntry {

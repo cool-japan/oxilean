@@ -42,6 +42,8 @@
 #![allow(clippy::enum_variant_names)]
 #![allow(clippy::manual_range_contains)]
 
+#[cfg(test)]
+mod admitted_rule_tests;
 mod agda_export;
 mod bench;
 mod build;
@@ -50,6 +52,8 @@ mod completions;
 mod config;
 mod diff;
 mod docgen;
+#[cfg(test)]
+mod equiv_record;
 mod error_display;
 mod format;
 mod interactive;
@@ -61,6 +65,8 @@ mod progress;
 mod project;
 mod proof;
 mod repl;
+#[cfg(test)]
+mod test_data;
 mod watcher;
 
 #[path = "main/mod.rs"]

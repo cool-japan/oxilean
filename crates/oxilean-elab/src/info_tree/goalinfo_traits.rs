@@ -13,6 +13,9 @@ use std::fmt;
 
 impl fmt::Display for GoalInfo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(view) = &self.view {
+            return f.write_str(&view.pretty);
+        }
         if let Some(name) = &self.name {
             write!(f, "case {} ", name)?;
         }

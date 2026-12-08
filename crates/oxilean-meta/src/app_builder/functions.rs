@@ -818,11 +818,12 @@ pub fn mk_bool_true() -> Expr {
 pub fn mk_bool_false() -> Expr {
     Expr::Const(Name::str("Bool.false"), vec![])
 }
-/// Build `@Bool.rec motive ht hf b` (Bool elimination).
+/// Build `@Bool.rec motive hf ht b` (Bool elimination; Lean's minor premises are in
+/// constructor order, `false` first).
 #[allow(dead_code)]
 pub fn mk_bool_rec(motive: Expr, ht: Expr, hf: Expr, b: Expr) -> Expr {
     let f = Expr::Const(Name::str("Bool.rec"), vec![Level::zero()]);
-    mk_apps(f, &[motive, ht, hf, b])
+    mk_apps(f, &[motive, hf, ht, b])
 }
 /// Build `@Nat.add a b`.
 #[allow(dead_code)]

@@ -26,6 +26,13 @@ impl<'env> ElabContext<'env> {
             depth: 0,
             pending_goals: Vec::new(),
             expected_type_stack: Vec::new(),
+            info: None,
+            failed_proofs: std::collections::HashSet::new(),
+            unchecked_metas: std::collections::HashSet::new(),
+            match_motives: std::collections::HashSet::new(),
+            meta_origins: std::collections::HashMap::new(),
+            tactic_errors: 0,
+            tactic_unsupported: 0,
         }
     }
     /// Create with custom options.
@@ -41,6 +48,13 @@ impl<'env> ElabContext<'env> {
             depth: 0,
             pending_goals: Vec::new(),
             expected_type_stack: Vec::new(),
+            info: None,
+            failed_proofs: std::collections::HashSet::new(),
+            unchecked_metas: std::collections::HashSet::new(),
+            match_motives: std::collections::HashSet::new(),
+            meta_origins: std::collections::HashMap::new(),
+            tactic_errors: 0,
+            tactic_unsupported: 0,
         }
     }
     /// Zonk an expression: replace all FVar-encoded solved metavariables with

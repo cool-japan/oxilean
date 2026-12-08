@@ -1082,6 +1082,17 @@ impl DependencyAnalyzer {
                 .cloned()
                 .unwrap_or_else(|| "universe".to_string()),
             D::Attribute { decl, .. } => self.get_decl_name(&decl.value)?,
+            D::AttributeCommand { names, .. } => names
+                .first()
+                .map(|n| format!("attribute_{}", n.value))
+                .unwrap_or_else(|| "attribute".to_string()),
+            D::Include { omit, .. } => {
+                if *omit {
+                    "omit".to_string()
+                } else {
+                    "include".to_string()
+                }
+            }
             D::HashCmd { cmd, .. } => format!("#{}", cmd),
         };
         Ok(name)

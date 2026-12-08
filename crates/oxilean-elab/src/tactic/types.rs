@@ -5,8 +5,8 @@
 use oxilean_kernel::{BinderInfo, Expr, Literal, Name};
 use std::collections::HashMap;
 
+use super::eval_entry::eval_tactic;
 use super::functions::*;
-use super::functions_2::eval_tactic;
 
 /// A tactic that transforms proof goals.
 #[derive(Debug, Clone)]
@@ -149,18 +149,21 @@ pub struct Goal {
     pub target: Expr,
     /// Optional goal tag/label
     pub tag: Option<String>,
+    /// Which free variable each hypothesis name stands for in the target and in the hypothesis
+    /// types (`intro h` instantiates the bound variable with a fresh `Expr::FVar`). Entries are
+    /// only appended; a name resolves to its latest entry, so a shadowing hypothesis wins. The
+    /// goal printer reads free variables back as these names.
+    pub fvars: Vec<(Name, oxilean_kernel::FVarId)>,
+    /// Stable identity of the goal, given by the traced evaluator
+    /// ([`super::trace::GoalKey`]: declaration, step path, run, index); `None` outside a trace.
+    pub key: Option<super::trace::GoalKey>,
+    /// The goal this one came from (the focused goal of the step that created it).
+    pub parent: Option<super::trace::GoalKey>,
 }
 impl Goal {
     /// Create a new goal.
     pub fn new(name: Name, target: Expr) -> Self {
-        Self {
-            name,
-            mvar_id: fresh_mvar_id(),
-            hypotheses: Vec::new(),
-            local_ctx: Vec::new(),
-            target,
-            tag: None,
-        }
+        Self::with_mvar_id(name, fresh_mvar_id(), target)
     }
     /// Create a new goal with a specific mvar_id.
     #[allow(dead_code)]
@@ -172,7 +175,32 @@ impl Goal {
             local_ctx: Vec::new(),
             target,
             tag: None,
+            fvars: Vec::new(),
+            key: None,
+            parent: None,
         }
+    }
+    /// Add a hypothesis that stands for the free variable `fvar` (its occurrences in the target
+    /// and in later hypothesis types print as `name`).
+    pub fn add_local(&mut self, name: Name, fvar: oxilean_kernel::FVarId, ty: Expr) {
+        self.add_hypothesis(name.clone(), ty);
+        self.fvars.push((name, fvar));
+    }
+    /// The free variable the hypothesis `name` stands for (the latest entry of that name).
+    pub fn fvar_of(&self, name: &Name) -> Option<oxilean_kernel::FVarId> {
+        self.fvars
+            .iter()
+            .rev()
+            .find(|(n, _)| n == name)
+            .map(|(_, f)| *f)
+    }
+    /// The name a free variable prints as in this goal.
+    pub fn name_of_fvar(&self, fvar: oxilean_kernel::FVarId) -> Option<&Name> {
+        self.fvars
+            .iter()
+            .rev()
+            .find(|(_, f)| *f == fvar)
+            .map(|(n, _)| n)
     }
     /// Add a hypothesis.
     pub fn add_hypothesis(&mut self, name: Name, ty: Expr) {

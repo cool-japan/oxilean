@@ -1,0 +1,9 @@
+{"rec":"file","format":1,"file":"r3f_mutual_deriving.lean","lean":"4.37.0-rc1","bytes":418,"lines":20}
+{"rec":"cmd","cmd":0,"kind":"Lean.Parser.Command.mutual","range":{"byte":[0,214],"start":{"line":0,"character":0},"end":{"line":6,"character":3}}}
+{"rec":"decl","cmd":1,"kind":"theorem","name":"even_zero","elab_names":["even_zero"],"range":{"byte":[216,262],"start":{"line":8,"character":0},"end":{"line":8,"character":46}},"selection":{"byte":[224,233],"start":{"line":8,"character":8},"end":{"line":8,"character":17}}}
+{"rec":"decl","cmd":2,"kind":"structure","name":"Pt","elab_names":["Pt"],"range":{"byte":[264,302],"start":{"line":10,"character":0},"end":{"line":12,"character":9}},"selection":{"byte":[274,276],"start":{"line":10,"character":10},"end":{"line":10,"character":12}}}
+{"rec":"cmd","cmd":3,"kind":"Lean.Parser.Command.deriving","range":{"byte":[304,333],"start":{"line":14,"character":0},"end":{"line":14,"character":29}}}
+{"rec":"decl","cmd":4,"kind":"theorem","name":"pt_eq","elab_names":["pt_eq"],"range":{"byte":[335,372],"start":{"line":16,"character":0},"end":{"line":16,"character":37}},"selection":{"byte":[343,348],"start":{"line":16,"character":8},"end":{"line":16,"character":13}}}
+{"rec":"decl","cmd":5,"kind":"theorem","name":"after","elab_names":["after"],"range":{"byte":[374,417],"start":{"line":18,"character":0},"end":{"line":18,"character":43}},"selection":{"byte":[382,387],"start":{"line":18,"character":8},"end":{"line":18,"character":13}}}
+{"rec":"cmd","cmd":6,"kind":"Lean.Parser.Command.eoi","range":{"byte":[418,418],"start":{"line":19,"character":0},"end":{"line":19,"character":0}}}
+{"rec":"summary","commands":7,"decls":4,"steps":0,"canonical_steps":0,"shown_steps":0,"tactics":0,"tactics_ran":0,"tactics_not_run":0,"errors":0,"warnings":0,"infos":0,"holes":0,"multi_result_positions":0,"ambiguous_matches":0,"unmatched_results":0,"trees":7}

@@ -81,11 +81,13 @@
 - [x] Dot projection (`e.field`)
 - [x] Named arguments
 
-### Tactic Parser (`tactic_parser.rs` — 2657 lines)
-- [x] 40+ tactic variants fully parseable
-- [x] Tactic combinators: `;` sequence, `<|>` alternative, `<;>` all-goals
-- [x] Structured tactics: `intro`, `apply`, `exact`, `rewrite`/`rw`, `simp`, `cases`, `induction`, `have`, `let`, `suffices`, `conv`, `calc`
-- [x] `by` block parsing
+### Tactic blocks (`tactic_parser/` and `parser_impl/types/tactic_block.rs`, `tactic_call.rs`)
+- [x] `by` blocks keep one element per tactic (`TacticBlock` / `TacticSeq` / `TacticNode`): source text, character span, UTF-8 byte range, nesting
+- [x] Lean's layout rules: `tacticSeqIndentGt` (`checkColGt`), `sepByIndent` (`;`, or a line break before a tactic in the block's column), `withoutPosition` inside brackets, application arguments past the block's column
+- [x] Combinators: `;`, line layout, `<;>`, `·` / `.`, `case` / `case'`, `next`, `first`, `try`, `repeat`, `all_goals`, `any_goals`, `(tacs)`, `{ tacs }`; alternatives of `cases` / `induction` / `match`; `by` nested in terms and arguments; term-level `show T by` / `suffices h : T by`
+- [x] Checked against real Lean's tactic records of the step fixtures (`crates/oxilean-elab/tests/fixtures/steps`)
+- [x] `TacticParser`: the same parser over a token slice, with the semantic view `TacticExpr` (`intro`, `apply`, `exact`, `rw`, `simp`, `cases`, `induction`, `have`, `let`, `suffices`, `conv`, `calc`, `case`, `next`, …; `Located` positions)
+- Lean 4 has no tactic-level `<|>`: it is not read as a combinator
 
 ### Command Parser (`command_parser.rs` — 2608 lines)
 - [x] Full command parsing (20+ command types)

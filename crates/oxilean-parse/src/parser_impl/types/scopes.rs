@@ -48,6 +48,33 @@ pub(super) struct Frame {
     header: String,
 }
 
+/// A scope command read by [`Parser::parse_command`] (see [`Parser::set_flat_scopes`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScopeEvent {
+    /// `namespace a.b` (`namespace: true`) or `section [a.b]`: one scope per component of the
+    /// name, outermost first (an anonymous section: one scope named `""`).
+    Open {
+        /// Opened by `namespace` (else `section`).
+        namespace: bool,
+        /// The components of the name.
+        headers: Vec<String>,
+    },
+    /// `end [a.b]`: closes as many scopes as the name has components (one without a name).
+    Close {
+        /// The number of scopes closed.
+        count: usize,
+    },
+}
+
+/// One command of the file, as [`Parser::parse_command`] reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ParsedCommand {
+    /// A declaration or any other command.
+    Decl(Box<Located<Decl>>),
+    /// A scope command, with its span.
+    Scope(ScopeEvent, Span),
+}
+
 /// The declarations of one scope of a block being parsed.
 struct Segment {
     id: u64,
@@ -98,11 +125,64 @@ impl Parser {
         out
     }
 
+    /// Read `namespace`, `section` and `end` as separate commands, as Lean does
+    /// (`Lean/Parser/Command.lean`: `«namespace»`, `«section»`, `«end»` are commands of their
+    /// own, and `end` may be left out at the end of the file): [`Parser::parse_command`] returns
+    /// each as a [`ScopeEvent`]. A command inside a scope that does not parse is then one error
+    /// among the commands of the scope; the commands before and after it keep their scope. Off
+    /// by default: [`Parser::parse_decl`] returns a block as one node holding its commands, and
+    /// the block fails with the first error inside it.
+    pub fn set_flat_scopes(&mut self, on: bool) {
+        self.flat_scopes = on;
+    }
+
+    /// The next command of the file: [`Parser::parse_decl`], with the scope commands returned
+    /// as [`ParsedCommand::Scope`] when [`Parser::set_flat_scopes`] is on. On an error the
+    /// parser stands as after [`Parser::parse_decl`].
+    pub fn parse_command(&mut self) -> Result<ParsedCommand, ParseError> {
+        self.scope_event = None;
+        let result = self.parse_decl();
+        let event = self.scope_event.take();
+        let decl = result?;
+        Ok(match event {
+            Some(event) => ParsedCommand::Scope(event, decl.span),
+            None => ParsedCommand::Decl(Box::new(decl)),
+        })
+    }
+
+    /// The scope a `namespace` / `section` command opens, read as a command of its own (flat
+    /// scopes): the frames are opened, the event is recorded for [`Parser::parse_command`], and
+    /// the command's node holds no commands.
+    fn open_flat_scope(
+        &mut self,
+        kind: FrameKind,
+        name: &str,
+        start: Span,
+    ) -> Result<Located<Decl>, ParseError> {
+        let headers = self
+            .open_frames(kind, name)
+            .into_iter()
+            .map(|(_, header)| header)
+            .collect();
+        self.scope_event = Some(ScopeEvent::Open {
+            namespace: kind == FrameKind::Namespace,
+            headers,
+        });
+        let span = start.merge(&self.last_token_span());
+        Ok(Located::new(
+            block_decl(kind, name.to_string(), Vec::new()),
+            span,
+        ))
+    }
+
     /// `namespace a.b … end a.b` (also closed as `end b` … `end a`).
     pub(super) fn parse_namespace_block(&mut self) -> Result<Located<Decl>, ParseError> {
         let start = self.current().span.clone();
         self.expect(TokenKind::Namespace)?;
         let name = self.parse_dotted_name()?;
+        if self.flat_scopes {
+            return self.open_flat_scope(FrameKind::Namespace, &name, start);
+        }
         self.parse_scope_block(FrameKind::Namespace, &name, start)
     }
 
@@ -118,6 +198,9 @@ impl Parser {
             }
             _ => String::new(),
         };
+        if self.flat_scopes {
+            return self.open_flat_scope(FrameKind::Section, &name, start);
+        }
         self.parse_scope_block(FrameKind::Section, &name, start)
     }
 
@@ -257,6 +340,24 @@ impl Parser {
     /// parsed: it closes scopes whose block failed earlier, then the next
     /// declaration is read.
     pub(super) fn parse_orphan_end(&mut self) -> Result<Located<Decl>, ParseError> {
+        if self.flat_scopes {
+            // `end` is a command of its own; with no scope open it is Lean's "invalid 'end',
+            // insufficient scopes" (`close_at_end`).
+            let start = self.current().span.clone();
+            let before = self.frames.len();
+            self.close_at_end()?;
+            self.scope_event = Some(ScopeEvent::Close {
+                count: before - self.frames.len(),
+            });
+            let span = start.merge(&self.last_token_span());
+            return Ok(Located::new(
+                Decl::SectionDecl {
+                    name: String::new(),
+                    decls: Vec::new(),
+                },
+                span,
+            ));
+        }
         if self.frames.is_empty() {
             return Err(ParseError::unexpected(
                 vec!["declaration".to_string()],
@@ -349,7 +450,8 @@ impl Parser {
                 self.change_env(SyntaxEnv::pop_scope);
                 return Err(e);
             }
-            let inner = self.parse_decl();
+            // Lean's trailing `in` parses the command with the saved position of `open`.
+            let inner = self.parse_inner_command();
             self.change_env(SyntaxEnv::pop_scope);
             let inner = inner?;
             let span = start.merge(&inner.span);
@@ -445,6 +547,8 @@ impl Parser {
             | Decl::NotationDecl { .. }
             | Decl::Universe { .. }
             | Decl::ClassAbbrev { .. }
+            | Decl::AttributeCommand { .. }
+            | Decl::Include { .. }
             | Decl::Alias { .. } => Vec::new(),
         };
         for name in names {

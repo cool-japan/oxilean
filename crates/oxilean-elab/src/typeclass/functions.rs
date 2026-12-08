@@ -330,7 +330,20 @@ pub fn derive_instances(
         {
             let impl_expr = match &rule.builder {
                 DeriveBuilder::Combinator(c) => Expr::Const(c.clone(), vec![]),
-                DeriveBuilder::Sorry => Expr::Const(Name::str("sorry"), vec![]),
+                // No combinator builds it: a placeholder of the instance's type
+                // (`Class ty`) that says so.
+                DeriveBuilder::Sorry => crate::admit::placeholder(
+                    &Expr::App(
+                        oxilean_kernel::Node::new(Expr::Const(
+                            rule.conclusion_class.clone(),
+                            vec![],
+                        )),
+                        oxilean_kernel::Node::new(ty.clone()),
+                    ),
+                    None,
+                    None,
+                    crate::admit::Placeholder::DerivedInstance,
+                ),
             };
             let inst = Instance::new(rule.conclusion_class.clone(), ty.clone(), impl_expr)
                 .with_name(rule.name.clone());

@@ -2,6 +2,7 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use crate::lsp::document::{line_byte, name_start};
 use crate::lsp::{
     analyze_document, CompletionItem, CompletionItemKind, Document, MarkupContent, Position, Range,
 };
@@ -360,12 +361,8 @@ impl<'a> CompletionEngine<'a> {
     /// Extract the prefix (partial identifier) before the cursor.
     pub(crate) fn extract_prefix(&self, doc: &Document, pos: &Position) -> String {
         if let Some(line) = doc.get_line(pos.line) {
-            let col = (pos.character as usize).min(line.len());
-            let bytes = line.as_bytes();
-            let mut start = col;
-            while start > 0 && is_ident_char(bytes[start - 1]) {
-                start -= 1;
-            }
+            let col = line_byte(line, pos.character);
+            let start = name_start(line, col);
             line[start..col].to_string()
         } else {
             String::new()
@@ -374,7 +371,7 @@ impl<'a> CompletionEngine<'a> {
     /// Determine the completion context at the given position.
     pub fn determine_context(&self, doc: &Document, pos: &Position) -> CompletionContext {
         if let Some(line) = doc.get_line(pos.line) {
-            let col = (pos.character as usize).min(line.len());
+            let col = line_byte(line, pos.character);
             let before = &line[..col];
             if before.ends_with('.') {
                 return CompletionContext::TriggerCharacter('.');
@@ -552,14 +549,10 @@ impl<'a> CompletionEngine<'a> {
     pub fn field_completions(&self, doc: &Document, pos: &Position) -> Vec<CompletionItem> {
         let mut items = Vec::new();
         if let Some(line) = doc.get_line(pos.line) {
-            let col = (pos.character as usize).min(line.len());
+            let col = line_byte(line, pos.character);
             if col > 0 && line.as_bytes().get(col.wrapping_sub(1)) == Some(&b'.') {
-                let bytes = line.as_bytes();
                 let end = col - 1;
-                let mut start = end;
-                while start > 0 && is_ident_char(bytes[start - 1]) {
-                    start -= 1;
-                }
+                let start = name_start(line, end);
                 if start < end {
                     let ident_before_dot = &line[start..end];
                     let found = self.field_completions_for_type(ident_before_dot);

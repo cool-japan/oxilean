@@ -49,8 +49,6 @@ const GAP_INTERP: &str = "OxiLean reads an interpolated string (`s!\"…\"`, `f!
 /// the others are the escapes and interpolated strings described with their
 /// reasons.
 const DELIBERATE: &[(&str, &str, &str)] = &[
-    ("letter-like", "\u{3a3}", GAP),
-    ("letter-like", "x\u{3a3}", GAP),
     ("dotted", "f.{u}", GAP_D8),
     ("dotted", "Nat.succ.{u}", GAP_D8),
     ("numbers", "2...5", GAP),
@@ -71,8 +69,6 @@ const DELIBERATE: &[(&str, &str, &str)] = &[
     ("symbols", "\u{21d1}f", GAP),
     // The W6a review groups (`rv-…`): inputs where the gatekeeper found the
     // tokenizers to differ, all tokens or forms OxiLean does not have yet.
-    ("rv-lx-ident", "Σx", GAP),
-    ("rv-lx-ident", "Σ", GAP),
     ("rv-lx-ident", "x...", GAP),
     ("rv-lx-ident", "x.{u}", GAP_D8),
     ("rv-lx-ident", "x·", GAP_D8),
@@ -95,13 +91,10 @@ const DELIBERATE: &[(&str, &str, &str)] = &[
     ("rv-lx-symbols", "(·+1)", GAP_D8),
     ("rv-lx-symbols", "·", GAP_D8),
     ("rv-lx-symbols", "a·b", GAP_D8),
-    ("rv-lx-symbols", "x▸y", GAP),
     ("rv-lx-symbols", "a<|b", GAP_D8),
     ("rv-lx-symbols", "a|>b", GAP),
     ("rv-lx-symbols", "a|>.b", GAP_D8),
     ("rv-lx-symbols", "a//b", GAP),
-    ("rv-lx-symbols", "a▸▸b", GAP),
-    ("rv-lx-symbols", "a↦b", GAP_D8),
     ("rv-lx-symbols", "@[a]", GAP_CMD),
     ("rv-lx-symbols", "$a", GAP_D8),
     ("rv-lx-symbols", "&a", GAP),
@@ -112,18 +105,14 @@ const DELIBERATE: &[(&str, &str, &str)] = &[
     ("rv-lx-symbols", "⋯", GAP_D8),
     ("rv-lx-symbols", "↑", GAP),
     ("rv-lx-symbols", "↓", GAP),
-    ("rv-lx-symbols", "↦", GAP_D8),
     ("rv-lx-symbols", "⇑", GAP),
     ("rv-lx-symbols", "‹", GAP_D8),
     ("rv-lx-symbols", "›", GAP_D8),
     ("rv-lx-symbols", "⌜", GAP),
     ("rv-lx-symbols", "⌝", GAP),
-    ("rv-lx-symbols", "▸", GAP),
     ("rv-lx-symbols-ws", "/-! mod -/ a", GAP_CMD),
     ("rv-lx-symbols-ws", "a& &b", GAP),
     ("rv-lx-symbols-ws", "( · + 1 )", GAP_D8),
-    ("rv-lx-symbols-ws", "x ▸ y", GAP),
-    ("rv-lx-symbols-ws", "fun x ↦ x", GAP_D8),
     ("rv-lx-symbols-ws", "a/-!x-/b", GAP_CMD),
 ];
 
@@ -304,7 +293,9 @@ fn oxi_lexemes(input: &str, env: &SyntaxEnv) -> (Vec<(Lexeme, bool)>, Option<usi
             break;
         };
         if lexeme.is_error() {
-            return (out, Some(lexeme.start));
+            // The oracle records where the failing token starts (`tokenFn`'s position); a
+            // literal error lexeme stands where Lean reports the error inside it.
+            return (out, Some(pos));
         }
         let is_dot = lexeme.kind == LexemeKind::Token && lexeme.text(&chars) == ".";
         after_dot = is_dot.then_some(ws_before);

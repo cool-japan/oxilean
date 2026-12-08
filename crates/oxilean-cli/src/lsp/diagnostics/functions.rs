@@ -2,6 +2,7 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use crate::lsp::document::line_byte;
 use crate::lsp::{
     analyze_document, Diagnostic, DiagnosticSeverity, Document, Position, Range, TextEdit,
 };
@@ -56,8 +57,8 @@ pub fn compute_quick_fixes(
 fn suggest_rename_fix(diagnostic: &Diagnostic, doc: &Document) -> Option<QuickFix> {
     let range = &diagnostic.range;
     let line = doc.get_line(range.start.line)?;
-    let start = range.start.character as usize;
-    let end = (range.end.character as usize).min(line.len());
+    let start = line_byte(line, range.start.character);
+    let end = line_byte(line, range.end.character);
     if start >= end || start >= line.len() {
         return None;
     }
@@ -106,8 +107,8 @@ pub fn suggest_typo_fix(
     let range = &diagnostic.range;
     let name = match doc.get_line(range.start.line) {
         Some(line) => {
-            let start = range.start.character as usize;
-            let end = (range.end.character as usize).min(line.len());
+            let start = line_byte(line, range.start.character);
+            let end = line_byte(line, range.end.character);
             if start < end && start < line.len() {
                 &line[start..end]
             } else {
@@ -133,8 +134,8 @@ pub fn suggest_typo_fix(
 fn suggest_underscore_prefix(diagnostic: &Diagnostic, doc: &Document) -> Option<QuickFix> {
     let range = &diagnostic.range;
     let line = doc.get_line(range.start.line)?;
-    let start = range.start.character as usize;
-    let end = (range.end.character as usize).min(line.len());
+    let start = line_byte(line, range.start.character);
+    let end = line_byte(line, range.end.character);
     if start >= end || start >= line.len() {
         return None;
     }
@@ -199,8 +200,8 @@ pub fn format_diagnostic_range(diag: &RichDiagnostic, source: &str) -> String {
             range.start.character + 1
         ));
         result.push_str(&format!("   | {}\n", line));
-        let start = range.start.character as usize;
-        let end = (range.end.character as usize).min(line.len());
+        let start = line_byte(line, range.start.character);
+        let end = line_byte(line, range.end.character);
         let arrow_len = if end > start { end - start } else { 1 };
         result.push_str(&format!(
             "   | {}{}",
@@ -240,8 +241,8 @@ pub fn related_information(
         DiagnosticCode::UnresolvedName => {
             let range = &diag.diagnostic.range;
             if let Some(line) = doc.get_line(range.start.line) {
-                let start = range.start.character as usize;
-                let end = (range.end.character as usize).min(line.len());
+                let start = line_byte(line, range.start.character);
+                let end = line_byte(line, range.end.character);
                 if start < end && start < line.len() {
                     let name = &line[start..end];
                     for env_name in env.constant_names() {

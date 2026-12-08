@@ -2,11 +2,13 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
+use crate::lsp::document::{span_start, span_utf16_len};
 use crate::lsp::{
     analyze_document, Document, DocumentStore, Hover, Location, MarkupContent, Position, Range,
     SymbolKind,
 };
 use oxilean_kernel::{Environment, Name};
+use oxilean_parse::PositionMap;
 use oxilean_parse::{Lexer, TokenKind};
 
 use super::functions::*;
@@ -106,16 +108,6 @@ impl<'a> HoverRequestHandler<'a> {
             env,
             cache: HoverCache::new(256),
         }
-    }
-    /// Handle a hover request, returning a Hover LSP value.
-    pub fn handle(&mut self, doc: &Document, pos: &Position) -> Option<Hover> {
-        if let Some(cached) = self.cache.get(&doc.uri, pos.line, pos.character) {
-            return cached.as_ref().map(|r| self.hover.to_lsp_hover(r));
-        }
-        let result = self.hover.hover_at_position(doc, pos);
-        let lsp_hover = result.as_ref().map(|r| self.hover.to_lsp_hover(r));
-        self.cache.insert(&doc.uri, pos.line, pos.character, result);
-        lsp_hover
     }
     /// Invalidate cache for a document when it changes.
     pub fn on_document_change(&mut self, uri: &str) {
@@ -569,41 +561,6 @@ impl<'a> HoverProvider<'a> {
     pub fn new(env: &'a Environment) -> Self {
         Self { env }
     }
-    /// Get hover information at a position in a document.
-    pub fn hover_at_position(&self, doc: &Document, pos: &Position) -> Option<HoverResult> {
-        let (word, range) = doc.word_at_position(pos)?;
-        if let Some(info) = self.hover_keyword(&word) {
-            return Some(HoverResult {
-                content: info,
-                range,
-            });
-        }
-        if let Some(info) = self.hover_declaration(&word) {
-            return Some(HoverResult {
-                content: info,
-                range,
-            });
-        }
-        if let Some(info) = self.hover_literal(&word) {
-            return Some(HoverResult {
-                content: info,
-                range,
-            });
-        }
-        if let Some(info) = self.hover_tactic(&word) {
-            return Some(HoverResult {
-                content: info,
-                range,
-            });
-        }
-        if let Some(info) = self.hover_local_definition(doc, &word) {
-            return Some(HoverResult {
-                content: info,
-                range,
-            });
-        }
-        None
-    }
     /// Convert a hover result to an LSP Hover value.
     pub fn to_lsp_hover(&self, result: &HoverResult) -> Hover {
         Hover::new(
@@ -713,140 +670,6 @@ pub struct OutlineSymbol {
     pub ty: Option<String>,
     /// Child symbols (e.g., constructors of an inductive).
     pub children: Vec<OutlineSymbol>,
-}
-/// Provides go-to-definition functionality.
-pub struct DefinitionProvider<'a> {
-    /// Reference to the kernel environment.
-    env: &'a Environment,
-}
-impl<'a> DefinitionProvider<'a> {
-    /// Create a new definition provider.
-    pub fn new(env: &'a Environment) -> Self {
-        Self { env }
-    }
-    /// Find the definition location for a symbol at the given position.
-    pub fn goto_definition(&self, doc: &Document, pos: &Position) -> Option<Location> {
-        let (word, _) = doc.word_at_position(pos)?;
-        if let Some(loc) = self.find_definition_in_source(doc, &word) {
-            return Some(loc);
-        }
-        if let Some(loc) = self.find_definition_in_env(&word, &doc.uri) {
-            return Some(loc);
-        }
-        None
-    }
-    /// Find a definition in the kernel environment.
-    pub fn find_definition_in_env(&self, word: &str, uri: &str) -> Option<Location> {
-        let name = Name::str(word);
-        if self.env.find(&name).is_some() {
-            Some(Location::new(
-                uri,
-                Range::single_line(0, 0, word.len() as u32),
-            ))
-        } else {
-            None
-        }
-    }
-    /// Find a definition in the current source document.
-    pub fn find_definition_in_source(&self, doc: &Document, word: &str) -> Option<Location> {
-        let analysis = analyze_document(&doc.uri, &doc.content, self.env);
-        for def in &analysis.definitions {
-            if def.name == word {
-                return Some(Location::new(&doc.uri, def.range.clone()));
-            }
-        }
-        None
-    }
-    /// Find a definition in imported modules (searches open document store).
-    pub fn find_definition_in_imports(
-        &self,
-        store: &DocumentStore,
-        word: &str,
-        _current_uri: &str,
-    ) -> Option<Location> {
-        for uri in store.uris() {
-            if let Some(doc) = store.get_document(uri) {
-                let analysis = analyze_document(uri, &doc.content, self.env);
-                for def in &analysis.definitions {
-                    if def.name == word {
-                        return Some(Location::new(uri.as_str(), def.range.clone()));
-                    }
-                }
-            }
-        }
-        None
-    }
-}
-/// Provides find-references functionality.
-pub struct ReferenceProvider<'a> {
-    /// Reference to the kernel environment.
-    env: &'a Environment,
-}
-impl<'a> ReferenceProvider<'a> {
-    /// Create a new reference provider.
-    pub fn new(env: &'a Environment) -> Self {
-        Self { env }
-    }
-    /// Find all references to the symbol at the given position.
-    pub fn find_references(
-        &self,
-        doc: &Document,
-        pos: &Position,
-        context: &ReferenceContext,
-    ) -> Vec<Location> {
-        let (word, _) = match doc.word_at_position(pos) {
-            Some(w) => w,
-            None => return Vec::new(),
-        };
-        let mut locations = self.find_references_in_document(doc, &word);
-        if !context.include_declaration {
-            let analysis = analyze_document(&doc.uri, &doc.content, self.env);
-            for def in &analysis.definitions {
-                if def.name == word {
-                    locations.retain(|loc| loc.range != def.range);
-                }
-            }
-        }
-        locations
-    }
-    /// Find all references to a name in a single document.
-    pub fn find_references_in_document(&self, doc: &Document, name: &str) -> Vec<Location> {
-        let mut locations = Vec::new();
-        let mut lexer = Lexer::new(&doc.content);
-        let tokens = lexer.tokenize();
-        for token in &tokens {
-            if let TokenKind::Ident(ident) = &token.kind {
-                if ident == name {
-                    let line = if token.span.line > 0 {
-                        token.span.line as u32 - 1
-                    } else {
-                        0
-                    };
-                    let col = if token.span.column > 0 {
-                        token.span.column as u32 - 1
-                    } else {
-                        0
-                    };
-                    let end_col = col + (token.span.end - token.span.start) as u32;
-                    locations.push(Location::new(
-                        &doc.uri,
-                        Range::single_line(line, col, end_col),
-                    ));
-                }
-            }
-        }
-        locations
-    }
-    /// Find all references across all open documents in the workspace.
-    pub fn find_references_in_workspace(&self, store: &DocumentStore, name: &str) -> Vec<Location> {
-        let mut all_locations = Vec::new();
-        for uri in store.uris() {
-            if let Some(doc) = store.get_document(uri) {
-                all_locations.extend(self.find_references_in_document(doc, name));
-            }
-        }
-        all_locations
-    }
 }
 /// Result of a hover request.
 #[derive(Clone, Debug)]

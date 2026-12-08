@@ -361,26 +361,55 @@ impl DeclFilter {
         true
     }
 }
-/// Errors that can occur during declaration elaboration.
+/// Errors that can occur during declaration elaboration: charged to the user with a
+/// certificate, a limit of OxiLean, or the term elaborator's error kept as it is (see
+/// [`crate::verdict`]). There is no free-text variant.
 #[derive(Clone, Debug)]
 pub enum DeclElabError {
-    /// General elaboration error
-    ElabError(String),
-    /// Type mismatch between expected and actual
-    TypeMismatch {
-        /// Expected type description
-        expected: String,
-        /// Actual type description
-        got: String,
-    },
-    /// Duplicate name in scope
-    DuplicateName(String),
-    /// Invalid recursion pattern
-    InvalidRecursion(String),
-    /// Missing type annotation where required
-    MissingType(String),
-    /// Unsupported declaration kind
-    UnsupportedDecl(String),
+    /// Lean reports this error too (the certificate says why that is certain).
+    User(crate::verdict::UserError),
+    /// OxiLean could not elaborate or check the declaration: the sentence names what.
+    Limit(crate::verdict::Limit),
+    /// An error of the term elaborator, kept as it is (its text is its `Display`, never its
+    /// `Debug` form).
+    Elab(crate::elaborate::ElabError),
+}
+impl DeclElabError {
+    /// A declaration form the legacy elaborator has no machinery for, named by `what`.
+    pub fn not_elaborated(what: impl Into<String>) -> Self {
+        DeclElabError::Limit(crate::verdict::Limit::new(
+            crate::verdict::LimitKind::NotElaborated,
+            what,
+        ))
+    }
+    /// Whether the error is a limit of OxiLean (the declaration is `unsupported`), not an error
+    /// in the input: everything without a certificate.
+    pub fn is_unsupported(&self) -> bool {
+        self.blame().is_limit()
+    }
+    /// Who the error is charged to.
+    pub fn blame(&self) -> crate::verdict::Blame {
+        match self {
+            DeclElabError::User(u) => crate::verdict::Blame::User(u.cert.clone()),
+            DeclElabError::Limit(l) => crate::verdict::Blame::Limit(l.clone()),
+            DeclElabError::Elab(e) => e.blame(),
+        }
+    }
+    /// The term elaborator's error, when this is one.
+    pub fn elab_error(&self) -> Option<&crate::elaborate::ElabError> {
+        match self {
+            DeclElabError::Elab(e) => Some(e),
+            _ => None,
+        }
+    }
+    /// The certificate kind, when the error is charged to the user.
+    pub fn cert_kind(&self) -> Option<crate::verdict::CertKind> {
+        match self {
+            DeclElabError::User(u) => Some(u.cert.kind()),
+            DeclElabError::Limit(_) => None,
+            DeclElabError::Elab(e) => e.cert_kind(),
+        }
+    }
 }
 /// Manages namespace prefixes for declarations.
 ///

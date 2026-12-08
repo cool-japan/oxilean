@@ -476,6 +476,13 @@ impl PrettyPrinter {
                 DoAction::BindTyped(..) | DoAction::BindPattern(..) | DoAction::LetPattern(..) => {
                     self.print_do_binding(action, last)?;
                 }
+                DoAction::Unread(what) => {
+                    write!(
+                        self.buffer,
+                        "{}",
+                        crate::ast_impl::unread_do_comment(&what.value)
+                    )?;
+                }
             }
             if !last {
                 write!(self.buffer, ";")?;
@@ -601,16 +608,19 @@ impl PrettyPrinter {
                 write!(self.buffer, "; ")?;
                 self.print_expr(&body.value)
             }
+            // The right-hand side is `from e`, or a `by` block that prints its own `by`.
             SurfaceExpr::Suffices(name, ty, body) => {
                 write!(self.buffer, "suffices {} : ", name)?;
                 self.print_expr(&ty.value)?;
-                write!(self.buffer, " from ")?;
+                let sep = show_rhs_separator(&body.value);
+                write!(self.buffer, "{sep}")?;
                 self.print_expr(&body.value)
             }
             SurfaceExpr::Show(ty, proof) => {
                 write!(self.buffer, "show ")?;
                 self.print_expr(&ty.value)?;
-                write!(self.buffer, " from ")?;
+                let sep = show_rhs_separator(&proof.value);
+                write!(self.buffer, "{sep}")?;
                 self.print_expr(&proof.value)
             }
             SurfaceExpr::NamedArg(func, name, arg) => {
@@ -664,15 +674,14 @@ impl PrettyPrinter {
                 }
                 Ok(())
             }
-            SurfaceExpr::ByTactic(tactics) => {
-                write!(self.buffer, "by")?;
-                for (i, t) in tactics.iter().enumerate() {
-                    if i > 0 {
-                        write!(self.buffer, ";")?;
-                    }
-                    write!(self.buffer, " {}", t.value)?;
-                }
-                Ok(())
+            SurfaceExpr::ByTactic(block) => {
+                let column = self
+                    .buffer
+                    .rsplit('\n')
+                    .next()
+                    .map_or(0, |l| l.chars().count())
+                    + 1;
+                write!(self.buffer, "{}", block.text_at_column(column))
             }
             SurfaceExpr::Calc(steps) => self.print_calc(None, steps),
             SurfaceExpr::CalcFrom(head, steps) => self.print_calc(Some(&head.value), steps),
@@ -883,6 +892,34 @@ impl PrettyPrinter {
             Decl::Attribute { attrs, decl } => {
                 write!(self.buffer, "@[{}] ", attrs.join(", "))?;
                 self.print_decl(&decl.value)
+            }
+            Decl::AttributeCommand { attrs, names } => {
+                let names: Vec<&str> = names.iter().map(|n| n.value.as_str()).collect();
+                write!(
+                    self.buffer,
+                    "attribute [{}] {}",
+                    attrs.join(", "),
+                    names.join(" ")
+                )
+            }
+            Decl::Include { omit, targets } => {
+                write!(self.buffer, "{}", if *omit { "omit" } else { "include" })?;
+                for t in targets {
+                    match (&t.ty, t.name.as_str()) {
+                        (None, name) => write!(self.buffer, " {name}")?,
+                        (Some(ty), "_") => {
+                            write!(self.buffer, " [")?;
+                            self.print_expr(&ty.value)?;
+                            write!(self.buffer, "]")?;
+                        }
+                        (Some(ty), name) => {
+                            write!(self.buffer, " [{name} : ")?;
+                            self.print_expr(&ty.value)?;
+                            write!(self.buffer, "]")?;
+                        }
+                    }
+                }
+                Ok(())
             }
             Decl::HashCmd { cmd, arg } => {
                 write!(self.buffer, "#{} ", cmd)?;
@@ -1312,4 +1349,15 @@ mod term_forms;
 /// `∀ {_ : A}, P`) keeps its brackets, so that it reads back as written.
 fn is_arrow_binders(binders: &[Binder]) -> bool {
     matches!(binders, [binder] if binder.name == "_" && binder.info == BinderKind::Default)
+}
+
+/// What separates the type of `show T …` / `suffices h : T …` from its right-hand side (Lean's
+/// `showRhs := fromTerm <|> byTactic'`): a space before a `by` block, which prints its own `by`,
+/// and ` from ` before a term.
+fn show_rhs_separator(rhs: &SurfaceExpr) -> &'static str {
+    if matches!(rhs, SurfaceExpr::ByTactic(_)) {
+        " "
+    } else {
+        " from "
+    }
 }

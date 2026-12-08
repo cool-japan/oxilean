@@ -20,6 +20,27 @@ pub struct ElabContext<'env> {
     pub(super) depth: u32,
     pub(super) pending_goals: Vec<Expr>,
     pub(super) expected_type_stack: Vec<Option<Expr>>,
+    /// Where the steps of the `by` blocks this context elaborates go as `TacticInfo` nodes, when
+    /// set ([`ElabContext::set_info_builder`]).
+    pub(super) info: Option<crate::info_tree::InfoTreeBuilder>,
+    /// The proof metavariables of the `by` blocks that failed (a step error was reported in
+    /// them, or goals were left): the steps report why, the proof stays unassigned.
+    pub(super) failed_proofs: std::collections::HashSet<u64>,
+    /// The metavariables that occur in a unification against an expected type that failed
+    /// (`unify_into_context`): when one is left unassigned, it is not an implicit argument
+    /// nothing determined but a term OxiLean could not check against its expected type.
+    pub(super) unchecked_metas: std::collections::HashSet<u64>,
+    /// The motives of the term `match`es this context elaborated (`T.casesOn ?motive …`): left
+    /// unassigned, one is no implicit argument of the user's but a `match` OxiLean did not
+    /// compile (Lean's match compilation is not ported).
+    pub(super) match_motives: std::collections::HashSet<u64>,
+    /// What a metavariable stands for, where it is not an implicit argument of a constant (the
+    /// sentence of a metavariable nothing determined says which, see [`MetaOrigin`]).
+    pub(super) meta_origins: std::collections::HashMap<u64, crate::context::MetaOrigin>,
+    /// The tactic errors reported so far by the `by` blocks this context elaborated.
+    pub(super) tactic_errors: usize,
+    /// Of them, the named outcomes "unsupported".
+    pub(super) tactic_unsupported: usize,
 }
 impl<'env> ElabContext<'env> {
     /// Take a snapshot of the current state.

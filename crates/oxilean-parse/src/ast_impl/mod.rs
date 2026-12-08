@@ -4,6 +4,7 @@ pub mod astnotationkind_traits;
 pub mod attributekind_traits;
 pub mod binderkind_traits;
 pub mod decl_blocks;
+pub mod decl_exprs;
 pub mod functions;
 pub mod identitytransformext_traits;
 pub mod literal_traits;

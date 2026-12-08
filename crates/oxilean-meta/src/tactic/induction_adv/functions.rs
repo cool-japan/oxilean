@@ -1116,12 +1116,12 @@ pub(super) fn lookup_recursor(recursor_name: &Name, ctx: &MetaContext) -> Option
                 universe_levels: vec![Level::zero()],
                 constructor_rules: vec![
                     ConstructorRuleInfo {
-                        ctor_name: Name::str("Bool.true"),
+                        ctor_name: Name::str("Bool.false"),
                         num_fields: 0,
                         num_recursive: 0,
                     },
                     ConstructorRuleInfo {
-                        ctor_name: Name::str("Bool.false"),
+                        ctor_name: Name::str("Bool.true"),
                         num_fields: 0,
                         num_recursive: 0,
                     },

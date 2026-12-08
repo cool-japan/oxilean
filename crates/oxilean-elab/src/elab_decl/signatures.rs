@@ -8,14 +8,39 @@
 //! elaborates exactly as `theorem t : ∀ (n : Nat), P n := fun (n : Nat) => v`.
 //! An untyped binder is folded with a hole as its type.
 
-use oxilean_parse::Decl;
+use oxilean_parse::{Decl, Located, SurfaceExpr};
+
+/// `folded` (the binders `binders` folded over a written type or value) with its range widened
+/// to start at the first binder's type: the folded node stands for the whole signature, so an
+/// error that leaves a binder's type stays at that type (see `crate::elaborate::error_span`:
+/// a record outside the node that passes the error on would be replaced by the node).
+fn widened(
+    mut folded: Located<SurfaceExpr>,
+    binders: &[oxilean_parse::Binder],
+) -> Located<SurfaceExpr> {
+    if let Some(first) = binders
+        .iter()
+        .filter_map(|b| b.ty.as_ref())
+        .min_by_key(|t| t.span.start)
+    {
+        if first.span.start < folded.span.start {
+            folded.span.start = first.span.start;
+            folded.span.line = first.span.line;
+            folded.span.column = first.span.column;
+        }
+    }
+    folded
+}
 
 /// The declaration with the binders of its signature folded into its type
 /// and value; `None` when it has no such binders (nothing to fold).
 pub(super) fn folded_signature(decl: &Decl) -> Option<Decl> {
-    if decl.signature_binders().is_empty() {
+    let binders = decl.signature_binders();
+    if binders.is_empty() {
         return None;
     }
+    let full_type = || decl.full_type().map(|t| widened(t, binders));
+    let full_value = || decl.full_value().map(|v| widened(v, binders));
     match decl {
         Decl::Axiom {
             name,
@@ -26,7 +51,7 @@ pub(super) fn folded_signature(decl: &Decl) -> Option<Decl> {
             name: name.clone(),
             univ_params: univ_params.clone(),
             binders: vec![],
-            ty: decl.full_type()?,
+            ty: full_type()?,
             attrs: attrs.clone(),
         }),
         Decl::Definition {
@@ -39,8 +64,8 @@ pub(super) fn folded_signature(decl: &Decl) -> Option<Decl> {
             name: name.clone(),
             univ_params: univ_params.clone(),
             binders: vec![],
-            ty: decl.full_type(),
-            val: decl.full_value()?,
+            ty: full_type(),
+            val: full_value()?,
             where_clauses: where_clauses.clone(),
             attrs: attrs.clone(),
         }),
@@ -54,8 +79,8 @@ pub(super) fn folded_signature(decl: &Decl) -> Option<Decl> {
             name: name.clone(),
             univ_params: univ_params.clone(),
             binders: vec![],
-            ty: decl.full_type()?,
-            proof: decl.full_value()?,
+            ty: full_type()?,
+            proof: full_value()?,
             where_clauses: where_clauses.clone(),
             attrs: attrs.clone(),
         }),
@@ -72,8 +97,8 @@ pub(super) fn folded_signature(decl: &Decl) -> Option<Decl> {
             binders: vec![],
             priority: priority.clone(),
             class_name: class_name.clone(),
-            ty: decl.full_type()?,
-            val: decl.full_value(),
+            ty: full_type()?,
+            val: full_value(),
             defs: defs.clone(),
         }),
         // The parameters of the block declarations are elaborated by their

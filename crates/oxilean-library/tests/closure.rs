@@ -846,8 +846,13 @@ fn cache_opens_from_memory_like_from_the_directory() {
 /// (GK-18 golden value). A change of the encoding configuration, of a field
 /// or of the order of two fields changes it; such a change bumps
 /// `FORMAT_VERSION` and this value together.
+///
+/// The payloads also hold the kernel overrides (`build.rs`): the recursors as the kernel derives
+/// them. So a change of the kernel's derivation changes this value without a change of the
+/// format: `6ac20465…` became this value when the binder kinds of a derived recursor's type
+/// began to follow Lean's `infer_implicit` (`oxilean-kernel`, `inductive/derive.rs`).
 const GOLDEN_PAYLOAD_SHA256: &str =
-    "6ac20465ed250ef695690591b5473a908ca41088dc46f110a6fef5f0092d9ff2";
+    "3e94b9b8dd111118673eaf47c869cd75597036913e0cbfd4919459265cb091ce";
 
 fn payload_digest(cache: &Path) -> String {
     use sha2::{Digest, Sha256};

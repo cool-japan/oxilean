@@ -1,5 +1,5 @@
-//! Elaboration of the `abbrev`, `opaque`, `example` and `instance ... :=`
-//! declaration forms produced by the parser.
+//! Elaboration of the `abbrev`, `opaque` and `example` declaration forms produced by the
+//! parser, and the named outcome of `instance ... :=`.
 
 use super::*;
 use oxilean_kernel::{Environment, Expr, Level, Name};
@@ -24,20 +24,16 @@ fn elab(src: &str) -> PendingDecl {
 }
 
 #[test]
-fn instance_with_value_checks_the_value_against_the_full_type() {
-    match elab("instance instT : Type := Prop") {
-        PendingDecl::Definition {
-            name,
-            ty,
-            val,
-            attrs,
-        } => {
-            assert_eq!(name, Name::str("instT"));
-            assert_eq!(ty, Expr::Sort(Level::succ(Level::zero())));
-            assert_eq!(val, Expr::Sort(Level::zero()));
-            assert_eq!(attrs, vec![AttributeKind::Instance]);
-        }
-        other => panic!("expected Definition, got {other:?}"),
+fn instance_is_a_named_outcome() {
+    // Decision D3 of round 3: OxiLean has no type classes, and Lean accepts an instance only of
+    // a class ("The declaration `instT` should not be an instance as its return type `Type` is
+    // not a type class", recorded with real Lean for `instance myNat : Nat`): nothing is added.
+    match elaborate_decl(&Environment::new(), &parse("instance instT : Type := Prop")) {
+        Err(e) => assert!(
+            e.is_unsupported() && e.to_string().contains("`instance` declarations"),
+            "{e}"
+        ),
+        Ok(p) => panic!("an instance must be a named outcome, got {p:?}"),
     }
 }
 

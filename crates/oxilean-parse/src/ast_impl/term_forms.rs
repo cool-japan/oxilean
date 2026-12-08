@@ -124,6 +124,12 @@ impl Pattern {
     }
 }
 
+/// What a printer writes for a `do` element OxiLean did not read ([`DoAction::Unread`]): a
+/// comment naming it (its text was not kept).
+pub fn unread_do_comment(what: &str) -> String {
+    format!("/- the `do` element `{what}`, not read by OxiLean's parser -/")
+}
+
 impl DoAction {
     /// The expressions of this `do` item (type annotations first).
     pub fn exprs(&self) -> Vec<&Located<SurfaceExpr>> {
@@ -138,6 +144,7 @@ impl DoAction {
             DoAction::BindPattern(_, ty, e) | DoAction::LetPattern(_, ty, e) => {
                 ty.iter().chain(std::iter::once(e)).collect()
             }
+            DoAction::Unread(_) => Vec::new(),
         }
     }
 }
@@ -156,6 +163,7 @@ impl DoAction {
             DoAction::BindPattern(_, ty, e) | DoAction::LetPattern(_, ty, e) => {
                 ty.iter_mut().chain(std::iter::once(e)).collect()
             }
+            DoAction::Unread(_) => Vec::new(),
         }
     }
 }

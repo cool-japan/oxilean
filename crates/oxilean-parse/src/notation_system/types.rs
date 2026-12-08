@@ -185,13 +185,17 @@ pub enum Expansion {
     /// A `notation` command: the right-hand side, a term over the placeholder
     /// names.
     Term(String),
+    /// A builtin term form of Lean that is no macro (its elaborator is a function of Lean's
+    /// elaborator, `@[builtin_term_elab]`): the name of its parser (`Lean.Parser.Term.subst`).
+    /// OxiLean's parser reads it; it has no expansion.
+    Builtin(String),
 }
 
 impl Expansion {
     /// The text after `=>`.
     pub fn text(&self) -> &str {
         match self {
-            Expansion::Apply(s) | Expansion::Term(s) => s,
+            Expansion::Apply(s) | Expansion::Term(s) | Expansion::Builtin(s) => s,
         }
     }
 }

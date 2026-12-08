@@ -97,7 +97,8 @@
 ### LSP Server (`lsp/` directory — multiple files)
 - [x] Language Server Protocol implementation
 - [x] Completion support (`completion.rs`, `completion_adv.rs`)
-- [x] Hover information (`hover.rs`, `hover_adv.rs`)
+- [x] Hover information (`hover.rs`, `hover_adv.rs`); hover, go-to-definition, references and
+  document highlight answered from the term information of the info tree (`lsp_server/term_queries.rs`, step 3a)
 - [x] Diagnostics (`diagnostics.rs`, `diagnostics_adv.rs`)
 - [x] Semantic tokens (`semantic_tokens.rs`)
 - [x] Server implementation (`server.rs`)

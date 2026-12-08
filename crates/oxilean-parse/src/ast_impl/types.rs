@@ -207,8 +207,12 @@ pub enum SurfaceExpr {
         Option<Box<Located<SurfaceExpr>>>,
         Option<Box<Located<SurfaceExpr>>>,
     ),
-    /// By-tactic expression: `by tactic1; tactic2; ...`
-    ByTactic(Vec<Located<TacticRef>>),
+    /// A tactic block `by tacs`: every tactic with its source text and span, and the structure
+    /// of the block (`;`, line layout, `<;>`, `·`, `case`, `next`, `first`, nested `by` …); see
+    /// [`crate::tactic_parser::TacticBlock`]. The terms inside the tactics are not
+    /// [`SurfaceExpr::children`] of this node (they are elaborated by the tactics, not as
+    /// sub-terms); [`crate::tactic_parser::TacticBlock::terms`] lists them.
+    ByTactic(Box<crate::tactic_parser::TacticBlock>),
     /// Calc expression: calculational proof
     Calc(Vec<CalcStep>),
     /// Calc whose first line is a bare term: `calc a; _ = b := p; …`
@@ -530,6 +534,26 @@ pub enum Decl {
         /// Inner declaration
         decl: Box<Located<Decl>>,
     },
+    /// The `attribute [attrs] names` command (Lean's `Lean.Parser.Command.attribute`): adds
+    /// attributes to (or, written `-attr`, erases them from) declarations that already exist. It
+    /// declares nothing.
+    AttributeCommand {
+        /// The attribute instances as written by name (`simp`, `local simp` is `simp`; an erased
+        /// attribute keeps its `-`: `-simp`)
+        attrs: Vec<String>,
+        /// The declarations named, each with its span
+        names: Vec<Located<String>>,
+    },
+    /// `include h₁ h₂` / `omit h [inst]` (Lean's `Lean.Parser.Command.include` and
+    /// `Lean.Parser.Command.omit`): section variables a theorem of the scope takes even when it
+    /// does not mention them, or no longer takes.
+    Include {
+        /// `omit` (else `include`)
+        omit: bool,
+        /// The variables named: a name (`ty: None`), or for `omit` an instance binder (`[x : T]`,
+        /// `[T]`)
+        targets: Vec<Binder>,
+    },
     /// Hash command (#check, #eval, #print)
     HashCmd {
         /// Command name (e.g. "check", "eval", "print")
@@ -607,6 +631,8 @@ impl Decl {
             Decl::InstanceDecl { name, .. } => name.as_deref(),
             Decl::Derive { type_name, .. } => Some(type_name),
             Decl::NotationDecl { name, .. } => Some(name),
+            // `@[simp] theorem t …` declares `t`.
+            Decl::Attribute { decl, .. } => decl.value.name(),
             _ => None,
         }
     }
@@ -787,6 +813,11 @@ pub enum DoAction {
         Option<Located<SurfaceExpr>>,
         Located<SurfaceExpr>,
     ),
+    /// An element of Lean's `do` grammar that OxiLean's parser reads only as far as its extent
+    /// (Lean's layout: up to the next element of the block), not into a term: `for … in`,
+    /// `while`, `if`, `match`, `let mut`, a reassignment, `try … catch`, … The text names the
+    /// element; the span covers it. The `do` block is not elaborated.
+    Unread(Located<String>),
 }
 /// Field declaration for structures and classes:
 /// `[modifier] names binders : type := default`, in brackets or not.

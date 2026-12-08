@@ -45,9 +45,9 @@ use oxilean_parse::{
 // (`rv-…`: the inputs where the W6a gatekeeper found OxiLean and Lean to
 // differ; most are older gaps of the term grammar, stage 2).
 const R_BIGNAT: &str = "Lean's literals are unbounded; OxiLean's are 64-bit and a larger one is now a lexer error instead of a wrong value (stage 2, D8)";
-const R_BINDER: &str = "Lean's dependent-arrow binders, `x : α` / `x ∈ s` binder forms, `↦` and pattern `fun`: pre-existing, stage 2 (D8; W6a review major 8)";
+const R_BINDER: &str = "Lean's dependent-arrow binders, `x : α` / `x ∈ s` binder forms and pattern `fun`: pre-existing, stage 2 (D8; W6a review major 8)";
 const R_CHOICE: &str = "two parses tie with equal priority: Lean builds a `choice` node, OxiLean keeps the earlier registration and counts the ambiguity";
-const R_CORE: &str = "core term syntax OxiLean's core environment does not have yet (`<$>`, `<*>`, `▸`, `<|>`, `>>`, `<|`, `|>`, `$`, `↑`): pre-existing, stage 2 (D8; W6a review major 8)";
+const R_CORE: &str = "core term syntax OxiLean's core environment does not have yet (`<$>`, `<*>`, `<|>`, `>>`, `<|`, `|>`, `$`, `↑`): pre-existing, stage 2 (D8; W6a review major 8)";
 const R_DOT: &str = "Lean's `dotIdent` / trailing `.` forms and `x .f` application: pre-existing, stage 2 (D8; W6a review major 8)";
 const R_FUNTOK: &str = "Lean's `fun` binder is a term, so a declared token there is the notation; OxiLean's binder is a name and rejects a token (W6a fix of the review blocker)";
 const R_INDEX: &str = "Lean's `f[x]` index and `?x` synthetic-hole forms: pre-existing, stage 2 (D8; W6a review major 8)";
@@ -77,9 +77,6 @@ const DELIBERATE: &[(&str, &str, &str)] = &[
     ),
     ("rv-g-other-core", "a <$> b <*> c", R_CORE),
     ("rv-g-other-core", "a <*> b <$> c", R_CORE),
-    ("rv-g-other-core", "h ▸ a", R_CORE),
-    ("rv-g-other-core", "h ▸ a = b", R_CORE),
-    ("rv-g-other-core", "h ▸ g ▸ a", R_CORE),
     ("rv-g-other-core", "a <|> b", R_CORE),
     ("rv-g-other-core", "a >> b", R_CORE),
     ("rv-g-other-core", "a *> b <* c", R_CORE),
@@ -104,7 +101,6 @@ const DELIBERATE: &[(&str, &str, &str)] = &[
     ("rv-g-arrow-binder", "∀ x ∈ s, p x", R_BINDER),
     ("rv-g-arrow-binder", "∃ x ∈ s, p x", R_BINDER),
     ("rv-g-arrow-binder", "fun x : α => x", R_BINDER),
-    ("rv-g-arrow-binder", "fun x ↦ x", R_BINDER),
     ("rv-g-arrow-binder", "fun ⟨a, b⟩ => a", R_BINDER),
     ("rv-g-sorts", "Type (u+1)", R_SORT),
     ("rv-g-sorts", "Type (u + 1)", R_SORT),
@@ -117,7 +113,6 @@ const DELIBERATE: &[(&str, &str, &str)] = &[
     ("rv-g-sorts", "(α : Type u) → α → α", R_SORT),
     ("rv-g-sorts", "Type 0", R_SORT),
     ("rv-g-sorts", "Sort 0", R_SORT),
-    ("rv-g-sorts", "Sort 1", R_SORT),
     ("rv-g-sorts", "Type (0)", R_SORT),
     ("rv-g-notation-mixfix", "a ^^ b ^^ c", R_CHOICE),
     ("rv-g-notation-mixfix", "fun π => π", R_FUNTOK),
@@ -702,21 +697,37 @@ fn render_fun_binder(src: &[char], b: &Binder) -> Option<String> {
     }
 }
 
-/// `∃ x y, p` / `∃ (x : α), p` (OxiLean: `Exists fun …`) as Lean's
-/// `∃` node prints.
-fn render_exists(src: &[char], e: &Located<SurfaceExpr>) -> Option<String> {
+/// The binder and body of `Exists fun b => body` (one level of OxiLean's expansion).
+fn exists_level(e: &Located<SurfaceExpr>) -> Option<(&[Binder], &Located<SurfaceExpr>)> {
     let SurfaceExpr::App(f, a) = &e.value else {
         return None;
     };
     if !matches!(&f.value, SurfaceExpr::Var(n) if n == "Exists") {
         return None;
     }
-    if !source_text(src, &e.span).starts_with('\u{2203}') {
-        return None;
-    }
     let SurfaceExpr::Lam(binders, body) = &a.value else {
         return None;
     };
+    Some((binders.as_slice(), body))
+}
+
+/// `∃ x y, p` / `∃ (x : α), p` as Lean's `∃` node prints. OxiLean expands the binders when it
+/// parses (Lean's `expandExplicitBinders`: one `Exists fun …` per binder, all with the span of
+/// the `∃` term); Lean's tree holds the unexpanded node, so the levels of one `∃` are joined.
+fn render_exists(src: &[char], e: &Located<SurfaceExpr>) -> Option<String> {
+    if !source_text(src, &e.span).starts_with('\u{2203}') {
+        return None;
+    }
+    let (first, mut body) = exists_level(e)?;
+    let mut owned: Vec<Binder> = first.to_vec();
+    while body.span == e.span {
+        let Some((more, inner)) = exists_level(body) else {
+            break;
+        };
+        owned.extend(more.iter().cloned());
+        body = inner;
+    }
+    let binders = owned.as_slice();
     if binders.iter().any(|b| b.info != BinderKind::Default) {
         return None;
     }

@@ -2,7 +2,9 @@
 //!
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
-use oxilean_elab::{eval_tactic_block, Goal, TacticState};
+// The leaf dispatcher's arms (GK-B01, see `functions.rs`).
+use oxilean_elab::tactic::eval_leaf_block as eval_tactic_block;
+use oxilean_elab::{Goal, TacticState};
 use oxilean_kernel::Node;
 use oxilean_kernel::{BinderInfo, Expr, Level, Name};
 

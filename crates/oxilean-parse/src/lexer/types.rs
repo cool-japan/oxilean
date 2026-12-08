@@ -289,9 +289,11 @@ impl Lexer {
                 self.advance();
             }
         }
+        // `interpolatedStrFn`: the string runs to the end of the input, where Lean reports
+        // "expected unterminated string literal" (`mkError`).
         Token::new(
-            TokenKind::Error("unterminated interpolated string".to_string()),
-            Span::new(start, self.pos, start_line, start_col),
+            TokenKind::Error("expected unterminated string literal".to_string()),
+            Span::new(self.pos, self.pos, self.line, self.column),
         )
     }
     /// The token kind of an identifier-shaped text: a keyword of OxiLean's
@@ -345,7 +347,31 @@ impl Lexer {
                 let names: Vec<String> = lexeme.parts.iter().map(|p| p.name(&self.input)).collect();
                 TokenKind::NameLit(names.join("."))
             }
+            LexemeKind::Error(msg) if super::read::is_literal_error_message(msg) => {
+                // Lean's error of a literal: an empty token where Lean puts the message; the
+                // lexer reads on where Lean's command loop does (`read::LITERAL_ERRORS`).
+                let token =
+                    self.token_at(TokenKind::Error(msg.clone()), lexeme.start, lexeme.start);
+                self.advance_to(lexeme.end);
+                return token;
+            }
             LexemeKind::Error(msg) => {
+                // A token of Lean's table that OxiLean's lexer has no token for (`▸` before it
+                // was read, `$`, `‹`, `⋯`, …): the error names Lean's token and covers it.
+                if msg == "token expected" {
+                    let ahead: String = self.input[lexeme.start..].iter().take(48).collect();
+                    if let Some(row) = crate::tokens::lean_table::longest_lean_token(&ahead)
+                        .filter(|row| !row.is_read())
+                    {
+                        let end = lexeme.start + row.text.chars().count();
+                        return self.emit(
+                            TokenKind::Error(crate::tokens::lean_table::unread_token_message(
+                                &row.text,
+                            )),
+                            end,
+                        );
+                    }
+                }
                 let msg = if msg == "token expected" {
                     match self.peek() {
                         Some(ch) => format!("unexpected character: {ch}"),

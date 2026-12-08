@@ -6,7 +6,9 @@
 //! The analysis is purely textual (no type-checker involvement) and relies on
 //! recognising declaration keywords and identifier references in source text.
 
+use crate::lsp::document::{is_name_char, line_column, name_stands_alone};
 use crate::lsp::{Position, Range};
+use oxilean_parse::lexer::read::is_id_first;
 
 use super::types::{
     CallHierarchyIncomingCall, CallHierarchyItem, CallHierarchyOutgoingCall, SymbolKind,
@@ -134,11 +136,7 @@ pub fn find_references_to(source: &str, name: &str) -> Vec<Range> {
     let mut ranges = Vec::new();
     for (line_idx, line_text) in source.lines().enumerate() {
         for col in find_identifier_occurrences(line_text, name) {
-            ranges.push(Range::single_line(
-                line_idx as u32,
-                col as u32,
-                (col + name.len()) as u32,
-            ));
+            ranges.push(name_range(line_idx as u32, line_text, col, name));
         }
     }
     ranges
@@ -182,11 +180,11 @@ fn collect_all_declarations(source: &str, uri: &str) -> Vec<CallHierarchyItem> {
             let start_line = line_idx as u32;
             let end_line = find_decl_end(&lines, line_idx) as u32;
 
-            let name_col = text.find(&name).map(|p| p as u32).unwrap_or(0);
-            let sel_range = Range::single_line(start_line, name_col, name_col + name.len() as u32);
+            let name_byte = text.find(&name).unwrap_or(0);
+            let sel_range = name_range(start_line, text, name_byte, &name);
             let end_col = lines
                 .get(end_line as usize)
-                .map(|l| l.len() as u32)
+                .map(|l| line_column(l, l.len()))
                 .unwrap_or(0);
             let full_range = Range::new(
                 Position::new(start_line, 0),
@@ -238,17 +236,14 @@ fn parse_declaration_line(trimmed: &str) -> Option<(&'static str, String, Symbol
     None
 }
 
-/// Extract a leading identifier (alphanumeric + `_` + `.` + `'`) from `s`.
+/// Extract a leading (dotted) name from `s` by Lean's identifier rule.
 fn extract_identifier(s: &str) -> Option<String> {
     let s = s.trim_start();
     let first = s.chars().next()?;
-    if !first.is_alphabetic() && first != '_' {
+    if !is_id_first(first) {
         return None;
     }
-    let name: String = s
-        .chars()
-        .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '.' || *c == '\'')
-        .collect();
+    let name: String = s.chars().take_while(|c| is_name_char(*c)).collect();
     if name.is_empty() {
         None
     } else {
@@ -276,6 +271,16 @@ fn find_decl_end(lines: &[&str], start: usize) -> usize {
     lines.len().saturating_sub(1)
 }
 
+/// The range of `name` at byte `col` of line `line` (`line_text`), in LSP positions (UTF-16
+/// columns).
+fn name_range(line: u32, line_text: &str, col: usize, name: &str) -> Range {
+    Range::single_line(
+        line,
+        line_column(line_text, col),
+        line_column(line_text, col + name.len()),
+    )
+}
+
 /// Find all byte-column offsets where `name` appears as a standalone identifier
 /// in `line_text`.
 fn find_identifier_occurrences(line_text: &str, name: &str) -> Vec<usize> {
@@ -289,10 +294,8 @@ fn find_identifier_occurrences(line_text: &str, name: &str) -> Vec<usize> {
     let mut i = 0usize;
     while i + n <= bytes.len() {
         if bytes[i..i + n] == *name_bytes {
-            // Check word boundaries
-            let before_ok = i == 0 || !is_ident_char(bytes[i - 1]);
-            let after_ok = i + n >= bytes.len() || !is_ident_char(bytes[i + n]);
-            if before_ok && after_ok {
+            // Check word boundaries (by characters: `h₁` does not contain the name `h`)
+            if line_text.is_char_boundary(i) && name_stands_alone(line_text, i, name) {
                 positions.push(i);
             }
             i += n;
@@ -301,12 +304,6 @@ fn find_identifier_occurrences(line_text: &str, name: &str) -> Vec<usize> {
         }
     }
     positions
-}
-
-/// Return true if the byte is part of an identifier character set.
-#[inline]
-fn is_ident_char(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'\'' || b == b'.'
 }
 
 /// Collect the ranges (using absolute line numbers from `source`) at which
@@ -324,11 +321,7 @@ fn occurrences_in_body(
     for line_idx in body_start..=body_end {
         if let Some(line_text) = lines.get(line_idx) {
             for col in find_identifier_occurrences(line_text, name) {
-                ranges.push(Range::single_line(
-                    line_idx as u32,
-                    col as u32,
-                    (col + name.len()) as u32,
-                ));
+                ranges.push(name_range(line_idx as u32, line_text, col, name));
             }
         }
     }
@@ -357,11 +350,7 @@ fn occurrences_of_name_in_text(
         }
         let abs_line = body_start_line + relative_line as u32 - 1;
         for col in find_identifier_occurrences(line_text, name) {
-            ranges.push(Range::single_line(
-                abs_line,
-                col as u32,
-                (col + name.len()) as u32,
-            ));
+            ranges.push(name_range(abs_line, line_text, col, name));
         }
     }
     ranges

@@ -448,7 +448,9 @@ impl ParseError {
     pub fn unexpected_eof(expected: Vec<String>, span: Span) -> Self {
         Self::new(ParseErrorKind::UnexpectedEof { expected }, span)
     }
-    /// Get the human-readable message for this error.
+    /// The human-readable message for this error, without a position: what a surface that
+    /// places the error itself (`file:line:col: error: …`, an editor's range) prints. `Display`
+    /// adds the position for a reader that has no other place to take it from.
     pub fn message(&self) -> String {
         format!("{}", self.kind)
     }

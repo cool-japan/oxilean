@@ -1382,6 +1382,8 @@ pub(crate) struct CoreOperator {
     /// The items as a template: atoms as written (with their spacing), `{i}`
     /// for the i-th term.
     pub(crate) template: String,
+    /// The precedence each term is parsed at, in order.
+    pub(crate) arg_precs: Vec<u32>,
 }
 
 /// The mixfix commands of [`oxilean_parse::SyntaxEnv::core`] that stand for
@@ -1430,11 +1432,12 @@ pub(crate) fn core_operator_notations() -> Vec<CoreOperator> {
                 }
                 (words[0].to_string(), kind)
             }
-            (Expansion::Apply(_), NotationKind::Notation) => continue,
+            (Expansion::Apply(_), NotationKind::Notation) | (Expansion::Builtin(_), _) => continue,
         };
         let mut symbol = None;
         let mut template = String::new();
         let mut arity = 0usize;
+        let mut arg_precs = Vec::new();
         for item in &def.items {
             match item {
                 NotationItem::Atom(atom) => {
@@ -1444,8 +1447,9 @@ pub(crate) fn core_operator_notations() -> Vec<CoreOperator> {
                         symbol = Some(atom.text().trim().to_string());
                     }
                 }
-                NotationItem::Term { .. } => {
+                NotationItem::Term { prec, .. } => {
                     template.push_str(&format!("{{{arity}}}"));
+                    arg_precs.push(*prec);
                     arity += 1;
                 }
             }
@@ -1460,6 +1464,7 @@ pub(crate) fn core_operator_notations() -> Vec<CoreOperator> {
             kind,
             arity,
             template,
+            arg_precs,
         });
     }
     out

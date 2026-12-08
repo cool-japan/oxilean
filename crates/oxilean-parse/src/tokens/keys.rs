@@ -60,6 +60,9 @@ pub const FIXED_LEXEMES: &[(&str, FixedKind)] = &[
     ("\u{2260}", FixedKind::Ne),
     ("\u{2192}", FixedKind::Arrow),
     ("\u{21D2}", FixedKind::FatArrow),
+    // Lean's `fun x ↦ e` (`unicodeSymbol " ↦" " =>"`); also read where `=>` is (match
+    // alternatives), which Lean does not allow.
+    ("\u{21A6}", FixedKind::FatArrow),
     ("\u{2227}", FixedKind::And),
     ("\u{2228}", FixedKind::Or),
     ("\u{00AC}", FixedKind::Not),

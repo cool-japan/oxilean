@@ -1,0 +1,107 @@
+# oxilean-tui golden d5_list_attached 140x45
+╭ example line 15  ✓ checked  · r3e_d5_status.lean ────────────────────────────────────────────────────────────────── 2/5 Semantic tableau ╮
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                     ╭ Declarations · r3e_d5_status.lean ───────────────────────────────────────────────────────────╮                     │
+│                     │  ✓ theorem   h1                           L1    checked                                      │                     │
+│                     │  ✓ def       h2                           L3    checked                                      │                     │
+│                     │  ✓ def       h3                           L5    checked                                      │                     │
+│                     │  ✓ def       h4                           L7    checked                                      │                     │
+│                     │  ✓ theorem   h5                           L9    checked                                      │                     │
+│                     │  ✓ theorem   Nat.h6                       L11   checked                                      │                     │
+│                     │  ✓ def       h7                           L13   checked                                      │                     │
+│                     │▸ ✓ example                                L15   checked                                      │                     │
+│                     │  ◐ example                                L17   admitted (no proof term) · 9 steps · 1 warnin│                     │
+│              ╭ No ta│  ◐ example                                L22   admitted (term failed) · 1 error             │──────╮              │
+│              │      │  ✓ abbrev    h8                           L24   checked                                      │      │              │
+│              │ examp│  ✓ opaque    h9                           L26   checked                                      │      │              │
+│              │      │  ✓ axiom     h10                          L28   checked                                      │      │              │
+│              │ No ta│  ◐ theorem   h11                          L30   admitted (no proof term) · 5 steps · 1 warnin│      │              │
+│              │   inf│  ◐ theorem   h12                          L34   admitted (unsupported step) · 3 steps · 1 err│      │              │
+│              │      │  ◐ theorem   h13                          L38   admitted (proof failed) · 3 steps · 1 error  │      │              │
+│              │ ▸ ter│  ◐ theorem   h14                          L41   admitted (sorry) · 1 warning                 │      │              │
+│              │      │  ◐ theorem   h15                          L43   admitted (sorry) · 3 steps · 1 warning       │      │              │
+│              ╰──────│  ✓ def       h16                          L46   checked                                      │──────╯              │
+│                     │  · #check                                 L48   command                                      │                     │
+│                     │  · #check                                 L50   command                                      │                     │
+│                     │  · #eval                                  L52   command                                      │                     │
+│                     │  · #print                                 L54   command                                      │                     │
+│                     │  ✗ #check                                 L56   elaboration error · 1 error                  │                     │
+│                     │  ✓ theorem   h17                          L58   checked                                      │                     │
+│                     │  ⊘ instance  h18                          L61   unsupported · 1 error                        │                     │
+│                     │  ⊘ instance                               L63   unsupported · 1 error                        │                     │
+│                     ╰─────────────────────────────────────────────────────────── j/k move · Enter jump · Esc close ╯                     │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+╰ gen 1 · 27 decls · 6 errors · 4 warnings · zoom full ─────────────────────────────────────────────────────────── 15:11 keyboard [follow] ╯
+ ▸ term code here: mode 4 (data flow) shows its graph │ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓
+# styles
+aabbbbbbbacccccccaadddddddddeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbba
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbfffffffffffffffffffffa
+afffffffffffffffffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbgghhggggggggggiiiiiiiiiiiiiiiiiiiiiiiiiiiiijjjjjjjjjjjjjiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibfffffffffffffffffffffa
+afffffffffffffffffffffbbbkkbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeebfffffffffffffffffffffa
+affffffffffffffkkkkkkkbbbllbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeefffffffffffffbkkkkkkkffffffffffffffa
+affffffffffffffkffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbffffffkffffffffffffffa
+affffffffffffffkfbbbbbbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbffffffkffffffffffffffa
+affffffffffffffkffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbffffffkffffffffffffffa
+affffffffffffffkfkkkkkbbbkkbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeebffffffkffffffffffffffa
+affffffffffffffkffffffbbbmmbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeebffffffkffffffffffffffa
+affffffffffffffkffffffbbbllbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffbffffffkffffffffffffffa
+affffffffffffffkfbbbbbbbbkkbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeefffffffffffffffffbffffffkffffffffffffffa
+affffffffffffffkffffffbbbkkbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeefffffffbffffffkffffffffffffffa
+affffffffffffffkkkkkkkbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbkkkkkkkffffffffffffffa
+afffffffffffffffffffffbbbeebbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbeebbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbeebbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbeebbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbllbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbddbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbmmbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbmmbbbbbbbbbbccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffbfffffffffffffffffffffa
+afffffffffffffffffffffbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnbfffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffffffffffffffffddddddddda
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbb
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#a57dd7 bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#5ac8dc bg=#323255 mods=BOLD
+h fg=#a57dd7 bg=#323255 mods=BOLD
+i fg=#dcdcdc bg=#323255 mods=BOLD
+j fg=#82828c bg=#323255 mods=BOLD
+k fg=#ebaf3c bg=Reset mods=-
+l fg=#f05a5a bg=Reset mods=-
+m fg=#e678c8 bg=Reset mods=-
+n fg=#82828c bg=Reset mods=BOLD

@@ -211,8 +211,8 @@ without_expected_type	Init/Notation.lean:596	missing: declared only by core `mac
 ·	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
 ×	Init/Notation.lean:273 Init/NotationExtra.lean:93	same
 ×'	Init/Notation.lean:274 Init/NotationExtra.lean:94	same
-Σ	Init/NotationExtra.lean:91	missing: declared only by core `macro` commands the reader does not read yet
-Σ'	Init/NotationExtra.lean:92	missing: declared only by core `macro` commands the reader does not read yet
+Σ	Init/NotationExtra.lean:91	same
+Σ'	Init/NotationExtra.lean:92	same
 λ	builtin	same
 •	Init/Notation.lean:296	same
 ‹	Init/Tactics.lean:2737	missing: declared only by core `syntax` commands the reader does not read yet
@@ -223,7 +223,7 @@ without_expected_type	Init/Notation.lean:596	missing: declared only by core `mac
 →ₑ	Std/Do/PostCond.lean:262	same
 ↔	Init/Core.lean:195	same
 ↥	Init/Coe.lean:302	missing: declared only by core `syntax` commands the reader does not read yet
-↦	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+↦	builtin	same
 ⇑	Init/Coe.lean:299	missing: declared only by core `syntax` commands the reader does not read yet
 ∀	Init/BinderPredicates.lean:40 builtin	same
 ∃	Init/BinderPredicates.lean:35 Init/NotationExtra.lean:89	same
@@ -249,7 +249,7 @@ without_expected_type	Init/Notation.lean:596	missing: declared only by core `mac
 ⊕	Init/Core.lean:216	same
 ⊕'	Init/Core.lean:232	same
 ⋯	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
-▸	builtin	missing: token of a builtin term form OxiLean does not have yet (stage 2, D8)
+▸	builtin	same
 ⟨	builtin	same
 ⟩	builtin	same
 ⦃	builtin	same

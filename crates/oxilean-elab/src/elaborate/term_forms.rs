@@ -17,7 +17,7 @@
 //!   name in front of that item (not looking into nested `do` blocks);
 //! - `calc a; _ = b := p; …` chains its steps like `calc`.
 //!
-//! Everything else is an explicit [`ElabError::Other`] naming the form
+//! Everything else is an explicit [`ElabError::Unsupported`] naming the form
 //! (multi-scrutinee or named matches, alternatives binding pattern
 //! variables, anonymous-constructor destructuring, nested actions outside a
 //! `do` block).
@@ -42,7 +42,9 @@ fn loc<T>(value: T, span: &Span) -> Located<T> {
 }
 
 fn unsupported(form: &str) -> ElabError {
-    ElabError::Other(format!("elaboration of {form} is not supported"))
+    ElabError::not_elaborated(format!(
+        "OxiLean does not elaborate {form} yet: it needs Lean's match compilation, which is not ported"
+    ))
 }
 
 /// Whether a pattern binds no variable.
@@ -308,6 +310,7 @@ pub(super) fn elaborate_block_term(
     ctx: &mut ElabContext,
     expr: &Located<SurfaceExpr>,
 ) -> Result<Expr, ElabError> {
+    record_patterns(ctx, &expr.value);
     match &expr.value {
         SurfaceExpr::LamAlts(alts) => elaborate_lam_alts(ctx, alts, &expr.span),
         SurfaceExpr::LetPattern(binding) => elaborate_let_pattern(ctx, binding),
@@ -319,11 +322,47 @@ pub(super) fn elaborate_block_term(
         } else {
             "a `match` with a named scrutinee `h : e`"
         })),
-        SurfaceExpr::NestedAction(_) => Err(unsupported(
-            "a nested action `(\u{2190} e)` outside of a `do` block",
+        // Lean rejects it too ("invalid use of `(<- ...)`, must be nested inside a 'do'
+        // expression"): the user's error.
+        SurfaceExpr::NestedAction(_) => Err(ElabError::could_not_check(
+            "invalid use of `(\u{2190} ...)`, must be nested inside a 'do' expression".to_string(),
         )),
         _ => elaborate_expr(ctx, expr),
     }
+}
+
+/// Records the pattern variables of a block term whose patterns are not plain binders (see
+/// [`super::term_info::record_pattern_binders`]): those of a pattern-matching `fun` or `match`,
+/// and of a destructuring `let`.
+fn record_patterns(ctx: &mut ElabContext, e: &SurfaceExpr) {
+    let patterns: Vec<&Located<Pattern>> = match e {
+        SurfaceExpr::LamAlts(alts) => {
+            let plain = alts.len() == 1
+                && alts.iter().all(|a| {
+                    a.rows
+                        .iter()
+                        .flatten()
+                        .all(|p| variable_binder(&p.value).is_some())
+                });
+            if plain {
+                return;
+            }
+            alts.iter().flat_map(|a| a.rows.iter().flatten()).collect()
+        }
+        SurfaceExpr::MultiMatch(m) => m
+            .alts
+            .iter()
+            .flat_map(|a| a.rows.iter().flatten())
+            .collect(),
+        SurfaceExpr::LetPattern(binding) => {
+            if variable_binder(&binding.pattern.value).is_some() {
+                return;
+            }
+            vec![&binding.pattern]
+        }
+        _ => return,
+    };
+    super::term_info::record_pattern_binders(ctx, &patterns);
 }
 
 #[cfg(test)]
@@ -356,7 +395,7 @@ mod tests {
 
     fn assert_unsupported(src: &str, locals: &[&str], form: &str) {
         match elab(src, locals) {
-            Err(ElabError::Other(msg)) => {
+            Err(ElabError::Limit(crate::verdict::Limit { what: msg, .. })) => {
                 assert!(
                     msg.contains(form),
                     "`{src}`: message `{msg}` must name `{form}`"
@@ -430,7 +469,11 @@ mod tests {
 
     #[test]
     fn nested_action_outside_do_is_reported() {
-        assert_unsupported("f (\u{2190} g)", &["f", "g"], "nested action");
+        assert_unsupported(
+            "f (\u{2190} g)",
+            &["f", "g"],
+            "must be nested inside a 'do'",
+        );
     }
 
     #[test]
@@ -446,9 +489,18 @@ mod tests {
 
     #[test]
     fn calc_from_chains_its_steps() {
+        let (env, _) = crate::frontend::environment(crate::frontend::EnvSetup::Prelude);
+        let mut ctx = ElabContext::new(&env);
+        for name in ["a", "b", "c"] {
+            ctx.push_local(Name::str(name), Expr::Const(Name::str("Nat"), vec![]), None);
+        }
+        for (name, ty) in [("p", "Eq a b"), ("q", "Eq b c")] {
+            let ty = elaborate_expr(&mut ctx, &parse(ty)).expect("relation elaborates");
+            ctx.push_local(Name::str(name), ty, None);
+        }
         let e =
-            elab("calc a; _ = b := p; _ = c := q", &["a", "b", "c", "p", "q"]).expect("elaborates");
-        assert!(contains_const(&e, "Eq.trans"));
+            elaborate_expr(&mut ctx, &parse("calc a = b := p\n  _ = c := q")).expect("elaborates");
+        assert!(contains_const(&e, "Eq.trans"), "{e:?}");
     }
 
     #[test]
@@ -459,7 +511,7 @@ mod tests {
             other => panic!("expected do, got {other:?}"),
         };
         let err = desugar_do_items(&items).expect_err("anonymous constructor item is reported");
-        assert!(matches!(err, ElabError::Other(m) if m.contains("anonymous constructor")));
+        assert!(matches!(err, ElabError::Limit(ref l) if l.what.contains("anonymous constructor")));
         let items = match parse("do { let (b, c) := n; c }").value {
             SurfaceExpr::Do(items) => items,
             other => panic!("expected do, got {other:?}"),

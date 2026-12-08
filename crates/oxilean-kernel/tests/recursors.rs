@@ -1767,11 +1767,16 @@ fn recursor_metadata_sanity() {
 fn builtin_bool_and_nat_rec_compute() {
     let env = builtin_env();
     let u = Level::succ(Level::zero());
-    // Bool.rec motive m_true m_false Bool.false ↦ m_false (ctor order: true, false).
+    // Bool.rec motive m_false m_true Bool.false ↦ m_false (Lean's ctor order: false, true).
     let motive = lam("_", cnst("Bool"), nat());
     let rec_app = app(
         Expr::Const(Name::str("Bool.rec"), vec![u.clone()]),
-        &[motive, nat_lit(1), nat_lit(0), cnst("Bool.false")],
+        &[motive.clone(), nat_lit(1), nat_lit(0), cnst("Bool.false")],
+    );
+    assert_eq!(whnf(&env, &rec_app), nat_lit(1));
+    let rec_app = app(
+        Expr::Const(Name::str("Bool.rec"), vec![u.clone()]),
+        &[motive, nat_lit(1), nat_lit(0), cnst("Bool.true")],
     );
     assert_eq!(whnf(&env, &rec_app), nat_lit(0));
     // Nat.rec m z s Nat.zero ↦ z (NOT s, as the old placeholder did).

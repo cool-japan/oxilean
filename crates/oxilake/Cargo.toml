@@ -28,5 +28,10 @@ serde = { workspace = true }
 toml = { workspace = true }
 anyhow = { workspace = true }
 
+[dev-dependencies]
+# The equivalence records plant a fault in the elaborator (test machinery, public only with the
+# feature `planted-faults`).
+oxilean-elab = { workspace = true, features = ["planted-faults"] }
+
 [lints]
 workspace = true

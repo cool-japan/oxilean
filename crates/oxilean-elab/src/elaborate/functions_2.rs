@@ -58,11 +58,22 @@ mod tests {
     }
     #[test]
     fn test_elaborate_sort_type_u() {
+        // A universe parameter is a named outcome (S1-02 of round 3); a numeral is a level.
         let env = Environment::new();
         let mut ctx = ElabContext::new(&env);
         let sort = mk_located(SurfaceExpr::Sort(SortKind::TypeU("u".to_string())));
-        let result = elaborate_expr(&mut ctx, &sort).expect("elaboration should succeed");
-        assert!(matches!(result, Expr::Sort(l) if matches!(l.view(), LevelView::Param(_))));
+        match elaborate_expr(&mut ctx, &sort) {
+            Err(e) => assert!(
+                e.to_string()
+                    .contains("OxiLean does not elaborate universe parameters yet (`u`)"),
+                "{e}"
+            ),
+            Ok(e) => panic!("`Type u` must be a named outcome, got {e:?}"),
+        }
+        let sort = mk_located(SurfaceExpr::Sort(SortKind::TypeU("1".to_string())));
+        let result = elaborate_expr(&mut ctx, &sort).expect("`Type 1` elaborates");
+        assert_eq!(result, Expr::Sort(Level::succ(Level::succ(Level::zero()))));
+        assert!(!matches!(result, Expr::Sort(l) if matches!(l.view(), LevelView::Param(_))));
     }
     #[test]
     fn test_elaborate_var_not_found() {
@@ -285,8 +296,24 @@ mod tests {
         let mut ctx = ElabContext::new(&env);
         ctx.push_local(Name::str("p"), Expr::Const(Name::str("Prod"), vec![]), None);
         let proj = mk_located(SurfaceExpr::Proj(Box::new(mk_var("p")), "fst".to_string()));
+        // The environment has no `Prod` structure: the field names nothing (GK-B03: it used to
+        // become projection number 1). `Prod.fst` is a constant of Lean's library, which this
+        // environment does not have: OxiLean names that, not the user's error (GK-M07).
+        let result = elaborate_expr(&mut ctx, &proj);
+        assert!(
+            matches!(&result, Err(ElabError::Limit(l)) if l.what.contains("`Prod.fst`")),
+            "{result:?}"
+        );
+        let proj = mk_located(SurfaceExpr::Proj(
+            Box::new(mk_var("p")),
+            "nofield".to_string(),
+        ));
+        let result = elaborate_expr(&mut ctx, &proj);
+        assert!(matches!(&result, Err(e) if e.to_string().contains("Invalid field `nofield`")));
+        // A numeric field is a projection by position.
+        let proj = mk_located(SurfaceExpr::Proj(Box::new(mk_var("p")), "1".to_string()));
         let result = elaborate_expr(&mut ctx, &proj).expect("elaboration should succeed");
-        assert!(matches!(result, Expr::Proj(_, _, _)));
+        assert!(matches!(result, Expr::Proj(_, 0, _)));
     }
     #[test]
     fn test_elaborate_if() {
@@ -379,7 +406,8 @@ mod tests {
     }
     #[test]
     fn test_elaborate_tuple_pair() {
-        let env = Environment::new();
+        // Lean's `(a, b)` is `Prod.mk a b`: the prelude has `Prod` (S2-05 of round 3).
+        let (env, _) = crate::frontend::environment(crate::frontend::EnvSetup::Prelude);
         let mut ctx = ElabContext::new(&env);
         let tuple = mk_located(SurfaceExpr::Tuple(vec![mk_nat(1), mk_nat(2)]));
         let result = elaborate_expr(&mut ctx, &tuple).expect("elaboration should succeed");
@@ -387,7 +415,8 @@ mod tests {
     }
     #[test]
     fn test_elaborate_tuple_triple() {
-        let env = Environment::new();
+        // Lean's `(a, b)` is `Prod.mk a b`: the prelude has `Prod` (S2-05 of round 3).
+        let (env, _) = crate::frontend::environment(crate::frontend::EnvSetup::Prelude);
         let mut ctx = ElabContext::new(&env);
         let tuple = mk_located(SurfaceExpr::Tuple(vec![mk_nat(1), mk_nat(2), mk_nat(3)]));
         let result = elaborate_expr(&mut ctx, &tuple).expect("elaboration should succeed");
@@ -398,8 +427,14 @@ mod tests {
         let env = Environment::new();
         let mut ctx = ElabContext::new(&env);
         let ctor = mk_located(SurfaceExpr::AnonymousCtor(vec![mk_nat(1), mk_nat(2)]));
-        let result = elaborate_expr(&mut ctx, &ctor).expect("elaboration should succeed");
-        assert!(matches!(result, Expr::App(_, _)));
+        // Without an expected type Lean rejects `⟨1, 2⟩` ("Invalid `⟨...⟩` notation: The
+        // expected type of this term could not be determined"); OxiLean names the outcome and
+        // builds no term (it used to build an `Prod.mk` application nothing asked for).
+        let result = elaborate_expr(&mut ctx, &ctor);
+        assert!(
+            matches!(&result, Err(ElabError::Limit(l)) if l.what.contains("expected type must be known")),
+            "{result:?}"
+        );
     }
     #[test]
     fn test_elaborate_return() {
@@ -472,25 +507,39 @@ mod tests {
     fn test_elaborate_by_tactic() {
         let env = Environment::new();
         let mut ctx = ElabContext::new(&env);
-        let by = mk_located(SurfaceExpr::ByTactic(vec![mk_located(
-            "exact rfl".to_string(),
-        )]));
+        let block = oxilean_parse::TacticBlock::parse("by exact rfl").expect("tactic block");
+        let by = mk_located(SurfaceExpr::ByTactic(Box::new(block)));
         let result = elaborate_expr(&mut ctx, &by).expect("elaboration should succeed");
         assert!(matches!(result, Expr::FVar(_)));
     }
     #[test]
     fn test_elaborate_calc_single_step() {
-        let env = Environment::new();
+        // A one-step `calc` is its proof, checked against the step's relation.
+        let (env, _) = crate::frontend::environment(crate::frontend::EnvSetup::Prelude);
         let mut ctx = ElabContext::new(&env);
-        ctx.push_local(Name::str("proof1"), Expr::Sort(Level::zero()), None);
+        let nat = Expr::Const(Name::str("Nat"), vec![]);
+        let a = ctx.push_local(Name::str("a"), nat, None);
+        let a_eq_a = elaborate_expr(
+            &mut ctx,
+            &mk_located(SurfaceExpr::App(
+                Box::new(mk_located(SurfaceExpr::App(
+                    Box::new(mk_var("Eq")),
+                    Box::new(mk_var("a")),
+                ))),
+                Box::new(mk_var("a")),
+            )),
+        )
+        .expect("`Eq a a` elaborates");
+        let _ = a;
+        ctx.push_local(Name::str("proof1"), a_eq_a, None);
         let calc = mk_located(SurfaceExpr::Calc(vec![oxilean_parse::AstCalcStep {
-            lhs: mk_nat(1),
+            lhs: mk_var("a"),
             rel: "=".to_string(),
-            rhs: mk_nat(1),
+            rhs: mk_var("a"),
             proof: mk_var("proof1"),
         }]));
         let result = elaborate_expr(&mut ctx, &calc).expect("elaboration should succeed");
-        assert!(matches!(result, Expr::FVar(_)));
+        assert!(matches!(result, Expr::FVar(_)), "{result:?}");
     }
     #[test]
     fn test_elaborate_calc_empty_fails() {
@@ -594,34 +643,15 @@ mod tests {
         assert!(matches!(result, Expr::App(_, _)));
     }
     #[test]
-    fn test_elab_error_display_name_not_found() {
-        let err = ElabError::NameNotFound("foo".to_string());
+    fn test_elab_error_display_limit() {
+        let err = crate::elab_decl::implicit_failed_error("the type of 'd'");
         let s = format!("{}", err);
-        assert!(s.contains("foo"));
-    }
-    #[test]
-    fn test_elab_error_display_implicit_arg_failed() {
-        let err = ElabError::ImplicitArgFailed("cannot resolve".to_string());
-        let s = format!("{}", err);
-        assert!(s.contains("implicit"));
-    }
-    #[test]
-    fn test_elab_error_display_overload() {
-        let err = ElabError::OverloadAmbiguity("multiple candidates".to_string());
-        let s = format!("{}", err);
-        assert!(s.contains("overload"));
-    }
-    #[test]
-    fn test_elab_error_display_coercion() {
-        let err = ElabError::CoercionFailed("no coercion".to_string());
-        let s = format!("{}", err);
-        assert!(s.contains("coercion"));
-    }
-    #[test]
-    fn test_elab_error_display_tactic() {
-        let err = ElabError::TacticFailed("tactic failed".to_string());
-        let s = format!("{}", err);
-        assert!(s.contains("tactic"));
+        assert!(
+            s.starts_with("could not determine an implicit argument"),
+            "{s}"
+        );
+        assert!(s.contains("unifier"), "{s}");
+        assert!(err.is_unsupported());
     }
     #[test]
     fn test_resolve_overload_empty() {

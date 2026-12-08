@@ -1,0 +1,102 @@
+# oxilean-tui golden flow_shadow_help 140x45
+╭ theorem shadow_term  ✓ checked  · s18_term_forms.lean ──────────────────────────────────────────────────────────────────── 4/5 Data flow ╮
+│ Data flow of the body of theorem shadow_term  · 5 nodes  · ✓ complete                                                                    │
+│ header shadow_term (p : Prop) (h : p) : p ∧ (p → p)                                                                                      │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│ ╭ Help ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
+│ │ Everywhere                                                         Data flow                                                         │ │
+│ │   ?        help (this overlay)                                       h/←      select the row to the left                             │ │
+│ │   q        quit (Ctrl-C too)                                         j/↓      select the row below                                   │ │
+│ │   Esc      close the overlay / dismiss the error banner              k/↑      select the row above                                   │ │
+│ │   ]        next display mode                                         l/→      select the row to the right                            │ │
+│ │   [        previous display mode                                     t        flip the graph: top-down (inputs on top) / bottom-up   │ │
+│ │   1        mode 1: compact (before / current / after)                z        zoom out: all bindings / introduced bindings / titles  │ │
+│ │   2        mode 2: semantic tableau                                    only                                                          │ │
+│ │   3        mode 3: compact tree                                      Z        zoom in (more detail per box)                          │ │
+│ │   4        mode 4: data flow                                         S-←      scroll left (mouse wheel scrolls too; Shift+wheel      │ │
+│ │   5        mode 5: effect flow                                         sideways)                                                     │ │
+│ │   n        cursor to the next tactic step                            S-↓      scroll down                                            │ │
+│ │   p        cursor to the previous tactic step                        S-↑      scroll up                                              │ │
+│ │   N        cursor to the next declaration                            S-→      scroll right                                           │ │
+│ │   P        cursor to the previous declaration                        c        centre on the selection                                │ │
+│ │   +        cursor one line down                                                                                                      │ │
+│ │   -        cursor one line up                                      Declaration selector (f)                                          │ │
+│ │   f        declarations of the file (jump)                           j/↓      next declaration                                       │ │
+│ │   g/Enter  goto: the editor shows the selection (attached) / the     k/↑      previous declaration                                   │ │
+│ │     cursor moves there (standalone)                                  Enter    move the cursor to it                                  │ │
+│ │   y        copy the selected hypothesis, goal or error (OSC 52)      Esc/f    close                                                  │ │
+│ │   e        full message of the selected error                                                                                        │ │
+│ │   F        follow the editor's cursor / stay (manual)              Server selector (s, attached)                                     │ │
+│ │   i        input pane (parameters)                                   j/↓      next server                                            │ │
+│ │   o        output pane (type)                                        k/↑      previous server                                        │ │
+│ │   d        diagnostics pane                                          Enter    follow it                                              │ │
+│ │   m        time per step                                             Esc/s    close                                                  │ │
+│ │   T        light / dark theme                                        q        quit                                                   │ │
+│ │   s        language servers: choose the one to follow (attached)                                                                     │ │
+│ │   L        legend (colours and marks)                              Mouse: click selects a row / a step / a declaration; the wheel    │ │
+│ │                                                                        scrolls (Shift: sideways).                                    │ │
+│ │                                                                                                                                      │ │
+│ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ? / Esc close ╯ │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+╰ gen 1 · 10 decls · 8 errors · 0 warnings · zoom full · top-down ──────────────────────────────────────────────── 48:25 keyboard [follow] ╯
+ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓ nav │ t flip │ z zoom
+# styles
+aabbbbbbbacccccccccccaadddddddddeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbba
+afeeeeeeeeeeeeeccccccccccccccccccccccccccccccceeeeeeeeeeeddddddddddddddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afeeeeeeeccccccccccceegeeehhhheeegeeeheeeehhhhhhhhhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbfa
+afbfccccccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffcccccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffccccccccccccccccccccccccffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffcccccccccccccccccccccccccccccfffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbfbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffffbfa
+afbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffbfa
+afbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbfa
+afbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbiiiiiiiiiiiiiiibfa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffffffffffffffffddddddddda
+fbeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbbeeeeaaabeeeeeaaabeeeeefffffffffffffffffffffffffffffffff
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#a57dd7 bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#6eaffa bg=Reset mods=-
+h fg=#f5b96e bg=Reset mods=-
+i fg=#82828c bg=Reset mods=BOLD

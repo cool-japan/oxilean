@@ -37,6 +37,9 @@ default = []
 wasm = ["wasm-bindgen", "serde", "serde-wasm-bindgen"]
 
 [dev-dependencies]
+# The equivalence records plant a fault in the elaborator (test machinery, public only with the
+# feature `planted-faults`).
+oxilean-elab = { workspace = true, features = ["planted-faults"] }
 
 [lints]
 workspace = true

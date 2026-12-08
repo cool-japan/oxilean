@@ -1,6 +1,6 @@
-//! Elaboration of the `structure`, `class`, `class inductive`,
-//! `class abbrev`, `inductive` and `alias` forms: the old forms elaborate
-//! as before, the new information is used or rejected explicitly.
+//! The `structure`, `class`, `class inductive`, `class abbrev`, `inductive` and `alias` forms:
+//! the first four are named outcomes that add nothing (decision D3), `alias` copies its
+//! target.
 
 use super::*;
 use crate::structure::{StructElabError, StructureElaborator};
@@ -29,129 +29,72 @@ fn elab(src: &str) -> Result<PendingDecl, DeclElabError> {
 /// Require an `UnsupportedDecl` error whose message contains `needle`.
 fn assert_unsupported(src: &str, needle: &str) {
     match elab(src) {
-        Err(DeclElabError::UnsupportedDecl(msg)) => {
+        Err(DeclElabError::Limit(limit)) => {
+            let msg = &limit.what;
             assert!(msg.contains(needle), "`{src}`: unexpected message `{msg}`")
         }
         other => panic!("`{src}`: expected UnsupportedDecl, got {other:?}"),
     }
 }
 
-// ------------------------------------------------------------- structure
+// ------------------------------------- structure, class, inductive (decision D3)
 
+/// Every form of `structure`, `class`, `class inductive` and `inductive` is the named outcome
+/// that names the construct; nothing is added (no stub axiom, no inductive type).
 #[test]
-fn legacy_structure_elaborates_as_before() {
-    let pending = elab("structure Point where x : Nat y : Nat").expect("structure");
-    assert!(pending.is_axiom());
-    assert_eq!(pending.name(), &Name::str("Point"));
-    // Same sort as the old stub: fields of an empty environment fail to
-    // elaborate, which leaves the default `Type`.
-    assert_eq!(pending.ty(), &Expr::Sort(Level::succ(Level::zero())));
-}
-
-#[test]
-fn universe_list_after_the_name_elaborates_as_before() {
-    // `.{u}` right after the name is a universe list, so the stubs do not
-    // see a parameter.
-    let pending = elab("structure S.{u} where x : Sort u").expect("structure");
-    assert!(pending.is_axiom());
-    assert!(elab("inductive T.{u} : Sort u")
-        .expect("inductive")
-        .is_inductive());
-}
-
-#[test]
-fn legacy_structure_extends_plain_name_is_ignored_as_before() {
-    assert!(elab("structure C extends Point where c : Nat").is_ok());
-}
-
-#[test]
-fn structure_result_sort_is_used() {
-    let pending = elab("structure P : Prop where").expect("structure");
-    assert_eq!(pending.ty(), &Expr::Sort(Level::zero()));
-}
-
-#[test]
-fn structure_field_binders_and_groups_are_used() {
-    assert!(elab("structure S where (a b : Prop) (f (x : Prop) : x)").is_ok());
-}
-
-#[test]
-fn structure_unsupported_parts_are_explicit_errors() {
-    assert_unsupported(
-        "structure S (n : Nat) where x : Nat",
-        "structure parameters",
-    );
-    assert_unsupported("structure S extends P Nat where", "structure parents");
-    assert_unsupported("structure S extends toP : P where", "structure parents");
-    assert_unsupported("structure S where mk' :: (x : Nat)", "constructor names");
-    assert_unsupported("structure S where (private x : Nat)", "private fields");
-    assert_unsupported(
-        "structure S where {x : Nat}",
-        "implicit and instance fields",
-    );
-    assert_unsupported(
-        "structure S extends P where (x := 0)",
-        "default-value overrides",
-    );
-    assert_unsupported(
-        "structure S where x : Nat\nderiving Repr",
-        "deriving clauses",
-    );
-}
-
-// ----------------------------------------------------------------- class
-
-#[test]
-fn legacy_class_elaborates_as_before() {
-    let pending = elab("class Functor extends Inhabited where map : Nat").expect("class");
-    assert!(pending.is_axiom());
-    assert_eq!(pending.ty(), &Expr::Sort(Level::succ(Level::zero())));
-}
-
-#[test]
-fn class_unsupported_parts_are_explicit_errors() {
-    assert_unsupported("class C (α : Type) where op : α", "class parameters");
-    assert_unsupported("class C : Prop where", "class result sorts");
+fn structures_classes_and_inductives_are_named_outcomes() {
+    for (src, needle) in [
+        (
+            "structure Point where x : Nat y : Nat",
+            "`structure` declarations",
+        ),
+        (
+            "structure S.{u} where x : Sort u",
+            "`structure` declarations",
+        ),
+        (
+            "structure C extends Point where c : Nat",
+            "`structure` declarations",
+        ),
+        ("structure P : Prop where", "`structure` declarations"),
+        (
+            "structure S where (a b : Prop) (f (x : Prop) : x)",
+            "`S.a`, `S.b`, `S.f`",
+        ),
+        (
+            "structure S (n : Nat) where x : Nat",
+            "`structure` declarations",
+        ),
+        (
+            "structure S where mk' :: (x : Nat)",
+            "the constructor `S.mk'`",
+        ),
+        (
+            "structure S where x : Nat\nderiving Repr",
+            "and derive Repr",
+        ),
+        (
+            "class Functor extends Inhabited where map : Nat",
+            "register the class",
+        ),
+        ("class C (α : Type) where op : α", "`class` declarations"),
+        ("inductive E : Prop", "`inductive` declarations"),
+        ("inductive T.{u} : Sort u", "`inductive` declarations"),
+        (
+            "inductive T : Prop | c (h : Prop) : Prop",
+            "the constructor `T.c`",
+        ),
+        ("inductive T where | a | b", "the constructors `T.a`, `T.b`"),
+        ("class inductive C : Prop", "`class inductive` declarations"),
+        (
+            "inductive T : Type | a : Nat\nderiving Repr",
+            "and derive Repr",
+        ),
+    ] {
+        assert_unsupported(src, needle);
+    }
+    // `class abbrev` keeps its own sentence.
     assert_unsupported("class abbrev C : Type := A, B", "class abbrev");
-}
-
-// ------------------------------------------------------------- inductive
-
-#[test]
-fn legacy_inductive_elaborates_as_before() {
-    let pending = elab("inductive E : Prop").expect("inductive");
-    assert!(pending.is_inductive());
-}
-
-#[test]
-fn inductive_constructor_binders_are_folded_into_the_type() {
-    match elab("inductive T : Prop | c (h : Prop) : Prop").expect("inductive") {
-        PendingDecl::Inductive { ctors, .. } => assert!(ctors[0].1.is_pi()),
-        other => panic!("expected Inductive, got {other:?}"),
-    }
-}
-
-#[test]
-fn class_inductive_carries_the_class_attribute() {
-    match elab("class inductive C : Prop").expect("class inductive") {
-        PendingDecl::Inductive { attrs, .. } => {
-            assert_eq!(attrs, vec![AttributeKind::Instance])
-        }
-        other => panic!("expected Inductive, got {other:?}"),
-    }
-}
-
-#[test]
-fn inductive_unsupported_parts_are_explicit_errors() {
-    assert_unsupported("inductive T where | a | b", "without a result type");
-    assert_unsupported(
-        "inductive T : Prop | protected c : Prop",
-        "protected constructors",
-    );
-    assert_unsupported(
-        "inductive T : Type | a : Nat\nderiving Repr",
-        "deriving clauses",
-    );
 }
 
 // ----------------------------------------------------------------- alias
@@ -183,9 +126,11 @@ fn alias_copies_the_target() {
 
 #[test]
 fn alias_of_an_unknown_constant_is_an_error() {
+    // OxiLean does not load Lean's library: a target it does not know is a limit, not the
+    // user's error.
     assert!(matches!(
         elab("alias a := nowhere"),
-        Err(DeclElabError::ElabError(_))
+        Err(DeclElabError::Limit(_))
     ));
 }
 

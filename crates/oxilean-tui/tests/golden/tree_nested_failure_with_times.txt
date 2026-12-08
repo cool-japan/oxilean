@@ -1,0 +1,108 @@
+# oxilean-tui golden tree_nested_failure_with_times 140x45
+╭ theorem fail_mid  ◐ admitted (proof failed)  · s10_fail_mid.lean ────────────────────────────────────────────────────── 3/5 Compact tree ╮
+│╭ Steps (6) ───────────────╮╭ State · before exact hp ───────────────────────────────────────────────────────────────────────────────────╮│
+││  by  120µs               ││ case right.left                                                                                            ││
+││  ├─ constructor  360µs   ││ p q r : Prop                                                                                               ││
+││  ├─ · exact hp ✓  480µs  ││ hp : p                                                                                                     ││
+││  │  ╰─ exact hp ✓  720µs ││ hq : q                                                                                                     ││
+││  ├─ constructor  840µs   ││ hr : r                                                                                                     ││
+││▶ ╰─ ✗ exact hp  960µs    ││ ⊢ q                                                                                                        ││
+││                          ││                                                                                                            ││
+││                          ││ case right.right                                                                                           ││
+││                          ││ p q r : Prop                                                                                               ││
+││                          ││ hp : p                                                                                                     ││
+││                          ││ hq : q                                                                                                     ││
+││                          ││ hr : r                                                                                                     ││
+││                          ││ ⊢ r                                                                                                        ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          ││                                                                                                            ││
+││                          │╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│
+││                          │╭ Errors and warnings (1) ───────────────────────────────────────────────────────────────────────────────────╮│
+││                          ││ ✗ Type mismatch                                                                                            ││
+││                          ││     hp                                                                                                     ││
+││                          ││   has type                                                                                                 ││
+││                          ││     p                                                                                                      ││
+││                          ││   but is expected to have type                                                                             ││
+││                          ││     q                                                                                                      ││
+│╰──────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│
+╰ gen 1 · 2 decls · 2 errors · 0 warnings · times on ─────────────────────────────────────────────────────────────── 7:3 keyboard [follow] ╯
+ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓ select │ h/← scroll
+# styles
+aabbbbbbbaccccccccaadddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbba
+aacccccccccccaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba
+aabbeeeeeeeeefffffffffffffffabfeeeeeggggggggggffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aabbhhheeeeeeeeeeeeeeeeeefffabfififieeejjjjfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aabbhhheeeeeeeeeekkeeeeeeeffablmmnnnolllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllba
+aabbhhhhhheeeeeeeekkeeeeeeefabfiieeejfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aabbhhheeeeeeeeeeeeeeeeeefffabfiieeejfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aabbhhhddcccccccceeeeeeeffffabfeejffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabfeeeeegggggggggggfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabfififieeejjjjfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabfiieeejfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabfiieeejfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabfiieeejfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabfeejffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffba
+aaffffffffffffffffffffffffffabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba
+aaffffffffffffffffffffffffffaacccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaffffffffffffffffffffffffffaafdddddddddddddddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa
+aaffffffffffffffffffffffffffaafddddddfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa
+aaffffffffffffffffffffffffffaafddddddddddfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa
+aaffffffffffffffffffffffffffaafdddddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa
+aaffffffffffffffffffffffffffaafddddddddddddddddddddddddddddddfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa
+aaffffffffffffffffffffffffffaafdddddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffffffffffffffkkkkkkkkka
+fbeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbbeeeeeeeaaabbbeeeeeeefffffffffffffffffffffffffffffffffff
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#f05a5a bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#be96f0 bg=Reset mods=ITALIC
+h fg=#696973 bg=Reset mods=-
+i fg=#6eaffa bg=Reset mods=-
+j fg=#f5b96e bg=Reset mods=-
+k fg=#a57dd7 bg=Reset mods=-
+l fg=#dcdcdc bg=#323255 mods=BOLD
+m fg=#6eaffa bg=#323255 mods=BOLD
+n fg=#82828c bg=#323255 mods=BOLD
+o fg=#f5b96e bg=#323255 mods=BOLD

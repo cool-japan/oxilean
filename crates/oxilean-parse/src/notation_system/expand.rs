@@ -87,6 +87,13 @@ pub fn expand_notation(
             args.len()
         ));
     }
+    if let Expansion::Builtin(parser) = &def.expansion {
+        return Err(format!(
+            "`{}` is a builtin form of Lean (`{parser}`), elaborated by Lean's own elaborator \
+             function; OxiLean does not elaborate it yet",
+            def.atoms().map(|a| a.text()).collect::<Vec<_>>().join(" ")
+        ));
+    }
     let rhs = parsed_rhs(def)?;
     match &def.expansion {
         Expansion::Apply(_) => {
@@ -100,6 +107,7 @@ pub fn expand_notation(
             }
             Ok(expr)
         }
+        Expansion::Builtin(_) => Err(format!("`{}` has no expansion", def.name)),
         Expansion::Term(_) => {
             let map: HashMap<&str, &Located<SurfaceExpr>> =
                 names.iter().copied().zip(args.iter()).collect();
@@ -310,6 +318,7 @@ impl Cx<'_> {
                 let p = self.pattern(p, &outer, scope)?;
                 DoAction::LetPattern(p, t, e)
             }
+            DoAction::Unread(what) => DoAction::Unread(what.clone()),
         })
     }
 
@@ -447,20 +456,18 @@ impl Cx<'_> {
                     None => None,
                 },
             ),
-            SurfaceExpr::ByTactic(tactics) => {
+            SurfaceExpr::ByTactic(block) => {
                 // A tactic is kept as text: a placeholder in it cannot be
                 // substituted, so it is an error rather than a silent capture.
-                for tactic in tactics {
-                    let tokens = crate::Lexer::new(tactic.value.as_str()).tokenize();
-                    for tok in &tokens {
-                        if let TokenKind::Ident(name) = &tok.kind {
-                            if self.map.contains_key(name.as_str()) {
-                                return Err(self.unsubstituted(name, "a tactic block"));
-                            }
+                let tokens = crate::Lexer::new(block.text.as_str()).tokenize();
+                for tok in &tokens {
+                    if let TokenKind::Ident(name) = &tok.kind {
+                        if self.map.contains_key(name.as_str()) {
+                            return Err(self.unsubstituted(name, "a tactic block"));
                         }
                     }
                 }
-                SurfaceExpr::ByTactic(tactics.clone())
+                SurfaceExpr::ByTactic(block.clone())
             }
             SurfaceExpr::Calc(steps) => SurfaceExpr::Calc(
                 steps

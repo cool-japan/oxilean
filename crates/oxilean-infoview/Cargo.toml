@@ -1,0 +1,95 @@
+[package]
+name = "oxilean-infoview"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/oxilean-infoview"
+description = "OxiLean infoview protocol - proof snapshots, proof DAGs, goal diffs and transports for terminal and editor infoviews"
+readme = "README.md"
+# Test data stays in the repository (the golden protocol lines; the shared step fixtures live in
+# oxilean-elab); the tests that need it skip with a message when it is absent
+# (tests/data_gate), and fail when it is absent inside the repository.
+exclude = ["tests/golden"]
+keywords = ["lean", "infoview", "protocol", "proof-assistant", "lsp"]
+categories = ["development-tools", "science"]
+
+[lib]
+name = "oxilean_infoview"
+path = "src/lib.rs"
+
+[dependencies]
+# The analyses (feature `analysis`): snapshots, proof DAG, goal diffs, flow graphs.
+oxilean-elab = { workspace = true, optional = true }
+oxilean-kernel = { workspace = true, optional = true }
+oxilean-parse = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The secret of a TCP side channel (transport feature only).
+getrandom = { workspace = true, optional = true }
+
+[features]
+default = ["analysis", "session", "transport"]
+# Without any feature the crate is the wire format only: the protocol types and their JSON
+# lines (serde and serde_json are its only dependencies).
+#
+# The analyses: snapshots of an elaborated file, the proof DAG, goal diffs, the data-flow and
+# effect-flow slots. Brings in the elaborator (oxilean-elab, oxilean-kernel, oxilean-parse).
+analysis = ["dep:oxilean-elab", "dep:oxilean-kernel", "dep:oxilean-parse"]
+# The file session: reads a file, re-elaborates it when it changes (mtime polling), serves
+# snapshots. Needs a file system and threads (std only).
+session = ["analysis"]
+# The transports: in-process channel, TCP on 127.0.0.1, Unix domain socket (unix), and the
+# discovery file. std threads only.
+transport = ["dep:getrandom"]
+# Test machinery: makes the planted faults of the gates public (`dag::{with_fault,
+# AnalysisFault}`, `transport::{TransportFault, ProbeFault}`, `transport::discovery::RecordFault`,
+# `protocol::compat::DecodeFault` and the `fault` fields of the options). Not for use; without it
+# no fault exists.
+planted-faults = ["oxilean-elab?/planted-faults"]
+
+[dev-dependencies]
+# The crate's own tests use the planted faults (feature above); a path dev-dependency without a
+# version is left out of the published manifest.
+oxilean-infoview = { path = ".", features = ["planted-faults"] }
+
+[lints]
+workspace = true
+
+# Test targets that plant faults also need the feature `planted-faults` (switched on for this
+# crate's own tests by the path dev-dependency on itself, which a published package does not
+# carry): without it they are not built.
+[[test]]
+name = "transport"
+required-features = ["transport", "planted-faults"]
+
+[[test]]
+name = "side_channel_guard"
+required-features = ["transport", "planted-faults"]
+
+[[test]]
+name = "session"
+required-features = ["session"]
+
+[[test]]
+name = "flow_graph"
+required-features = ["session", "planted-faults"]
+
+[[test]]
+name = "compat"
+required-features = ["transport", "planted-faults"]
+
+[[test]]
+name = "discovery"
+required-features = ["transport", "planted-faults"]
+
+[[test]]
+name = "dag_fixtures"
+required-features = ["planted-faults"]
+
+[[test]]
+name = "display_text"
+required-features = ["planted-faults"]

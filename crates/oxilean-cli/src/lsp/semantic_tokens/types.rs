@@ -3,8 +3,10 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use super::functions::*;
+use crate::lsp::document::{span_start, span_utf16_len};
 use crate::lsp::{Document, JsonValue, Position, Range};
 use oxilean_kernel::{Environment, Name};
+use oxilean_parse::PositionMap;
 use oxilean_parse::{Lexer, TokenKind};
 use std::collections::HashMap;
 
@@ -56,10 +58,11 @@ impl<'a> InlayHintProvider<'a> {
         let mut hints = Vec::new();
         let mut lexer = Lexer::new(&doc.content);
         let tokens = lexer.tokenize();
+        let positions = PositionMap::new(&doc.content);
         let mut i = 0;
         while i < tokens.len() {
             let token = &tokens[i];
-            let line = token.span.line.saturating_sub(1) as u32;
+            let (line, _) = span_start(&positions, &token.span);
             if line < range.start.line || line > range.end.line {
                 i += 1;
                 continue;
@@ -88,8 +91,7 @@ impl<'a> InlayHintProvider<'a> {
                         if let Some(ci) = self.env.find(&kernel_name) {
                             let ty_str = format!("{:?}", ci.ty());
                             let name_tok = &tokens[i + 1];
-                            let name_end = name_tok.span.column.saturating_sub(1) as u32
-                                + (name_tok.span.end - name_tok.span.start) as u32;
+                            let name_end = positions.char_to_lsp(name_tok.span.end).character;
                             hints
                                 .push(InlayHint::type_hint(Position::new(line, name_end), &ty_str));
                         }
@@ -109,10 +111,11 @@ impl<'a> InlayHintProvider<'a> {
         let mut hints = Vec::new();
         let mut lexer = Lexer::new(&doc.content);
         let tokens = lexer.tokenize();
+        let positions = PositionMap::new(&doc.content);
         let mut i = 0;
         while i < tokens.len() {
             let token = &tokens[i];
-            let line = token.span.line.saturating_sub(1) as u32;
+            let (line, _) = span_start(&positions, &token.span);
             if line < range.start.line || line > range.end.line {
                 i += 1;
                 continue;
@@ -131,8 +134,7 @@ impl<'a> InlayHintProvider<'a> {
                             if arg_token.kind == TokenKind::RParen {
                                 break;
                             }
-                            let arg_line = arg_token.span.line.saturating_sub(1) as u32;
-                            let arg_col = arg_token.span.column.saturating_sub(1) as u32;
+                            let (arg_line, arg_col) = span_start(&positions, &arg_token.span);
                             hints.push(InlayHint::parameter_hint(
                                 Position::new(arg_line, arg_col),
                                 &param_name.to_string(),
@@ -764,11 +766,11 @@ impl<'a> TokenClassifier<'a> {
         let mut tokens = Vec::new();
         let mut lexer = Lexer::new(&doc.content);
         let lex_tokens = lexer.tokenize();
+        let positions = PositionMap::new(&doc.content);
         let mut ctx = ClassificationContext::new();
         for (i, lex_token) in lex_tokens.iter().enumerate() {
-            let line = lex_token.span.line.saturating_sub(1) as u32;
-            let col = lex_token.span.column.saturating_sub(1) as u32;
-            let length = (lex_token.span.end - lex_token.span.start) as u32;
+            let (line, col) = span_start(&positions, &lex_token.span);
+            let length = span_utf16_len(&positions, &lex_token.span);
             if length == 0 {
                 continue;
             }

@@ -25,9 +25,9 @@ const MIN_OVERALL_RATE: f64 = 99.0;
 const TOP_MESSAGES: usize = 30;
 
 /// One top-level part of a Mathlib4 checkout and the `.lean` files in it.
-struct Group {
-    name: String,
-    files: Vec<PathBuf>,
+pub(super) struct Group {
+    pub(super) name: String,
+    pub(super) files: Vec<PathBuf>,
 }
 
 /// Split a Mathlib4 checkout into its top-level parts.
@@ -38,7 +38,7 @@ struct Group {
 /// `Counterexamples/` trees next to `root` are scanned as well. Reading the
 /// directory instead of keeping a list means that a top-level directory added
 /// to Mathlib later is measured without a change here.
-fn corpus_groups(root: &Path, checkout: &Path) -> Vec<Group> {
+pub(super) fn corpus_groups(root: &Path, checkout: &Path) -> Vec<Group> {
     let mut groups = Vec::new();
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
         .map(|entries| {

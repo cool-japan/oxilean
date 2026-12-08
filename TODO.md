@@ -144,7 +144,7 @@ See `crates/oxilean-parse/TODO.md` for detailed status (~61,203 lines implemente
 - [x] Error recovery (synchronize on `def`, `theorem`, etc.)
 
 ### Additional Modules (ALL COMPLETE)
-- [x] Tactic Parser (`tactic_parser.rs` — 2,657 lines) — 40+ tactic variants
+- [x] Tactic blocks (`tactic_parser/`, `parser_impl/types/tactic_block.rs`) — one element per tactic with text and span, Lean's layout rules; `TacticParser` gives the semantic view `TacticExpr`
 - [x] Command Parser (`command_parser.rs` — 2,608 lines)
 - [x] Pattern Compiler (`pattern_compiler.rs` — 2,013 lines) — exhaustiveness & redundancy
 - [x] Macro System (`macro_parser.rs` — 1,419 lines) — hygiene & expansion
@@ -197,22 +197,22 @@ See `crates/oxilean-elab/TODO.md` for detailed status (~90,982 lines implemented
 
 ### Declaration Elaboration (`oxilean-elab/src/elab_decl.rs` — 1,567 lines)
 - [x] Definition, Theorem, Axiom elaboration
-- [x] Inductive type elaboration
-- [x] Universe parameter inference/checking
-- [x] Mutual recursion support
+- [ ] Inductive type elaboration in the file frontend (`oxilean check`, `oxilean lsp`, `oxilean-tui`): `inductive` is the named outcome `unsupported` (0.1.7); the kernel checks inductive declarations of exports
+- [ ] Universe parameters in the frontend: a declaration that uses `u` is named as not elaborated; numeral levels (`Type 1`) are elaborated
+- [ ] Mutual recursion in the frontend: `mutual … end` is not read by the present parser and is a named outcome
 - [x] Where clause elaboration
 - [x] Opaque declarations
-- [x] Structure/Class/Instance declarations
-- [x] Namespace/Section/Variable/Open/Attribute/HashCmd
-- [x] Attribute processing (simp/ext/instance/reducible/irreducible/inline etc.)
+- [ ] Structure/Class/Instance declarations in the frontend: named outcomes (`unsupported`) until Lean's generated declarations (`T.mk`, projections, instances) are ported
+- [x] Namespace/Section/Variable/Open/HashCmd (`namespace`, `section`, `end` are commands of their own; `#check` answers, the other `#`-commands are named as not run)
+- [ ] Attribute processing in the frontend: `attribute [..]` and `@[..]` are not applied (named outcome); an unknown name in `attribute` is Lean's error
 
-### Additional Features (ALL COMPLETE)
+### Additional Features (modules exist; the file frontend uses only part of them, see README "What OxiLean elaborates today")
 - [x] Attribute System (`attribute.rs` — 1,348 lines) — 10+ attribute kinds
 - [x] Binder Elaboration (`binder.rs` — 1,167 lines)
 - [x] Coercion System (`coercion.rs` — 965 lines) — registration & chaining
 - [x] Derive System (`derive.rs` — 1,672 lines + `derive_adv.rs` — 2,543 lines) — 10+ derive handlers
 - [x] Structure Elaboration (`structure.rs` — 2,186 lines) — inheritance & projections
-- [x] Do-Notation Elaboration (in `elaborate.rs`)
+- [ ] Do-Notation Elaboration: a `do` block is read to its end and named as not elaborated (Lean's elaborator core is being ported)
 - [x] Info Tree (`info_tree.rs` — 2,263 lines) — hover info, completions
 - [x] Macro Expansion (`macro_expand.rs` — 1,361 lines) — 5 macro kinds
 - [x] Notation System (`notation.rs` — 1,351 lines)
@@ -281,7 +281,7 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 - [x] REPL implementation with line editing
 - [x] Multi-line input detection
 - [x] Goal display formatting
-- [x] Interactive proof mode
+- [ ] Interactive proof mode in the REPL (`ReplMode::Proof` exists but is never entered; step-by-step tactic states are shown by `oxilean-tui`)
 - [x] `#check`, `#eval`, `#print` commands
 - [x] Error reporting with source spans
 - [x] Colorized terminal output
@@ -348,18 +348,18 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 | Phase 4: Tactics | ✅ Complete | ~5,000 | (included in elab) |
 | Phase 5+: Advanced | ✅ Complete | ~120,000+ | ~956,000+ |
 
-**Total Project Lines**: ~1,469,414 lines across 19 crates, 6,492 files
+**Total Project Lines**: ~1,518,517 lines across 21 crates, 6,677 files
 
 ---
 
 ## Project Status: Phases 1-5 COMPLETE; v0.1.6 released
 
 **Phases 1-5 complete as of 2026-05-03. v0.1.3 shipped 2026-07-16. v0.1.4 shipped 2026-11-12. v0.1.5 shipped 2026-11-13. v0.1.6 shipped 2026-11-27.**
-- 19 crates, 6,492 files, 1,469,414 lines implemented
-- 34,872 tests passing (workspace; 118 ignored)
+- 21 crates, 6,677 files, 1,518,517 lines implemented
+- 35,416 tests passing (workspace; 125 ignored)
 - 0 warnings
 - Mathlib4 compatibility: 99.4% parse rate after normalization (271,400/272,981 declarations, Mathlib4 `a855d08be9`)
-- 320 curated theorem proofs: 100% pass rate
+- 320 curated theorem tests (parse; 22 also elaborated): 100% pass rate
 - oxilean-verify: independent Lean 4 proof checker, three-bucket verdicts (verified/unsupported/rejected)
 - oxilean-verify-wasm: 165 KB gzip (168,785 B, 427,914 B raw at 0.1.4), 0 external deps, 0 unsafe, 41 exports (0.1.3: 144 KB gzip, 147,132 B, 39 exports)
 - 0.1.7 (unreleased): oxilean-library, Lean 4.37's `Init` as dumped by real Lean (`tools/lean-library-dump`), replayed through the kernel (67,292 verified, 0 unsupported, 0 rejected) and cached per module; the export reader keeps every record and writes exports back; gate scripts in `tools/elab-core-gates` (see `TODO_VERIFY.md`, G11 and G12 open)

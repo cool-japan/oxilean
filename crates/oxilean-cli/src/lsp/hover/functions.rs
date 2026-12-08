@@ -9,11 +9,11 @@ use crate::lsp::{
 use oxilean_kernel::{Environment, Name};
 
 use super::types::{
-    CompletionItem, CompletionKind, CompletionProvider, DefinitionProvider, DocumentationGenerator,
-    HoverCache, HoverEvent, HoverHistory, HoverMergeStrategy, HoverProvider, HoverResult,
-    HoverSection, HoverSectionKind, NamespaceHoverProvider, OutlineProvider, OutlineSymbol,
-    ParameterInfo, ProofGoal, ProofState, ReferenceContext, ReferenceProvider, RichHoverContent,
-    SignatureHelpProvider, SignatureInfo,
+    CompletionItem, CompletionKind, CompletionProvider, DocumentationGenerator, HoverCache,
+    HoverEvent, HoverHistory, HoverMergeStrategy, HoverProvider, HoverResult, HoverSection,
+    HoverSectionKind, NamespaceHoverProvider, OutlineProvider, OutlineSymbol, ParameterInfo,
+    ProofGoal, ProofState, ReferenceContext, RichHoverContent, SignatureHelpProvider,
+    SignatureInfo,
 };
 
 /// Comprehensive keyword documentation.
@@ -361,53 +361,6 @@ mod tests {
         assert!(provider.hover_tactic("not_a_tactic_xyz").is_none());
     }
     #[test]
-    fn test_hover_at_position_keyword() {
-        let env = Environment::new();
-        let provider = HoverProvider::new(&env);
-        let doc = make_doc("def foo := 1");
-        let result = provider.hover_at_position(&doc, &Position::new(0, 1));
-        assert!(result.is_some());
-        assert!(result
-            .expect("test operation should succeed")
-            .content
-            .contains("def"));
-    }
-    #[test]
-    fn test_definition_provider_in_source() {
-        let env = Environment::new();
-        let provider = DefinitionProvider::new(&env);
-        let doc = make_doc("def foo := 1\ndef bar := foo");
-        let loc = provider.goto_definition(&doc, &Position::new(1, 12));
-        assert!(loc.is_some());
-    }
-    #[test]
-    fn test_definition_provider_not_found() {
-        let env = Environment::new();
-        let provider = DefinitionProvider::new(&env);
-        let doc = make_doc("def foo := 1");
-        let loc = provider.goto_definition(&doc, &Position::new(0, 20));
-        assert!(loc.is_none());
-    }
-    #[test]
-    fn test_reference_provider_find_refs() {
-        let env = Environment::new();
-        let provider = ReferenceProvider::new(&env);
-        let doc = make_doc("def foo := 1\ndef bar := foo");
-        let ctx = ReferenceContext::default();
-        let refs = provider.find_references(&doc, &Position::new(0, 5), &ctx);
-        assert!(refs.len() >= 2);
-    }
-    #[test]
-    fn test_reference_provider_workspace() {
-        let env = Environment::new();
-        let provider = ReferenceProvider::new(&env);
-        let mut store = DocumentStore::new();
-        store.open_document("file:///a.lean", 1, "def foo := 1");
-        store.open_document("file:///b.lean", 1, "def bar := foo");
-        let refs = provider.find_references_in_workspace(&store, "foo");
-        assert!(refs.len() >= 2);
-    }
-    #[test]
     fn test_reference_context_default() {
         let ctx = ReferenceContext::default();
         assert!(ctx.include_declaration);
@@ -436,15 +389,6 @@ mod tests {
     fn test_format_declaration_hover() {
         let result = format_declaration_hover("def", "foo", "Nat -> Nat");
         assert_eq!(result, "```lean\ndef foo : Nat -> Nat\n```");
-    }
-    #[test]
-    fn test_definition_in_imports() {
-        let env = Environment::new();
-        let provider = DefinitionProvider::new(&env);
-        let mut store = DocumentStore::new();
-        store.open_document("file:///other.lean", 1, "def myHelper := 1");
-        let loc = provider.find_definition_in_imports(&store, "myHelper", "file:///main.lean");
-        assert!(loc.is_some());
     }
 }
 #[cfg(test)]

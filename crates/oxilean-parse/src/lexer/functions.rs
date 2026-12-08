@@ -100,10 +100,13 @@ mod tests {
         assert_eq!(tokens[0].kind, TokenKind::Ident("\u{03B1}".to_string()));
         assert_eq!(tokens[1].kind, TokenKind::Ident("\u{03B2}".to_string()));
         // Lean's `isLetterLike` excludes `Π` and `Σ` (and `λ`) from
-        // identifiers; neither is a token of the core table.
+        // identifiers. `Π` is no token of Lean's core table; `Σ` is (the
+        // `Σ` / `Σ'` binder notations of `Init/NotationExtra.lean`).
         assert!(matches!(tokens[2].kind, TokenKind::Error(_)));
-        let tokens = Lexer::new("\u{03A3}").tokenize();
-        assert!(matches!(tokens[0].kind, TokenKind::Error(_)));
+        assert_eq!(tokens[3].kind, TokenKind::Symbol("\u{03A3}".to_string()));
+        let tokens = Lexer::new("\u{03A3}' \u{03A3}").tokenize();
+        assert_eq!(tokens[0].kind, TokenKind::Symbol("\u{03A3}'".to_string()));
+        assert_eq!(tokens[1].kind, TokenKind::Symbol("\u{03A3}".to_string()));
     }
     #[test]
     fn test_lex_unicode_mixed_ident() {

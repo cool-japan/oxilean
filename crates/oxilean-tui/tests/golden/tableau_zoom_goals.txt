@@ -1,0 +1,107 @@
+# oxilean-tui golden tableau_zoom_goals 140x45
+╭ theorem fail_mid  ◐ admitted (proof failed)  · s10_fail_mid.lean ────────────────────────────────────────────────── 2/5 Semantic tableau ╮
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                       ╭ by ────────────╮                                                                 │
+│                                                       │ (6 hypotheses) │                                                                 │
+│                                                       │ ⊢ p ∧ q ∧ r    │                                                                 │
+│                                                       ╰────────┬───────╯                                                                 │
+│                                                                │                                                                         │
+│                                                                ╰────╮                                                                    │
+│                                                                     │                                                                    │
+│                                                       ╭ constructor ┴──╮                                                                 │
+│                                                       │ (6 hypotheses) │                                                                 │
+│                                                       │ left ⊢ p       │                                                                 │
+│                                                       │ right ⊢ q ∧ r  │                                                                 │
+│                                                       ╰────────┬───────╯                                                                 │
+│                                                                │                                                                         │
+│                                                       ╭────────┴─────────────────╮                                                       │
+│                                                       │                          │                                                       │
+│                                          ╭ · exact hp ┴──╮         ╭ constructor ┴───╮                                                   │
+│                                          │ ✓ goal closed │         │ (6 hypotheses)  │                                                   │
+│                                          ╰───────┬───────╯         │ right.left ⊢ q  │                                                   │
+│                                                  │                 │ right.right ⊢ r │                                                   │
+│                                                  │                 ╰────────┬────────╯                                                   │
+│                                                  │                          │                                                            │
+│                                                  ╰──╮                       ╰╮                                                           │
+│                                                     │                        │                                                           │
+│                                          ╭ exact hp ┴────╮  ┏ ✗ exact hp ━━━━┴━━━━━━━━━━━━━━━┓                                           │
+│                                          │ ✓ goal closed │  ┃ ✗ Type mismatch                ┃                                           │
+│                                          ╰───────────────╯  ┃     hp                         ┃                                           │
+│                                                             ┃   has type                     ┃                                           │
+│                                                             ┃     p                          ┃                                           │
+│                                                             ┃   but is expected to have type ┃                                           │
+│                                                             ┃     q                          ┃                                           │
+│                                                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                           │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+╰ gen 1 · 2 decls · 2 errors · 0 warnings · zoom goals ───────────────────────────────────────────────────────────── 7:3 keyboard [follow] ╯
+ ? help │ q quit │ ] mode │ n step │ f decls │ g/Enter goto │ y copy │ F follow │ j/↓ nav │ t flip │ z zoom
+# styles
+aabbbbbbbaccccccccaadddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbba
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffaaffaaaaaaaaaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafeeeeeeeeeeeeeefafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafeegggggggggffffafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaaaaaaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhhhhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffaafffffffffffaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafeeeeeeeeeeeeeefafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafiiiifeejfffffffafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffafiiiiifeejjjjjffafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaaaaaaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffhhhhhhhhhhhhhhhhhhhhhhhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffhffffffffffffffffffffffffffhfffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffkkffffffffffkkkkkfffffffffaafffffffffffaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffkfkkkkkkkkkkkkkfkfffffffffafeeeeeeeeeeeeeeffafffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffkkkkkkkkkkkkkkkkkfffffffffafiiiiiiiiiifeejffafffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffhfffffffffffffffffafiiiiiiiiiiifeejfafffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffhfffffffffffffffffaaaaaaaaaaaaaaaaaaafffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffhffffffffffffffffffffffffffhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffhhhhfffffffffffffffffffffffhhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffhffffffffffffffffffffffffhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffkkffffffffkkkkkkkffllllccccccccllllllllllllllllllllllfffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffkfkkkkkkkkkkkkkfkfflmnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmlfffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffkkkkkkkkkkkkkkkkkfflmnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmlfffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffflmnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmlfffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffflmnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmlfffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffflmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmlfffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffflmnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmlfffffffffffffffffffffffffffffffffffffffffffa
+afffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffllllllllllllllllllllllllllllllllllfffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa
+aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffffffffffffffkkkkkkkkka
+fbeeeeeaaabeeeeeaaabeeeeeaaabeeeeeaaabeeeeeeaaabbbbbbbeeeeeaaabeeeeeaaabeeeeeeeaaabbbeeeeaaabeeeeeaaabeeeeefffffffffffffffffffffffffffffffff
+# legend
+a fg=#5f5f69 bg=Reset mods=-
+b fg=#5ac8dc bg=Reset mods=BOLD
+c fg=#dcdcdc bg=Reset mods=BOLD
+d fg=#f05a5a bg=Reset mods=-
+e fg=#82828c bg=Reset mods=-
+f fg=#dcdcdc bg=Reset mods=-
+g fg=#f5b96e bg=Reset mods=-
+h fg=#696973 bg=Reset mods=-
+i fg=#be96f0 bg=Reset mods=ITALIC
+j fg=#e1be5a bg=Reset mods=-
+k fg=#a57dd7 bg=Reset mods=-
+l fg=#f05a5a bg=Reset mods=BOLD
+m fg=#dcdcdc bg=#323255 mods=BOLD
+n fg=#f05a5a bg=#323255 mods=BOLD

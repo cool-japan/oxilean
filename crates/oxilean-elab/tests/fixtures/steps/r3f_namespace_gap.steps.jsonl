@@ -1,0 +1,10 @@
+{"rec":"file","format":1,"file":"r3f_namespace_gap.lean","lean":"4.37.0-rc1","bytes":272,"lines":17}
+{"rec":"cmd","cmd":0,"kind":"Lean.Parser.Command.namespace","range":{"byte":[0,11],"start":{"line":0,"character":0},"end":{"line":0,"character":11}}}
+{"rec":"decl","cmd":1,"kind":"definition","name":"N.bad","elab_names":["N.bad"],"range":{"byte":[13,56],"start":{"line":2,"character":0},"end":{"line":4,"character":10}},"selection":{"byte":[17,20],"start":{"line":2,"character":4},"end":{"line":2,"character":7}}}
+{"rec":"decl","cmd":2,"kind":"theorem","name":"N.ok","elab_names":["N.ok"],"range":{"byte":[58,98],"start":{"line":6,"character":0},"end":{"line":6,"character":40}},"selection":{"byte":[66,68],"start":{"line":6,"character":8},"end":{"line":6,"character":10}}}
+{"rec":"cmd","cmd":3,"kind":"Lean.Parser.Command.end","range":{"byte":[100,105],"start":{"line":8,"character":0},"end":{"line":8,"character":5}}}
+{"rec":"decl","cmd":4,"kind":"theorem","name":"use_bad","elab_names":["use_bad"],"range":{"byte":[107,157],"start":{"line":10,"character":0},"end":{"line":10,"character":50}},"selection":{"byte":[115,122],"start":{"line":10,"character":8},"end":{"line":10,"character":15}}}
+{"rec":"cmd","cmd":5,"kind":"Lean.Parser.Command.in","range":{"byte":[159,218],"start":{"line":12,"character":0},"end":{"line":13,"character":49}}}
+{"rec":"decl","cmd":6,"kind":"theorem","name":"use_ok","elab_names":["use_ok"],"range":{"byte":[220,271],"start":{"line":15,"character":0},"end":{"line":15,"character":51}},"selection":{"byte":[228,234],"start":{"line":15,"character":8},"end":{"line":15,"character":14}}}
+{"rec":"cmd","cmd":7,"kind":"Lean.Parser.Command.eoi","range":{"byte":[272,272],"start":{"line":16,"character":0},"end":{"line":16,"character":0}}}
+{"rec":"summary","commands":8,"decls":4,"steps":0,"canonical_steps":0,"shown_steps":0,"tactics":0,"tactics_ran":0,"tactics_not_run":0,"errors":0,"warnings":0,"infos":0,"holes":0,"multi_result_positions":0,"ambiguous_matches":0,"unmatched_results":0,"trees":8}

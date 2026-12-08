@@ -54,13 +54,144 @@ We enforce a strict boundary:
 OxiLean is also a **memory-safe, high-performance Interactive Theorem Prover (ITP)** written entirely in Rust with zero C/Fortran dependencies. Inspired by Lean 4, it brings formal verification to the Rust ecosystem with:
 
 - **Zero-dependency kernel** -- Trusted Computing Base with zero external crate dependencies
-- **1.46M+ lines of Rust** across 6,492 source files and 19 crates
-- **34,872 tests passing** -- comprehensive test suite with zero warnings (118 ignored)
+- **1.51M+ lines of Rust** across 6,677 source files and 21 crates
+- **35,416 tests passing** -- comprehensive test suite with zero warnings (125 ignored)
 - **WASM support** -- Runs in the browser with no server required; on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean) ([usage](#wasm--npm))
-- **Tactic framework** -- intro, apply, simp, ring, omega, and more. The decision procedures (omega, linarith, polyrith) rebuild a proof term from their certificate and have the kernel check it; a goal they cannot certify falls back to `sorry`
+- **Tactics** -- `oxilean check`, `oxilean lsp` and `oxilean-tui` run `intro`, `apply`, `exact`, `cases`, `induction`, `rw` and the other tactics listed in [What OxiLean elaborates today](#what-oxilean-elaborates-today); every other tactic is the named outcome `unsupported tactic: X`. Tactics build no proof terms yet: a tactic proof that runs to the end is admitted (as Lean admits `sorry`), and `oxilean check`, the build and `oxilake check` fail on it with "unverified proof", while the user's own `sorry` only warns, as in Lean
+- **Terminal infoview** -- [`oxilean-tui`](crates/oxilean-tui/README.md) shows the proof under the cursor (every tactic step with its goals before and after, the step that failed and why) beside any editor, standalone or following `oxilean lsp`; its protocol crate is [`oxilean-infoview`](crates/oxilean-infoview/README.md)
 - **Interactive REPL** -- Theorem proving from the command line
 - **oxilean-verify** -- Independent Lean 4 proof checker over lean4export files ("Kernel in a Tab"); it has re-checked the Lean proof of the Riemann Hypothesis ([report](riemann_verified.en.md))
 - **cargo-formal** -- formal verification for Rust crates, [built on OxiLean](#built-on-oxilean-cargo-formal)
+
+## What OxiLean elaborates today
+
+`oxilean check`, `oxilean lsp` and the terminal infoview `oxilean-tui` run OxiLean's own
+elaborator on `.lean` files, and the goals they show are the ones it computed. That elaborator
+is not Lean's: the core of Lean's elaborator (type classes and instance resolution,
+metavariables with postponement, `match` compilation, `do`, Lean's printer) is being ported in
+later releases. What it does today:
+
+**Errors.** OxiLean charges an error to you only when it holds a certificate that real Lean
+reports an error at the same place: an unknown name, two types that certainly differ, goals left
+after tactics whose goals are Lean's, a goal a tactic cannot work on, a name declared twice, or
+another message class checked against Lean's records. The message is then Lean's own text
+(`Type mismatch`, `Unknown identifier`, `unsolved goals`, ``Tactic `apply` failed``, …). Where
+OxiLean cannot check something, it does not guess: it says what it could not do (a *named
+outcome*: `not elaborated: …`, `OxiLean could not check …`, `unsupported tactic: X`), and your
+text may well be right. A rejection by OxiLean's own kernel is such a named outcome too.
+
+**What the status words mean** (the outline, the TUI header, `oxilean check`):
+
+- `checked`: OxiLean elaborated the declaration in full and its kernel accepted it.
+- `admitted (no proof term)`: every tactic ran without an error, but OxiLean's tactics build no
+  proof term yet, so no kernel checked the proof (the warning `unverified proof: …`).
+- `admitted (sorry)`: the text contains `sorry`; Lean warns the same.
+- `admitted (proof failed)` / `admitted (term failed)`: a step, or a term inside the proof, has
+  an error that Lean reports too.
+- `admitted (unsupported step)`: the proof stopped at a step OxiLean does not run or could not
+  check; the steps after it were not run. Your proof may be right.
+- `admitted (not built yet)`: a term inside the proof is one OxiLean does not elaborate yet.
+- `unsupported`: OxiLean could not elaborate or check the declaration; the diagnostic says
+  what. Your text may be right, unless an error charged to you is shown beside it (a failed
+  step before an `all_goals` that Lean's kernel then rejects).
+- `elaboration error`: every error shown is one Lean reports too.
+- `command`: the command declares nothing (`open`, `#check`, `attribute`, …).
+- `elaborated` (the kernel was not asked) and `not reached` (elaboration stopped earlier) are
+  the rare remaining ones.
+
+**Tactics.** These run, with Lean's goals in the cases the gates compare: `intro`, `intros`,
+`rename_i`, `assumption`, `rfl`, `sorry`, `admit`, `skip`, `trace_state`, `trivial`,
+`constructor`, `left`, `right`, `exact`, `apply`, `refine`, `exists`, `have`, `show`,
+`specialize`, `cases`, `induction`, `rcases`, `obtain`, `rw`, `rewrite`, `contradiction`,
+`exfalso`, and the combinators `<;>`, `·`, `case`, `next`, `first`, `try`, `repeat`,
+`all_goals`, `any_goals`, `( … )`. Every other tactic (`simp`, `omega`, `decide`, `subst`,
+`calc`, …) is the named outcome `unsupported tactic: X`, published as an error; the tactics
+after it in its sequence do not run. A tactic name that does not exist (`frobnicate`) gets the
+same outcome, where Lean reports a parse error. `rw` closes the rewritten goal by `rfl` up to the literal equations of `Nat`
+(`0 = Nat.zero`, `2 = Nat.succ (Nat.succ Nat.zero)`). After a step that failed or did not run, no goal is shown
+(the editor's goal request answers nothing there, the TUI says `step failed: no goal is
+shown` or `step not run: no goal is shown`). When an `all_goals` fails on its last goal after
+an earlier run left goals open, Lean's kernel rejects the declaration ("declaration has
+metavariables"); OxiLean shows the step's error and names the declaration as not checked, at
+its name.
+
+**No proof terms from tactics.** A tactic proof that runs to the end is `admitted (no proof
+term)`, and `oxilean check` exits with an error on a file that has one.
+
+**Not elaborated** (the declaration is `unsupported`, with a diagnostic naming the construct):
+
+- `structure`, `class`, `inductive` and `instance` declarations. Nothing of them is added, and a
+  declaration that uses one says ``uses `T` (line N), which OxiLean did not elaborate``.
+  `mutual … end` and `deriving instance` are not read by the present parser: one error says
+  so, and the next command is read.
+- the operators `+ * % ≤ < > ++` (Lean elaborates them through type classes), numerals at a
+  type class, `h ▸ e`, a term `match`, `do`, recursion;
+- universe parameters (`universe u`, `Sort u`); numeral levels (`Type 1`) are elaborated;
+- some definitions written without a type, such as `def f (x : Nat) := x`: the message speaks
+  of an implicit argument OxiLean could not determine;
+- names that are not in OxiLean's own prelude: Lean's library is not loaded (`List.length`,
+  `Classical.em`);
+- a definition Lean's compiler would reject: one not marked `noncomputable` whose value uses
+  `Classical.choice`, a `noncomputable` definition or an axiom that is no proposition;
+- attributes: `@[…]` and `attribute […]` are not applied (an unknown name in `attribute` is
+  Lean's error).
+- a `variable` command one of whose binders does not elaborate (`[Inhabited α]`): none of its
+  binders is added, and a declaration that uses one says so.
+
+**Commands.** `#check e` answers as Lean does (an information message). `#eval`, `#print` and
+`#reduce` are not run: an information message says so, and they never make `oxilean check`
+fail; `oxilean check` prints that message without a file position. `namespace`, `section` and
+`end` are commands of their own; a command inside them that does not parse is one error, and
+the commands around it keep their scope. After a parse error Lean still elaborates the part of
+the command before it; OxiLean drops the whole command.
+
+**Goal text** is OxiLean's printer, not Lean's: the successor case of `cases n` / `induction n`
+shows `m.succ` where Lean shows `m + 1`, `Unit.unit` stands for `()`, `Prod.mk a b` for
+`(a, b)`, a proof inside a type is printed where Lean prints `⋯`, and long targets are not
+broken into lines. Term-mode positions show no expected type (`oxilean-tui`'s mode 4 shows
+each node's expected type).
+
+**Syntax the present parser does not read** (a parse error at its place; the next declaration
+is read): equation-style definitions, `(· + 1)` (its message shows an internal text,
+`got <error: …>`), `s!`, structure instances (`{ x := 1 }`),
+`@f`, `<|`, dependent arrows (`(n : Nat) → P n`), a `where` clause after a definition. Its
+messages are not Lean's words. It accepts some spellings that Lean rejects: `fun x -> e`,
+`lemma`, a tab, `@[-simp]`, and `@[reducible]` on an `abbrev`. Lean's linter warnings (an unused
+variable) are not given. The parser is being replaced by a port of Lean's parser engine
+(`oxilean-syntax`).
+
+**Positions.** `oxilean check` prints `file:line:col: severity: message` with the line counted
+from 1 and the column from 0 in characters (code points). The position `oxilean-tui` shows
+beside a diagnostic counts the column in UTF-16 units, so a character outside the Basic
+Multilingual Plane counts twice there (its `--col` takes characters).
+
+**`oxilean-tui`'s mode 5** (effect flow) draws no graph in this release; it names the reason.
+What the gates measure, against records of real Lean v4.37.0-rc1 on the 131 files of
+`crates/oxilean-elab/tests/fixtures/steps/`: 1,189 of the 1,296 written tactics equal Lean's
+record in hypothesis names, case tags and the number and order of goals; 68 are the named
+outcome `unsupported tactic`, 38 did not run after one, and 1 is a pinned difference. 2,019 goal
+targets are compared as text and all are equal; 160 are not compared. Hypothesis types are
+compared by the language-server gate: at every character position of the 131 files,
+OxiLean's `oxilean/plainGoal` equals Lean's `$/lean/plainGoal` at 14,725 of the 19,266
+positions where either shows goals. At 425 the goals differ, all in the printer: `m.succ` for
+`m + 1` (311), other notation Lean prints and OxiLean does not (80), a proof printed where Lean
+prints `⋯` (23), a long goal not broken into lines (6), and 5 more of the `m.succ` kind at the
+first character of a step that failed or did not run (the goals before it). At 4,103 only Lean shows goals: 2,703
+after a step that failed or did not run (OxiLean shows none there), 1,312 in declarations
+OxiLean did not elaborate, 88 in commands its parser did not read. At 13 only OxiLean shows goals
+(after a tab, which Lean rejects). Every class is pinned with its cause. This is a measurement
+of OxiLean against Lean on these files, not a claim about other files.
+
+Not examined: Windows (the side channel then uses TCP only, and file modes are no-ops), the TCP
+side channel used from a second user account, and the VS Code extension inside a real VS Code
+window (it is tested by its unit tests and a scripted client). A discovery record of a server
+that accepts connections but never answers is not removed automatically: the client skips it,
+and you can delete the file `infoview-<pid>.json` in the discovery directory by hand.
+
+Two questions are open, and this is how the code behaves today: a named outcome (`unsupported
+tactic: X`, `not elaborated: …`) is published as an error, in the editor and by `oxilean check`;
+and `oxilean check` exits with status 1 on a file with a tactic proof that has no proof term
+(`admitted (no proof term)`, a warning).
 
 ## oxilean-verify — Independent Lean 4 Proof Checker
 
@@ -422,34 +553,36 @@ cargo formal check
         +-----------------------------------------+
 ```
 
-**Layer summary**: kernel (TCB) -> meta -> parse -> elab -> cli / build / codegen / runtime / lint / std -> wasm
+**Layer summary**: kernel (TCB) -> meta -> parse -> elab -> infoview -> cli / tui; elab -> build / codegen / runtime / lint / std -> wasm
 
 ## Workspace Crates
 
 | Crate | SLOC | Tests | Description |
 |-------|-----:|------:|-------------|
-| `oxilean-kernel` | 139,656 | 3,848 | Trusted Computing Base -- type checking core (zero external deps, `#![forbid(unsafe_code)]`) |
+| `oxilean-kernel` | 139,661 | 3,848 | Trusted Computing Base -- type checking core (zero external deps, `#![forbid(unsafe_code)]`) |
 | `oxilean-export` | 10,670 | 148 | lean4export NDJSON v3.1.0 reader, record store, writer + replay (TCB, zero external deps) |
 | `oxilean-verify` | 4,547 | 76 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
 | `oxilean-library` | 13,041 | 40 | Lean 4.37's `Init` as dumped by real Lean: cross-checked, replayed through the kernel and cached per module under a SHA-256 pin, with a loader that follows Lean's header processing |
 | `oxilean-verify-wasm` | 387 | 4 | "Kernel in a Tab" WASM bindings (~165 KB gzip) |
 | `oxilean-meta` | 163,140 | 5,426 | Metavar-aware WHNF, unification, type class synthesis, tactics |
-| `oxilean-parse` | 77,188 | 2,501 | Concrete syntax to abstract syntax parser |
+| `oxilean-parse` | 80,638 | 2,548 | Concrete syntax to abstract syntax parser |
 | `oxilean-syntax` | 60,085 | 393 | Port of Lean 4's parser engine, run on grammar data taken from real Lean (in progress: of the 443,238 commands of Mathlib and its packages, 417,599 parse to the tree real Lean builds and none differs; the other 25,639 stop at hand-written parsers that are not ported yet; no other crate uses it) |
-| `oxilean-elab` | 102,672 | 3,504 | Surface syntax to kernel terms elaborator |
-| `oxilean-cli` | 73,722 | 2,210 | Command-line interface with REPL |
+| `oxilean-elab` | 121,234 | 3,630 | Surface syntax to kernel terms elaborator |
+| `oxilean-infoview` | 11,464 | 85 | Infoview protocol and snapshots shared by `oxilean lsp` and `oxilean-tui`: wire messages, the proof DAG and data-flow DAG at a cursor, the side-channel transport |
+| `oxilean-cli` | 71,895 | 2,247 | Command-line interface with REPL and language server (`oxilean lsp`) |
 | `oxilean-std` | 442,730 | 7,977 | Standard library (mathematics, logic, data structures) |
 | `oxilean-codegen` | 248,329 | 4,755 | LCNF-based compilation and optimization code generator |
 | `oxilean-runtime` | 35,716 | 1,187 | Memory management, closures, I/O, task scheduling |
 | `oxilean-build` | 30,604 | 795 | Project compilation and dependency management |
 | `oxilean-lint` | 22,529 | 434 | Static analysis and lint rules |
 | `oxilean-doc` | 2,726 | 102 | Documentation generation |
-| `oxilake` | 2,540 | 63 | Lake-style project/package tooling |
-| `oxilean-wasm` | 1,931 | 61 | WebAssembly bindings (browser support) |
+| `oxilake` | 2,735 | 65 | Lake-style project/package tooling |
+| `oxilean-tui` | 16,554 | 240 | Terminal infoview: the proof under the cursor, standalone or following `oxilean lsp` (no stability promise for its library) |
+| `oxilean-wasm` | 2,186 | 66 | WebAssembly bindings (browser support) |
 | `oxilean` (umbrella) | 22 | 0 | Facade crate re-exporting the workspace |
-| workspace `tests/` | — | 1,359 | Root integration suites (incl. Mathlib compat harness) |
-| doc tests (`cargo test --doc`) | — | 107 | Doctests across the workspace (75 run + 32 ignored) |
-| **Total** | **1,469,414** | **34,990** | **19 crates, 6,492 Rust files** (34,872 run + 118 ignored) |
+| workspace `tests/` | — | 1,364 | Root integration suites (incl. Mathlib compat harness) |
+| doc tests (`cargo test --doc`) | — | 111 | Doctests across the workspace (79 run + 32 ignored) |
+| **Total** | **1,518,517** | **35,541** | **21 crates, 6,677 Rust files** (35,416 run + 125 ignored) |
 
 > Fun fact: The COCOMO cost estimate for this codebase is **$53M+**.
 
@@ -465,7 +598,8 @@ cargo formal check
 
 ### Tactics
 
-`intro`, `apply`, `exact`, `simp`, `rfl`, `ring`, `omega`, `sorry`, `cases`, `induction`, `constructor`
+The tactics `oxilean check`, `oxilean lsp` and `oxilean-tui` run, and what they do not do yet,
+are listed in [What OxiLean elaborates today](#what-oxilean-elaborates-today).
 
 ### CLI
 
@@ -481,13 +615,13 @@ Measured with OxiLean 0.1.7 on Mathlib4 commit `a855d08be9` (2026-11-29):
 
 - **8,861 Mathlib4 source files** parsed across 280+ categories
 - **272,981 declarations** tested -- **99.4% parse compatibility** (271,400 parsed OK after normalization); for 261,964 of them (96.0% of all declarations) every identifier of the original statement is still present in the normalized text
-- The 99.4% is a **parse** number (surface syntax accepted by the parser), **not** a verification number -- kernel-verification results live in the [oxilean-verify section](#oxilean-verify--independent-lean-4-proof-checker) above and are measured on lean4export corpora, not Mathlib source
+- The 99.4% is a **parse** number (surface syntax accepted by the parser, with the proofs replaced, so it says nothing about `by` blocks), **not** a verification number -- kernel-verification results live in the [oxilean-verify section](#oxilean-verify--independent-lean-4-proof-checker) above and are measured on lean4export corpora, not Mathlib source
 - The parser reads tokens by Lean's rules and takes operator precedences from Lean's own core notation table. Notation that Mathlib declares itself is not read from the Mathlib sources yet; the normalizer stands in for it
 - Categories span all 28+ top-level Mathlib directories: Algebra, Analysis, CategoryTheory, Combinatorics, Data, FieldTheory, Geometry, GroupTheory, LinearAlgebra, Logic, MeasureTheory, NumberTheory, Order, Probability, RingTheory, SetTheory, Topology, and more
 
 **Track 1** (parser compat): Reads `.lean` files from a local Mathlib4 checkout, normalizes syntax (`=>` to `->`, Unicode shorthand, head binders to `forall`, 280+ Unicode operators, etc.), and parses with OxiLean. The normalization pipeline handles quantifier binders, set-builder notation, subscript indexing, proof replacement, and more.
 
-**Track 2** (curated theorems): 320 hand-adapted Mathlib4 theorems verified through parse + elaboration + tactic execution.
+**Track 2** (curated theorems): 320 tests on hand-adapted Mathlib4 theorems (`tests/mathlib_theorems_test/`) check that each statement parses; 22 of them also check that `elaborate_decl` accepts the declaration. This is not proof checking: most proofs there are `sorry`, and tactic proofs build no proof terms yet (see [What OxiLean elaborates today](#what-oxilean-elaborates-today)).
 
 To run these tests locally, create `.env.mathlib` in the project root:
 
@@ -523,10 +657,12 @@ console.log(result.declarations); // [{ name: "foo", kind: "theorem", ty: "True"
 ox.free();
 ```
 
-`check` parses each declaration and elaborates it in an empty environment. A parse
-error makes `success` false; what does not elaborate is reported in `warnings` (here
-`NameNotFound("True")`, since the environment has no `True`). It does not check a
-proof against its statement: proofs are checked by
+`check` runs the elaboration frontend of `oxilean check`: every declaration is parsed,
+elaborated and kernel-checked in the prelude environment (the kernel builtins plus Lean's
+logical core: `True`, `trivial`, `And`, `Or`, `Exists`, …), each seeing the ones before it.
+A parse error makes `success` false; a declaration that does not elaborate or that the
+kernel rejects is reported in `warnings`, with its line and UTF-16 column. Independent
+checking of real Lean proofs is done by
 [oxilean-verify](#oxilean-verify--independent-lean-4-proof-checker).
 
 Full API: `check`, `checkIncremental`, `repl`, `completions`, `hoverInfo`, `format`,
@@ -781,7 +917,7 @@ From JavaScript or TypeScript, without a Rust toolchain: `npm install @cooljapan
 ### Running Tests
 
 ```bash
-# All tests (34,872 tests; 118 ignored)
+# All tests (35,416 tests; 125 ignored)
 cargo test --workspace
 
 # With cargo-nextest (recommended; about 140 s on an Apple M3)
@@ -860,6 +996,7 @@ Copyright (c) COOLJAPAN OU (Team KitaSan). Licensed under [Apache-2.0](LICENSE).
 ## Acknowledgments
 
 - Inspired by [Lean 4](https://github.com/leanprover/lean4)
+- `oxilean-tui`: Inspired by [lean-tui](https://codeberg.org/wvhulle/lean-tui) (MIT); no code of lean-tui is used.
 - Built by [COOLJAPAN OU (Team KitaSan)](https://github.com/cool-japan)
 
 ---
