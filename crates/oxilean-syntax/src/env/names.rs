@@ -9,7 +9,7 @@
 //! * [`resolve_global_name`]: a port of `Lean.ResolveName.resolveGlobalName`.
 
 use super::ParserConstInfo;
-use crate::name::{Name, NameView};
+use crate::name::{MacroScopesView, Name, NameComponent, NameView};
 use crate::parser::OpenDecl;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -268,6 +268,92 @@ pub trait Declarations {
     /// `mkPrivateName env n` and the private names of the `import all` modules that
     /// `resolvePrivateName` tries, in Lean's order.
     fn private_candidates(&self, name: &Name) -> Vec<Name>;
+    /// `getRevAliases env n`: the aliases `export` made for `n`. Lean folds the alias map
+    /// (`SMap`), whose order the data does not keep: the aliases come sorted by their text. The
+    /// default is none (an environment without `export` aliases).
+    fn rev_aliases(&self, target: &Name) -> Vec<Name> {
+        let _ = target;
+        Vec::new()
+    }
+}
+
+/// `Lean.unresolveNameGlobal? n₀` with `fullNames := false`, `allowHorizAliases := false` and
+/// no filter (`Lean/ResolveName.lean`, lines 645-682): the shortest suffix of `n₀` (without its
+/// private prefix) that [`resolve_global_name`] resolves to `n₀` alone, tried first from the
+/// aliases of `n₀` whose prefix is a prefix of its own, then from `_root_ ++ n₀`; `None` when
+/// none resolves.
+///
+/// ```
+/// use oxilean_syntax::env::names::{unresolve_name_global, Declarations};
+/// use oxilean_syntax::name::Name;
+/// use oxilean_syntax::parser::OpenDecl;
+///
+/// struct One;
+/// impl Declarations for One {
+///     fn contains(&self, n: &Name) -> bool { *n == Name::dotted("A.B.c") }
+///     fn contains_decl(&self, n: &Name) -> bool { self.contains(n) }
+///     fn is_protected(&self, _: &Name) -> bool { false }
+///     fn aliases(&self, _: &Name, _: bool) -> Vec<Name> { Vec::new() }
+///     fn private_candidates(&self, _: &Name) -> Vec<Name> { Vec::new() }
+/// }
+/// let c = Name::dotted("A.B.c");
+/// let none: Vec<OpenDecl> = Vec::new();
+/// assert_eq!(unresolve_name_global(&One, &Name::anonymous(), &none, &c), Some(c.clone()));
+/// // Inside `namespace A.B`, `c` is enough.
+/// assert_eq!(
+///     unresolve_name_global(&One, &Name::dotted("A.B"), &none, &c),
+///     Some(Name::mk_simple("c"))
+/// );
+/// ```
+pub fn unresolve_name_global(
+    decls: &dyn Declarations,
+    ns: &Name,
+    open_decls: &[OpenDecl],
+    n0: &Name,
+) -> Option<Name> {
+    let view = n0.extract_macro_scopes();
+    let n1 = crate::command::names::private_to_user_name(&view.name);
+    let try_resolve = |with_scopes: Option<&MacroScopesView>, n: &Name| -> Option<Name> {
+        let candidate = match with_scopes {
+            Some(v) => {
+                let mut v = v.clone();
+                v.name = n.clone();
+                v.review()
+            }
+            None => n.clone(),
+        };
+        match resolve_global_name(decls, ns, open_decls, &candidate).as_slice() {
+            [(found, _)] if found == n0 => Some(candidate),
+            _ => None,
+        }
+    };
+    let unresolve_core = |with_scopes: Option<&MacroScopesView>, n: &Name| -> Option<Name> {
+        if n.has_macro_scopes() {
+            return None;
+        }
+        let n = crate::command::names::private_to_user_name(n);
+        let mut candidate = Name::anonymous();
+        for component in n.components().iter().rev() {
+            let atom = match component {
+                NameComponent::Str(s) => Name::mk_simple(s),
+                NameComponent::Num(i) => Name::mk_num(&Name::anonymous(), *i),
+            };
+            candidate = atom.append(&candidate);
+            if let Some(found) = try_resolve(with_scopes, &candidate) {
+                return Some(found);
+            }
+        }
+        None
+    };
+    let n1_prefix = n1.get_prefix();
+    for alias in decls.rev_aliases(n0) {
+        if alias.get_prefix().is_prefix_of(&n1_prefix) {
+            if let Some(found) = unresolve_core(None, &alias) {
+                return Some(found);
+            }
+        }
+    }
+    unresolve_core(Some(&view), &Name::mk_simple("_root_").append(&n1))
 }
 
 fn resolve_private(decls: &dyn Declarations, name: &Name) -> Option<Name> {

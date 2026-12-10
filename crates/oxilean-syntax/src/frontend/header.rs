@@ -41,15 +41,17 @@
 //! assert_eq!(state.order.with_data().count(), 0);
 //! ```
 
+use super::cache::{FiledState, FilingStep, HeaderStateCache};
 use super::imports::HeaderSyntax;
+use super::layered::ModuleSource;
 use super::toolchain::Toolchain;
 use super::FrontendError;
 use crate::env::decls::{FileDecls, ImportedDecls, ModuleView};
 use crate::env::{
-    ActiveParser, ConstTable, EntryScope, EntrySpec, EntryTier, NamespaceSet, OrderedState, Placed,
+    ActiveParser, ConstTable, EntryScope, EntryTier, NamespaceSet, OrderedState, Placed,
     ScopedIndex, ScopedItem, StateEnv,
 };
-use crate::module::{import_modules, Import, ModuleOrder, OLeanLevel};
+use crate::module::{import_modules, Import, ImportGraph, ModuleOrder, OLeanLevel};
 use crate::name::{Name, NameComponent};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -119,6 +121,9 @@ pub enum HeaderFault {
     /// The builtin registrations in the reverse of the toolchain's initialisation order (rule 1's
     /// order lost; the sets are unchanged).
     BuiltinByFileOrder,
+    /// Every import of the file and of every module of the graph read as `public` (rule 3 lost:
+    /// in a `module` file nothing reached through a non-public import is hidden).
+    AllImportsPublic,
 }
 
 /// The state after a header: the parser environment, the module order, and what failed.
@@ -146,7 +151,30 @@ impl HeaderState {
     /// The state after `header` with the toolchain's modules (see the
     /// [module documentation](self)); `main_module` is `env.mainModule` (private names).
     pub fn build(toolchain: &Toolchain, header: &HeaderSyntax, main_module: Name) -> HeaderState {
-        build(toolchain, header, main_module, None)
+        build(toolchain, header, main_module, None, None)
+    }
+
+    /// The state after `header` with the modules of `source` (the toolchain, or summaries over
+    /// it: [`super::layered::Layered`]); the same rules as [`HeaderState::build`], every module's
+    /// contribution read from its summary.
+    pub fn build_from(
+        source: &dyn ModuleSource,
+        header: &HeaderSyntax,
+        main_module: Name,
+    ) -> HeaderState {
+        build(source, header, main_module, None, None)
+    }
+
+    /// [`HeaderState::build_from`] with the parser extension's state served by `cache` when a
+    /// header with the same filing sequence was built before ([`super::cache`]); the result is
+    /// the state [`HeaderState::build_from`] gives.
+    pub fn build_cached(
+        source: &dyn ModuleSource,
+        header: &HeaderSyntax,
+        main_module: Name,
+        cache: &HeaderStateCache,
+    ) -> HeaderState {
+        build(source, header, main_module, Some(cache), None)
     }
 
     /// [`HeaderState::build`] with a planted defect ([`HeaderFault`]).
@@ -157,7 +185,18 @@ impl HeaderState {
         main_module: Name,
         fault: HeaderFault,
     ) -> HeaderState {
-        build(toolchain, header, main_module, Some(fault))
+        build(toolchain, header, main_module, None, Some(fault))
+    }
+
+    /// [`HeaderState::build_from`] with a planted defect ([`HeaderFault`]).
+    #[cfg(feature = "instrument-faults")]
+    pub fn build_from_with_fault(
+        source: &dyn ModuleSource,
+        header: &HeaderSyntax,
+        main_module: Name,
+        fault: HeaderFault,
+    ) -> HeaderState {
+        build(source, header, main_module, None, Some(fault))
     }
 }
 
@@ -175,7 +214,7 @@ fn has_fault(fault: Fault, which: HeaderFault) -> bool {
 /// does not know (Lean reads the `.olean`s in this order and throws at the first it cannot find),
 /// then, for a `module` file, the first direct import that is not a `module`.
 fn import_failure(
-    toolchain: &Toolchain,
+    source: &dyn ModuleSource,
     imports: &[Import],
     is_module: bool,
     order: &ModuleOrder,
@@ -185,12 +224,7 @@ fn import_failure(
         .iter()
         .find(|m| order.missing().contains(&m.module))
     {
-        let root = m.module.get_root();
-        let known_root = toolchain
-            .graph()
-            .modules()
-            .iter()
-            .any(|t| t.module.get_root() == root);
+        let known_root = source.knows_root(&m.module.get_root());
         return Some(if known_root {
             HeaderIssue::MissingObjectFile(m.module.clone())
         } else {
@@ -199,7 +233,7 @@ fn import_failure(
     }
     if is_module {
         for i in imports {
-            if toolchain.graph().is_module(&i.module) == Some(false) {
+            if source.is_module(&i.module) == Some(false) {
                 return Some(HeaderIssue::NonModuleImport(i.module.clone()));
             }
         }
@@ -207,22 +241,114 @@ fn import_failure(
     None
 }
 
+/// The import graph of a source with every import read as `public` (the planted fault
+/// [`HeaderFault::AllImportsPublic`]).
+#[cfg(feature = "instrument-faults")]
+struct AllPublic<'a> {
+    source: &'a dyn ImportGraph,
+    cache: std::sync::Mutex<HashMap<Name, Arc<[Import]>>>,
+}
+
+#[cfg(feature = "instrument-faults")]
+impl AllPublic<'_> {
+    fn imports(&self, module: &Name) -> Option<Arc<[Import]>> {
+        let mut cache = self.cache.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(hit) = cache.get(module) {
+            return Some(hit.clone());
+        }
+        let list: Arc<[Import]> = self
+            .source
+            .imports_of(module)?
+            .iter()
+            .map(|i| Import {
+                is_exported: true,
+                ..i.clone()
+            })
+            .collect();
+        cache.insert(module.clone(), list.clone());
+        Some(list)
+    }
+}
+
+/// The order of `imports` over `graph` (with the planted fault, over every import made public).
+fn module_order(
+    graph: &dyn ImportGraph,
+    imports: &[Import],
+    is_module: bool,
+    fault: Fault,
+) -> ModuleOrder {
+    let _ = &fault;
+    #[cfg(feature = "instrument-faults")]
+    if has_fault(fault, HeaderFault::AllImportsPublic) {
+        let public = AllPublic {
+            source: graph,
+            cache: std::sync::Mutex::new(HashMap::new()),
+        };
+        let mut all: HashMap<Name, Vec<Import>> = HashMap::new();
+        let mut stack: Vec<Name> = imports.iter().map(|i| i.module.clone()).collect();
+        while let Some(m) = stack.pop() {
+            if all.contains_key(&m) {
+                continue;
+            }
+            if let Some(list) = public.imports(&m) {
+                stack.extend(list.iter().map(|i| i.module.clone()));
+                all.insert(m, list.to_vec());
+            }
+        }
+        let file_imports: Vec<Import> = imports
+            .iter()
+            .map(|i| Import {
+                is_exported: true,
+                ..i.clone()
+            })
+            .collect();
+        return import_modules(&all, &file_imports, OLeanLevel::of_header(is_module));
+    }
+    import_modules(graph, imports, OLeanLevel::of_header(is_module))
+}
+
+/// Files `steps` into a new state: categories declared, registrations filed with the parser
+/// `source` compiles for each (a key filed twice keeps its first filing, the state model).
+fn file_steps(source: &dyn ModuleSource, steps: &[FilingStep]) -> FiledState {
+    let mut state = OrderedState::new();
+    let mut failures = Vec::new();
+    for step in steps {
+        match step {
+            FilingStep::Category(name, decl) => state.add_category(name.clone(), decl.clone()),
+            FilingStep::Entry(tier, spec) => match source.parsers().parser(&spec.cat, &spec.decl) {
+                Ok(parser) => {
+                    let _ = state.insert(
+                        *tier,
+                        ActiveParser {
+                            cat: spec.cat.clone(),
+                            decl: spec.decl.clone(),
+                            leading: spec.leading,
+                            prio: spec.prio,
+                            parser,
+                        },
+                    );
+                }
+                Err(e) => failures.push(e),
+            },
+        }
+    }
+    FiledState { state, failures }
+}
+
 fn build(
-    toolchain: &Toolchain,
+    source: &dyn ModuleSource,
     header: &HeaderSyntax,
     main_module: Name,
+    cache: Option<&HeaderStateCache>,
     fault: Fault,
 ) -> HeaderState {
     let _ = &fault;
+    let toolchain = source.toolchain();
     let imports = header.imports();
     let is_module = header.is_module;
-    let order = import_modules(
-        toolchain.graph(),
-        &imports,
-        OLeanLevel::of_header(is_module),
-    );
+    let order = module_order(source.import_graph(), &imports, is_module, fault);
     let mut issues = Vec::new();
-    let failed = import_failure(toolchain, &imports, is_module, &order);
+    let failed = import_failure(source, &imports, is_module, &order);
     let order = match failed {
         Some(issue) => {
             issues.push(issue);
@@ -242,30 +368,10 @@ fn build(
         }
     }
     let file_position: HashMap<&Name, u32> = with_data.iter().map(|(i, m)| (*m, *i)).collect();
-    let mut state = OrderedState::new();
     let mut scoped = ScopedIndex::new();
     let mut consts = ConstTable::new();
-    let insert = |state: &mut OrderedState,
-                  tier: EntryTier,
-                  spec: &EntrySpec,
-                  issues: &mut Vec<HeaderIssue>| {
-        match toolchain.parsers().parser(&spec.cat, &spec.decl) {
-            Ok(parser) => {
-                // A key registered twice keeps its first registration (the state model).
-                let _ = state.insert(
-                    tier,
-                    ActiveParser {
-                        cat: spec.cat.clone(),
-                        decl: spec.decl.clone(),
-                        leading: spec.leading,
-                        prio: spec.prio,
-                        parser,
-                    },
-                );
-            }
-            Err(e) => issues.push(HeaderIssue::ParserNotBuilt(e)),
-        }
-    };
+    // The filing sequence of the parser extension's state (rules 1 and 2).
+    let mut steps: Vec<FilingStep> = Vec::new();
     // Rule 1: the builtin part.
     #[cfg(feature = "instrument-faults")]
     let builtin_part =
@@ -274,7 +380,7 @@ fn build(
     let builtin_part = true;
     if builtin_part {
         for cat in toolchain.builtin_categories() {
-            state.add_category(cat.name.clone(), cat.decl.clone());
+            steps.push(FilingStep::Category(cat.name.clone(), cat.decl.clone()));
         }
         for spec in toolchain.builtin_entries() {
             #[cfg(feature = "instrument-faults")]
@@ -292,27 +398,27 @@ fn build(
                 module,
                 reg_index: spec.reg_index.unwrap_or(0),
             };
-            insert(&mut state, tier, spec, &mut issues);
+            steps.push(FilingStep::Entry(tier, spec.clone()));
         }
     }
     // Rule 2: the modules with data, in the file's order.
     let mut data_not_shipped = Vec::new();
     for (position, module) in &with_data {
-        if toolchain.builtin_position(module).is_none() {
+        if !source.has_data_of(module) {
             data_not_shipped.push((*module).clone());
         }
-        let Some(data) = toolchain.module_data(module) else {
+        let Some(data) = source.module_data(module) else {
             continue;
         };
         for cat in &data.categories {
-            state.add_category(cat.name.clone(), cat.decl.clone());
+            steps.push(FilingStep::Category(cat.name.clone(), cat.decl.clone()));
         }
         for spec in &data.global {
             let tier = EntryTier::Imported {
                 module: *position,
                 reg_index: spec.reg_index.unwrap_or(0),
             };
-            insert(&mut state, tier, spec, &mut issues);
+            steps.push(FilingStep::Entry(tier, spec.clone()));
         }
         for spec in &data.scoped {
             if let EntryScope::Scoped(ns) = &spec.scope {
@@ -330,7 +436,13 @@ fn build(
             consts.insert(name.clone(), info.clone());
         }
     }
-    let namespaces = toolchain.namespaces().clone();
+    let filed = match cache {
+        Some(cache) => cache.serve(&steps, &|| file_steps(source, &steps)),
+        None => file_steps(source, &steps),
+    };
+    issues.extend(filed.failures.into_iter().map(HeaderIssue::ParserNotBuilt));
+    let state = filed.state;
+    let namespaces = source.namespaces().clone();
     let loaded = namespaces.loaded_mask(&|m: &Name| file_position.contains_key(m));
     let import_all: Vec<Name> = order
         .modules()
@@ -338,7 +450,7 @@ fn build(
         .filter(|m| m.import_all)
         .map(|m| m.module.clone())
         .collect();
-    let decls = match toolchain.decls() {
+    let decls = match source.decls() {
         Ok(index) => {
             let view = |m: &Name| match order.get(m) {
                 Some(i) if file_position.contains_key(m) && *m != main_module => {
@@ -369,7 +481,7 @@ fn build(
         NamespaceSet::from_modules(namespaces, loaded),
         Arc::new(consts),
         main_module,
-        toolchain.parsers().clone(),
+        source.parsers().clone(),
     );
     env.import_all_modules = Arc::from(import_all);
     env.decls = decls;

@@ -43,9 +43,12 @@
 //! later command is still parsed, and [`FrontendState::unknown`] carries the first cause to the
 //! end of the file.
 
+use super::cache::HeaderStateCache;
 use super::exporting::{is_private_name, ExportView};
 use super::header::{HeaderIssue, HeaderState};
 use super::imports::HeaderSyntax;
+use super::layered::ModuleSource;
+use super::meta_marks;
 use super::rules::{KindRule, OwnElaboration, OwnRules};
 use super::state::{FileConfig, FileParsers, FrontendState, StateGap, StateGapCause};
 use super::toolchain::Toolchain;
@@ -58,7 +61,7 @@ use crate::command::env::{entry_spec, insert_category, insert_registration, InFi
 use crate::command::outcome::{CommandEffect, Outcome};
 use crate::command::pdef::vars::{is_scope_kind, SectionVars};
 use crate::command::pdef::FileConsts;
-use crate::command::syntax_cmd::elaborated_exporting;
+use crate::command::syntax_cmd::elaborated_exporting_in;
 use crate::command::{ModuleContextEnv, Registry};
 use crate::engine::EngineFrontend;
 use crate::env::stack::BuildParser;
@@ -66,7 +69,7 @@ use crate::env::{
     CommandExpander, CommandScope, ContextTracker, Declarations, EntrySpec, EntryTier,
     LeanRegistration, Placed, ScopeObserver,
 };
-use crate::module::crlf_to_lf;
+use crate::module::{crlf_to_lf, IrPhases};
 use crate::name::Name;
 use crate::parser::{InputContext, Parser, ParserConstError, ParserModuleContext};
 use crate::syntax::{BytePos, Syntax};
@@ -179,12 +182,34 @@ pub enum FrontendFault {
     /// environment, so parser constants and categories of modules imported without `public`
     /// stay visible.
     NoExporting,
+    /// The context tracker counts the file's own declarations without a visibility modifier
+    /// as public in a `module` file too (no private-by-default, `public section` not needed):
+    /// a non-local `syntax` sees the file's private syntax abbreviations and parsers.
+    NoOwnVisibility,
+    /// The context tracker elaborates a namespaced declaration (`@[scoped term_parser] def
+    /// Foo.p`) in the current scope instead of `namespace Foo … end Foo`
+    /// (`expandNamespacedDeclaration`): its scoped attribute names the wrong namespace.
+    NoNamespacedExpansion,
+    /// The context tracker does not tell the driver's observer `set_delimits_local`
+    /// (`end_local_scope`): a local entry of a namespaced declaration ends with `end Foo`.
+    SkipDelimitsLocal,
+    /// The `meta` check of a parser constant (`elabParserName?`, `getIRPhases`) is skipped: a
+    /// `syntax` names the file's own non-`meta` parser of a `module` file.
+    NoMetaCheck,
+    /// Every imported toolchain parser is taken as not marked `meta` (`isMarkedMeta` false),
+    /// so its module's `irPhases` decide alone.
+    NoMetaMarks,
+    /// The handler of declarations leaves a `ParserDescr` definition written as constructor
+    /// applications unevaluated (the command fault `PdefDescrNotEvaluated`): a `syntax` naming
+    /// it finds no parser.
+    NoDescrEvaluation,
 }
 
 /// **The driver** (see the [module documentation](self)). Pure: the same arguments give the
 /// same result.
 pub struct Frontend {
-    toolchain: Arc<Toolchain>,
+    source: Arc<dyn ModuleSource>,
+    header_cache: HeaderStateCache,
     registry: Registry,
     #[cfg(feature = "instrument-faults")]
     fault: Option<FrontendFault>,
@@ -205,12 +230,60 @@ impl Frontend {
     /// assert_eq!(out.commands.len(), 1); // the end of the input
     /// ```
     pub fn toolchain() -> Result<Frontend, FrontendError> {
-        Ok(Frontend {
-            toolchain: Toolchain::shipped()?,
+        let source: Arc<dyn ModuleSource> = Toolchain::shipped()?;
+        Ok(Frontend::new(source))
+    }
+
+    /// The driver over the modules of `source`: the toolchain, or summaries over it
+    /// ([`super::layered::Layered`]), so that a file importing a summarized module is read with
+    /// that module's exports in force.
+    ///
+    /// ```
+    /// use oxilean_syntax::frontend::layered::{Layered, ModuleSource};
+    /// use oxilean_syntax::frontend::summary::{ModuleSummary, SummaryImport};
+    /// use oxilean_syntax::frontend::toolchain::Toolchain;
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::name::Name;
+    /// use std::sync::Arc;
+    ///
+    /// let mut summary = ModuleSummary::new(Name::dotted("My.Base"), false);
+    /// summary.imports.push(SummaryImport::plain(Name::dotted("Init")));
+    /// summary.namespaces.push(Name::dotted("My"));
+    /// let toolchain = Toolchain::shipped().expect("shipped data");
+    /// let source: Arc<dyn ModuleSource> =
+    ///     Arc::new(Layered::new(toolchain, vec![summary]).expect("the summaries"));
+    /// let frontend = Frontend::new(source);
+    /// let out = frontend.parse_file("import My.Base\nopen My\n", &FileConfig::plain("Use.lean"));
+    /// assert!(out.header.header_messages.is_empty());
+    /// // `open My` names a namespace the summary exports: the state stays known.
+    /// assert!(out.commands.iter().all(|c| c.output.messages.is_empty() && c.after.unknown.is_none()));
+    /// ```
+    pub fn new(source: Arc<dyn ModuleSource>) -> Frontend {
+        Frontend {
+            source,
+            header_cache: HeaderStateCache::default(),
             registry: Registry::all_with_parser(),
             #[cfg(feature = "instrument-faults")]
             fault: None,
-        })
+        }
+    }
+
+    /// The driver with `cache` for the states after a header (the default keeps
+    /// [`super::cache::DEFAULT_CAPACITY`] states; a capacity of 0 files every header afresh).
+    /// The cache never changes a result.
+    pub fn with_header_cache(mut self, cache: HeaderStateCache) -> Frontend {
+        self.header_cache = cache;
+        self
+    }
+
+    /// The cache of the states after a header (what it did: [`HeaderStateCache::stats`]).
+    pub fn header_cache(&self) -> &HeaderStateCache {
+        &self.header_cache
+    }
+
+    /// The source of the imported modules.
+    pub fn source(&self) -> &Arc<dyn ModuleSource> {
+        &self.source
     }
 
     /// The driver with a planted fault ([`FrontendFault`]; gates' fault tests only).
@@ -242,6 +315,39 @@ impl Frontend {
         }
     }
 
+    fn ignores_meta_check(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.fault == Some(FrontendFault::NoMetaCheck)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
+    fn ignores_meta_marks(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.fault == Some(FrontendFault::NoMetaMarks)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
+    fn ignores_own_visibility(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.fault == Some(FrontendFault::NoOwnVisibility)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
     fn ignores_exporting(&self) -> bool {
         #[cfg(feature = "instrument-faults")]
         {
@@ -254,7 +360,11 @@ impl Frontend {
     }
 
     fn engine(&self, max_depth: usize) -> EngineFrontend {
-        self.toolchain.frontend().clone().with_max_depth(max_depth)
+        self.source
+            .toolchain()
+            .frontend()
+            .clone()
+            .with_max_depth(max_depth)
     }
 
     /// The header: parsed, its imports loaded (`processHeader`), the first snapshot.
@@ -279,7 +389,12 @@ impl Frontend {
         output: CommandOutput,
     ) -> HeaderStep {
         let syntax = HeaderSyntax::read(&output.syntax);
-        let state = HeaderState::build(&self.toolchain, &syntax, config.main_module.clone());
+        let state = HeaderState::build_cached(
+            &*self.source,
+            &syntax,
+            config.main_module.clone(),
+            &self.header_cache,
+        );
         let start = output.syntax.get_pos(false).unwrap_or(BytePos::ZERO);
         let mut header_messages = Vec::new();
         let mut unknown = None;
@@ -316,19 +431,32 @@ impl Frontend {
             Arc::new(LeanRegistration),
             decls,
         );
+        #[cfg(feature = "instrument-faults")]
+        let scopes = match self.fault {
+            Some(FrontendFault::NoOwnVisibility) => {
+                scopes.with_fault(crate::env::context::TrackerFault::OwnRegularPublic)
+            }
+            Some(FrontendFault::NoNamespacedExpansion) => {
+                scopes.with_fault(crate::env::context::TrackerFault::NoNamespacedExpansion)
+            }
+            Some(FrontendFault::SkipDelimitsLocal) => {
+                scopes.with_fault(crate::env::context::TrackerFault::SkipDelimitsLocal)
+            }
+            _ => scopes,
+        };
         let parser_ext = crate::env::stack::ParserStateStack::new(
             state.env.state.clone(),
             state.env.scoped.clone(),
         );
         let consts = state.env.consts.clone();
-        let export_view = ExportView::of_header(&state, &self.toolchain).map(Arc::new);
+        let export_view = ExportView::of_header(&state, &*self.source).map(Arc::new);
         let after = FrontendState {
             parser_state: output.state,
             scopes,
             parser_ext,
             consts,
             own_consts: Arc::new(FileConsts::new()),
-            parsers: Arc::new(FileParsers::new(self.toolchain.clone())),
+            parsers: Arc::new(FileParsers::new(self.source.clone())),
             own_kinds: Arc::new(HashMap::new()),
             own_registrations: 0,
             handler_consts: Arc::new(std::collections::HashSet::new()),
@@ -340,6 +468,7 @@ impl Frontend {
             own_rules: Arc::new(OwnRules::default()),
             next_macro_scope: FIRST_MACRO_SCOPE,
             export_view,
+            runtime_own: Arc::new(std::collections::HashSet::new()),
         };
         HeaderStep {
             output,
@@ -531,7 +660,7 @@ impl Frontend {
 impl CommandParser for Frontend {
     /// `parseHeader` with the toolchain's header parser.
     fn parse_header(&self, input: &InputContext) -> CommandOutput {
-        self.toolchain.frontend().parse_header(input)
+        self.source.toolchain().frontend().parse_header(input)
     }
 
     /// `parseCommand` in `context`.
@@ -541,7 +670,8 @@ impl CommandParser for Frontend {
         context: &ParserModuleContext,
         state: &crate::api::ModuleParserState,
     ) -> CommandOutput {
-        self.toolchain
+        self.source
+            .toolchain()
             .frontend()
             .parse_command(input, context, state)
     }
@@ -657,6 +787,24 @@ impl Effects<'_> {
             rules.note_rule(&reg.kind, rule.clone());
         }
         self.state.own_rules = Arc::new(rules);
+    }
+
+    /// The parser-typed constants a run-time declaration of a `module` file declared
+    /// ([`FrontendState::runtime_own`]).
+    fn note_runtime_constants(&mut self, effect: &CommandEffect) {
+        use crate::command::outcome::ConstValue;
+        let names: Vec<Name> = effect
+            .constants
+            .iter()
+            .filter(|c| matches!(c.value, ConstValue::Parser(_) | ConstValue::Descr { .. }))
+            .map(|c| c.name.clone())
+            .collect();
+        if names.is_empty() {
+            return;
+        }
+        let mut set = (*self.state.runtime_own).clone();
+        set.extend(names);
+        self.state.runtime_own = Arc::new(set);
     }
 
     fn apply(&mut self, effect: &CommandEffect, kind: &Name) {
@@ -778,7 +926,8 @@ impl ScopeObserver for Effects<'_> {
         if registry.handles(stx) {
             // `withExporting`: only a `module` file has a public part to read from.
             let export_view = self.state.export_view.clone().filter(|_| {
-                elaborated_exporting(registry.innermost(stx)) && !self.frontend.ignores_exporting()
+                elaborated_exporting_in(registry.innermost(stx), scope.is_public)
+                    && !self.frontend.ignores_exporting()
             });
             let mut env = self.state.env(Arc::new(AtomicU64::new(0)));
             if let Some(view) = &export_view {
@@ -814,9 +963,40 @@ impl ScopeObserver for Effects<'_> {
             if export_view.is_some() {
                 handler_env = handler_env.with_exporting(&public_contains);
             }
+            if decls.is_module && !self.frontend.ignores_own_visibility() {
+                handler_env = handler_env.with_module_scope(scope.is_public);
+            }
+            // `getIRPhases` (`Lean/Compiler/MetaAttr.lean`, lines 79-96): an imported constant
+            // (`getModuleIdxFor?` is `some`) is `.comptime` when marked `meta`, else the
+            // `irPhases` of its module; one of the file's own is `.runtime` unless marked.
+            let runtime_own = self.state.runtime_own.clone();
+            let imported = self.state.imported.clone();
+            let ignores_marks = self.frontend.ignores_meta_marks();
+            let runtime_only = move |n: &Name| match meta_marks::toolchain_module_of(n) {
+                Some(module) => {
+                    let phases = if ignores_marks {
+                        imported.order.get(module).map(|m| m.ir_phases)
+                    } else {
+                        meta_marks::toolchain_ir_phases(n, &imported.order)
+                    };
+                    phases == Some(IrPhases::Runtime)
+                }
+                None => runtime_own.contains(n),
+            };
+            if decls.is_module && !self.frontend.ignores_meta_check() {
+                handler_env = handler_env.with_runtime_only(&runtime_only);
+            }
+            #[cfg(feature = "instrument-faults")]
+            if self.frontend.fault == Some(FrontendFault::NoDescrEvaluation) {
+                handler_env = handler_env
+                    .with_fault(Some(crate::command::CommandFault::PdefDescrNotEvaluated));
+            }
             match registry.handle(&handler_env, stx) {
                 Some(Outcome::Registered(e)) | Some(Outcome::NoParserEffect(e)) => {
                     let innermost = registry.innermost(stx);
+                    if decls.is_module && !scope.is_meta && is_runtime_declaration(innermost) {
+                        self.note_runtime_constants(&e);
+                    }
                     self.apply(&e, &innermost.get_kind());
                     self.note_definer_rules(&e, innermost);
                 }
@@ -853,4 +1033,19 @@ impl ScopeObserver for Effects<'_> {
             self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind));
         }
     }
+}
+
+/// A declaration (`Lean.Parser.Command.declaration`) whose modifiers do not mark it `meta`
+/// (`declModifiers`' fifth argument, `computeKind`: `meta` or `noncomputable`): what it
+/// declares is for run time only in a `module` file (`getIRPhases`, `isMarkedMeta`). The `meta
+/// def` a syntax-defining command generates is marked (`Lean/Elab/Syntax.lean`, line 493).
+fn is_runtime_declaration(stx: &Syntax) -> bool {
+    if stx.get_kind().to_string() != "Lean.Parser.Command.declaration" {
+        return false;
+    }
+    !stx.get_arg(0)
+        .get_arg(4)
+        .get_args()
+        .iter()
+        .any(|k| k.get_kind().to_string() == "Lean.Parser.Command.meta")
 }

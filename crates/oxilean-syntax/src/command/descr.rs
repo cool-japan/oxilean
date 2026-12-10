@@ -352,6 +352,8 @@ impl Process<'_> {
                 decl_name,
                 is_descr: true,
             }) => {
+                // `elabParserName?`'s parser case (`Lean/Elab/Syntax.lean`, lines 99-101).
+                super::env::check_parser_meta(self.env, &decl_name)?;
                 ensure_no_prec(stx)?;
                 self.refs.push(decl_name.clone());
                 Ok(Item {
@@ -363,6 +365,7 @@ impl Process<'_> {
                 decl_name,
                 is_descr: false,
             }) => {
+                super::env::check_parser_meta(self.env, &decl_name)?;
                 ensure_no_prec(stx)?;
                 // Prefer the parser alias over the base declaration (#2249).
                 if alias_info(self.env, &id).0.decl_name == decl_name {

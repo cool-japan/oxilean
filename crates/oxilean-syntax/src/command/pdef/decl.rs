@@ -30,9 +30,11 @@ use super::super::outcome::{
     ParamDefault, ParserClass, ParserDef, ParserSig, SigParam,
 };
 use super::attr::{parser_attrs, parser_registrations, verdict_of_other, ParserOfConstant};
+use super::descr_val::{descr_value, is_ctor_application};
 use super::elab::{tree_deps, Elab, LocalParam, DECL_NAME_TACTIC};
 use super::ty::{infer_body, scalar_name, type_of_term, Inferred, ScalarTy, TypeShape};
-use crate::grammar::{DefRecord, ExprTree, ParamRecord};
+use crate::env::context::Visibility;
+use crate::grammar::{DefRecord, DescrTree, ExprTree, ParamRecord};
 use crate::name::Name;
 use crate::syntax::lit::{is_nat_lit, is_str_lit};
 use crate::syntax::Syntax;
@@ -122,14 +124,28 @@ fn opt(stx: &Syntax) -> Option<&Syntax> {
     stx.get_args().first()
 }
 
-fn read_def(stx: &Syntax) -> Option<DefView<'_>> {
+/// Whether a declaration with the optional `visibility` node `vis` gets a private name
+/// (`applyVisibility`, `Lean/Elab/DeclModifiers.lean`, line 247: not
+/// `Visibility.isInferredPublic`, which in a `module` file outside a `public section` holds only
+/// for `public`; [`CommandEnv::infers_public`]).
+fn is_private_decl(env: &dyn CommandEnv, vis: &Syntax) -> bool {
+    let k = kinds();
+    let visibility = match opt(vis) {
+        Some(v) if v.is_of_kind(&k.private) => Visibility::Private,
+        Some(_) => Visibility::Public,
+        None => Visibility::Regular,
+    };
+    !env.infers_public(visibility)
+}
+
+fn read_def<'s>(env: &dyn CommandEnv, stx: &'s Syntax) -> Option<DefView<'s>> {
     let k = kinds();
     let mods = stx.get_arg(0);
     let decl = stx.get_arg(1);
     if !(decl.is_of_kind(&k.definition) || decl.is_of_kind(&k.abbrev)) {
         return None;
     }
-    let private = opt(mods.get_arg(2)).is_some_and(|v| v.is_of_kind(&k.private));
+    let private = is_private_decl(env, mods.get_arg(2));
     let partial = opt(mods.get_arg(6)).is_some_and(|v| v.is_of_kind(&k.partial));
     let decl_id = decl.get_arg(1);
     let sig = decl.get_arg(2);
@@ -308,7 +324,15 @@ pub enum Classified {
     Parser(Arc<ParserDef>),
     /// A scalar constant with a literal value (`closedScalar`).
     Scalar(ExprTree),
-    /// Neither.
+    /// A `ParserDescr` (`trailing: false`) or `TrailingParserDescr` constant whose value is a
+    /// constructor application with literal arguments, evaluated (`descr_val`).
+    Descr {
+        /// Its type is `TrailingParserDescr`.
+        trailing: bool,
+        /// Its value.
+        tree: Arc<DescrTree>,
+    },
+    /// None of these.
     Other,
 }
 
@@ -407,7 +431,7 @@ pub fn classify_definition(
     env: &dyn CommandEnv,
     stx: &Syntax,
 ) -> HandlerResult<(Name, Classified)> {
-    let Some(view) = read_def(stx) else {
+    let Some(view) = read_def(env, stx) else {
         return Ok((Name::anonymous(), Classified::Other));
     };
     let written = view.ident.get_id().clone();
@@ -425,6 +449,42 @@ pub fn classify_definition(
         Some(t) => Some(type_of_term(&elab, t)?),
         None => None,
     };
+    // A definition of type `ParserDescr` / `TrailingParserDescr` without binders: its value
+    // when it is a constructor application with literal arguments ([`super::descr_val`]); a
+    // body without a type ascription is one when it applies a constructor of `ParserDescr`.
+    if view.binders.is_empty() {
+        let descr_ty = match &written_ty {
+            Some((TypeShape::Other(_), Some(p))) if p == "Lean.ParserDescr" => Some(false),
+            Some((TypeShape::Other(_), Some(p))) if p == "Lean.TrailingParserDescr" => Some(true),
+            Some(_) => None,
+            None => match &view.body {
+                Some((body, _)) if is_ctor_application(&elab, body)? => Some(false),
+                _ => None,
+            },
+        };
+        if let Some(trailing) = descr_ty {
+            #[cfg(feature = "instrument-faults")]
+            if super::super::has_fault(env, super::super::CommandFault::PdefDescrNotEvaluated) {
+                return Ok((full, Classified::Other));
+            }
+            let Some((body, has_where)) = view.body else {
+                return not_implemented("a `ParserDescr` definition by equations or `where`");
+            };
+            if view.partial || has_where {
+                return not_implemented(
+                    "a `partial` `ParserDescr` definition or one with `where` declarations",
+                );
+            }
+            let tree = descr_value(&mut elab, body)?;
+            return Ok((
+                full,
+                Classified::Descr {
+                    trailing,
+                    tree: Arc::new(tree),
+                },
+            ));
+        }
+    }
     if let Some((shape, _)) = &written_ty {
         let parser_or_scalar =
             shape.is_parser() || (matches!(shape, TypeShape::Scalar(_)) && view.binders.is_empty());
@@ -652,8 +712,7 @@ fn structure_declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Ou
     if !is_mapping_structure(&fields) {
         return Ok(Outcome::NoParserEffect(CommandEffect::default()));
     }
-    let k = kinds();
-    let private = opt(stx.get_arg(0).get_arg(2)).is_some_and(|v| v.is_of_kind(&k.private));
+    let private = is_private_decl(env, stx.get_arg(0).get_arg(2));
     let written = decl.get_arg(1).get_arg(0).get_id().clone();
     let (_, full) = decl_names(env, &written, private);
     Ok(Outcome::NoParserEffect(CommandEffect {
@@ -673,7 +732,7 @@ fn declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
         return structure_declaration(env, stx);
     }
     let attrs = parser_attrs(env, stx);
-    let Some(view) = read_def(stx) else {
+    let Some(view) = read_def(env, stx) else {
         // `theorem`, `instance`, `example`, `opaque`, `axiom`, `inductive`, …: never a
         // parser-typed definition with a value.
         if let Some(a) = attrs.first() {
@@ -695,6 +754,11 @@ fn declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
             Classified::Parser(def) => ParserOfConstant::Parser(def),
             // A scalar type is a constant other than the four `mkParserOfConstant` accepts.
             Classified::Scalar(_) => ParserOfConstant::Rejected,
+            // `mkParserOfConstant` of a description constant compiles it (`compileParserDescr`);
+            // the registration of an evaluated description is not ported here.
+            Classified::Descr { .. } => ParserOfConstant::Undecided(
+                "a parser attribute on a `ParserDescr` definition (its registration from the evaluated description is not ported)".to_owned(),
+            ),
             Classified::Other => {
                 let (ns, _) = decl_names(env, view.ident.get_id(), view.private);
                 verdict_of_other(env, &ns, !view.binders.is_empty(), view.ty)
@@ -712,6 +776,15 @@ fn declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
             constants: vec![DeclaredConst {
                 name: full,
                 value: ConstValue::Scalar(leaf),
+            }],
+            errors,
+            ..CommandEffect::default()
+        })),
+        Classified::Descr { trailing, tree } => Ok(Outcome::NoParserEffect(CommandEffect {
+            namespaces: namespaces_of(&full),
+            constants: vec![DeclaredConst {
+                name: full,
+                value: ConstValue::Descr { trailing, tree },
             }],
             errors,
             ..CommandEffect::default()

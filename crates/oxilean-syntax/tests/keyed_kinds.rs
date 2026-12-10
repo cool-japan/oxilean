@@ -349,6 +349,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.macroArg", Kind),
     ("Lean.Parser.Command.macroTail", Kind),
     ("Lean.Parser.Command.macro_rules", Kind),
+    ("Lean.Parser.Command.meta", Kind),
     ("Lean.Parser.Command.mixfix", Kind),
     ("Lean.Parser.Command.moduleDoc", Kind),
     ("Lean.Parser.Command.mutual", Kind),
@@ -368,6 +369,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.postfix", Kind),
     ("Lean.Parser.Command.prefix", Kind),
     ("Lean.Parser.Command.private", Kind),
+    ("Lean.Parser.Command.public", Kind),
     ("Lean.Parser.Command.section", Kind),
     ("Lean.Parser.Command.sectionHeader", Kind),
     ("Lean.Parser.Command.set_option", Kind),
@@ -764,8 +766,10 @@ const KEYED: &[(&str, Is)] = &[
 /// quotation constants), the 42 names of its helpers (`Other`, helpers of the registry, as
 /// `mkMapping`; the porter's proposal to skip `HelperDef::name` in the scan was not taken: the
 /// test's rule lists every literal) and five type names of its argument errors (`Other`);
-/// `src/native/verso/`).
-const KEYED_COUNT: usize = 424;
+/// `src/native/verso/`); 426 at W11 S2b: the modifier kinds `Lean.Parser.Command.public` (the
+/// declarations' visibility, `src/env/context/decls.rs`) and `Lean.Parser.Command.meta` (the
+/// `meta` check of the file's own parser declarations, `src/frontend/driver.rs`), each `Kind`.
+const KEYED_COUNT: usize = 426;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

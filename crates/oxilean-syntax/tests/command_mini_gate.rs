@@ -51,16 +51,18 @@ pub const OWNED: u64 = 1_357;
 /// The pinned numbers of the gate (first asserting run, w9c-fixes, 2026-12-06, after the fixes
 /// GK-3 and GK-10; logged in `handover/w9c-fixes.PROGRESS.md`).
 pub mod pinned {
-    /// Commands equal to Lean in every field.
-    pub const EQUAL: u64 = 1_264;
+    /// Commands equal to Lean in every field. (1,264 until W11 S2b entry 6: `syntax "use10 "
+    /// pd10 : term`, `w9c_c06_pdef.lean` #24, registers as in real Lean's gold since the handler
+    /// of declarations evaluates `def pd10 : ParserDescr := ParserDescr.node …`, #23.)
+    pub const EQUAL: u64 = 1_265;
     /// Outcomes by label (since GK-10 a `syntax` with a scoped attribute outside a namespace
     /// is `no-parser-effect` with Lean's error, as Lean keeps the declaration: 9 commands moved
     /// from `registered`).
     pub const OUTCOMES: [(&str, u64); 4] = [
         ("elab-error", 11),
         ("no-parser-effect", 982),
-        ("not-implemented", 91),
-        ("registered", 273),
+        ("not-implemented", 90),
+        ("registered", 274),
     ];
     /// Record shapes: `w9c_c05_scoped.lean` #28 (the records of two commands on one line,
     /// attributed by line) and `w9c_h03_prelude.lean` #4 (a `syntax` in a `prelude` file: Lean
@@ -95,7 +97,7 @@ pub mod pinned {
         ),
         (
             "reference to an in-file parser-typed constant the handler leaves undecided (pd10: a term of ParserDescr constructors; pd11: see its declaration)",
-            2,
+            1,
         ),
         (
             "registered where Lean reported an error and wrote no record (a syntax command in a prelude file: Lean reports Unknown constant Lean.ParserDescr; open point of w9c-fixes)",
@@ -113,11 +115,12 @@ pub mod pinned {
 }
 
 /// The commands (`file<TAB>index`) whose outcome or equality the switch `hiding_off` changes:
-/// the two `syntax` commands that use the file's own parser-typed constants `pd10` and `pd11`
-/// (served from the dump layer, they register; without the switch the overlay hides them and
-/// the commands are not implemented). The gatekeeper's prediction (GK-6), confirmed by the
-/// first run.
-pub const HIDING_OFF_CHANGES: [&str; 2] = ["w9c_c06_pdef.lean\t24", "w9c_c06_pdef.lean\t27"];
+/// the `syntax` command #27 that uses the file's own parser-typed constant `pd11` (served from
+/// the dump layer, it registers; without the switch the overlay hides it and the command is not
+/// implemented). The gatekeeper's prediction (GK-6) named #24 (`pd10`) too and the first run
+/// confirmed both; since W11 S2b entry 6 `pd10` is the handler's own evaluated constant, so the
+/// switch no longer changes #24.
+pub const HIDING_OFF_CHANGES: [&str; 1] = ["w9c_c06_pdef.lean\t27"];
 
 /// One measured run: the pass's output and the measured commands by origin.
 struct Run {
@@ -159,6 +162,7 @@ fn run(plant: CmdPlant, sub: &str) -> (Run, std::path::PathBuf, std::path::PathB
         owner: "all",
         file_filter: None,
         pdef: Some(&pdef),
+        observer: None,
     };
     let out = run_pass(&s, &spec, plant, &mut rows, &mut diffs);
     let commands = out

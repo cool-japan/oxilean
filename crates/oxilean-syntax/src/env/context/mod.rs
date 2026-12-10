@@ -77,7 +77,7 @@ pub use crate::parser::resolve_namespace;
 pub use decls::{
     declared_names, full_declared_name, is_namespace_name, name_prefixes, scope_names,
     syntax_declaration_prefixes, DeclRegistration, DeclaredName, LeanRegistration, Member,
-    StructureLike,
+    StructureLike, Visibility,
 };
 pub use options::{
     doc_comment_is_verso, module_doc_is_verso, option_value_to_data_value, set_option_value,
@@ -116,6 +116,22 @@ pub enum TrackerFault {
     /// applied at elaboration, where `elabOpenDecl` calls `activateScoped`; W9 instrument 2,
     /// K5).
     HidingActivatesNothing,
+    /// FAULT: the file's own declarations without a visibility modifier are public in a
+    /// `module` file too (`isInferredPublic` as in a file that is not a `module`; the tracker
+    /// before W11 S2b instance 4).
+    OwnRegularPublic,
+    /// FAULT: a namespaced declaration (`def Foo.p`) is elaborated in the current scope, not
+    /// inside `namespace Foo … end Foo` (`expandNamespacedDeclaration` skipped).
+    NoNamespacedExpansion,
+    /// FAULT: the observer is not told `set_delimits_local` (`end_local_scope`): a local entry
+    /// of a namespaced declaration or of the command after `… in` ends with its scope.
+    SkipDelimitsLocal,
+    /// FAULT: the observer is given the outermost scope for every leaf (the scope a wrapper such
+    /// as `… in` or `with_weak_namespace` sets up is lost).
+    LeafOuterScope,
+    /// FAULT: `scoped[NS] cmd` elaborates `cmd` as written (the tracker before W11 S2b instance
+    /// 4): its attribute kind is not made `scoped`.
+    ScopedNsUnchanged,
 }
 
 /// A namespace activated by a command (`activateScoped`).
@@ -245,6 +261,13 @@ struct Level {
     scope: CommandScope,
     active: Arc<BTreeSet<Name>>,
     id: u64,
+}
+
+/// The flags `section` gives the scopes it opens (`addScope`'s `isPublic` and `isMeta`).
+#[derive(Clone, Copy, Debug, Default)]
+struct ScopeFlags {
+    is_public: bool,
+    is_meta: bool,
 }
 
 /// The names of the command kinds the tracker elaborates.
@@ -538,8 +561,21 @@ impl ContextTracker {
                 ScopeOp::Push => observer.push_scope(),
                 ScopeOp::Pop => observer.pop_scope(),
                 ScopeOp::Activate(ns) => observer.activate(ns),
-                ScopeOp::SetDelimitsLocal(depth) => observer.set_delimits_local(*depth),
-                ScopeOp::Leaf { stx, scope } => observer.leaf(stx, scope),
+                ScopeOp::SetDelimitsLocal(depth) => {
+                    #[cfg(feature = "instrument-faults")]
+                    if self.fault == TrackerFault::SkipDelimitsLocal {
+                        continue;
+                    }
+                    observer.set_delimits_local(*depth)
+                }
+                ScopeOp::Leaf { stx, scope } => {
+                    #[cfg(feature = "instrument-faults")]
+                    if self.fault == TrackerFault::LeafOuterScope {
+                        observer.leaf(stx, &self.levels[0].scope);
+                        continue;
+                    }
+                    observer.leaf(stx, scope)
+                }
             }
         }
         effects
@@ -652,14 +688,22 @@ impl ContextTracker {
                 self.add_scopes(&header, true);
             }
         } else if *kind == k.section {
+            // `sectionHeader`: `@[expose]`?, `public`?, `noncomputable`?, `meta`?
+            // (`Lean/Parser/Command.lean`, lines 336-340; `elabSection`,
+            // `Lean/Elab/BuiltinCommand.lean`, lines 109-121).
+            let section_header = stx.get_arg(0);
+            let flags = ScopeFlags {
+                is_public: !section_header.get_arg(1).is_none(),
+                is_meta: !section_header.get_arg(3).is_none(),
+            };
             match first_of_optional(stx.get_arg(2)) {
                 Some(h) => {
                     let header = h.get_id().clone();
-                    self.add_scopes(&header, false);
+                    self.add_scopes_with(&header, false, flags);
                 }
                 None => {
                     let ns = self.curr_namespace().clone();
-                    self.add_scope(false, String::new(), ns);
+                    self.add_scope_with(false, String::new(), ns, flags);
                 }
             }
         } else if *kind == k.end {
@@ -691,6 +735,23 @@ impl ContextTracker {
             }
         } else if *kind == k.export {
             self.elab_export(stx);
+        } else if let Some((ns, decl)) = self
+            .expands_namespaced_declarations()
+            .then(|| decls::expand_decl_namespace(stx))
+            .flatten()
+        {
+            // `expandNamespacedDeclaration` (`Lean/Elab/Declaration.lean`, lines 150-158):
+            // `namespace ns end_local_scope depth decl end ns`. Followed only when the scope
+            // operations are observed ([`ContextTracker::elaborate_with`]): the namespaces it
+            // registers and the declared names are the same either way (the declaration's own
+            // registration, [`DeclRegistration`]), and its activations do not outlive it.
+            self.expansion_depth += 1;
+            self.add_scopes(&ns, true);
+            let depth = ns.get_num_parts();
+            self.record(|_| ScopeOp::SetDelimitsLocal(depth));
+            self.elab_command(&decl);
+            self.elab_end(Some(&ns));
+            self.expansion_depth -= 1;
         } else if let Some(expansion) = self.expand(stx) {
             // `elabCommand`: `expandMacroImpl?`, then the expansion in the command's place; a
             // null node is a list of commands (`args.forM elabCommand`).
@@ -710,6 +771,16 @@ impl ContextTracker {
             });
             self.register_declarations(stx);
         }
+    }
+
+    /// Whether `expandNamespacedDeclaration` is followed: only when the scope operations are
+    /// observed.
+    fn expands_namespaced_declarations(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        if self.fault == TrackerFault::NoNamespacedExpansion {
+            return false;
+        }
+        self.ops.is_some()
     }
 
     /// The expander's expansion of a command the tracker does not take apart (none without an
@@ -747,11 +818,31 @@ impl ContextTracker {
 
     /// `addScope isNewNamespace header newNamespace`.
     fn add_scope(&mut self, is_new_namespace: bool, header: String, new_namespace: Name) {
+        self.add_scope_with(
+            is_new_namespace,
+            header,
+            new_namespace,
+            ScopeFlags::default(),
+        );
+    }
+
+    /// `addScope isNewNamespace header newNamespace isNoncomputable isPublic isMeta`
+    /// (`Lean/Elab/BuiltinCommand.lean`, lines 48-63): the new scope is public (meta) when the
+    /// enclosing one is or the section says so.
+    fn add_scope_with(
+        &mut self,
+        is_new_namespace: bool,
+        header: String,
+        new_namespace: Name,
+        flags: ScopeFlags,
+    ) {
         self.register_one(&new_namespace);
         let mut level = self.head().clone();
         level.scope.header = header;
         level.scope.curr_namespace = new_namespace.clone();
         level.scope.is_namespace = is_new_namespace;
+        level.scope.is_public = level.scope.is_public || flags.is_public;
+        level.scope.is_meta = level.scope.is_meta || flags.is_meta;
         level.id = self.next_id;
         self.next_id += 1;
         self.levels.push(level);
@@ -766,6 +857,12 @@ impl ContextTracker {
     /// recursion of `addScopes.go` reaches the numeric component before it returns to add the
     /// first scope).
     fn add_scopes(&mut self, header: &Name, is_new_namespace: bool) {
+        self.add_scopes_with(header, is_new_namespace, ScopeFlags::default());
+    }
+
+    /// `addScopes header isNewNamespace isNoncomputable isPublic isMeta`: every scope gets the
+    /// flags.
+    fn add_scopes_with(&mut self, header: &Name, is_new_namespace: bool, flags: ScopeFlags) {
         if !decls::is_namespace_name(header) {
             if !header.is_anonymous() {
                 self.effects
@@ -782,7 +879,7 @@ impl ContextTracker {
                 } else {
                     curr
                 };
-                self.add_scope(is_new_namespace, s.to_owned(), new_namespace);
+                self.add_scope_with(is_new_namespace, s.to_owned(), new_namespace, flags);
             }
         }
     }
@@ -880,7 +977,23 @@ impl ContextTracker {
             return;
         }
         let root = Name::mk_simple("_root_").append(&ns);
-        self.with_weak_namespace(&root, cmd);
+        // The command the rule makes: the outer documentation and attributes moved in and the
+        // attribute kind `scoped` (`notation`, the mixfix commands, `notation3`), or every
+        // attribute of `attribute [...]` made `scoped`.
+        let made = match crate::command::wrap::scoped_ns_arm(stx) {
+            crate::command::wrap::ScopedNsArm::Command(inner) => inner,
+            crate::command::wrap::ScopedNsArm::Attribute(_) => {
+                crate::command::wrap::scoped_attribute_command(cmd)
+            }
+            crate::command::wrap::ScopedNsArm::None => cmd.clone(),
+        };
+        #[cfg(feature = "instrument-faults")]
+        let made = if self.fault == TrackerFault::ScopedNsUnchanged {
+            cmd.clone()
+        } else {
+            made
+        };
+        self.with_weak_namespace(&root, &made);
     }
 
     /// The namespaces the declarations of a command register (and those of the declarations
@@ -888,6 +1001,10 @@ impl ContextTracker {
     /// name, `mkPrivateName env n` for a `private` one).
     fn register_declarations(&mut self, stx: &Syntax) {
         let curr = self.curr_namespace().clone();
+        let exporting = self.head().scope.is_public;
+        let is_module = self.decls.is_module;
+        #[cfg(feature = "instrument-faults")]
+        let is_module = is_module && self.fault != TrackerFault::OwnRegularPublic;
         let mut names = Vec::new();
         for d in declared_names(stx) {
             self.registration
@@ -895,12 +1012,27 @@ impl ContextTracker {
             if let Some(full) = full_declared_name(&curr, &d) {
                 let main = &self.decls.main_module;
                 let private = |n: Name, p: bool| if p { mk_private_name(main, &n) } else { n };
+                let visibility = if d.private {
+                    Visibility::Private
+                } else if d.public {
+                    Visibility::Public
+                } else {
+                    Visibility::Regular
+                };
+                let is_private = !visibility.is_inferred_public(exporting, is_module);
+                // A member is `parent ++ m` with the member's own `applyVisibility` under
+                // `withExporting (isExporting := !isPrivateName parent)`
+                // (`Lean/Elab/Inductive.lean`, lines 35 and 79; `Lean/Elab/Structure.lean`,
+                // lines 237-241, 282, 389, 424): private when the parent is, else when `private`.
                 let members: Vec<(Name, bool)> = d
                     .members
                     .iter()
-                    .map(|m| (private(full.append(&m.name), m.private), m.protected))
+                    .map(|m| {
+                        let p = is_private || m.private;
+                        (private(full.append(&m.name), p), m.protected)
+                    })
                     .collect();
-                let constant = private(full, d.private);
+                let constant = private(full, is_private);
                 self.decls.own.add_const(constant, d.protected);
                 for (m, protected) in members {
                     self.decls.own.add_const(m, protected);
@@ -908,8 +1040,10 @@ impl ContextTracker {
             }
         }
         decls::syntax_declaration_prefixes(stx, &curr, &mut |n| names.push(n.clone()));
-        if let Some((constant, private)) = decls::syntax_declared_constant(stx, &curr) {
-            let constant = if private {
+        if let Some((constant, visibility)) = decls::syntax_declared_constant(stx, &curr) {
+            // `elabSyntaxAbbrev` (`Lean/Elab/Syntax.lean`, lines 487-494) and the `meta def` of
+            // `elabSyntax` (lines 473-478) go through `elabDeclaration` (exporting the scope's).
+            let constant = if !visibility.is_inferred_public(exporting, is_module) {
                 mk_private_name(&self.decls.main_module, &constant)
             } else {
                 constant

@@ -193,6 +193,13 @@ pub struct CommandScope {
     /// Whether the scope was opened by `namespace` (as opposed to `section`); a compound
     /// `namespace A.B` opens one scope per component.
     pub is_namespace: bool,
+    /// `isPublic`: inside a `public section` (inherited by every scope opened inside it,
+    /// `addScope`, `Lean/Elab/BuiltinCommand.lean`, line 56). A declaration command of a
+    /// `module` file runs with exporting on there (`elabDeclaration`,
+    /// `Lean/Elab/Declaration.lean`, line 162), so its declarations are public unless `private`.
+    pub is_public: bool,
+    /// `isMeta`: inside a `meta section` (inherited likewise, line 57).
+    pub is_meta: bool,
 }
 
 /// A parser-typed constant the environment knows (a `const` record of the dump, or a

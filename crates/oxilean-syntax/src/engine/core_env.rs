@@ -143,6 +143,11 @@ impl CoreParsers {
         }
     }
 
+    /// The grammar the parsers are compiled from.
+    pub fn grammar(&self) -> &Arc<Grammar> {
+        &self.grammar
+    }
+
     /// The compiler.
     pub fn compiler(&self) -> &EngineCompiler {
         &self.compiler

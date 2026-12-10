@@ -342,6 +342,86 @@ pub struct PassSpec<'r> {
     pub file_filter: Option<&'static [&'static str]>,
     /// Task 4.5: the census decides the measured commands ([`PdefSpec`]).
     pub pdef: Option<&'r PdefSpec>,
+    /// G-OBS: every measured command is also elaborated through the context tracker's observer
+    /// (`ContextTracker::elaborate_with`), each leaf by its handler in the leaf's scope, and the
+    /// outcome compared with the wrapper path's ([`ObserverTally`]).
+    pub observer: Option<&'r std::cell::RefCell<ObserverTally>>,
+}
+
+/// G-OBS: the comparison of the observer path with the wrapper path.
+#[derive(Debug, Default)]
+pub struct ObserverTally {
+    /// Measured commands compared.
+    pub compared: u64,
+    /// Compared commands whose outcome (label, parser registrations, categories) is the same.
+    pub equal: u64,
+    /// Local registrations of the observer path that do not reach the command's outer scope
+    /// (`addLocalEntry` stops at a level that delimits local entries and ends with the
+    /// command: the section of `… in`), which the wrapper path reports.
+    pub local_removed: u64,
+    /// `origin<TAB>wrapper<TAB>observer` of the commands that differ.
+    pub diffs: Vec<String>,
+    /// The planted fault of the context tracker the observer path runs with (the fault test of
+    /// G-OBS).
+    #[cfg(feature = "instrument-faults")]
+    pub tracker_fault: Option<oxilean_syntax::env::TrackerFault>,
+}
+
+/// What the observer sees of one command: the leaves with their scopes, and for each leaf
+/// whether a local entry added there reaches the outermost level of the command
+/// (`stateStackModify`, `Lean/ScopedEnvExtension.lean`, lines 270-281: the top level, and
+/// below it while `delimitsLocal` is false; `setDelimitsLocal`, lines 242-254).
+struct LeafCollector {
+    delimits: Vec<bool>,
+    leaves: Vec<(
+        oxilean_syntax::syntax::Syntax,
+        oxilean_syntax::env::CommandScope,
+        bool,
+    )>,
+}
+
+impl oxilean_syntax::env::context::ScopeObserver for LeafCollector {
+    fn push_scope(&mut self) {
+        self.delimits.push(true);
+    }
+    fn pop_scope(&mut self) {
+        if self.delimits.len() > 1 {
+            self.delimits.pop();
+        }
+    }
+    fn activate(&mut self, _ns: &Name) {}
+    fn set_delimits_local(&mut self, depth: usize) {
+        let n = self.delimits.len();
+        for d in self.delimits.iter_mut().skip(n.saturating_sub(depth)) {
+            *d = false;
+        }
+    }
+    fn leaf(
+        &mut self,
+        stx: &oxilean_syntax::syntax::Syntax,
+        scope: &oxilean_syntax::env::CommandScope,
+    ) {
+        // The level a local entry stops at: the top, then down while it does not delimit.
+        let mut i = self.delimits.len() - 1;
+        while i > 0 && !self.delimits[i] {
+            i -= 1;
+        }
+        self.leaves.push((stx.clone(), scope.clone(), i == 0));
+    }
+}
+
+/// The projection compared by G-OBS: the outcome's label, its parser registrations and
+/// categories (in order).
+fn observed_projection(outcome: &Outcome) -> (String, Vec<String>, Vec<String>) {
+    match outcome {
+        Outcome::Registered(e) | Outcome::NoParserEffect(e) => (
+            outcome.label().to_owned(),
+            e.parsers.iter().map(|p| format!("{p:?}")).collect(),
+            e.categories.iter().map(|c| format!("{c:?}")).collect(),
+        ),
+        Outcome::ElabError(m) => (format!("elab-error {m}"), Vec::new(), Vec::new()),
+        Outcome::NotImplemented(r) => (format!("not-implemented {}", r.0), Vec::new(), Vec::new()),
+    }
 }
 
 fn inner_kind(tree: &oxilean_syntax::syntax::Syntax) -> Name {
@@ -563,6 +643,84 @@ pub fn run_pass(
                         tree.get_kind()
                     )))
                 });
+                if let (true, Some(tally)) = (measured, spec.observer) {
+                    #[allow(unused_mut)]
+                    let mut tracker = st.tracker.clone();
+                    #[cfg(feature = "instrument-faults")]
+                    if let Some(f) = tally.borrow().tracker_fault {
+                        tracker = tracker.with_fault(f);
+                    }
+                    let mut collector = LeafCollector {
+                        delimits: vec![true],
+                        leaves: Vec::new(),
+                    };
+                    tracker.elaborate_with(&tree, &mut collector);
+                    let wrapper = observed_projection(&outcome);
+                    let mut label: Option<String> = None;
+                    let mut parsers = Vec::new();
+                    let mut categories = Vec::new();
+                    let mut removed = 0u64;
+                    for (leaf, scope, reaches_outer) in &collector.leaves {
+                        let context = oxilean_syntax::parser::ParserModuleContext {
+                            env: p.context.env.clone(),
+                            options: scope.options.clone(),
+                            curr_namespace: scope.curr_namespace.clone(),
+                            open_decls: scope.open_decls.clone(),
+                        };
+                        #[allow(unused_mut)]
+                        let mut leaf_env =
+                            ModuleContextEnv::new(&context, main_module.clone(), &contains)
+                                .with_declarations(decls)
+                                .with_consts(&consts)
+                                .with_section_variables(vars_now);
+                        #[cfg(feature = "instrument-faults")]
+                        {
+                            leaf_env = leaf_env.with_fault(plant.fault);
+                        }
+                        let Some(o) = registry.handle(&leaf_env, leaf) else {
+                            continue;
+                        };
+                        let (l, ps, cs) = observed_projection(&o);
+                        if let Outcome::Registered(e) = &o {
+                            if !reaches_outer {
+                                removed += e
+                                    .parsers
+                                    .iter()
+                                    .filter(|r| {
+                                        r.attr_kind == oxilean_syntax::command::AttrKind::Local
+                                    })
+                                    .count() as u64;
+                            }
+                        }
+                        // The outcome of the whole command: the first error or gap of a leaf,
+                        // else registered when a leaf registered.
+                        let failed = |x: &str| {
+                            x.starts_with("elab-error") || x.starts_with("not-implemented")
+                        };
+                        label = match label.take() {
+                            Some(a) if failed(&a) => Some(a),
+                            Some(_) if failed(&l) => Some(l),
+                            Some(a) if a == "registered" => Some(a),
+                            _ => Some(l),
+                        };
+                        parsers.extend(ps);
+                        categories.extend(cs);
+                    }
+                    let observed = (
+                        label.unwrap_or_else(|| "no-leaf".to_owned()),
+                        parsers,
+                        categories,
+                    );
+                    let mut t = tally.borrow_mut();
+                    t.compared += 1;
+                    t.local_removed += removed;
+                    if observed == wrapper {
+                        t.equal += 1;
+                    } else {
+                        t.diffs
+                            .push(format!("{key}\t{k}\t{wrapper:?}\t{observed:?}"));
+                    }
+                }
                 // The names the handler declared enter `env.contains` whatever the measurement
                 // makes of the command (a reference to another task's constant only stops the
                 // comparison, not the declaration).

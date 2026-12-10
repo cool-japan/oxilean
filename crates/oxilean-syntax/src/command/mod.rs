@@ -183,6 +183,9 @@ pub enum CommandFault {
     PdefPrioDropped,
     /// FAULT (task 4.5): `register_parser_alias` takes effect in the declaring file.
     AliasInDeclaringFile,
+    /// FAULT (step S2b): a `ParserDescr` definition written as constructor applications is not
+    /// evaluated (no constant: a `syntax` naming it finds no parser).
+    PdefDescrNotEvaluated,
 }
 
 /// Whether the environment carries the planted fault `f`.

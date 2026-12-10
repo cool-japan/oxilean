@@ -12,10 +12,19 @@ Copyright (c) COOLJAPAN OU (Team KitaSan)
 ## [0.1.8] — Unreleased
 
 ### Added
+- `oxilean-syntax`: mode N, module summaries (wave W11, step S3). `frontend::summary::ModuleSummary` holds what a module gives to the files that import it (parser registrations, categories, parser-typed constants, aliases, namespaces, declarations) and is written and read as JSON; `frontend::layered::{ModuleSource, Layered}` puts summaries over the shipped toolchain; `HeaderState::build_from` / `build_cached` compute Lean's parser state after a header that imports such modules, and `Frontend::new(source)` reads whole files with it. With summaries made from the grammar dump, the state after the header of every one of the 9,308 files of Mathlib and its packages equals Lean's (gate G-B1; a corpus gate, run with `--ignored`). Summaries made from source are the next step (S4), so a file that imports Mathlib is still not read from text alone.
+- `oxilean-syntax`: `frontend::cache::HeaderStateCache`, a `Send + Sync` cache of header states, keyed by the sequence of registrations and re-stamped with each file's times; a served state equals a newly computed one (72 headers in the default tests, 304 on the gold files).
+- `oxilean-syntax`: mode N in `module` files (the rest of step S2b). The file's own declarations follow Lean's visibility rules (`public section`, `public` / `private`, private by default, `withExporting` of declarations); a namespaced declaration opens its namespace for scoped and local parsers (`expandNamespacedDeclaration`); the `meta` check of parser names (`getIRPhases`) for the file's own parsers and for imported toolchain parsers, with the new shipped list `data/core.meta-unmarked.txt` (the 616 of 1,775 parser constants of the toolchain that are not marked `meta`) and the module `frontend::meta_marks`; the messages of the parser-name checks equal Lean's, text for text, the constant named the way Lean prints it (`env::names::unresolve_name_global`, Lean's `unresolveNameGlobal`). Answered by real Lean on 7 new files of our own text (153 commands).
+- `oxilean-syntax`: a `ParserDescr` / `TrailingParserDescr` definition written in the file as constructor applications with literal arguments is evaluated to its description, so a `syntax` command that names it registers as in Lean; any other value (a function call, a reference to another description) is a named gap, never a guess.
+- `tools/lean-grammar-dump/meta_unmarked.lean`: the Lean script that writes the list of parser constants not marked `meta`.
 
 ### Changed
+- `oxilean-syntax`: the toolchain's modules are represented as module summaries made from the shipped records, so toolchain modules and a user's modules go through one code path.
 
 ### Fixed
+- `oxilean-syntax` (mode N): in a `module` file, a `syntax`, `macro` or `notation` that names the file's own parser declaration without `public` no longer registers; Lean refuses it. 0.1.7 named this as a known wrong state.
+- `oxilean-syntax`: the context tracker elaborates `scoped[NS]` the way the `macro_rules` of Mathlib rewrite it. Found by the new gate G-OBS (the observer path and the wrapper path give the same registrations on 2,933 of 2,933 commands of the census); no row of the mode-G corpus pass changes (443,238 of 443,238 identical).
+- `oxilean-syntax` (mode N): the last known difference of the toolchain-only test files (`w9c_c06_pdef` #25) is gone: 1,314 of 1,357 commands in a known state are identical to Lean, none differs, 43 are carried behind a named gap.
 
 ## [0.1.7] — 2026-12-09
 

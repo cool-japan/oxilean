@@ -229,6 +229,16 @@ impl CommandEnv for LayerEnv<'_> {
         !self.categories.contains_key(cat) && self.base.category_needs_public_import(cat)
     }
 
+    fn infers_public(&self, visibility: crate::env::context::Visibility) -> bool {
+        self.base.infers_public(visibility)
+    }
+
+    /// A parser constant of the layer is a `meta def` a syntax-defining command of the same
+    /// command generated (`Lean/Elab/Syntax.lean`, lines 473-478, 493); any other is the base's.
+    fn parser_runtime_only(&self, parser: &Name) -> bool {
+        !self.constants.contains_key(parser) && self.base.parser_runtime_only(parser)
+    }
+
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<super::CommandFault> {
         self.base.fault()

@@ -175,6 +175,22 @@ impl ImportedDecls {
         }
         out
     }
+
+    /// The aliases of `target` in loaded modules (`getRevAliases`), sorted by their text.
+    pub fn rev_aliases(&self, target: &Name) -> Vec<Name> {
+        let mut out: Vec<Name> = self
+            .index
+            .aliases
+            .iter()
+            .filter(|(_, list)| {
+                list.iter()
+                    .any(|(m, t)| t == target && self.view(*m) != ModuleView::Hidden)
+            })
+            .map(|(alias, _)| alias.clone())
+            .collect();
+        out.sort_by_key(|a| a.to_string());
+        out
+    }
 }
 
 /// The declarations of the file itself, from the trees of the commands elaborated so far: the
@@ -187,6 +203,30 @@ pub struct OwnDecls {
 }
 
 impl OwnDecls {
+    /// The declarations without those `is_private` holds for (the public part of the file's
+    /// own declarations, which exporting sees: `VisibilityMap.get`, `Lean/Environment.lean`,
+    /// line 722); an alias keeps only its targets that stay.
+    pub(crate) fn without(&self, is_private: &dyn Fn(&Name) -> bool) -> OwnDecls {
+        let consts: HashMap<Name, bool> = self
+            .consts
+            .iter()
+            .filter(|(n, _)| !is_private(n))
+            .map(|(n, p)| (n.clone(), *p))
+            .collect();
+        let aliases: HashMap<Name, Vec<Name>> = self
+            .aliases
+            .iter()
+            .filter_map(|(a, ts)| {
+                let ts: Vec<Name> = ts.iter().filter(|t| !is_private(t)).cloned().collect();
+                (!ts.is_empty()).then(|| (a.clone(), ts))
+            })
+            .collect();
+        OwnDecls {
+            consts: Arc::new(consts),
+            aliases: Arc::new(aliases),
+        }
+    }
+
     /// Adds the constant `name` (`addDecl`); `true` when it is new.
     pub fn add_const(&mut self, name: Name, protected: bool) -> bool {
         if self.consts.contains_key(&name) {
@@ -264,6 +304,17 @@ impl Declarations for FileDecls {
         if skip_protected {
             out.retain(|t| !self.is_protected(t));
         }
+        out
+    }
+
+    fn rev_aliases(&self, target: &Name) -> Vec<Name> {
+        let mut out = self.imported.rev_aliases(target);
+        for (alias, targets) in self.own.aliases.iter() {
+            if targets.contains(target) && !out.contains(alias) {
+                out.push(alias.clone());
+            }
+        }
+        out.sort_by_key(|a| a.to_string());
         out
     }
 

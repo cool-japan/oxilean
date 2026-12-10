@@ -70,9 +70,15 @@ pub const CORE_IMPORTS: &str = include_str!("../../data/core.imports.jsonl");
 /// grammar dump's `core.declnames.tsv` and `core.exports.jsonl` (`grammardump decls`).
 pub const CORE_DECLS: &str = include_str!("../../data/core.decls.txt");
 
+/// `data/core.meta-unmarked.txt`: the parser-typed constants of the toolchain that are not
+/// `isMarkedMeta` (one name per line, sorted), from `tools/lean-grammar-dump/meta_unmarked.lean`.
+/// Read by [`crate::frontend::meta_marks`] (`getIRPhases` of an imported parser in a `module`
+/// file).
+pub const CORE_META_UNMARKED: &str = include_str!("../../data/core.meta-unmarked.txt");
+
 /// Every shipped file: (name in `data/`, text), in the order of the checksums of
 /// [`MANIFEST`].
-pub const FILES: [(&str, &str); 13] = [
+pub const FILES: [(&str, &str); 14] = [
     ("core.aliases.jsonl", CORE_ALIASES),
     ("core.builtin-tokens.txt", CORE_BUILTIN_TOKENS),
     ("core.consts.jsonl", CORE_CONSTS),
@@ -81,6 +87,7 @@ pub const FILES: [(&str, &str); 13] = [
     ("core.imports.jsonl", CORE_IMPORTS),
     ("core.jsonl", CORE_JSONL),
     ("core.mappings.jsonl", CORE_MAPPINGS),
+    ("core.meta-unmarked.txt", CORE_META_UNMARKED),
     ("core.modules.txt", CORE_MODULES),
     ("core.namespaces.jsonl", CORE_NAMESPACES),
     ("core.signatures.jsonl", CORE_SIGNATURES),

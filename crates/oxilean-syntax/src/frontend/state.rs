@@ -8,7 +8,7 @@
 //! editor resumes from the snapshot of the command before an edit).
 
 use super::header::HeaderState;
-use super::toolchain::Toolchain;
+use super::layered::ModuleSource;
 use crate::api::ModuleParserState;
 use crate::command::outcome::{CommandEffect, ConstValue, NotImplemented};
 use crate::command::pdef::vars::SectionVars;
@@ -147,12 +147,12 @@ impl ConstSource for FileSource {
 /// The compiler of the file's descriptions.
 pub type FileCompiler = Compiler<EngineAlgebra, FileSource>;
 
-/// **The parser builder of a file**: the toolchain's parsers for imported registrations, the
+/// **The parser builder of a file**: the module source's parsers for imported registrations, the
 /// file's compiler ([`FileSource`]) for the file's own registrations and constants. A new one
 /// is made when a command declares constants, registrations or categories (the old one stays
 /// with the snapshots before it).
 pub struct FileParsers {
-    toolchain: Arc<Toolchain>,
+    modules: Arc<dyn ModuleSource>,
     source: FileSource,
     compiler: FileCompiler,
     own_entries: Arc<HashMap<(Name, Name), Arc<DescrTree>>>,
@@ -170,9 +170,9 @@ impl std::fmt::Debug for FileParsers {
 
 impl FileParsers {
     /// The builder of a file that has declared nothing yet.
-    pub fn new(toolchain: Arc<Toolchain>) -> FileParsers {
+    pub fn new(modules: Arc<dyn ModuleSource>) -> FileParsers {
         let source = FileSource {
-            grammar: toolchain.grammar().clone(),
+            grammar: modules.parsers().grammar().clone(),
             own: Arc::new(HashMap::new()),
             own_leading: Arc::new(HashMap::new()),
             own_categories: Arc::new(HashSet::new()),
@@ -180,7 +180,7 @@ impl FileParsers {
         FileParsers {
             compiler: Compiler::new(EngineAlgebra, source.clone()),
             source,
-            toolchain,
+            modules,
             own_entries: Arc::new(HashMap::new()),
             cache: Mutex::new(HashMap::new()),
         }
@@ -233,7 +233,7 @@ impl FileParsers {
         FileParsers {
             compiler: Compiler::new(EngineAlgebra, source.clone()),
             source,
-            toolchain: self.toolchain.clone(),
+            modules: self.modules.clone(),
             own_entries: Arc::new(own_entries),
             cache: Mutex::new(HashMap::new()),
         }
@@ -251,7 +251,7 @@ impl ParserBuilder for FileParsers {
     fn entry_parser(&self, spec: &EntrySpec) -> Result<Parser, ParserConstError> {
         let key = (spec.cat.clone(), spec.decl.clone());
         let Some(tree) = self.own_entries.get(&key) else {
-            return self.toolchain.parsers().entry_parser(spec);
+            return self.modules.parsers().entry_parser(spec);
         };
         if let Some(hit) = self
             .cache
@@ -276,12 +276,12 @@ impl ParserBuilder for FileParsers {
     }
 
     fn alias(&self, alias: &Name) -> Option<&AliasEntry<Parser>> {
-        self.toolchain.parsers().alias(alias)
+        self.modules.parsers().alias(alias)
     }
 
     fn eval_parser_const(&self, decl_name: &Name) -> Result<ParserConst, ParserConstError> {
         if !self.is_own_const(decl_name) {
-            return self.toolchain.parsers().eval_parser_const(decl_name);
+            return self.modules.parsers().eval_parser_const(decl_name);
         }
         self.compiler
             .parser_of_const(decl_name)
@@ -293,7 +293,7 @@ impl ParserBuilder for FileParsers {
     }
 
     fn toolchain_parser(&self, app: &ToolchainApp) -> ParserFn {
-        self.toolchain.parsers().toolchain_parser(app)
+        self.modules.parsers().toolchain_parser(app)
     }
 }
 
@@ -343,6 +343,11 @@ pub struct FrontendState {
     /// The public part of the environment of a `module` file (`None` for any other file),
     /// which the commands elaborated with exporting on read.
     pub(crate) export_view: Option<Arc<super::exporting::ExportView>>,
+    /// The file's own parser-typed constants whose IR phases are run time only (`getIRPhases`,
+    /// `Lean/Compiler/MetaAttr.lean`, lines 75-91: in a `module` file, a declaration not marked
+    /// `meta` and outside a `meta section`); a `syntax` names one only with "must be marked or
+    /// imported as `meta`".
+    pub(crate) runtime_own: Arc<std::collections::HashSet<Name>>,
 }
 
 impl FrontendState {

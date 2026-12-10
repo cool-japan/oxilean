@@ -2,12 +2,17 @@
 //! that the state after a header can be built from the modules the header loads
 //! ([`super::header::HeaderState::build`]).
 //!
-//! Per module (the module that registers each record): the parser registrations (`reg_module`;
-//! the builtin ones apart, they are in force in every file), the declared categories (`module`;
-//! the builtin ones apart), the parser-typed constants (`module`), the namespaces
-//! (`core.namespaces.jsonl`), the declarations (`core.decls.txt`, [`super::decls`]) and the
-//! import edges (`core.imports.jsonl`, [`super::imports`]). The parsers are compiled on demand and
-//! once each, by the same [`CoreParsers`] as [`crate::engine::core_env::core_engine`].
+//! Every toolchain module is a [`ModuleSummary`] made from the shipped records, grouped by the
+//! module that registers each record: the parser registrations (`reg_module`; the builtin ones
+//! apart, they are in force in every file), the declared categories (`module`; the builtin ones
+//! apart), the parser-typed constants and their definitions (`module`), the namespaces
+//! (`core.namespaces.jsonl`) and the module's own header (`core.imports.jsonl`,
+//! [`super::imports`]). What a module contributes to the state after a header
+//! ([`ModuleData`]) is made from its summary, as for any other module
+//! ([`super::layered::ModuleSource`]). The declarations of every module (`core.decls.txt`,
+//! [`super::decls`]) are one shared index, read on first use ([`Toolchain::decls`]), and are not
+//! repeated in the toolchain's summaries. The parsers are compiled on demand and once each, by
+//! the same [`CoreParsers`] as [`crate::engine::core_env::core_engine`].
 //!
 //! ```
 //! use oxilean_syntax::frontend::toolchain::Toolchain;
@@ -20,13 +25,16 @@
 
 use super::decls;
 use super::imports::ToolchainGraph;
+use super::layered::ModuleSource;
+use super::summary::{
+    ModuleSummary, SummaryCategory, SummaryConst, SummaryImport, SummaryParser, SummaryScope,
+};
 use super::FrontendError;
 use crate::engine::core_env::{core_namespaces, CoreParsers};
 use crate::engine::EngineFrontend;
-use crate::env::{
-    CategoryDecl, EntryScope, EntrySpec, ModuleDecls, ModuleNamespaces, ParserConstInfo,
-};
-use crate::grammar::{embedded, Grammar, Scope};
+use crate::env::{CategoryDecl, EntrySpec, ModuleDecls, ModuleNamespaces, ParserConstInfo};
+use crate::grammar::{embedded, Grammar, NamespacesRecord, Scope};
+use crate::module::ImportGraph;
 use crate::name::Name;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -42,7 +50,8 @@ pub struct CategoryEntry {
     pub builtin: bool,
 }
 
-/// What one module contributes when its data is loaded.
+/// What one module contributes when its data is loaded (made from its summary,
+/// [`ModuleData::of_summary`]).
 #[derive(Clone, Debug, Default)]
 pub struct ModuleData {
     /// Its global, non-builtin parser registrations, by `reg_index`.
@@ -66,6 +75,7 @@ pub struct Toolchain {
     builtin_entries: Vec<Arc<EntrySpec>>,
     builtin_categories: Vec<CategoryEntry>,
     modules: HashMap<Name, ModuleData>,
+    summaries: HashMap<Name, Arc<ModuleSummary>>,
     namespaces: Arc<ModuleNamespaces>,
     decls: OnceLock<Result<Arc<ModuleDecls>, FrontendError>>,
 }
@@ -77,6 +87,21 @@ impl std::fmt::Debug for Toolchain {
             .field("builtin_entries", &self.builtin_entries.len())
             .finish_non_exhaustive()
     }
+}
+
+/// The summary of `module` in `summaries`, made with the module's header when it is new.
+fn summary_entry<'a>(
+    summaries: &'a mut HashMap<Name, ModuleSummary>,
+    graph: &ToolchainGraph,
+    module: &Name,
+) -> &'a mut ModuleSummary {
+    summaries.entry(module.clone()).or_insert_with(|| {
+        let mut s = ModuleSummary::new(module.clone(), graph.is_module(module).unwrap_or(false));
+        if let Some(header) = graph.get(module) {
+            s.imports = header.imports.iter().map(SummaryImport::from).collect();
+        }
+        s
+    })
 }
 
 static SHIPPED: OnceLock<Result<Arc<Toolchain>, FrontendError>> = OnceLock::new();
@@ -105,67 +130,110 @@ impl Toolchain {
             .collect();
         let mut builtin_entries = Vec::new();
         let mut builtin_categories = Vec::new();
-        let mut modules: HashMap<Name, ModuleData> = HashMap::new();
+        // Every module's exports as a summary (`ModuleSummary`), the builtin part apart: Lean's
+        // own initialisation registers it in every file.
+        let mut summaries: HashMap<Name, ModuleSummary> = HashMap::new();
         for layer in grammar.layers() {
             for cat in layer.categories() {
                 // The toolchain declares no scoped category (every category record is global).
                 if cat.scope != Scope::Global {
                     continue;
                 }
-                let entry = CategoryEntry {
-                    name: cat.name.clone(),
-                    decl: CategoryDecl {
-                        decl_name: cat.decl.clone(),
-                        behavior: cat.behavior,
-                    },
-                    builtin: cat.origin == "builtin",
-                };
-                if entry.builtin {
-                    builtin_categories.push(entry);
+                if cat.origin == "builtin" {
+                    builtin_categories.push(CategoryEntry {
+                        name: cat.name.clone(),
+                        decl: CategoryDecl {
+                            decl_name: cat.decl.clone(),
+                            behavior: cat.behavior,
+                        },
+                        builtin: true,
+                    });
                 } else {
-                    modules
-                        .entry(cat.module.clone())
-                        .or_default()
+                    summary_entry(&mut summaries, &graph, &cat.module)
                         .categories
-                        .push(entry);
+                        .push(SummaryCategory {
+                            name: cat.name.clone(),
+                            decl: cat.decl.clone(),
+                            behavior: cat.behavior,
+                            reg_index: cat.reg_index,
+                        });
                 }
             }
             for constant in layer.consts() {
-                modules
-                    .entry(constant.module.clone())
-                    .or_default()
+                summary_entry(&mut summaries, &graph, &constant.module)
                     .consts
-                    .push((
-                        constant.name.clone(),
-                        ParserConstInfo {
-                            module: Some(constant.module.clone()),
-                            is_descr: constant.is_descr(),
-                            leading: constant.is_leading(),
-                        },
-                    ));
+                    .push(SummaryConst {
+                        name: constant.name.clone(),
+                        ty: constant.ty.clone(),
+                    });
+            }
+            for def in layer.defs() {
+                summary_entry(&mut summaries, &graph, &def.module)
+                    .defs
+                    .push(def.clone());
             }
             for entry in layer.parsers() {
-                let spec = Arc::new(EntrySpec::from_record(entry));
-                match &spec.scope {
-                    EntryScope::Global if spec.builtin => builtin_entries.push(spec),
-                    EntryScope::Global => modules
-                        .entry(spec.reg_module.clone())
-                        .or_default()
-                        .global
-                        .push(spec),
-                    EntryScope::Scoped(_) => modules
-                        .entry(spec.reg_module.clone())
-                        .or_default()
-                        .scoped
-                        .push(spec),
-                    EntryScope::Local => {}
-                }
+                let scope = match entry.scope {
+                    Scope::Global if entry.origin == "builtin" => {
+                        builtin_entries.push(Arc::new(EntrySpec::from_record(entry)));
+                        continue;
+                    }
+                    Scope::Global => SummaryScope::Global,
+                    Scope::Scoped => SummaryScope::Scoped(entry.ns.clone().unwrap_or_default()),
+                    Scope::Local => continue,
+                };
+                let Some(reg_index) = entry.reg_index else {
+                    return Err(FrontendError::Data(format!(
+                        "the registration {}:{} of {} has no reg_index",
+                        entry.cat, entry.decl, entry.reg_module
+                    )));
+                };
+                summary_entry(&mut summaries, &graph, &entry.reg_module)
+                    .parsers
+                    .push(SummaryParser {
+                        cat: entry.cat.clone(),
+                        decl: entry.decl.clone(),
+                        kind: entry.kind.clone(),
+                        leading: entry.leading,
+                        prec: entry.prec,
+                        lhs_prec: entry.lhs_prec,
+                        prio: entry.prio,
+                        origin: entry.origin.clone(),
+                        scope,
+                        reg_index,
+                        decl_module: entry.module.clone(),
+                        file: entry.file.clone(),
+                        line: entry.line,
+                        refs: entry.refs.clone(),
+                        tree_form: entry.tree_form.clone(),
+                        tree: entry.tree.clone(),
+                    });
             }
         }
-        for data in modules.values_mut() {
-            data.global.sort_by_key(|s| s.reg_index);
-            data.scoped.sort_by_key(|s| s.reg_index);
+        for (i, line) in embedded::CORE_NAMESPACES.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let record: NamespacesRecord = serde_json::from_str(line).map_err(|e| {
+                FrontendError::Data(format!("core.namespaces.jsonl:{}: {e}", i + 1))
+            })?;
+            summary_entry(&mut summaries, &graph, &record.module)
+                .namespaces
+                .extend(record.names);
         }
+        // Every module whose data is shipped has a summary, its header at least.
+        for module in builtin_positions.keys() {
+            summary_entry(&mut summaries, &graph, module);
+        }
+        let mut modules: HashMap<Name, ModuleData> = HashMap::new();
+        let summaries: HashMap<Name, Arc<ModuleSummary>> = summaries
+            .into_iter()
+            .map(|(module, mut s)| {
+                s.parsers.sort_by_key(|p| p.reg_index);
+                modules.insert(module.clone(), ModuleData::of_summary(&s));
+                (module, Arc::new(s))
+            })
+            .collect();
         let namespaces =
             Arc::new(core_namespaces().map_err(|e| FrontendError::Data(e.to_string()))?);
         Ok(Toolchain {
@@ -177,6 +245,7 @@ impl Toolchain {
             builtin_entries,
             builtin_categories,
             modules,
+            summaries,
             namespaces,
             decls: OnceLock::new(),
         })
@@ -223,6 +292,19 @@ impl Toolchain {
         self.modules.get(module)
     }
 
+    /// The summary of `module` made from the shipped records, for every module of
+    /// `import Lean, Lake` (`None` for the 37 toolchain modules whose data is not shipped); its
+    /// declarations are in [`Toolchain::decls`], not in the summary.
+    pub fn summary(&self, module: &Name) -> Option<Arc<ModuleSummary>> {
+        self.summaries.get(module).cloned()
+    }
+
+    /// Whether the crate ships the data of `module`: every module of `import Lean, Lake`
+    /// (`core.modules.txt`); the 37 other toolchain modules have their import edges only.
+    pub fn has_data_of(&self, module: &Name) -> bool {
+        self.builtin_positions.contains_key(module)
+    }
+
     /// The namespaces each module registers (`core.namespaces.jsonl`).
     pub fn namespaces(&self) -> &Arc<ModuleNamespaces> {
         &self.namespaces
@@ -233,5 +315,50 @@ impl Toolchain {
         self.decls
             .get_or_init(|| decls::decode(embedded::CORE_DECLS).map(Arc::new))
             .clone()
+    }
+}
+
+impl ModuleSource for Toolchain {
+    fn toolchain(&self) -> &Toolchain {
+        self
+    }
+
+    fn import_graph(&self) -> &dyn ImportGraph {
+        &self.graph
+    }
+
+    fn is_module(&self, module: &Name) -> Option<bool> {
+        self.graph.is_module(module)
+    }
+
+    fn knows_root(&self, root: &Name) -> bool {
+        self.graph
+            .modules()
+            .iter()
+            .any(|t| t.module.get_root() == *root)
+    }
+
+    fn module_data(&self, module: &Name) -> Option<&ModuleData> {
+        Toolchain::module_data(self, module)
+    }
+
+    fn has_data_of(&self, module: &Name) -> bool {
+        Toolchain::has_data_of(self, module)
+    }
+
+    fn summary(&self, module: &Name) -> Option<Arc<ModuleSummary>> {
+        Toolchain::summary(self, module)
+    }
+
+    fn namespaces(&self) -> &Arc<ModuleNamespaces> {
+        Toolchain::namespaces(self)
+    }
+
+    fn decls(&self) -> Result<Arc<ModuleDecls>, FrontendError> {
+        Toolchain::decls(self)
+    }
+
+    fn parsers(&self) -> &Arc<CoreParsers> {
+        Toolchain::parsers(self)
     }
 }

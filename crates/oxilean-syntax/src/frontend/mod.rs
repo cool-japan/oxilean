@@ -32,9 +32,10 @@
 //!   first such reason to the end of the file.
 //! * Checked against real Lean on 46 toolchain-only files written for the purpose
 //!   (`tests/frontend_files_lean.rs`, gate G-N0): 46 headers identical, and of the 1,357
-//!   commands 1,313 parsed in a known state and identical in tree, parse messages, end position
-//!   and range, 1 known different (`w9c_c06_pdef` #25, an in-file `ParserDescr` term the handler
-//!   of parser-typed definitions does not evaluate) and 43 after a command the file defines
+//!   commands 1,314 parsed in a known state and identical in tree, parse messages, end position
+//!   and range, none different (until S2b's entry 6, `w9c_c06_pdef` #25 differed: an in-file
+//!   `ParserDescr` term is evaluated now when it is constructor applications with literal
+//!   arguments) and 43 after a command the file defines
 //!   itself that the driver cannot follow (carried under a named cause; at the end of S2 it was
 //!   1,275 identical, none different and 82 carried, before step S2b). On the 152 gold files
 //!   whose imports are toolchain modules (`tests/frontend_files_gold.rs`, ignored): all 2,178
@@ -75,27 +76,28 @@
 //!
 //! # Not here
 //!
-//! The complete list is in `README.md` ("Not done"). Not done: the module visibility of the
-//! file's own declarations in a `module` file (`public section`, `public` and `private`
-//! modifiers, private by default: the port counts them as public unless their name is a private
-//! name, a known silent wrong state) and the `meta` check of parser constants (`getIRPhases`);
+//! The complete list is in `README.md` ("Not done"). Not done: the `meta` check of parser
+//! constants imported from modules outside the toolchain (the toolchain's is [`meta_marks`],
+//! the file's own declarations' the driver's; fixtures `s2b_m05` to `s2b_m08`, gate G-MSG);
 //! command macros whose right-hand side is Lean code, `notation` / mixfix commands of the
-//! command category, `elab` / `elab_rules` / `macro_rules` of the file (named gaps), the
-//! observer's own scopes of a namespaced declaration (`expandNamespacedDeclaration`,
-//! `end_local_scope`: the fixture `s2b_c03_namespaced_local` gives Lean's answer without them),
+//! command category, `elab` / `elab_rules` / `macro_rules` of the file (named gaps),
 //! module summaries for modules outside the toolchain (S3, S4), the language server's import
 //! level `server` (`Elab.inServer`, which only the initializer rule of aliases reads), and the
 //! data of the 37 toolchain modules outside `import Lean, Lake` (their edges are shipped; their
 //! parsers, constants, namespaces and declarations are not: such a module loads no data, and the
 //! driver marks the file's state as not known).
 
+pub mod cache;
 pub mod decls;
 pub mod driver;
 mod exporting;
 pub mod header;
 pub mod imports;
+pub mod layered;
+pub mod meta_marks;
 mod rules;
 pub mod state;
+pub mod summary;
 pub mod toolchain;
 
 #[cfg(feature = "instrument-faults")]

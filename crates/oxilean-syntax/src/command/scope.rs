@@ -143,6 +143,16 @@ impl CommandEnv for ScopeEnv<'_> {
     fn category_needs_public_import(&self, cat: &Name) -> bool {
         self.base.category_needs_public_import(cat)
     }
+
+    /// The scope of `… in` and `with_weak_namespace` inherits `isPublic` (`addScope`,
+    /// `Lean/Elab/BuiltinCommand.lean`, line 56).
+    fn infers_public(&self, visibility: crate::env::context::Visibility) -> bool {
+        self.base.infers_public(visibility)
+    }
+
+    fn parser_runtime_only(&self, parser: &Name) -> bool {
+        self.base.parser_runtime_only(parser)
+    }
 }
 
 /// The tree of an anonymous `section` (`Lean.Parser.Command.section`: `sectionHeader`,

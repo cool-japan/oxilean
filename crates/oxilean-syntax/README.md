@@ -364,9 +364,9 @@ with instance or untyped binders.
   know (a command the file defines itself with `macro`, `notation` or `elab`) is named in the
   snapshot, and that reason is carried to the end of the file. Equal to real Lean on 46 files
   written for it (`tests/frontend_files_lean.rs`, gate G-N0): 46 headers identical, and of the
-  1,357 commands 1,313 parsed in a known state and identical in tree, parse messages, end
-  position and range, 1 known different (`w9c_c06_pdef` #25, an in-file `ParserDescr` term the
-  handler of parser-typed definitions does not evaluate) and 43 after a command the file defines
+  1,357 commands 1,314 parsed in a known state and identical in tree, parse messages, end
+  position and range, none different (until step S2b's entry 6, `w9c_c06_pdef` #25 differed: an
+  in-file `ParserDescr` term was not evaluated) and 43 after a command the file defines
   itself that the driver cannot follow (carried under a named cause; at the end of S2 it was 1,275
   identical, none different and 82 carried); and on the 152 gold files whose imports are toolchain
   modules (`tests/frontend_files_gold.rs`, ignored: all 2,178 commands identical, with their
@@ -382,6 +382,18 @@ with instance or untyped binders.
   category `c`, must be imported publicly"; checked against real Lean on the four `module`
   fixtures `s2b_m01` to `s2b_m04`). Equal to real Lean on 10 fixtures written for it: 10 headers
   and 157 commands, 153 of them in a known state, all identical, and 4 carried.
+
+- Mode N, module summaries (W11, step S3): `frontend::summary::ModuleSummary` is what a module
+  gives its importers by Lean's export rules (global and scoped parser entries with their trees,
+  categories, parser-typed constants and their definitions, aliases, namespaces, declarations,
+  `export` aliases, its own header), read and written as JSON. `frontend::layered::Layered` puts
+  summaries a caller supplies over the shipped toolchain (whose modules are summaries made from
+  the shipped records), and `Frontend::new(source)` reads a file that imports such modules with
+  their exports in force. The state after a header is cached by what determines it
+  (`frontend::cache::HeaderStateCache`, re-stamped with the file's times; proven equal to a fresh
+  build). With summaries made from the grammar dump's records, the state after the header of all
+  9,308 gold files equals gold's (tokens, kinds, categories), and their import lines read from
+  the source equal gold's header (`tests/mode_n_headers.rs`, gate G-B1, ignored).
 
 - Robustness (W10 review, `tests/robust_mutation.rs`): fixed-seed mutations of the study and
   frontend fixtures and of hand-written Verso, interpolation and quotation text (truncation,
@@ -466,30 +478,46 @@ What works: `Frontend::toolchain()?.parse_file(text, &FileConfig::plain(name))` 
 imports are toolchain modules; the import graph of 2,657 modules and the declaration names ship as data;
 header states equal to real Lean on 152 gold files; 2,178 of 2,178 commands of those
 toolchain-only gold files identical; the `macro` and `notation` commands a file defines itself;
-the visibility rules of `module` files for imported parsers and categories.
+the visibility rules of `module` files for imported parsers and categories and for the file's
+own declarations (`public section`, `public` / `private`, private by default; fixture
+`s2b_m05_own_visibility`, 59 commands answered by real Lean); the scopes of a namespaced
+declaration (`expandNamespacedDeclaration`, `end_local_scope`); the `meta` check of the file's
+own parser declarations; the observer path equal to the wrapper path on 2,933 of 2,933 census
+commands (G-OBS, `tests/frontend_observer_gate.rs`); the 13 parser-name check messages of the
+S2b fixtures equal to real Lean's, text for text (G-MSG).
 
-Not done (from the reports of steps S2 and S2b of wave W11):
+Not done (from the reports of steps S2, S2b and S3 of wave W11):
 
-- Files that import Mathlib or any other library that is not a toolchain module are not read in
-  mode N yet: the steps S3 to S6 of the wave (module summaries of other libraries) are not
-  built. Such an import gives the header issue for a module prefix the toolchain does not have
-  (`HeaderIssue::UnknownModulePrefix`), the data of the library is not loaded, and the state of
-  the file is marked as not known. Mathlib's own commands are parsed in mode G (the gold dump),
-  where all 443,238 are identical.
+- Summaries of other libraries are not computed from their sources yet (step S4 of the wave):
+  a caller supplies them (`Layered`). With summaries made from the grammar dump's records the
+  state after every one of the 9,308 gold headers equals gold's (G-B1); without a summary, an
+  import of a module that is not a toolchain module gives the header issue for an unknown
+  module prefix and the state of the file is marked as not known. The whole corpus read command
+  by command in mode N is steps S4 to S6; Mathlib's own commands are parsed in mode G (the gold
+  dump), where all 443,238 are identical.
+- The initializer rule of parser aliases from summaries (in force in a `module` importer only
+  through `meta import`, `import all` or a `meta` initializer) is step S4. Until then the
+  aliases of every summary of a `Layered` source are in the alias table of every file read
+  with it, whether the file loads the declaring module or not (a known wrong state for a file's
+  own `syntax` naming such an alias; the toolchain's aliases are builtin and unaffected).
 - The data of the 37 toolchain modules outside `import Lean, Lake` is not shipped (their edges
   are): such a module loads no data and the state is marked as not known.
-- The observer-path gate (G-OBS: the driver's path against the wrapper path on the 2,933 census
-  commands) is not run, and the observer's own scopes of a namespaced declaration
-  (`expandNamespacedDeclaration`, `end_local_scope`) are not followed.
-- The visibility of a `module` file's OWN declarations is not followed (`public section`,
-  `public` and `private` modifiers, private by default). Measured consequence, with real Lean
-  on a `module` file with `public import Lean`: `syntax jabo := num` followed by
-  `syntax "pq1" jabo : term` is "unknown parser declaration/category/alias `jabo`" and
-  registers nothing; the port counts the file's own constants as public (unless their name is a
-  private name), so it registers `pq1`, and the commands after it can parse differently. This is
-  a known silent wrong state; it needs the declarations' visibility in the context tracker.
-- The `meta` phase check of parser constants (`getIRPhases`) is not done; the IR phases of the
-  toolchain's parser constants are not known.
+- The `meta` phase check of parser constants imported from modules OUTSIDE the toolchain
+  (module summaries) is not done: which of their constants are marked `meta` is not in a
+  summary yet, so such a parser is never refused. The check of toolchain parsers is done
+  (`getIRPhases`: the 1,159 marked constants are `.comptime`, the other 616, listed in
+  `data/core.meta-unmarked.txt`, have their module's `irPhases`; fixtures `s2b_m06` to `s2b_m08`
+  and `s2b_c08`, 40 commands answered by real Lean), and so is the check of the file's own
+  parser declarations; the message names the constant as `delabConst` shows it
+  (`unresolveNameGlobal`: `app` under `open Lean.Parser.Term in`).
+- A `ParserDescr` definition of the file is evaluated only when its value is constructor
+  applications of `ParserDescr` with literal arguments (`def pd10 : ParserDescr :=
+  ParserDescr.node `k 1024 (.symbol "pd10!")`, by position or by name, scalar constants such as
+  `maxPrec`; fixture `s2b_c09_descr_term`, 30 commands answered by real Lean, and
+  `w9c_c06_pdef` #23 now equal). Any other value (a function call such as `toString "x"`, a
+  reference to another description constant, a `let`) needs Lean's evaluator and is a named
+  "not implemented" gap (`s2b_c09_descr_term` #24); a parser attribute on such a definition is
+  not implemented either.
 - The exporting `hasConst` of `elabSyntax`'s generated-name loop reads the private part; it
   differs from Lean only when a privately imported module has a constant of the generated name.
 - Macro scope numbers of expansions are the driver's own counter, and `isValidSyntaxNodeKind`
@@ -503,8 +531,8 @@ Not done (from the reports of steps S2 and S2b of wave W11):
 - The messages of predicted elaboration errors (`CommandStep::effect_messages`) are positioned
   at the command's start and are not compared with real Lean's; the text of "must be imported
   publicly" is checked only through its effect on the following commands.
-- One known difference in a gate row: `w9c_c06_pdef` #25 (an in-file `ParserDescr` term is not
-  evaluated from source), and a command of a wrapper kind at a leaf
+- No known difference in a gate row (`w9c_c06_pdef` #25 differed until the evaluation of
+  `ParserDescr` constructor applications), and a command of a wrapper kind at a leaf
   (`unsuppress_compilation … in`) gets a named gap instead of its scope.
 - The data of `Lake.Load.Manifest` is not shipped (it is among the toolchain modules outside
   `import Lean, Lake`): the gold file `importGraph/ImportGraphLake/CurrentModule.lean` carries a

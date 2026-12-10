@@ -208,6 +208,25 @@ pub fn scoped_ns_arm(stx: &Syntax) -> ScopedNsArm {
     ScopedNsArm::None
 }
 
+/// The command the `scoped[NS]` arm for `attribute` makes (ScopedNS.lean lines 57-59):
+/// `attribute [scoped a, …] ids`, every element of the list given the attribute kind `scoped`.
+pub fn scoped_attribute_command(cmd: &Syntax) -> Syntax {
+    let list: Vec<Syntax> = cmd
+        .get_arg(2)
+        .get_args()
+        .iter()
+        .enumerate()
+        .map(|(i, el)| {
+            if i % 2 == 0 && el.is_of_kind(&w_kinds().attr_instance) {
+                el.set_arg(0, scoped_attr_kind())
+            } else {
+                el.clone()
+            }
+        })
+        .collect();
+    cmd.set_arg(2, cmd.get_arg(2).set_args(list))
+}
+
 /// `rootNamespace ++ ns`, then `resolveNamespace old` of `withWeakNamespace`.
 fn weak_namespace_of(env: &dyn CommandEnv, ns: &Name) -> Name {
     #[cfg(feature = "instrument-faults")]

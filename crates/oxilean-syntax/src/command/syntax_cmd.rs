@@ -9,6 +9,7 @@ use super::outcome::{
     Outcome, ParserRegistration,
 };
 use super::prec::{expand_opt_named_prio, expand_opt_precedence};
+use crate::env::context::Visibility;
 use crate::grammar::DescrTree;
 use crate::name::Name;
 use crate::parser::{LEAD_PREC, MAX_PREC};
@@ -72,9 +73,10 @@ pub fn attr_kind_of(stx: &Syntax, curr_namespace: &Name) -> AttrKind {
 /// `notation`, the mixfix commands, `binder_predicate`; `Lean/Elab/Macro.lean`, line 25,
 /// `Notation.lean`, line 143, `Mixfix.lean`, line 36) and `macro_rules`
 /// (`Lean/Elab/MacroRules.lean`, line 65) do the same: the rule is a `Term.attrKind` among the
-/// command's arguments that is not `local`. `elabSyntaxAbbrev` (line 492) exports for an
+/// command's arguments that is not `local`. `elabSyntaxAbbrev` (lines 489-492) exports for an
 /// explicit `public` visibility; without one it exports when the scope is public
-/// (`public section`), which the context tracker does not follow (`false` then).
+/// (`public section`): this function answers for a scope that is not
+/// ([`elaborated_exporting_in`] takes the scope's `isPublic`).
 ///
 /// ```
 /// use oxilean_syntax::command::syntax_cmd::elaborated_exporting;
@@ -87,14 +89,31 @@ pub fn attr_kind_of(stx: &Syntax, curr_namespace: &Name) -> AttrKind {
 /// assert_eq!(exporting, [true, false, true]);
 /// ```
 pub fn elaborated_exporting(stx: &Syntax) -> bool {
+    elaborated_exporting_in(stx, false)
+}
+
+/// [`elaborated_exporting`] in a scope that is public (`scope_is_public`: inside a
+/// `public section`, [`crate::env::CommandScope::is_public`]) or not: a syntax abbreviation
+/// without visibility exports exactly in a public scope (`elabSyntaxAbbrev`,
+/// `Lean/Elab/Syntax.lean`, lines 489-492: `match vis? with | none => sc.isPublic | some v =>
+/// v matches public`).
+///
+/// ```
+/// use oxilean_syntax::command::syntax_cmd::elaborated_exporting_in;
+/// use oxilean_syntax::frontend::{FileConfig, Frontend};
+/// let frontend = Frontend::toolchain().expect("shipped data");
+/// let out = frontend.parse_file("syntax x3 := num\n", &FileConfig::plain("A.lean"));
+/// let stx = &out.commands[0].output.syntax;
+/// assert!(!elaborated_exporting_in(stx, false));
+/// assert!(elaborated_exporting_in(stx, true));
+/// ```
+pub fn elaborated_exporting_in(stx: &Syntax, scope_is_public: bool) -> bool {
     let k = cmd_kinds();
     if stx.is_of_kind(&k.syntax_abbrev) {
-        // `visibility := private <|> public`: an optional one that is not `private`.
-        return stx
-            .get_arg(1)
-            .get_args()
-            .first()
-            .is_some_and(|v| !v.is_of_kind(&k.private));
+        return match visibility_of(stx.get_arg(1)) {
+            Visibility::Regular => scope_is_public,
+            v => v == Visibility::Public,
+        };
     }
     stx.get_args()
         .iter()
@@ -133,6 +152,17 @@ fn check_attributes(stx: &Syntax) -> HandlerResult<()> {
         }
     }
     Ok(())
+}
+
+/// The visibility of an `optional visibility` node (`elabVisibility`,
+/// `Lean/Elab/DeclModifiers.lean`, lines 91-118).
+fn visibility_of(stx: &Syntax) -> Visibility {
+    let k = cmd_kinds();
+    match stx.get_args().first() {
+        Some(v) if v.is_of_kind(&k.private) => Visibility::Private,
+        Some(_) => Visibility::Public,
+        None => Visibility::Regular,
+    }
 }
 
 /// The declaration name of `def n` in the current namespace, private when `private` (`local`
@@ -309,11 +339,9 @@ pub fn syntax_abbrev_const(
     if !(stx.is_of_kind(&k.syntax_abbrev) && stx.get_num_args() == 6) {
         return elab_error("unsupported syntax (not a syntax abbreviation)");
     }
-    let private = stx
-        .get_arg(1)
-        .get_args()
-        .first()
-        .is_some_and(|v| v.is_of_kind(&k.private));
+    // `elabSyntaxAbbrev` (`Lean/Elab/Syntax.lean`, lines 487-494): `meta def` with the written
+    // visibility, elaborated by `elabDeclaration` (the scope's exporting).
+    let private = !env.infers_public(visibility_of(stx.get_arg(1)));
     let id = stx.get_arg(3).get_id().clone();
     let ps = Syntax::mk_null_node(stx.get_arg(5).get_args().to_vec());
     let descr = to_parser_descr(env, &ps, &Name::anonymous())?;

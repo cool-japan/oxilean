@@ -19,6 +19,7 @@ use super::outcome::{
     not_implemented, AttrKind, CategoryRegistration, HandlerResult, ParserRegistration,
 };
 use super::pdef::ConstInfo;
+use crate::env::context::Visibility;
 use crate::env::stack::{ParserStateStack, StackError, StackReport};
 use crate::env::{CategoryDecl, Declarations, EntrySpec, EntryTier};
 use crate::grammar::{CompileError, GrammarCompiler};
@@ -174,6 +175,28 @@ pub trait CommandEnv {
         false
     }
 
+    /// `Visibility.isInferredPublic` where a declaration the command adds is elaborated
+    /// (`Lean/Elab/DeclModifiers.lean`, lines 84-85, under `elabDeclaration`'s
+    /// `withExporting (isExporting := scope.isPublic)`, `Lean/Elab/Declaration.lean`, line 162):
+    /// whether a declaration with the written `visibility` keeps its name (otherwise it is
+    /// `mkPrivateName env n`). The default is a file that is not a `module`: everything but
+    /// `private` is public.
+    fn infers_public(&self, visibility: Visibility) -> bool {
+        visibility != Visibility::Private
+    }
+
+    /// `getIRPhases env parser == .runtime` (`Lean/Compiler/MetaAttr.lean`, lines 75-91): in a
+    /// `module` file, a parser constant that is not marked `meta` (`isMarkedMeta`) and whose
+    /// module is imported for run time only (`irPhases`: not `import all`, no `meta import` on
+    /// the way), or one of the file's own declarations not marked `meta`; `elabParserName?`
+    /// then throws "must be marked or imported as `meta`" (`Lean/Elab/Syntax.lean`, lines
+    /// 100-101). `false` in a file that is not a `module` (`.all`) or when the environment does
+    /// not know.
+    fn parser_runtime_only(&self, parser: &Name) -> bool {
+        let _ = parser;
+        false
+    }
+
     /// The planted fault of the handlers (fault tests only).
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<super::CommandFault> {
@@ -203,6 +226,12 @@ pub struct ModuleContextEnv<'a> {
     /// `env.contains` with exporting on (`Environment.isExporting`: the public part of the
     /// environment), when the command is elaborated with exporting on; `None`: exporting off.
     pub exporting: Option<&'a dyn Fn(&Name) -> bool>,
+    /// In a `module` file, whether the scope is public (`Scope.isPublic`, a `public section`);
+    /// `None` for a file that is not a `module` ([`CommandEnv::infers_public`]).
+    pub module_scope_public: Option<bool>,
+    /// Whether a parser constant's IR phases are run time only
+    /// ([`CommandEnv::parser_runtime_only`]); `None`: the environment does not know.
+    pub runtime_only: Option<&'a dyn Fn(&Name) -> bool>,
     /// The planted fault.
     #[cfg(feature = "instrument-faults")]
     fault: Option<super::CommandFault>,
@@ -224,9 +253,61 @@ impl<'a> ModuleContextEnv<'a> {
             consts: None,
             section_vars: None,
             exporting: None,
+            module_scope_public: None,
+            runtime_only: None,
             #[cfg(feature = "instrument-faults")]
             fault: None,
         }
+    }
+
+    /// The environment of a command of a `module` file whose scope is public (`is_public`: inside
+    /// a `public section`) or not: a declaration it adds without `public` is private outside a
+    /// `public section` ([`CommandEnv::infers_public`]).
+    ///
+    /// ```
+    /// use oxilean_syntax::command::{CommandEnv, ModuleContextEnv};
+    /// use oxilean_syntax::env::context::Visibility;
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::name::Name;
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let out = frontend.parse_file("module\n", &FileConfig::plain("A.lean"));
+    /// let context = out.header.after.module_context();
+    /// let contains = |_: &Name| false;
+    /// let env = ModuleContextEnv::new(&context, Name::mk_simple("A"), &contains);
+    /// assert!(env.infers_public(Visibility::Regular)); // not known to be a module
+    /// let env = env.with_module_scope(false);
+    /// assert!(!env.infers_public(Visibility::Regular));
+    /// assert!(env.infers_public(Visibility::Public));
+    /// ```
+    pub fn with_module_scope(mut self, is_public: bool) -> ModuleContextEnv<'a> {
+        self.module_scope_public = Some(is_public);
+        self
+    }
+
+    /// The environment that knows which parser constants are for run time only
+    /// ([`CommandEnv::parser_runtime_only`]).
+    ///
+    /// ```
+    /// use oxilean_syntax::command::env::check_parser_meta;
+    /// use oxilean_syntax::command::ModuleContextEnv;
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::name::Name;
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let out = frontend.parse_file("module\n", &FileConfig::plain("A.lean"));
+    /// let context = out.header.after.module_context();
+    /// let contains = |_: &Name| false;
+    /// let runtime = |n: &Name| n.to_string() == "myp";
+    /// let env = ModuleContextEnv::new(&context, Name::mk_simple("A"), &contains)
+    ///     .with_runtime_only(&runtime);
+    /// assert!(check_parser_meta(&env, &Name::mk_simple("myp")).is_err());
+    /// assert!(check_parser_meta(&env, &Name::mk_simple("q")).is_ok());
+    /// ```
+    pub fn with_runtime_only(
+        mut self,
+        runtime_only: &'a dyn Fn(&Name) -> bool,
+    ) -> ModuleContextEnv<'a> {
+        self.runtime_only = Some(runtime_only);
+        self
     }
 
     /// The environment of a command elaborated with exporting on (`withExporting`), where
@@ -361,6 +442,17 @@ impl CommandEnv for ModuleContextEnv<'_> {
             .is_some_and(|c| !public_contains(&c.decl_name) && (self.contains)(&c.decl_name))
     }
 
+    fn parser_runtime_only(&self, parser: &Name) -> bool {
+        self.runtime_only.is_some_and(|f| f(parser))
+    }
+
+    fn infers_public(&self, visibility: Visibility) -> bool {
+        match self.module_scope_public {
+            Some(is_public) => visibility.is_inferred_public(is_public, true),
+            None => visibility.is_inferred_public(false, false),
+        }
+    }
+
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<super::CommandFault> {
         self.fault
@@ -397,6 +489,50 @@ pub fn check_category_public(env: &dyn CommandEnv, cat: &Name) -> HandlerResult<
         ));
     }
     Ok(())
+}
+
+/// The check of `elabParserName?` on a parser constant (`Lean/Elab/Syntax.lean`, lines
+/// 99-101): "Declaration `p` must be marked or imported as `meta` to be used as parser" when
+/// [`CommandEnv::parser_runtime_only`] holds (see [`ModuleContextEnv::with_runtime_only`] for an
+/// example).
+pub fn check_parser_meta(env: &dyn CommandEnv, parser: &Name) -> HandlerResult<()> {
+    if env.parser_runtime_only(parser) {
+        let shown = const_name_shown(env, parser);
+        return super::outcome::elab_error(format!(
+            "Declaration `{shown}` must be marked or imported as `meta` to be used as parser"
+        ));
+    }
+    Ok(())
+}
+
+/// The name `MessageData.ofConstName c` shows (`ppConstNameWithInfos`, `delabConst`,
+/// `Lean/PrettyPrinter/Delaborator/Builtins.lean`, lines 90-115, with `pp.fullNames` and
+/// `pp.privateNames` off): the shortest name that resolves to `c` alone in the current namespace
+/// and open declarations ([`crate::env::names::unresolve_name_global`]); a constant the
+/// environment does not hold as itself, without its private prefix; otherwise one that cannot
+/// be referred to, inaccessible (the macro scope `_delabConst`, which the formatter's
+/// `sanitizeNames` shows as `c✝`). Without the environment's declarations: the name without its
+/// private prefix.
+fn const_name_shown(env: &dyn CommandEnv, c0: &Name) -> String {
+    let Some(decls) = env.declarations() else {
+        return super::names::private_to_user_name(c0).to_string();
+    };
+    let open = env.open_decls();
+    if let Some(c) =
+        crate::env::names::unresolve_name_global(decls, env.curr_namespace(), &open, c0)
+    {
+        return c.to_string();
+    }
+    let erased = c0.erase_macro_scopes();
+    let user = super::names::private_to_user_name(&erased);
+    if !decls.contains(c0) {
+        // `mkPrivateName env (privateToUserName c) == c`: private to this module.
+        if user != erased && super::names::mk_private_name(env.main_module(), &user) == erased {
+            return user.to_string();
+        }
+        return c0.to_string();
+    }
+    format!("{user}\u{271d}")
 }
 
 /// The alias information a parser environment holds.

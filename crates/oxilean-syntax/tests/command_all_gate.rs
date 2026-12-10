@@ -355,6 +355,7 @@ fn pass(name: &str, plant: CmdPlant) -> Gate {
         owner: "all",
         file_filter: None,
         pdef: Some(&pdef),
+        observer: None,
     };
     let out = run_pass(&s, &spec, plant, &mut rows, &mut diffs);
     let measured_last: BTreeSet<String> = out.last_origins.iter().cloned().collect();

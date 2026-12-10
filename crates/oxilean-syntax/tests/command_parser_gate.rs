@@ -280,6 +280,7 @@ fn pass(name: &str, plant: CmdPlant, every_file: bool) -> Gate {
         owner: "4.5",
         file_filter: None,
         pdef: Some(&pdef),
+        observer: None,
     };
     let out = run_pass(&s, &spec, plant, &mut rows, &mut diffs);
     write_list(&out_dir, &format!("{name}-owned"), &out.owned_origins);

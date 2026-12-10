@@ -23,6 +23,8 @@
 //! * [`decl`]: the handler of `Lean.Parser.Command.declaration` (`def`, `abbrev`, `instance`):
 //!   which declarations are parser-typed (with or without a type ascription), their full names,
 //!   parameters and records; scalar definitions.
+//! * `descr_val` (crate-internal): the value of a `ParserDescr` definition written as
+//!   constructor applications with literal arguments (`def pd : ParserDescr := .node `k 1024 …`).
 //! * [`attr`]: the parser attributes (`elabAttr`, `ParserAttribute.add`), each under its own
 //!   error handler as in Lean.
 //! * [`ty`]: the types the evaluator needs (written type terms; the rule that recognises a
@@ -33,6 +35,7 @@
 pub mod alias;
 pub mod attr;
 pub mod decl;
+pub(crate) mod descr_val;
 pub mod elab;
 pub mod funbind;
 pub mod sig;

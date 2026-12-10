@@ -863,6 +863,69 @@ fn private_and_protected_declarations() {
     assert!(t.declarations().is_protected(&Name::dotted("Q.q")));
 }
 
+/// `applyVisibility` in a `module` file (`Lean/Elab/DeclModifiers.lean`, lines 84-85 and 247;
+/// `elabSection`, `Lean/Elab/BuiltinCommand.lean`, lines 48-63 and 109-121): a declaration
+/// without `public` is private outside a `public section`; inside one (and in the scopes
+/// opened inside it) it is public unless `private`; after its `end` private again. Real Lean
+/// answers the same rule through parser declarations in the fixture `s2b_m05_own_visibility`.
+#[test]
+fn module_file_declarations_are_private_by_default() {
+    let t = tracker(&[]);
+    let mut decls = t.declarations().clone();
+    decls.is_module = true;
+    let mut t = ContextTracker::new(
+        Options::new(),
+        NamespaceSet::from_imported(Default::default()),
+        Arc::new(LeanRegistration),
+        decls,
+    );
+    let main = Name::dotted("Main");
+    let with_vis = |vis: &str, name: &str| {
+        tree(&format!(
+            "(Lean.Parser.Command.declaration (Lean.Parser.Command.declModifiers [] [] [{vis}] [] [] [] []) (Lean.Parser.Command.definition \"def\" (Lean.Parser.Command.declId {name} []) [] []))"
+        ))
+    };
+    let public_section = tree(
+        "(Lean.Parser.Command.section (Lean.Parser.Command.sectionHeader [] [\"public\"] [] []) \"section\" [])",
+    );
+    let end = tree("(Lean.Parser.Command.end \"end\" [])");
+    t.elaborate(&def("a"));
+    t.elaborate(&with_vis("(Lean.Parser.Command.public \"public\")", "b"));
+    t.elaborate(&public_section);
+    t.elaborate(&def("c"));
+    t.elaborate(&with_vis("(Lean.Parser.Command.private \"private\")", "d"));
+    t.elaborate(&namespace("N"));
+    t.elaborate(&def("e"));
+    t.elaborate(&tree("(Lean.Parser.Command.end \"end\" [N])"));
+    t.elaborate(&end);
+    t.elaborate(&def("f"));
+    let d = t.declarations();
+    let private = |n: &str| mk_private_name(&main, &Name::dotted(n));
+    assert!(d.contains(&private("a")));
+    assert!(!d.contains(&Name::dotted("a")));
+    assert!(d.contains(&Name::dotted("b")));
+    assert!(d.contains(&Name::dotted("c")));
+    assert!(d.contains(&private("d")));
+    assert!(d.contains(&Name::dotted("N.e")));
+    assert!(d.contains(&private("f")));
+}
+
+/// The members of a private type are private (`Lean/Elab/Inductive.lean`, lines 35 and 79:
+/// `parent ++ ctor` under `withExporting (isExporting := !isPrivateName parent)`).
+#[test]
+fn members_of_a_private_type_are_private() {
+    let mut t = tracker(&[]);
+    let ind = tree(
+        "(Lean.Parser.Command.declaration (Lean.Parser.Command.declModifiers [] [] [(Lean.Parser.Command.private \"private\")] [] [] [] []) (Lean.Parser.Command.inductive \"inductive\" (Lean.Parser.Command.declId T []) (Lean.Parser.Command.optDeclSig [] []) [] [(Lean.Parser.Command.ctor [] \"|\" (Lean.Parser.Command.declModifiers [] [] [] [] [] [] []) k (Lean.Parser.Command.optDeclSig [] []))] [] (Lean.Parser.Command.optDeriving [])))",
+    );
+    t.elaborate(&ind);
+    let main = Name::dotted("Main");
+    let d = t.declarations();
+    assert!(d.contains(&mk_private_name(&main, &Name::dotted("T"))));
+    assert!(d.contains(&mk_private_name(&main, &Name::dotted("T.k"))));
+    assert!(!d.contains(&Name::dotted("T.k")));
+}
+
 /// Real Lean (`r16_scopes.lean`): a string gap skips spaces after the line feed, but a no-break
 /// space (U+00A0) is no `Char.isWhitespace`: it ends the gap and stays in the value.
 #[test]

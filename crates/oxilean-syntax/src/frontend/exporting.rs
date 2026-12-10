@@ -17,16 +17,19 @@
 //! exported modules, and the parser-typed constants of those modules and of the file (its
 //! private names left out).
 //!
+//! The file's own declarations are named by the context tracker as Lean names them
+//! (`applyVisibility`: private by default in a `module` file outside a `public section`,
+//! [`crate::env::context::Visibility::is_inferred_public`]); the public part keeps those whose
+//! name is not a private name (fixture `s2b_m05_own_visibility`, answered by real Lean).
+//!
 //! # Not here
 //!
-//! The module visibility of the file's **own** declarations (private by default in a `module`
-//! file; `public`, `public section`) is not followed by the context tracker: the file's own
-//! constants count as public unless their name is a private name. The `meta` check of a
-//! parser constant (`getIRPhases`, `Lean/Elab/Syntax.lean`, line 100) is not ported: the IR
-//! phases of the toolchain's constants are not shipped.
+//! The `meta` check of parser constants (`getIRPhases`, `Lean/Elab/Syntax.lean`, line 100) is
+//! not here: [`crate::frontend::meta_marks`] for the toolchain's, the driver's run-time
+//! constants for the file's own ([`crate::command::env::check_parser_meta`]).
 
 use super::header::HeaderState;
-use super::toolchain::Toolchain;
+use super::layered::ModuleSource;
 use crate::command::outcome::{CommandEffect, ConstValue};
 use crate::env::{ConstTable, FileDecls, ImportedDecls, ModuleView, ParserConstInfo, StateEnv};
 use crate::name::{Name, NameComponent};
@@ -53,11 +56,11 @@ pub(crate) struct ExportView {
 impl ExportView {
     /// The public part after the header; `None` for a file that is not a `module` (exporting is
     /// ignored there) or when the declarations are not shipped.
-    pub(crate) fn of_header(state: &HeaderState, toolchain: &Toolchain) -> Option<ExportView> {
+    pub(crate) fn of_header(state: &HeaderState, source: &dyn ModuleSource) -> Option<ExportView> {
         if !state.is_module {
             return None;
         }
-        let index = toolchain.decls().ok()?;
+        let index = source.decls().ok()?;
         let main_module = &state.env.main_module;
         let exported = |m: &Name| {
             state
@@ -78,7 +81,7 @@ impl ExportView {
             if !exported(&m.module) {
                 continue;
             }
-            if let Some(data) = toolchain.module_data(&m.module) {
+            if let Some(data) = source.module_data(&m.module) {
                 for (name, info) in &data.consts {
                     consts.insert(name.clone(), info.clone());
                 }
@@ -125,11 +128,13 @@ impl ExportView {
         }
     }
 
-    /// The declarations of the public part: the exported modules' and the file's own (`file`'s).
+    /// The declarations of the public part: the exported modules' and the file's own public ones
+    /// (`file`'s without its private names: a `private` declaration, and in a `module` file one
+    /// without `public` outside a `public section`).
     pub(crate) fn decls(&self, file: &FileDecls) -> FileDecls {
         FileDecls {
             imported: self.imported.clone(),
-            own: file.own.clone(),
+            own: file.own.without(&is_private_name),
             main_module: file.main_module.clone(),
             // The private names of `import all` modules are not in the public part.
             import_all: Arc::from(Vec::new()),

@@ -155,6 +155,13 @@ impl Declarations for StateEnv {
         }
     }
 
+    fn rev_aliases(&self, target: &Name) -> Vec<Name> {
+        match &self.decls {
+            Some(d) => d.rev_aliases(target),
+            None => Vec::new(),
+        }
+    }
+
     fn private_candidates(&self, name: &Name) -> Vec<Name> {
         if let Some(d) = &self.decls {
             return d.private_candidates(name);

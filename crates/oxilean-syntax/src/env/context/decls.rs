@@ -44,6 +44,9 @@ pub struct DeclaredName {
     pub namespaced: bool,
     /// The `private` modifier was written (the constant is `mkPrivateName env name`).
     pub private: bool,
+    /// The `public` modifier was written (in a `module` file outside a `public section` the
+    /// constant is private without it: [`Visibility::is_inferred_public`]).
+    pub public: bool,
     /// The `protected` modifier was written.
     pub protected: bool,
     /// The constants the declaration adds inside its own name that the tree names: the
@@ -62,6 +65,53 @@ pub struct Member {
     pub private: bool,
     /// The `protected` modifier was written on it.
     pub protected: bool,
+}
+
+/// `Visibility` (`Lean/Elab/DeclModifiers.lean`, lines 58-60): the visibility modifier
+/// written on a declaration, or none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Visibility {
+    /// No modifier: the visibility comes from the scope.
+    #[default]
+    Regular,
+    /// `private`.
+    Private,
+    /// `public`.
+    Public,
+}
+
+impl Visibility {
+    /// `Visibility.isInferredPublic` (`Lean/Elab/DeclModifiers.lean`, lines 84-85): with
+    /// exporting on (a `public section`: `elabDeclaration` runs `withExporting (isExporting :=
+    /// scope.isPublic)`, `Lean/Elab/Declaration.lean`, line 162) or in a file that is not a
+    /// `module`, everything but `private` is public; otherwise only `public` is
+    /// (`applyVisibility`, line 247: the others get `mkPrivateName`).
+    ///
+    /// ```
+    /// use oxilean_syntax::env::context::Visibility;
+    /// assert!(!Visibility::Regular.is_inferred_public(false, true));
+    /// assert!(Visibility::Regular.is_inferred_public(true, true));
+    /// assert!(Visibility::Regular.is_inferred_public(false, false));
+    /// assert!(Visibility::Public.is_inferred_public(false, true));
+    /// assert!(!Visibility::Private.is_inferred_public(true, true));
+    /// ```
+    pub fn is_inferred_public(self, is_exporting: bool, is_module: bool) -> bool {
+        if is_exporting || !is_module {
+            self != Visibility::Private
+        } else {
+            self == Visibility::Public
+        }
+    }
+
+    /// The visibility of an `optional visibility` node (`elabVisibility`, lines 91-118).
+    fn of_optional(stx: &Syntax) -> Visibility {
+        let k = decl_kinds();
+        match stx.get_args().first() {
+            Some(v) if v.is_of_kind(&k.private) => Visibility::Private,
+            Some(v) if v.is_of_kind(&k.public) => Visibility::Public,
+            _ => Visibility::Regular,
+        }
+    }
 }
 
 /// Which namespaces declaring a name registers. The library has Lean's rule,
@@ -185,6 +235,7 @@ struct DeclKinds {
     mixfix: Name,
     attribute: Name,
     private: Name,
+    public: Name,
     notation3: Name,
     ctor: Name,
     struct_ctor: Name,
@@ -230,6 +281,7 @@ fn decl_kinds() -> &'static DeclKinds {
             mixfix: c("mixfix"),
             attribute: c("attribute"),
             private: c("private"),
+            public: c("public"),
             notation3: Name::dotted("Mathlib.Notation3.notation3"),
             ctor: c("ctor"),
             struct_ctor: c("structCtor"),
@@ -245,14 +297,10 @@ fn decl_kinds() -> &'static DeclKinds {
 }
 
 /// The identifier of a `declId` (or the identifier itself).
-/// `private` and `protected` of a `declModifiers` node.
-fn modifier_flags(modifiers: &Syntax) -> (bool, bool) {
-    let private = modifiers
-        .get_arg(2)
-        .get_args()
-        .first()
-        .is_some_and(|v| v.is_of_kind(&decl_kinds().private));
-    (private, !modifiers.get_arg(3).get_args().is_empty())
+/// The visibility and `protected` of a `declModifiers` node.
+fn modifier_flags(modifiers: &Syntax) -> (Visibility, bool) {
+    let visibility = Visibility::of_optional(modifiers.get_arg(2));
+    (visibility, !modifiers.get_arg(3).get_args().is_empty())
 }
 
 /// The members of a type declaration `d` (`inductive`, `class inductive`, `coinductive`,
@@ -265,10 +313,10 @@ fn members(d: &Syntax, structure: bool) -> Vec<Member> {
     fn walk(stx: &Syntax, k: &DeclKinds, out: &mut Vec<Member>, ctor_given: &mut bool) {
         let Syntax::Node(node) = stx else { return };
         let member = |id: &Syntax, modifiers: &Syntax| {
-            let (private, protected) = modifier_flags(modifiers);
+            let (visibility, protected) = modifier_flags(modifiers);
             id.is_ident().then(|| Member {
                 name: id.get_id().clone(),
-                private,
+                private: visibility == Visibility::Private,
                 protected,
             })
         };
@@ -319,12 +367,13 @@ pub fn declared_names(stx: &Syntax) -> Vec<DeclaredName> {
     };
     // `declModifiers` is the first child of every declaration command: docComment?,
     // attributes?, visibility?, protected?, computeKind?, unsafe?, (partial | nonrec)?.
-    let (private, protected) = modifier_flags(stx.get_arg(0));
+    let (visibility, protected) = modifier_flags(stx.get_arg(0));
     let one = |name: Name, structure_like, namespaced| DeclaredName {
         name,
         structure_like,
         namespaced,
-        private,
+        private: visibility == Visibility::Private,
+        public: visibility == Visibility::Public,
         protected,
         members: Vec::new(),
     };
@@ -420,8 +469,11 @@ pub fn syntax_declaration_prefixes(stx: &Syntax, curr: &Name, out: &mut dyn FnMu
 /// with a `private` visibility) and every syntax-defining command with `(name := n)`
 /// (`elabSyntax`: `def n`, private for a `local` attribute kind; `notation`, `macro`, `elab`
 /// and the others expand to it), both `curr ++ n`. A generated name (`mkNameFromParserSyntax`)
-/// gives `None`.
-pub fn syntax_declared_constant(stx: &Syntax, curr: &Name) -> Option<(Name, bool)> {
+/// gives `None`. The visibility is the one of the generated `meta def`: the abbreviation's
+/// written one (`elabSyntaxAbbrev`, line 489: none inherits the scope's), and
+/// `visibility.ofAttrKind` for `(name := n)` (`Lean/Elab/Command.lean`, lines 1211-1212:
+/// `private` for `local`, `public` otherwise, whatever the scope).
+pub fn syntax_declared_constant(stx: &Syntax, curr: &Name) -> Option<(Name, Visibility)> {
     let k = decl_kinds();
     let Syntax::Node(node) = stx else {
         return None;
@@ -429,12 +481,10 @@ pub fn syntax_declared_constant(stx: &Syntax, curr: &Name) -> Option<(Name, bool
     if node.kind == k.syntax_abbrev {
         // optional docComment, optional visibility, "syntax", ident, ":=", many1 stx
         let id = stx.get_arg(3);
-        let private = stx
-            .get_arg(1)
-            .get_args()
-            .first()
-            .is_some_and(|v| v.is_of_kind(&k.private));
-        return id.is_ident().then(|| (curr.append(id.get_id()), private));
+        let visibility = Visibility::of_optional(stx.get_arg(1));
+        return id
+            .is_ident()
+            .then(|| (curr.append(id.get_id()), visibility));
     }
     if !k.syntax_defining.contains(&node.kind) {
         return None;
@@ -455,7 +505,91 @@ pub fn syntax_declared_constant(stx: &Syntax, curr: &Name) -> Option<(Name, bool
                 .first()
                 .is_some_and(|x| x.is_of_kind(&k.local))
     });
-    Some((curr.append(&given), local))
+    let visibility = if local {
+        Visibility::Private
+    } else {
+        Visibility::Public
+    };
+    Some((curr.append(&given), visibility))
+}
+
+/// `getDeclName?` (`Lean/Elab/Declaration.lean`, lines 58-70): the declaration identifier of a
+/// named declaration (`isNamedDecl`, lines 38-50) or of an `instance` with a name
+/// (`isInstanceDecl`, lines 53-55; `optDeclId` is argument 3), as the path of its node.
+fn decl_id_of(stx: &Syntax) -> Option<(usize, Option<usize>)> {
+    let k = decl_kinds();
+    if !stx.is_of_kind(&k.declaration) {
+        return None;
+    }
+    let decl = stx.get_arg(1);
+    let dk = decl.get_kind();
+    let named = [
+        &k.abbrev,
+        &k.definition,
+        &k.theorem,
+        &k.opaque,
+        &k.axiom,
+        &k.inductive,
+        &k.class_inductive,
+        &k.structure,
+    ];
+    if named.contains(&&dk) {
+        Some((1, None))
+    } else if dk == k.instance {
+        (!decl.get_arg(3).is_none()).then_some((3, Some(0)))
+    } else {
+        None
+    }
+}
+
+/// `expandDeclIdCore` (`Lean/Elab/DeclModifiers.lean`): the name of a `declId` (or of an
+/// identifier).
+fn decl_id_core(decl_id: &Syntax) -> Name {
+    if decl_id.is_ident() {
+        decl_id.get_id().clone()
+    } else {
+        decl_id.get_arg(0).get_id().clone()
+    }
+}
+
+/// `expandDeclNamespace?` (`Lean/Elab/Declaration.lean`, lines 86-100) for the expansion of
+/// `expandNamespacedDeclaration` (lines 150-158): a declaration named `Foo.Bla.f` gives
+/// `(Foo.Bla, the declaration named f)` (macro scopes kept: `extractMacroScopes`, then
+/// `review` with the short name; `setDeclIdName`, lines 27-35, keeps the head information of
+/// the `declId`); a name with `_root_` as prefix, an atomic name and a nameless instance give
+/// `None` (the `ensureValidNamespace` errors of a `_root_` name are not reported here).
+pub fn expand_decl_namespace(stx: &Syntax) -> Option<(Name, Syntax)> {
+    let (arg, inner) = decl_id_of(stx)?;
+    let decl = stx.get_arg(1);
+    let holder = decl.get_arg(arg);
+    let decl_id = match inner {
+        Some(i) => holder.get_arg(i),
+        None => holder,
+    };
+    let name = decl_id_core(decl_id);
+    if Name::mk_simple("_root_").is_prefix_of(&name) {
+        return None;
+    }
+    let mut view = name.extract_macro_scopes();
+    let NameView::Str(pre, short) = view.name.view() else {
+        return None;
+    };
+    if pre.is_anonymous() {
+        return None;
+    }
+    let pre = pre.clone();
+    view.name = Name::mk_simple(short);
+    let id = Syntax::mk_ident(view.review()).set_info(decl_id.get_head_info());
+    let new_decl_id = if decl_id.is_ident() {
+        id
+    } else {
+        decl_id.set_arg(0, id)
+    };
+    let new_holder = match inner {
+        Some(i) => holder.set_arg(i, new_decl_id),
+        None => new_decl_id,
+    };
+    Some((pre, stx.set_arg(1, decl.set_arg(arg, new_holder))))
 }
 
 /// Whether one of the `macro_rules` of `scoped[NS] cmd` accepts the command. The rules of the

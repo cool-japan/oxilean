@@ -11,3 +11,10 @@ s2b_m01_module_private	A	s2b	w11-s2b/s2b_m01_module_private.lean	409	18	0	0	0	0	
 s2b_m02_module_public	A	s2b	w11-s2b/s2b_m02_module_public.lean	244	6	0	0	0	0	0	0	0	0	gold
 s2b_m03_module_category	A	s2b	w11-s2b/s2b_m03_module_category.lean	451	18	0	0	0	0	0	0	0	0	gold
 s2b_m04_category_public	A	s2b	w11-s2b/s2b_m04_category_public.lean	192	7	0	0	0	0	0	0	0	0	gold
+s2b_m05_own_visibility	A	s2b	w11-s2b/s2b_m05_own_visibility.lean	1325	59	0	0	0	0	0	0	0	0	gold
+s2b_c07_namespaced_scoped	A	s2b	w11-s2b/s2b_c07_namespaced_scoped.lean	663	24	0	0	0	0	0	0	0	0	gold
+s2b_m06_imported_runtime	A	s2b	w11-s2b/s2b_m06_imported_runtime.lean	610	18	0	0	0	0	0	0	0	0	gold
+s2b_m07_meta_import	A	s2b	w11-s2b/s2b_m07_meta_import.lean	274	8	0	0	0	0	0	0	0	0	gold
+s2b_m08_mixed_phases	A	s2b	w11-s2b/s2b_m08_mixed_phases.lean	308	8	0	0	0	0	0	0	0	0	gold
+s2b_c08_nonmodule_phases	A	s2b	w11-s2b/s2b_c08_nonmodule_phases.lean	192	6	0	0	0	0	0	0	0	0	gold
+s2b_c09_descr_term	A	s2b	w11-s2b/s2b_c09_descr_term.lean	1653	30	0	0	0	0	0	0	0	0	gold

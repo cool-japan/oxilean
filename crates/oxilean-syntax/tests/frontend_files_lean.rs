@@ -50,26 +50,27 @@ const FIRST_GAPS: [(&str, usize); 2] = [("w9c_c03_macro", 27), ("w9c_c06_pdef", 
 /// c06 #19, c07 #59).
 const CARRIED_ROWS: usize = 43;
 
-/// Known-state rows that differ from Lean, each with its established cause (reported to the
-/// orchestrator as a command-side item, not a rule of the driver):
-///
-/// * `w9c_c06_pdef` #25 (`def u10 := use10 pd10!`): the command before it, `syntax "use10 "
-///   pd10 : term` (#24), names `def pd10 : ParserDescr := ParserDescr.node …` (#23). The handler
-///   of parser-typed definitions answers #23 with no constant and no NotImplemented (a
-///   `ParserDescr` term is not evaluated from source), so the `syntax` handler reports
-///   "unknown parser declaration/category/alias `pd10`" where Lean (gold) registers `use10`.
-///   The mini gate sees NotImplemented at #24 only because its harness marks the gold `def`
-///   record of `pd10` as another task's constant (`tests/command/pass.rs`,
-///   `is_foreign_in_file`); the source alone does not say it.
-const KNOWN_DIFFERENT: [(&str, &str); 1] = [("w9c_c06_pdef", "c25")];
+/// Known-state rows that differ from Lean, each with its established cause. None now: until
+/// step S2b's entry 6, `w9c_c06_pdef` #25 (`def u10 := use10 pd10!`) differed, the `syntax`
+/// command before it naming `def pd10 : ParserDescr := ParserDescr.node …` (#23), whose value
+/// the handler of declarations did not evaluate; a `ParserDescr` definition written as
+/// constructor applications with literal arguments is evaluated now
+/// (`src/command/pdef/descr_val.rs`).
+const KNOWN_DIFFERENT: [(&str, &str); 0] = [];
 
 /// Command records parsed in a known state: every one identical.
-/// The known rows of the S2b fixtures that differ, each with its cause: none. (Until the
+/// The known rows of the S2b fixtures that differ, each with its cause. (Until the
 /// module-system visibility was ported, `s2b_m01_module_private` #5 differed: `syntax "mq3"
 /// Lean.Parser.Tactic.tacticSeq : term` in a `module` file whose import of `Lean` is not
 /// `public` registers nothing in real Lean, `elabSyntax` running under `withExporting`,
 /// `Lean/Elab/Syntax.lean`, line 432; the driver's public part of the
 /// environment now hides those constants.)
+///
+/// (Until the `meta` check of the file's own parsers was ported, `s2b_m05_own_visibility` #12
+/// (`def b4 := pq4 4`) differed: real Lean refuses `syntax "pq4" mypp : term` with "Declaration
+/// `mypp` must be marked or imported as `meta` to be used as parser", `public def mypp :
+/// Parser` not being `meta`; `Lean/Elab/Syntax.lean`, lines 100-101, `getIRPhases`.) None
+/// differs now.
 const S2B_KNOWN_DIFFERENT: [(&str, &str); 0] = [];
 
 const KNOWN_IDENTICAL: usize = 1_357 - CARRIED_ROWS - KNOWN_DIFFERENT.len();
@@ -400,7 +401,24 @@ fn g_n0_toolchain_files_from_text_alone() {
 /// and `s2b_m02` (with `public`), `s2b_m03` (`Lean.Data.Json.Elab` imported without `public`:
 /// "unknown category `json`, must be imported publicly" for a non-local `syntax`, a `json`
 /// item, a `public` syntax abbreviation and a `macro`; the local ones register) and `s2b_m04`
-/// (with `public`) have no gap, and no known row differs ([`S2B_KNOWN_DIFFERENT`]).
+/// (with `public`) have no gap; `s2b_m05_own_visibility` (the file's own declarations in a
+/// `module` file: a syntax abbreviation or parser without `public` outside a `public section`
+/// is private and a non-local `syntax` cannot name it; `public`, a `public section` and the
+/// scopes inside it, `@[expose] public section`, `private` inside one, `(name := n)` local and
+/// not) has no gap; `s2b_c07_namespaced_scoped` (`@[scoped term_parser] def Foo.p` scoped in
+/// `Foo`, in `X.Foo` inside `namespace X`; a local parser of `A.B.lr` in a section; `_root_`)
+/// has no gap; the `meta` check of imported toolchain parsers (`getIRPhases`: `isMarkedMeta`, else
+/// the module's `irPhases`): `s2b_m06_imported_runtime` (`public import Lean.Parser.Term`: its
+/// parsers and those below it refused, by full name, `local` or through `open … in`, in `syntax`
+/// and `macro`; the marked `Lean.Parser.Attr.simp` of `Init.Tactics` accepted),
+/// `s2b_m07_meta_import` (`public meta import`: accepted), `s2b_m08_mixed_phases` (a module reached
+/// at run time and through a `meta import`: `.all`, accepted; `Lean.Parser.Term.Basic` only at run
+/// time: refused) and `s2b_c08_nonmodule_phases` (not a `module`: `.all`) have no gap;
+/// `s2b_c09_descr_term` (`ParserDescr` definitions written as constructor applications with
+/// literal arguments, by position and by name, `.c`, `<|`, the default of `allowTrailingSep`,
+/// each named by a `syntax` and used) has its first gap at #24, `ParserDescr.symbol (toString
+/// "dq9!")` (not a literal: Lean's evaluator); and the known rows that differ are
+/// [`S2B_KNOWN_DIFFERENT`].
 #[test]
 fn g_n0_s2b_fixtures_from_text_alone() {
     let frontend = Frontend::toolchain().expect("the shipped toolchain builds");
@@ -425,6 +443,7 @@ fn g_n0_s2b_fixtures_from_text_alone() {
             ("s2b_c01_cmd_macro".to_owned(), 27),
             ("s2b_c04_foreign_elab".to_owned(), 15),
             ("s2b_c05_foreign_macro".to_owned(), 5),
+            ("s2b_c09_descr_term".to_owned(), 24),
         ]
         .into_iter()
         .collect(),
@@ -439,12 +458,12 @@ fn g_n0_s2b_fixtures_from_text_alone() {
     };
     assert_eq!(
         get("command", "carried", "identical") + get("command", "carried", "different"),
-        1 + 2 + 1
+        1 + 2 + 1 + 5
     );
-    assert_eq!(get("header", "known", "identical"), 10, "identical headers");
+    assert_eq!(get("header", "known", "identical"), 17, "identical headers");
     assert_eq!(
         get("command", "known", "identical"),
-        28 + 25 + 12 + 16 + 6 + 17 + 18 + 6 + 18 + 7,
+        28 + 25 + 12 + 16 + 6 + 17 + 18 + 6 + 18 + 7 + 59 + 24 + 18 + 8 + 8 + 6 + 25,
         "known rows identical"
     );
     let different: BTreeSet<(&str, &str)> = rows
@@ -579,6 +598,7 @@ fn planted_no_macro_expansion_is_caught() {
             ("s2b_c01_cmd_macro".to_owned(), 1),
             ("s2b_c04_foreign_elab".to_owned(), 15),
             ("s2b_c05_foreign_macro".to_owned(), 5),
+            ("s2b_c09_descr_term".to_owned(), 24),
         ]
         .into_iter()
         .collect(),
@@ -602,7 +622,12 @@ fn planted_no_foreign_rules_is_caught() {
     eprintln!("NoForeignRules: first gaps {first:?}");
     assert_eq!(
         first,
-        [("s2b_c01_cmd_macro".to_owned(), 27)].into_iter().collect(),
+        [
+            ("s2b_c01_cmd_macro".to_owned(), 27),
+            ("s2b_c09_descr_term".to_owned(), 24),
+        ]
+        .into_iter()
+        .collect(),
         "the first state gaps under the fault"
     );
     let different: BTreeSet<(&str, &str)> = rows
@@ -620,8 +645,10 @@ fn planted_no_foreign_rules_is_caught() {
 /// The planted fault [`FrontendFault::NoExporting`](oxilean_syntax::frontend::FrontendFault)
 /// (the public part of a `module` file's environment ignored) turns exactly the rows after the
 /// hidden registrations different: `s2b_m01` #5 (`mq3` registered from a parser of a private
-/// import) and `s2b_m03` #1, #5, #13 (`jq1`, `jq3`, `jq6` registered in a category of a
-/// private import); no gap appears.
+/// import), `s2b_m03` #1, #5, #13 (`jq1`, `jq3`, `jq6` registered in a category of a
+/// private import) and `s2b_m05` #3, #18, #30, #44, #55, #58 (the file's own private
+/// declarations named by a non-local `syntax`; #6, `myp`, is also refused by the `meta` check
+/// since that was ported, so the fault does not change it); no gap appears.
 #[test]
 #[cfg(feature = "instrument-faults")]
 fn planted_no_exporting_is_caught() {
@@ -637,6 +664,7 @@ fn planted_no_exporting_is_caught() {
             ("s2b_c01_cmd_macro".to_owned(), 27),
             ("s2b_c04_foreign_elab".to_owned(), 15),
             ("s2b_c05_foreign_macro".to_owned(), 5),
+            ("s2b_c09_descr_term".to_owned(), 24),
         ]
         .into_iter()
         .collect(),
@@ -655,10 +683,126 @@ fn planted_no_exporting_is_caught() {
             ("s2b_m03_module_category", "c1"),
             ("s2b_m03_module_category", "c5"),
             ("s2b_m03_module_category", "c13"),
+            ("s2b_m05_own_visibility", "c3"),
+            ("s2b_m05_own_visibility", "c18"),
+            ("s2b_m05_own_visibility", "c30"),
+            ("s2b_m05_own_visibility", "c44"),
+            ("s2b_m05_own_visibility", "c55"),
+            ("s2b_m05_own_visibility", "c58"),
         ]
         .into_iter()
         .collect(),
         "the rows after the registrations Lean hides"
+    );
+}
+
+/// The planted fault [`FrontendFault::NoOwnVisibility`](oxilean_syntax::frontend::FrontendFault)
+/// (the file's own declarations without a visibility modifier public in a `module` file, the
+/// port before W11 S2b instance 4; expectation written before the first run) turns exactly the
+/// rows after the registrations Lean refuses for a private-by-default declaration different:
+/// `s2b_m05_own_visibility` #3 (`jabo`), #44 (`jabv`, after the `end` of the `public section`)
+/// and #58 (`meta def mypn`); #6 (`myp`, not `meta` either) is refused by the `meta` check as
+/// well, so the fault does not change it; no gap appears.
+#[test]
+#[cfg(feature = "instrument-faults")]
+fn planted_no_own_visibility_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoOwnVisibility);
+    let (rows, gaps) = run_in(&base_s2b(), &frontend, "fault-no-own-visibility");
+    let first: BTreeSet<(String, usize)> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
+    assert_eq!(
+        first,
+        [
+            ("s2b_c01_cmd_macro".to_owned(), 27),
+            ("s2b_c04_foreign_elab".to_owned(), 15),
+            ("s2b_c05_foreign_macro".to_owned(), 5),
+            ("s2b_c09_descr_term".to_owned(), 24),
+        ]
+        .into_iter()
+        .collect(),
+        "the first state gaps are unchanged under the fault"
+    );
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("NoOwnVisibility: known rows not identical {different:?}");
+    let m05 = "s2b_m05_own_visibility";
+    assert_eq!(
+        different,
+        [(m05, "c3"), (m05, "c44"), (m05, "c58")]
+            .into_iter()
+            .collect(),
+        "the rows after the registrations Lean refuses"
+    );
+}
+
+/// The planted fault
+/// [`FrontendFault::NoNamespacedExpansion`](oxilean_syntax::frontend::FrontendFault) (a
+/// namespaced declaration elaborated in the current scope; expectation written before the first
+/// run) turns exactly these rows of `s2b_c07_namespaced_scoped` different: #3 and #5 (`spTok`
+/// not registered: `scoped` outside a namespace), #9 (`sqTok` scoped in `X`, active there) and
+/// #12 (`open X.Foo` does not activate it).
+#[test]
+#[cfg(feature = "instrument-faults")]
+fn planted_no_namespaced_expansion_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoNamespacedExpansion);
+    let (rows, _) = run_in(&base_s2b(), &frontend, "fault-no-namespaced-expansion");
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("NoNamespacedExpansion: known rows not identical {different:?}");
+    let c07 = "s2b_c07_namespaced_scoped";
+    assert_eq!(
+        different,
+        [(c07, "c3"), (c07, "c5"), (c07, "c9"), (c07, "c12"),]
+            .into_iter()
+            .collect(),
+        "the rows after the namespaced registrations"
+    );
+}
+
+/// The planted fault [`FrontendFault::SkipDelimitsLocal`](oxilean_syntax::frontend::FrontendFault)
+/// (the observer is not told `end_local_scope`; the fault test of G-OBS on the fixtures, as the
+/// design names it; expectation written before the first run): the local parser of the
+/// namespaced declarations of `s2b_c03_namespaced_local` ends with their `end Foo` / `end Bar`,
+/// so `lpTok` at #2, #4, #6 and `lqTok` at #9 are not parsed as Lean parses them, nor `lrTok`
+/// of `s2b_c07_namespaced_scoped` at #15 (`@[local term_parser] def A.B.lr` in a section).
+#[test]
+#[cfg(feature = "instrument-faults")]
+fn planted_skip_delimits_local_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::SkipDelimitsLocal);
+    let (rows, _) = run_in(&base_s2b(), &frontend, "fault-skip-delimits-local");
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("SkipDelimitsLocal: known rows not identical {different:?}");
+    let c03 = "s2b_c03_namespaced_local";
+    assert_eq!(
+        different,
+        [
+            (c03, "c2"),
+            (c03, "c4"),
+            (c03, "c6"),
+            (c03, "c9"),
+            ("s2b_c07_namespaced_scoped", "c15"),
+        ]
+        .into_iter()
+        .collect(),
+        "the rows after the local parsers of namespaced declarations"
     );
 }
 
@@ -710,4 +854,245 @@ fn snapshots_resume_and_the_module_loop_agrees() {
             .collect();
         assert_eq!(loop_trees, file_trees, "{id}: the module loop");
     }
+}
+
+/// The planted fault [`FrontendFault::NoMetaCheck`](oxilean_syntax::frontend::FrontendFault)
+/// (the `meta` check of `elabParserName?` skipped; expectation written before the first run):
+/// `syntax "pq4" mypp : term` of `s2b_m05_own_visibility` registers `pq4`, so `def b4 := pq4 4`
+/// at #12 is not parsed as Lean parses it.
+#[test]
+#[cfg(feature = "instrument-faults")]
+fn planted_no_meta_check_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoMetaCheck);
+    let (rows, _) = run_in(&base_s2b(), &frontend, "fault-no-meta-check");
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("NoMetaCheck: known rows not identical {different:?}");
+    assert_eq!(
+        different,
+        [
+            ("s2b_m05_own_visibility", "c12"),
+            ("s2b_m06_imported_runtime", "c1"),
+            ("s2b_m06_imported_runtime", "c3"),
+            ("s2b_m06_imported_runtime", "c5"),
+            ("s2b_m06_imported_runtime", "c9"),
+            ("s2b_m06_imported_runtime", "c11"),
+            ("s2b_m06_imported_runtime", "c13"),
+            ("s2b_m06_imported_runtime", "c14"),
+            ("s2b_m08_mixed_phases", "c1"),
+            ("s2b_m08_mixed_phases", "c7"),
+        ]
+        .into_iter()
+        .collect(),
+        "the rows after the parsers Lean refuses"
+    );
+}
+
+/// The planted fault [`FrontendFault::NoMetaMarks`](oxilean_syntax::frontend::FrontendFault)
+/// (every imported toolchain parser taken as not `isMarkedMeta`; expectation written before the
+/// first run, corrected twice: every `Init` module is `.all` or `.comptime`, `Init` being imported
+/// plain and `meta`): `syntax "z10" Lean.termM!_ : term` of `s2b_m06_imported_runtime` (a `meta
+/// def` of `Lean.Message`, a module imported for run time only) is refused, so `def c10 := z10
+/// m! "a"` at #17 is not parsed as Lean parses it.
+#[test]
+#[cfg(feature = "instrument-faults")]
+fn planted_no_meta_marks_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoMetaMarks);
+    let (rows, _) = run_in(&base_s2b(), &frontend, "fault-no-meta-marks");
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("NoMetaMarks: known rows not identical {different:?}");
+    assert_eq!(
+        different,
+        [("s2b_m06_imported_runtime", "c17")].into_iter().collect(),
+        "the row after the marked parser"
+    );
+}
+
+/// The planted fault `NoDescrEvaluation` (a `ParserDescr` definition written as constructor
+/// applications is not evaluated): `w9c_c06_pdef` #25 differs again, and in
+/// `s2b_c09_descr_term` the command after each `syntax` that names such a definition (the
+/// `def eN := useN …` rows) differs, and so does the row after `e4`, `e5` and `e6b` (#13, #16,
+/// #20: the tokens the failed use leaves, `, 2,`, `; b`, `⟪⟪`, make the next record a parse error,
+/// as in real Lean when a parser is missing); with nothing evaluated the file has no gap.
+#[test]
+#[cfg(feature = "instrument-faults")]
+fn planted_no_descr_evaluation_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoDescrEvaluation);
+    let (rows, _) = run(&frontend, "fault-no-descr-evaluation");
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("NoDescrEvaluation (w9c): known rows not identical {different:?}");
+    assert_eq!(
+        different,
+        [("w9c_c06_pdef", "c25")].into_iter().collect(),
+        "the row after `syntax \"use10 \" pd10 : term`"
+    );
+    let (rows, gaps) = run_in(&base_s2b(), &frontend, "fault-no-descr-evaluation-s2b");
+    let different: BTreeSet<(&str, &str)> = rows
+        .iter()
+        .filter(|r| r.state == "known" && r.outcome != "identical")
+        .map(|r| (r.file.as_str(), r.item.as_str()))
+        .collect();
+    eprintln!("NoDescrEvaluation (S2b): known rows not identical {different:?}");
+    let expected: BTreeSet<(&str, &str)> = [
+        "c3", "c6", "c9", "c12", "c13", "c15", "c16", "c18", "c19", "c20", "c22", "c26", "c29",
+    ]
+    .into_iter()
+    .map(|c| ("s2b_c09_descr_term", c))
+    .collect();
+    assert_eq!(different, expected, "the uses of the descriptions");
+    assert!(
+        !gaps.contains_key("s2b_c09_descr_term"),
+        "no gap without the evaluation"
+    );
+}
+
+/// The texts of the parser-name checks (`elabParserName?` and `elabSyntax`, `Lean/Elab/Syntax.lean`,
+/// lines 90-101, 433-436): "unknown parser declaration/category/alias", "unknown category …, must
+/// be imported publicly", "… must be marked or imported as `meta` to be used as parser",
+/// "ambiguous parser".
+fn is_check_message(text: &str) -> bool {
+    [
+        "unknown parser declaration/category/alias",
+        "unknown category",
+        "must be marked or imported as `meta`",
+        "ambiguous parser",
+    ]
+    .iter()
+    .any(|p| text.contains(p))
+}
+
+/// A check message: (file, command, text).
+type CheckMessage = (String, usize, String);
+
+/// The check messages of the S2b fixtures: (file, command, text), real Lean's (the `elab` errors
+/// of `gold.jsonl`) and the port's (the effect messages), each before the file's first state gap.
+fn check_messages(frontend: &Frontend) -> (BTreeSet<CheckMessage>, BTreeSet<CheckMessage>) {
+    let base = base_s2b();
+    let mut lean = BTreeSet::new();
+    let mut port = BTreeSet::new();
+    for row in study::manifest_in(&base) {
+        if !row.id.starts_with("s2b_") {
+            continue;
+        }
+        let f = Fixture::load_in(&base, &row);
+        let Some(header) = f.header.as_ref() else {
+            continue;
+        };
+        let config = FileConfig {
+            main_module: Name::from_display(&header.module).unwrap_or_else(|_| Name::anonymous()),
+            ..FileConfig::plain(&header.file)
+        };
+        let out = frontend.parse_file(&f.input, &config);
+        let gap = out
+            .commands
+            .last()
+            .and_then(|c| c.after.unknown.as_ref())
+            .and_then(|g| g.command_index)
+            .unwrap_or(usize::MAX);
+        for (i, step) in out.commands.iter().enumerate().take(gap) {
+            for m in &step.effect_messages {
+                if is_check_message(&m.data) {
+                    port.insert((row.id.clone(), i, m.data.clone()));
+                }
+            }
+        }
+        let gold = std::fs::read_to_string(base.join(&row.id).join("gold.jsonl"))
+            .expect("the fixture's gold.jsonl");
+        for line in gold.lines() {
+            let r: serde_json::Value = serde_json::from_str(line).expect("a gold record");
+            if r["type"] != "cmd" {
+                continue;
+            }
+            let Some(i) = r["i"].as_u64().map(|i| i as usize) else {
+                continue;
+            };
+            if i >= gap {
+                continue;
+            }
+            for e in r["errors"].as_array().into_iter().flatten() {
+                let text = e["msg"].as_str().unwrap_or_default();
+                if e["phase"] == "elab" && is_check_message(text) {
+                    lean.insert((row.id.clone(), i, text.to_owned()));
+                }
+            }
+        }
+    }
+    (lean, port)
+}
+
+/// **G-MSG**: the messages of the parser-name checks the port gives (unknown parser, category
+/// not imported publicly, parser not `meta`) are real Lean's, text for text and command for
+/// command, on the S2b fixtures (22 messages, a constant named as `delabConst` shows it, `app`
+/// under `open Lean.Parser.Term in`; expectation written before the first run).
+#[test]
+fn g_msg_s2b_check_messages_equal_lean() {
+    let frontend = Frontend::toolchain().expect("the shipped toolchain builds");
+    let (lean, port) = check_messages(&frontend);
+    eprintln!("G-MSG: lean {} port {}", lean.len(), port.len());
+    for d in lean.symmetric_difference(&port) {
+        eprintln!("G-MSG differs: {d:?}");
+    }
+    assert_eq!(lean.len(), 13 + 7 + 2, "real Lean's check messages");
+    assert_eq!(port, lean, "the port's check messages");
+}
+
+/// The planted fault [`FrontendFault::NoMetaCheck`](oxilean_syntax::frontend::FrontendFault) on
+/// G-MSG: exactly the 9 `meta` messages are missing (`s2b_m05_own_visibility` #11, six of
+/// `s2b_m06_imported_runtime`, two of `s2b_m08_mixed_phases`).
+#[test]
+#[cfg(feature = "instrument-faults")]
+fn g_msg_fault_no_meta_check_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let frontend = Frontend::toolchain()
+        .expect("the shipped toolchain builds")
+        .with_fault(FrontendFault::NoMetaCheck);
+    let (lean, port) = check_messages(&frontend);
+    let missing: Vec<_> = lean.difference(&port).cloned().collect();
+    assert!(port.is_subset(&lean), "no message the port invents");
+    let meta = |file: &str, i: usize, p: &str| {
+        (
+            file.to_owned(),
+            i,
+            format!("Declaration `{p}` must be marked or imported as `meta` to be used as parser"),
+        )
+    };
+    let m06 = "s2b_m06_imported_runtime";
+    let m08 = "s2b_m08_mixed_phases";
+    assert_eq!(
+        missing.into_iter().collect::<BTreeSet<_>>(),
+        [
+            meta("s2b_m05_own_visibility", 11, "mypp"),
+            meta(m06, 0, "Lean.Parser.Term.app"),
+            meta(m06, 2, "Lean.Parser.Level.num"),
+            meta(m06, 4, "Lean.Parser.Term.app"),
+            meta(m06, 8, "Lean.Parser.Level.num"),
+            meta(m06, 10, "app"),
+            meta(m06, 12, "Lean.Parser.hexnum"),
+            meta(m08, 0, "Lean.Parser.Term.app"),
+            meta(m08, 6, "Lean.Parser.Tactic.tacticSeq"),
+        ]
+        .into_iter()
+        .collect::<BTreeSet<_>>(),
+        "the missing messages"
+    );
 }

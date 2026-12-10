@@ -130,6 +130,7 @@ fn pass(name: &str, plant: CmdPlant) -> Gate {
         owner: "4.1",
         file_filter: Some(&["Lean.Parser.Command.syntax"]),
         pdef: None,
+        observer: None,
     };
     let out = run_pass(&s, &spec, plant, &mut rows, &mut diffs);
     write_list(
