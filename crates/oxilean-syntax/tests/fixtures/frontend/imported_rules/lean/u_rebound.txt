@@ -1,0 +1,2 @@
+u_rebound.lean:5:0: error: elaboration function for `Batteries.Tactic.Alias.alias` has not been implemented
+rc=1

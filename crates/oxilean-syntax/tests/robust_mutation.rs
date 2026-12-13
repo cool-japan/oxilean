@@ -457,7 +457,11 @@ fn check(text: &str, out: &FileOutput) -> Vec<String> {
         ));
     }
     if out.commands.is_empty() {
-        bad.push("no command".to_owned());
+        // Lean processes no command after a header with errors (an import that failed;
+        // `Lean/Language/Lean.lean`, lines 452-460 and 508-509).
+        if out.header.header_messages.is_empty() {
+            bad.push("no command".to_owned());
+        }
         return bad;
     }
     let mut start = header_end;

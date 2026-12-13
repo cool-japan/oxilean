@@ -1,0 +1,4 @@
+m_same_a.lean:3:0: error: don't know how to generate formatter for non-definition `w11same`
+m_same_a.lean:4:7: error: elaboration function for `termW11tok_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

@@ -1,0 +1,6 @@
+5 : Nat
+elaboration function for `_private.s_local.0.termToky` has not been implemented
+  toky
+elaboration function for `kkz._@.s_local.2922101230._hygCtx._hyg.5` has not been implemented
+  tokx
+rc=0

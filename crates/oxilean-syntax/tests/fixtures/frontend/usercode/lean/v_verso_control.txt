@@ -1,0 +1,4 @@
+v_verso_control.lean:19:10: error: unexpected identifier; expected numeral
+v_verso_control.lean:33:10: error: unexpected identifier; expected numeral
+v_verso_control.lean:43:10: error: unexpected identifier; expected string literal
+rc=1

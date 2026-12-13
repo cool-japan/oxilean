@@ -1,0 +1,200 @@
+# Registration functions of the toolchain: the function-typed fields they store and WHEN Lean runs each.
+# The program finds the functions and fields (GD/DoorsAttrs.lean): the WRITERS are the functions whose own code
+# touches a registry or a keyed table, and the functions that call a writer, TWO ROUNDS (the bounded search the
+# shipped data use, premise REG-BOUND; the run-graph fixpoint of round six is measured in the same run, report line
+# WRITERS and WRITER-FIXPOINT-MISS); a writer's explicit function-typed arguments and the function-typed fields of its structure arguments are
+# the found fields. Every found field needs a row here (`reg` with its time, or its function a `notreg` row); a
+# found field without one fails the run (ERROR REG-NO-HAND), and a row that matches nothing is reported STALE.
+#   reg <function> <field> <time>[,<time>...] <source file:line (src/lean/)> <what runs it>
+#   notreg <function> <source file:line> <reason>   (the function stores no function it is given)
+# times: import | open (activateScoped, Lean/ScopedEnvExtension.lean:305-315: the commands `open` / `namespace` /
+#        section re-entry, AND every term-level `open X in e` (Elab/BuiltinTerm.lean:404-408) and tactic-level
+#        `open X in tac` (Elab/Tactic/BuiltinTactic.lean:204-208), both through elabOpenDecl (Elab/Open.lean:91, 97, 110),
+#        and the `open` of a Verso docstring (Elab/DocString/Builtin.lean:1308)) | apply (attribute application)
+#        | erase (attribute [-a]) | command (after every command) | deriving | set (after a value is set)
+#        | doc | tactic | use | parse | server | print | export | init | any (any time; the reason says why)
+reg	Lean.registerPersistentEnvExtensionUnsafe	addImportedFn	import	Lean/Environment.lean:2064	run on the imported entries when the extension's state is built (finalizePersistentExtensions)
+reg	Lean.registerPersistentEnvExtensionUnsafe	addEntryFn	apply	Lean/Environment.lean:2065	run by PersistentEnvExtension.addEntry, i.e. when a command or attribute adds an entry
+reg	Lean.registerPersistentEnvExtensionUnsafe	exportEntriesFn	any	Lean/Environment.lean:2097	run when the module's entries are exported (end of file)
+reg	Lean.registerSimplePersistentEnvExtension	addImportedFn	import	Lean/EnvExtension.lean:27	wrapped into addImportedFn (EnvExtension.lean:51)
+reg	Lean.registerSimplePersistentEnvExtension	addEntryFn	apply	Lean/EnvExtension.lean:26	wrapped into addEntryFn (EnvExtension.lean:52-53)
+reg	Lean.registerScopedEnvExtensionUnsafe	addEntry	import,open,apply	Lean/ScopedEnvExtension.lean:67	also at application: ScopedEnvExtension.addEntry (:263-264) -> addEntryFn (:135-142), addLocalEntry (:279), attribute add (:289); run for imported global entries and, through activateScoped, for scoped entries at open / namespace (ScopedEnvExtension.lean:305-315, 347-349)
+reg	Lean.registerScopedEnvExtensionUnsafe	addImportedEntry	import	Lean/ScopedEnvExtension.lean:69	run for each imported entry
+reg	Lean.registerBuiltinAttribute	add	apply	Lean/Attributes.lean:62	AttributeImpl.add: run when the attribute is applied (@[a] / attribute [a])
+reg	Lean.registerBuiltinAttribute	erase	erase	Lean/Attributes.lean:63	AttributeImpl.erase: run by attribute [-a] (Attribute.erase, Attributes.lean:555-557)
+reg	Lean.Elab.Command.addLinter	run	command	Lean/Elab/Command.lean:87	Linter.run: run after every command (runLinters, Command.lean:359-390)
+reg	Lean.Elab.registerDerivingHandler	handler	deriving	Lean/Elab/Deriving/Basic.lean:282	run by `deriving` / `deriving instance` for its class (Deriving/Basic.lean:302)
+# Further registration functions, and the `notreg` rows: a found function that runs what it is given at once
+# (a combinator or runner) or stores no function it is given.
+notreg	Lake.Toml.dynamicNode.formatter	Lake/Toml/ParserUtil.lean:253	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lake.Toml.dynamicNode.parenthesizer	Lake/Toml/ParserUtil.lean:257	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lake.Toml.recNode.formatter	Lake/Toml/ParserUtil.lean:?	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lake.Toml.recNode.parenthesizer	Lake/Toml/ParserUtil.lean:?	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lake.registerOrderedTagAttribute	validate	apply	Lake/Util/OrderedTagAttribute.lean:19	run when the attribute is applied or the entry added (fn-arg)
+reg	Lean.CodeAction.insertBuiltin	proc	server	Lean/Server/CodeActions/Attr.lean:100	server request time; outside mode N (D3.3) (fn-arg)
+notreg	Lean.Core.CoreM.asTask	Lean/Elab/Task.lean:33	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Core.CoreM.asTask'	Lean/Elab/Task.lean:67	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Core.CoreM.run	Lean/CoreM.lean:633	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Core.CoreM.run'	Lean/CoreM.lean:636	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Core.CoreM.toIO	Lean/CoreM.lean:639	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Core.CoreM.toIO'	Lean/CoreM.lean:654	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Core.wrapAsync	Lean/CoreM.lean:788	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Core.wrapAsyncAsSnapshot	Lean/CoreM.lean:838	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Doc.DeferredCheck.addBuiltinHandler	impl	doc	Lean/Elab/DocString/Builtin/Postponed.lean:78	run when a Verso docstring is elaborated (doc.verso, condition option:doc.verso) (fn-arg)
+notreg	Lean.Doc.DeferredCheck.run	Lean/Elab/DocString/Builtin/Postponed.lean:146	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Doc.addBuiltinCodeBlockExpander	impl	doc	Lean/Elab/DocString.lean:1043	run when a Verso docstring is elaborated (doc.verso, condition option:doc.verso) (fn-arg)
+reg	Lean.Doc.addBuiltinCodeBlockSuggester	val	doc	Lean/Elab/DocString.lean:1107	run when a Verso docstring is elaborated (doc.verso, condition option:doc.verso) (fn-arg)
+reg	Lean.Doc.addBuiltinCodeSuggester	val	doc	Lean/Elab/DocString.lean:921	run when a Verso docstring is elaborated (doc.verso, condition option:doc.verso) (fn-arg)
+reg	Lean.Doc.addBuiltinCommandExpander	impl	doc	Lean/Elab/DocString.lean:1196	run when a Verso docstring is elaborated (doc.verso, condition option:doc.verso) (fn-arg)
+reg	Lean.Doc.addBuiltinRoleExpander	impl	doc	Lean/Elab/DocString.lean:995	run when a Verso docstring is elaborated (doc.verso, condition option:doc.verso) (fn-arg)
+notreg	Lean.Doc.runMarkdown	Lean/DocString/Markdown.lean:636	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Command.failIfSucceeds	Lean/Elab/BuiltinCommand.lean:487	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Elab.Command.registerStatefulLinter	post	command	Lean/Elab/Command.lean:221	run by runStatefulLinters (Elab/Command.lean:427) after every command, also on a command with parse errors (doc, Command.lean:195-199) (fn-arg)
+reg	Lean.Elab.Command.registerStatefulLinter	pre	command	Lean/Elab/Command.lean:221	run by runStatefulLinters (Elab/Command.lean:427) after every command, also on a command with parse errors (doc, Command.lean:195-199) (fn-arg)
+reg	Lean.Elab.Command.registerStatefulLinterImpl	post	command	Lean/Elab/Command.lean:202-219	run by runStatefulLinters (Elab/Command.lean:427) after every command, also on a command with parse errors (doc, Command.lean:195-199) (fn-arg)
+reg	Lean.Elab.Command.registerStatefulLinterImpl	pre	command	Lean/Elab/Command.lean:202-219	run by runStatefulLinters (Elab/Command.lean:427) after every command, also on a command with parse errors (doc, Command.lean:195-199) (fn-arg)
+notreg	Lean.Elab.Command.withGrindTacticM	Lean/Elab/Tactic/Grind/WithGrindTacticM.lean:13	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Command.wrapAsyncAsSnapshot	Lean/Elab/Command.lean:507	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.ContextInfo.runCoreM	Lean/Elab/InfoTree/Main.lean:42	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.ContextInfo.runMetaM	Lean/Elab/InfoTree/Main.lean:57	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Do.elabDoElem	Lean/Elab/Do/Basic.lean:1040	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Do.elabDoElems1	Lean/Elab/Do/Basic.lean:1069	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Do.elabDoIdDecl	Lean/Elab/BuiltinDo/Basic.lean:19	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Do.elabDoSeq	Lean/Elab/Do/Basic.lean:1082	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Tactic.Grind.GrindTacticM.runAtGoal	Lean/Elab/Tactic/Grind/Basic.lean:472	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Tactic.Grind.adaptExpander	Lean/Elab/Tactic/Grind/Basic.lean:316	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Tactic.Grind.withConfigItems	Lean/Elab/Tactic/Grind/Config.lean:72	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Tactic.adaptExpander	Lean/Elab/Tactic/Basic.lean:481	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Term.Do.mkAuxDeclFor	Lean/Elab/Do/Legacy.lean:326	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Term.TermElabM.toIO	Lean/Elab/Term/TermElabM.lean:2365	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Term.expandMacrosReportingDeprecated	Lean/Elab/Term/TermElabM.lean:1780	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.Term.wrapAsyncAsSnapshot	Lean/Elab/Term/TermElabM.lean:558	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.TermInfo.runMetaM	Lean/Elab/InfoTree/Main.lean:84	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.adaptMacro	Lean/Elab/Util.lean:227	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.liftMacroM	Lean/Elab/Util.lean:186	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Elab.runTactic	Lean/Elab/Tactic/Meta.lean:16	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Environment.realizeConst	Lean/Environment.lean:3206	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.ImportM.runCoreM	Lean/CoreM.lean:1078	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.KeyedDeclsAttribute.init	evalKey	apply	Lean/KeyedDeclsAttribute.lean:117	run when the attribute is applied or the entry added (field of Lean.KeyedDeclsAttribute.Def)
+reg	Lean.KeyedDeclsAttribute.init	onAdded	apply	Lean/KeyedDeclsAttribute.lean:117	run when the attribute is applied or the entry added (field of Lean.KeyedDeclsAttribute.Def)
+notreg	Lean.Linter.List.binders	Lean/Linter/List.lean:209	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Linter.MissingDocs.addBuiltinHandler	h	command	Lean/Linter/MissingDocs.lean:78	run by a linter after every command (runLinters, Elab/Command.lean:359-390) (fn-arg)
+reg	Lean.Linter.addBuiltinUnusedVariablesIgnoreFn	h	command	Lean/Linter/UnusedVariables.lean:151	run by a linter after every command (runLinters, Elab/Command.lean:359-390) (fn-arg)
+reg	Lean.MessageData.ofFormatWithInfosM	fmt	print	Lean/PrettyPrinter.lean:129	run when the message is formatted (lazily, at print time) (fn-arg)
+reg	Lean.MessageData.ofLazyM	f	print	Lean/Meta/Basic.lean:3059	run when the message is formatted (lazily, at print time) (fn-arg)
+notreg	Lean.Meta.Grind.GrindM.run	Lean/Meta/Tactic/Grind/Main.lean:124	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Meta.Grind.GrindM.runAtGoal	Lean/Meta/Tactic/Grind/Main.lean:427	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Meta.Grind.SolverExtension.setMethods	action	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Grind.SolverExtension.setMethods	check	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Grind.SolverExtension.setMethods	checkInv	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Grind.SolverExtension.setMethods	enabled	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Grind.SolverExtension.setMethods	internalize	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Grind.SolverExtension.setMethods	mbtc	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Grind.SolverExtension.setMethods	mkInitial	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (field of Lean.Meta.Grind.SolverExtension)
+reg	Lean.Meta.Grind.SolverExtension.setMethods	newDiseq	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Grind.SolverExtension.setMethods	newEq	tactic	Lean/Meta/Tactic/Grind/Types.lean:2476	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+notreg	Lean.Meta.Grind.mkMethods	Lean/Meta/Tactic/Grind/Main.lean:89	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Meta.Grind.registerSolverExtension	mkInitial	tactic	Lean/Meta/Tactic/Grind/Types.lean:2452	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+notreg	Lean.Meta.LazyDiscrTree.addConstImportData	Lean/Meta/LazyDiscrTree.lean:830	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Meta.LazyDiscrTree.loadImportedModule	Lean/Meta/LazyDiscrTree.lean:889	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Meta.MetaM.asTask	Lean/Elab/Task.lean:77	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Meta.MetaM.toIO	Lean/Meta/Basic.lean:854	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Meta.Simp.registerBuiltinDSimproc	proc	tactic	Lean/Meta/Tactic/Simp/Simproc.lean:95	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Simp.registerBuiltinSimproc	proc	tactic	Lean/Meta/Tactic/Simp/Simproc.lean:92	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Sym.Simp.addSymSimpDecl	validate	apply	Lean/Meta/Sym/Simp/Attr.lean:19	run when the attribute is applied or the entry added (fn-arg)
+notreg	Lean.Meta.Sym.SymM.run	Lean/Meta/Sym/SymM.lean:305	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Meta.Sym.registerSymExtension	mkInitial	tactic	Lean/Meta/Sym/SymM.lean:47	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Tactic.Cbv.addCbvSimprocBuiltinAttr	proc	tactic	Lean/Meta/Tactic/Cbv/CbvSimproc.lean:219	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Tactic.Cbv.addCbvSimprocBuiltinAttrCore	proc	tactic	Lean/Meta/Tactic/Cbv/CbvSimproc.lean:212	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+reg	Lean.Meta.Tactic.Cbv.registerBuiltinCbvSimproc	proc	tactic	Lean/Meta/Tactic/Cbv/CbvSimproc.lean:85	run when the tactic that reads the registry runs (simp / grind / cbv / sym) (fn-arg)
+notreg	Lean.Meta.realizeConst	Lean/Meta/Basic.lean:2930	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Meta.registerGetEqnsFn	f	use	Lean/Meta/Eqns.lean:112	run during elaboration whenever equations or a reserved name are needed (any command that elaborates terms) (fn-arg)
+reg	Lean.Meta.registerGetUnfoldEqnFn	f	use	Lean/Meta/Eqns.lean:289	run during elaboration whenever equations or a reserved name are needed (any command that elaborates terms) (fn-arg)
+notreg	Lean.PPContext.runCoreM	Lean/Meta/Basic.lean:3048	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.PPContext.runMetaM	Lean/Meta/Basic.lean:3054	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.ParametricAttribute.setParamFromExt	Lean/Attributes.lean:359	takes an attribute value only to read its extension; stores no function it is given
+reg	Lean.Parser.addBuiltinLeadingParser	fn	parse	Lean/Parser/Extension.lean:479	the parser function, run at parse time (field of Lean.Parser.Parser)
+reg	Lean.Parser.addBuiltinParser	fn	parse	Lean/Parser/Extension.lean:471	the parser function, run at parse time (field of Lean.Parser.Parser)
+reg	Lean.Parser.addBuiltinTrailingParser	fn	parse	Lean/Parser/Extension.lean:482	the parser function, run at parse time (field of Lean.Parser.Parser)
+reg	Lean.Parser.registerParserAttributeHook	postAdd	apply	Lean/Parser/Extension.lean:342	run when the attribute is applied or the entry added (field of Lean.Parser.ParserAttributeHook)
+notreg	Lean.PersistentEnvExtensionDescrCore.name	Lean/Environment.lean:2062	a structure projection, stores nothing
+notreg	Lean.PrettyPrinter.Delaborator.delabAppExplicitCore	Lean/PrettyPrinter/Delaborator/Builtins.lean:292	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.PrettyPrinter.Delaborator.delabLazyBinop	Lean/PrettyPrinter/Delaborator/Builtins.lean:1480	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.PrettyPrinter.Parenthesizer.trailingNode.parenthesizer	Lean/PrettyPrinter/Parenthesizer.lean:467	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.Server.GoToM.run	Lean/Server/GoTo.lean:89	runs the function it is given during the call (a runner or combinator), stores it nowhere
+reg	Lean.Server.addBuiltinCodeActionProvider	provider	server	Lean/Server/CodeActions/Basic.lean:77	server request time; outside mode N (D3.3) (fn-arg)
+notreg	Lean.Server.chainLspRequestHandler	Lean/Server/Requests.lean:344	server request time: wraps an existing handler (registerLspRequestHandler rows); outside mode N
+notreg	Lean.Server.chainStatefulLspRequestHandler	Lean/Server/Requests.lean:542	server request time, as chainLspRequestHandler
+reg	Lean.Server.registerBuiltinRpcProcedure	handler	server	Lean/Server/Rpc/RequestHandling.lean:102	server request time; outside mode N (D3.3) (fn-arg)
+reg	Lean.Server.registerLspRequestHandler	handler	server	Lean/Server/Requests.lean:295	server request time; outside mode N (D3.3) (fn-arg)
+reg	Lean.Server.registerLspRequestHandler	serialize?	server	Lean/Server/Requests.lean:295	server request time; outside mode N (D3.3) (fn-arg)
+reg	Lean.Widget.WidgetInstance.ofHash	props	server	Lean/Widget/UserWidget.lean:196	server request time; outside mode N (D3.3) (fn-arg)
+reg	Lean.Widget.savePanelWidgetInfo	props	server	Lean/Widget/UserWidget.lean:211	server request time; outside mode N (D3.3) (fn-arg)
+reg	Lean.mkMapDeclarationExtension	exportEntriesFn	export	Lean/EnvExtension.lean:255	run when the module's entries are exported (end of the file) (fn-arg)
+reg	Lean.registerAttributeImplBuilder	builder	import	Lean/Attributes.lean:454	run when an attribute is built from a builder at import / initialization (fn-arg)
+reg	Lean.registerEnumAttributes	validate	apply	Lean/Attributes.lean:382	run when the attribute is applied or the entry added (fn-arg)
+reg	Lean.registerEnvExtension	mkInitial	import	Lean/Environment.lean:1836	run when an attribute is built from a builder at import / initialization (fn-arg)
+reg	Lean.registerEnvExtension	replay?	any	Lean/Environment.lean:1836	run when constants of another environment branch are replayed into this one (async elaboration, realizeConst; Environment.lean, replay): not tied to one command, so any (fn-arg)
+reg	Lean.registerModuleEnvExtension	mkInitial	import	Lean/Compiler/ModPkgExt.lean:19	run when an attribute is built from a builder at import / initialization (fn-arg)
+reg	Lean.registerParametricAttribute	afterSet	apply	Lean/Attributes.lean:336	run when the attribute is applied or the entry added (field of Lean.ParametricAttributeImpl)
+reg	Lean.registerParametricAttribute	filterExport	export	Lean/Attributes.lean:336	run when the module's entries are exported (end of the file) (field of Lean.ParametricAttributeImpl)
+reg	Lean.registerParametricAttribute	getParam	apply	Lean/Attributes.lean:336	run when the attribute is applied or the entry added (field of Lean.ParametricAttributeImpl)
+reg	Lean.registerParametricAttributeExt	filterExport	export	Lean/Attributes.lean:297	run when the module's entries are exported (end of the file) (fn-arg)
+reg	Lean.registerParametricAttributeForExt	addEntryFn	apply	Lean/Attributes.lean:319	run when the attribute is applied or the entry added (field of Lean.PersistentEnvExtension)
+reg	Lean.registerParametricAttributeForExt	addImportedFn	import	Lean/Attributes.lean:319	run when an attribute is built from a builder at import / initialization (field of Lean.PersistentEnvExtension)
+reg	Lean.registerParametricAttributeForExt	afterSet	apply	Lean/Attributes.lean:319	run when the attribute is applied or the entry added (field of Lean.ParametricAttributeImpl)
+reg	Lean.registerParametricAttributeForExt	exportEntriesFn	export	Lean/Attributes.lean:319	run when the module's entries are exported (end of the file) (field of Lean.PersistentEnvExtension)
+reg	Lean.registerParametricAttributeForExt	filterExport	export	Lean/Attributes.lean:319	run when the module's entries are exported (end of the file) (field of Lean.ParametricAttributeImpl)
+reg	Lean.registerParametricAttributeForExt	getParam	apply	Lean/Attributes.lean:319	run when the attribute is applied or the entry added (field of Lean.ParametricAttributeImpl)
+reg	Lean.registerParametricAttributeForExt	statsFn	any	Lean/Attributes.lean:319	run only to print extension statistics (lean --stats / #print-like diagnostics), not tied to a command; any (field of Lean.PersistentEnvExtension)
+reg	Lean.registerPersistentEnvExtension	addEntryFn	apply	Lean/Environment.lean:2131	run when the attribute is applied or the entry added (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtension	addImportedFn	import	Lean/Environment.lean:2131	run when an attribute is built from a builder at import / initialization (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtension	exportEntriesFn	export	Lean/Environment.lean:2131	run when the module's entries are exported (end of the file) (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtension	exportEntriesFnEx	export	Lean/Environment.lean:2131	run when the module's entries are exported (end of the file) (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtension	mkInitial	import	Lean/Environment.lean:2131	run when an attribute is built from a builder at import / initialization (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtension	replay?	any	Lean/Environment.lean:2131	run when constants of another environment branch are replayed into this one (async elaboration, realizeConst; Environment.lean, replay): not tied to one command, so any (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtension	statsFn	any	Lean/Environment.lean:2131	run only to print extension statistics (lean --stats / #print-like diagnostics), not tied to a command; any (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtensionUnsafe	exportEntriesFnEx	export	Lean/Environment.lean:2106	run when the module's entries are exported (end of the file) (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtensionUnsafe	mkInitial	import	Lean/Environment.lean:2106	run when an attribute is built from a builder at import / initialization (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtensionUnsafe	replay?	any	Lean/Environment.lean:2106	run when constants of another environment branch are replayed into this one (async elaboration, realizeConst; Environment.lean, replay): not tied to one command, so any (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerPersistentEnvExtensionUnsafe	statsFn	any	Lean/Environment.lean:2106	run only to print extension statistics (lean --stats / #print-like diagnostics), not tied to a command; any (field of Lean.PersistentEnvExtensionDescr)
+reg	Lean.registerReservedNameAction	act	use	Lean/ReservedNameAction.lean:26	run during elaboration whenever equations or a reserved name are needed (any command that elaborates terms) (fn-arg)
+reg	Lean.registerReservedNamePredicate	isCandidate	use	Lean/ResolveName.lean:50	run during elaboration whenever equations or a reserved name are needed (any command that elaborates terms) (fn-arg)
+reg	Lean.registerReservedNamePredicate	isReserved	use	Lean/ResolveName.lean:50	run during elaboration whenever equations or a reserved name are needed (any command that elaborates terms) (fn-arg)
+reg	Lean.registerScopedEnvExtension	addEntry	import,open,apply	Lean/ScopedEnvExtension.lean:207	run for imported entries, at open / namespace (activateScoped, ScopedEnvExtension.lean:305-315) and when an entry is added (addEntry :263-264, attribute add :289) (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtension	addImportedEntry	import	Lean/ScopedEnvExtension.lean:207	run when an attribute is built from a builder at import / initialization (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtension	entryDecl?	apply	Lean/ScopedEnvExtension.lean:207	run when the attribute is applied or the entry added (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtension	exportEntry?	export	Lean/ScopedEnvExtension.lean:207	run when the module's entries are exported (end of the file) (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtension	finalizeImport	import	Lean/ScopedEnvExtension.lean:207	run when an attribute is built from a builder at import / initialization (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtension	importGlobals	import	Lean/ScopedEnvExtension.lean:207	run when an attribute is built from a builder at import / initialization (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtension	mkInitial	import	Lean/ScopedEnvExtension.lean:207	run when an attribute is built from a builder at import / initialization (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtension	ofOLeanEntry	import	Lean/ScopedEnvExtension.lean:207	run on each imported entry (addImportedGlobals, ScopedEnvExtension.lean:53-59) (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtension	toOLeanEntry	export	Lean/ScopedEnvExtension.lean:207	run when entries are exported (ScopedEnvExtension.lean:66) (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtensionUnsafe	entryDecl?	apply	Lean/ScopedEnvExtension.lean:184	run when the attribute is applied or the entry added (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtensionUnsafe	exportEntry?	export	Lean/ScopedEnvExtension.lean:184	run when the module's entries are exported (end of the file) (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtensionUnsafe	finalizeImport	import	Lean/ScopedEnvExtension.lean:184	run when an attribute is built from a builder at import / initialization (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtensionUnsafe	importGlobals	import	Lean/ScopedEnvExtension.lean:184	run when an attribute is built from a builder at import / initialization (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtensionUnsafe	mkInitial	import	Lean/ScopedEnvExtension.lean:184	run when an attribute is built from a builder at import / initialization (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtensionUnsafe	ofOLeanEntry	import	Lean/ScopedEnvExtension.lean:184	run on each imported entry (addImportedGlobals, ScopedEnvExtension.lean:53-59) (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerScopedEnvExtensionUnsafe	toOLeanEntry	export	Lean/ScopedEnvExtension.lean:184	run when entries are exported (ScopedEnvExtension.lean:66) (field of Lean.ScopedEnvExtension.Descr)
+reg	Lean.registerSimplePersistentEnvExtension	exportEntriesFnEx?	export	Lean/EnvExtension.lean:47	run when the module's entries are exported (end of the file) (field of Lean.SimplePersistentEnvExtensionDescr)
+reg	Lean.registerSimplePersistentEnvExtension	replay?	any	Lean/EnvExtension.lean:47	run when constants of another environment branch are replayed into this one (async elaboration, realizeConst; Environment.lean, replay): not tied to one command, so any (field of Lean.SimplePersistentEnvExtensionDescr)
+reg	Lean.registerSimplePersistentEnvExtension	toArrayFn	export	Lean/EnvExtension.lean:47	run when the module's entries are exported (end of the file) (field of Lean.SimplePersistentEnvExtensionDescr)
+reg	Lean.registerSimpleScopedEnvExtension	addEntry	import,open,apply	Lean/ScopedEnvExtension.lean:371	run for imported entries, at open / namespace (activateScoped, ScopedEnvExtension.lean:305-315) and when an entry is added (addEntry :263-264, attribute add :289) (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtension	addImportedEntry	import	Lean/ScopedEnvExtension.lean:371	run when an attribute is built from a builder at import / initialization (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtension	entryDecl?	apply	Lean/ScopedEnvExtension.lean:371	run when the attribute is applied or the entry added (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtension	exportEntry?	export	Lean/ScopedEnvExtension.lean:371	run when the module's entries are exported (end of the file) (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtension	finalizeImport	import	Lean/ScopedEnvExtension.lean:371	run when an attribute is built from a builder at import / initialization (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtension	importGlobals	import	Lean/ScopedEnvExtension.lean:371	run when an attribute is built from a builder at import / initialization (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	addEntry	import,open,apply	Lean/ScopedEnvExtension.lean:387	run for imported entries, at open / namespace (activateScoped, ScopedEnvExtension.lean:305-315) and when an entry is added (addEntry :263-264, attribute add :289) (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	addImported	import	Lean/ScopedEnvExtension.lean:387	run when an attribute is built from a builder at import / initialization (fn-arg)
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	addImportedEntry	import	Lean/ScopedEnvExtension.lean:387	run when an attribute is built from a builder at import / initialization (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	build	import	Lean/ScopedEnvExtension.lean:387	run when an attribute is built from a builder at import / initialization (fn-arg)
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	entryDecl?	apply	Lean/ScopedEnvExtension.lean:387	run when the attribute is applied or the entry added (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	exportEntry?	export	Lean/ScopedEnvExtension.lean:387	run when the module's entries are exported (end of the file) (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	finalizeImport	import	Lean/ScopedEnvExtension.lean:387	run when an attribute is built from a builder at import / initialization (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	importGlobals	import	Lean/ScopedEnvExtension.lean:387	run when an attribute is built from a builder at import / initialization (field of Lean.SimpleScopedEnvExtension.Descr)
+reg	Lean.registerTagAttribute	validate	apply	Lean/Attributes.lean:212	run when the attribute is applied or the entry added (fn-arg)
+notreg	Lean.withImportModules	Lean/Environment.lean:2931	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Lean.withImporting	Lean/ImportingFlag.lean:44	runs the function it is given during the call (a runner or combinator), stores it nowhere
+notreg	Std.DHashMap.Internal.Raw₀	Std/Data/DHashMap/Internal/Defs.lean:174	a type family argument (β), not a function value

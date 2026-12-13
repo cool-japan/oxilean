@@ -1,0 +1,5 @@
+pl_lim_univ.lean:7:7: error: elaboration function for `termFoo0_` has not been implemented
+  foo0 a b
+pl_lim_univ.lean:12:7: error: elaboration function for `termFoo1_` has not been implemented
+  foo1 a b
+rc=1

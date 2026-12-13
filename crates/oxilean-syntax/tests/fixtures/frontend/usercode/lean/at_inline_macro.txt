@@ -1,0 +1,6 @@
+at_inline_macro.lean:6:0: error: `inline` has already been declared
+at_inline_macro.lean:6:0: error: invalid syntax node kind `inline`
+at_inline_macro.lean:7:2: error: Unknown attribute `[my_inl]`
+at_inline_macro.lean:10:0: error: elaboration function for `mycmdI` has not been implemented
+at_inline_macro.lean:11:7: error(lean.unknownIdentifier): Unknown identifier `zzqqI`
+rc=1

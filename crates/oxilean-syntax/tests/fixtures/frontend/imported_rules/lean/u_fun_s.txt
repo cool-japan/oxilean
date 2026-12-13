@@ -1,0 +1,5 @@
+9 : Nat
+u_fun_s.lean:4:7: error(lean.unknownIdentifier): Unknown identifier `zzf2`
+u_fun_s.lean:5:0: error: elaboration function for `fnS` has not been implemented
+9 : Nat
+rc=1

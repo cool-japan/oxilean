@@ -1,0 +1,5 @@
+repr Foo.a : Format
+(Foo.a == Foo.b, hash Foo.a, decide (Foo.a = Foo.b)) : Bool × UInt64 × Bool
+{ x := 1 } == { x := 2 } : Bool
+compare (Baz.c 1) (Baz.c 2) : Ordering
+rc=0

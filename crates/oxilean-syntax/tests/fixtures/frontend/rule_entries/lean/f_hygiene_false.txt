@@ -1,0 +1,5 @@
+elaboration function for `Foo.termFooTok` has not been implemented
+  fooTok
+f_hygiene_false.lean:17:0: error: invalid scope
+Unknown identifier `fooTok`
+rc=1

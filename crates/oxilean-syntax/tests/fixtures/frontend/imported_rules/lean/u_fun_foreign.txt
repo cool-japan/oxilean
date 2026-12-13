@@ -1,0 +1,13 @@
+f
+u_fun_foreign.lean:9:7: error(lean.unknownIdentifier): Unknown identifier `zzq4`
+1 : Nat
+Baz.y : Nat
+3 : Nat
+2 : Nat
+d
+inductive Nat : Type
+number of parameters: 0
+constructors:
+Nat.zero : Nat
+Nat.succ : Nat → Nat
+rc=1

@@ -1,0 +1,4 @@
+∃ x, x > 3 ∧ x = 4 : Prop
+∃ x, x > 3 ∧ x = 4 : Prop
+USER CODE: binder_predicate right side ran
+rc=0

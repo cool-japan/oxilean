@@ -1,0 +1,4 @@
+r3_widget.lean:13:13: error: unexpected identifier; expected scientific number
+r3_widget.lean:16:7: error: elaboration function for `termAtksc2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

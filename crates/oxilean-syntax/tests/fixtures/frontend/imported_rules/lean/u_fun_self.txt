@@ -1,0 +1,5 @@
+4 : Nat
+u_fun_self.lean:10:7: error(lean.unknownIdentifier): Unknown identifier `zzs2`
+u_fun_self.lean:11:0: error: elaboration function for `slfA` has not been implemented
+Nat.zero : Nat
+rc=1

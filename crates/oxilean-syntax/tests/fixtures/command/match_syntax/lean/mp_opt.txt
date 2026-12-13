@@ -1,0 +1,29 @@
+mp_opt.lean:3:21: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+arm1
+arm2
+arm2
+arm3
+mp_opt.lean:10:0: error: elaboration function for `pc` has not been implemented
+mp_opt.lean:14:20: warning: Variable name `b?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _b?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_opt.lean:14:26: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+arm3
+arm1
+arm1
+mp_opt.lean:19:0: error: elaboration function for `ph` has not been implemented
+arm2
+rc=1

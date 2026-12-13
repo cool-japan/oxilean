@@ -1,0 +1,3 @@
+9 : Nat
+u_tmpl_preres.lean:4:3: error: unexpected token 'zzp'; expected identifier
+rc=1

@@ -1,0 +1,3 @@
+dq6_ns_level.lean:6:44: error: unknown parser `nsP5
+1 : Nat
+rc=1

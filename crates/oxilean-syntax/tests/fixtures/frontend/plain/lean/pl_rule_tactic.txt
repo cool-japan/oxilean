@@ -1,0 +1,3 @@
+pl_rule_tactic.lean:8:7: error: elaboration function for `termFooT_` has not been implemented
+  fooT abc xyz
+rc=1

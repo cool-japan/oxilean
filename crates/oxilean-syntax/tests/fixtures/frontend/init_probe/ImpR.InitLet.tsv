@@ -1,0 +1,8 @@
+version	initprobe-2
+module	ImpR.InitLet
+init_entries	1
+ran	true
+refs	106
+harness	Lean.interpretedModInits
+wrote	Lean.persistentEnvExtensionsRef	plant
+wrote	_private.Lean.Environment.0.Lean.EnvExtension.envExtensionsRef	plant

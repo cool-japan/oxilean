@@ -1,0 +1,11 @@
+Plain
+Meta
+NonMod
+Mid
+MetaInit
+MidPriv
+Dup1
+Dup2
+MarkP
+SameA
+SameB

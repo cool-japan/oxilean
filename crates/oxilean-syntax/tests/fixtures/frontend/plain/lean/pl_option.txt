@@ -1,0 +1,5 @@
+pl_option.lean:8:7: error: elaboration function for `termFooL` has not been implemented
+  fooL
+pl_option.lean:11:7: error: elaboration function for `termFooOpt` has not been implemented
+  fooOpt
+rc=1

@@ -1,0 +1,3 @@
+u_decide_user.lean:16:7: error: elaboration function for `termN1_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

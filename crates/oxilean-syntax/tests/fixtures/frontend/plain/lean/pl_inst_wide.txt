@@ -1,0 +1,3 @@
+pl_inst_wide.lean:9:7: error: elaboration function for `termFooW` has not been implemented
+  fooW
+rc=1

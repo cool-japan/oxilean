@@ -62,6 +62,7 @@ use std::sync::Arc;
 /// mode N must catch each.
 #[cfg(feature = "instrument-faults")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StackFault {
     /// `popScope` keeps the state of the popped scope (the entries a scope added locally, and
     /// the namespaces it activated, survive its end).

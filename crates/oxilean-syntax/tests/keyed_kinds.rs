@@ -7,8 +7,9 @@
 //!
 //! 1. **The scan** ([`scan_crate`]) reads every name literal of that code: the argument of
 //!    `Name::dotted`, `Name::mk_simple`, `Name::from_display` and of `builtin_kind!`, every string
-//!    literal that is a qualified name of Lean, Mathlib or a package (`"Lean.…"`, `"Mathlib.…"`,
-//!    …), and every call of a helper `|s: &str| Name::dotted(&format!("<prefix>.{s}"))` (the
+//!    literal that is a qualified name with one of the prefixes of [`QUALIFIED`] (Lean, Mathlib,
+//!    the packages, and `Pure.` / `Bool.` for the `Init` constants the macro code names), and
+//!    every call of a helper `|s: &str| Name::dotted(&format!("<prefix>.{s}"))` (the
 //!    literal with its prefix). The tables of native parsers and functions
 //!    (`src/grammar/natives.rs`, `src/engine/table.rs`, `src/engine/algebra.rs`) key on
 //!    declaration names, not kinds, and are gated against the dump by `tests/grammar_natives.rs`
@@ -86,21 +87,42 @@ const OPAQUE_3B: &str = "a hand-written parser of the dump's `opaque.tsv` that t
 const TYPE_CONST: &str = "a type the evaluator of parser-typed definitions reads in a declaration's signature (task 4.5: `mkParserOfConstant`, Lean/Parser/Extension.lean:586-599; the scalar types of `GD.Walk`)";
 const LOW_LEVEL: &str = "a constant of the parser-function level (`GD.Walk.lowLevelConsts` of the dump tool): a definition whose value mentions it is opaque to the evaluator of task 4.5";
 const MAPPING_FIELD: &str = "a field name of `GD.Walk.isMappingType` (the dump tool's test of a mapping structure, the fields of `Mathlib.Tactic.Superscript.Mapping`)";
+const MACRO_FN: &str = "a function of the closed set of antiquotation terms of command macros (`src/command/macro_eval.rs`, step S4b: `mkIdent`, `Init/Meta/Defs.lean:781`; `Quote.quote`, :1420-1426): the constant an identifier of the term must resolve to (`resolveGlobalName` in the scope of the `macro` command) for the port's evaluation of that function to apply; not a node kind";
+const MACRO_FN_FAULT: &str = "the namespace the planted fault `FrontendFault::MacroTermsUnscoped` prefixes to an unresolved identifier of an antiquotation term (`src/frontend/driver/`): not a node kind";
 const TOOLCHAIN_DEF: &str = "a `def` record of the toolchain with parameters that a native evaluates by name, applied to scalar arguments, through the environment of the run (`engine::toolchain::ToolchainApp`, decision N4.2 point 4; `Lean/Data/Html/Syntax.lean:530`: `(interpMany <|> interp).fn`, defs `:181-186`): not a `consts` record, so not `Const`";
 const HELPER: &str = "the name of a helper of the native registry (`native::registry::HelperDef::name`): a Lean function an oracle case names that is no constant of the grammar data (`Mathlib/Util/Superscript.lean:50`, `def mkMapping`; family `script`, `src/native/script/mod.rs`), evaluated by the case language only: not a node kind";
 const VERSO_TYPE: &str = "a Lean structure or inductive type of `Lean/DocString/Parser.lean` (`InlineCtxt` :1054, `BlockCtxt` :1407, `ListStyle` :1398, `OrderedListType` :609, `UnorderedListType` :632) that the family `verso` names in the error of a helper argument of the wrong form (`src/native/verso/contexts.rs`, `helper_defs.rs`): not a node kind";
+const CMD_MACRO: &str = "the declaration of a toolchain macro entry of `data/core.cmdkinds.jsonl` (`expandMacroImpl?` tries the entries of a kind newest first, each under `withFreshMacroScope`; step S4d counts the entries tried up to the one that expands: `Lean/Elab/BuiltinCommand.lean:555`, `Lean/Elab/Declaration.lean:149`): not a node kind";
+const INIT_CONST: &str = "a constant of `Init/Prelude.lean` (`Bool.true` / `Bool.false`, `inductive Bool`; `Pure.pure`, `class Pure`) that the closed set of macro code (`src/command/macro_code.rs`) or the elaborator of parser descriptions (`src/command/pdef/elab.rs`) names: not a node kind (step S4f, finding B6)";
+const INIT_FN: &str = "a toolchain function of the closed set of initializer calls (`src/frontend/initializers.rs`, `CLOSED`, step S4f entry 1 (d)): the constant an identifier of an `initialize` block must resolve to for the call to count as registering nothing the driver's state holds; not a node kind";
+const INIT_SLOT_TYPE: &str = "the toolchain type of a data parameter of a closed-set registration (`src/frontend/initializers.rs`, `Slot::Data`, step S4h: `applicationTime : AttributeApplicationTime`, `Lean/Attributes.lean:15-17, 27`; `asyncMode : EnvExtension.AsyncMode`, `Lean/Environment.lean:1454`): a `.c` given for it is the constant `<type>.c`; not a node kind";
+const TOOLCHAIN_MACRO_SCOPE: &str = "the module, namespace or opened namespace of a toolchain macro's or elaborator's definition (`Lean/Data/Options.lean`, namespace `Lean.Option`; `Lean/Linter/Sets.lean`, namespace `Lean.Linter`, `open Lean.Elab.Command`) in which the hand port `src/frontend/toolchain_macros.rs` resolves the identifiers of its quotations, as `quoteSyntax` does where the quotation is written (step S4g): not a node kind";
+const TEXT_HATCH_ATTR: &str = "a toolchain attribute name a hatch of text evaluation is read by (`src/frontend/text_eval.rs`, step S4h entry 2: `implemented_by`, `Lean/Compiler/ImplementedByAttr.lean:46-48`; `csimp`, `Lean/Compiler/CSimpAttr.lean:106-108`): attribute names are looked up as written; not a node kind";
+const ERASED_ATTR: &str = "the attribute name of `attribute [-instance] c` (`eraseAttr`, `\"-\" rawIdent`, `Lean/Parser/Command.lean:777`; `instanceExtension`'s attribute `instance`, `Lean/Meta/Instances.lean`) that `src/frontend/instances.rs` reads as an erased instance (step S4n, instance 3): an attribute name as written, not a node kind";
 const GAP: &str = "the name of an engine gap (`EngineGap::name`) among the pinned counts of the engine pass (`tests/gold/engine.rs`): the label of a measurement, not a kind the code matches";
 
 /// Every name literal of the scanned code, with what it is (sorted by the literal).
+const USERCODE_DERIVING: &str = "a class whose deriving handler the toolchain registers (`src/frontend/usercode.rs`, step S4i, rule E case 5: `registerDerivingHandler` in `Lean/Elab/Deriving/FromToJson.lean:252-253`, `ToExpr.lean:235`, `Lean/Server/Rpc/Deriving.lean:142`): a declaration name, not a node kind";
+const USERCODE_NAME: &str = "a name rule E reads in a tree (`src/frontend/usercode.rs`, step S4i): the head `autoParam` of an explicit binder type (`decl:autoParam`, `Lean/Elab/App.lean:832`), the configuration item names `native` / `config` and the value `false` of `decide` (`Lean/Elab/ConfigEval/Instances.lean:30-41`), the attribute `macro` whose closed-set code D3.2 exempts; not a node kind";
 const KEYED: &[(&str, Is)] = &[
     ("Batteries.ExtendedBinder.extBinders", MathlibKind),
+    (
+        "Batteries.Tactic.Alias",
+        Other("a module name: the declaring module of a hand port (`frontend::ported`)"),
+    ),
     ("Batteries.Tactic.Alias.alias", MathlibKind),
     ("Batteries.Tactic.Alias.aliasLR", MathlibKind),
+    ("Bool.false", Other(INIT_CONST)),
+    ("Bool.true", Other(INIT_CONST)),
+    ("Elab.inServer", Other(OPTION)),
     ("Init", Other("the module `Init` (module order)")),
     (
         "Lake.Toml.numeral",
         Built("Lake/Toml/Grammar.lean:584-591 `numeralAntiquot`: `mkAntiquot \"numeral\" `Lake.Toml.numeral (isPseudoKind := true)`, a pseudo kind no parser collects"),
     ),
+    ("Lean", Other(MACRO_FN_FAULT)),
+    ("Lean.AttributeApplicationTime", Other(INIT_SLOT_TYPE)),
+    ("Lean.Data.Options", Other(TOOLCHAIN_MACRO_SCOPE)),
     ("Lean.Doc.Parser.ArgVal.ident", Kind),
     ("Lean.Doc.Parser.ArgVal.num", Kind),
     ("Lean.Doc.Parser.ArgVal.str", Kind),
@@ -292,7 +314,12 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Doc.Parser.versoRef", Const),
     ("Lean.Doc.Parser.versoText", Const),
     ("Lean.Doc.Parser.withoutVersoSyntax", Other(OPAQUE_3B)),
+    ("Lean.Elab.Command", Other(TOOLCHAIN_MACRO_SCOPE)),
     ("Lean.Elab.Command.commandWith_weak_namespace__", MathlibKind),
+    ("Lean.Elab.Command.expandInCmd", Other(CMD_MACRO)),
+    ("Lean.Elab.Command.expandNamespacedDeclaration", Other(CMD_MACRO)),
+    ("Lean.EnvExtension.AsyncMode", Other(INIT_SLOT_TYPE)),
+    ("Lean.FromJson", Other(USERCODE_DERIVING)),
     ("Lean.Html.Syntax.attr", Kind),
     ("Lean.Html.Syntax.attrVal", Kind),
     ("Lean.Html.Syntax.comment", Kind),
@@ -302,41 +329,65 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Html.Syntax.interpMany", Other(TOOLCHAIN_DEF)),
     ("Lean.Html.Syntax.rawSymbol", Other(GAP)),
     ("Lean.Html.Syntax.text", Kind),
+    ("Lean.Linter", Other(TOOLCHAIN_MACRO_SCOPE)),
+    ("Lean.Linter.Sets", Other(TOOLCHAIN_MACRO_SCOPE)),
+    ("Lean.Linter.registerSet", Other(INIT_FN)),
+    ("Lean.Macro", Other("a type `command::macro_code` reads in a macro definition's signature or field notation")),
+    ("Lean.Macro.throwUnsupported", Other("a constant `command::macro_code` resolves a right-hand side to (the macro declines)")),
     ("Lean.Meta.Grind._root_.Lean.Parser.Command.registerGrindAttr", Kind),
     ("Lean.Meta.Simp._root_.Lean.Parser.Command.registerSimpAttr", Kind),
     ("Lean.Name", Other(TYPE_CONST)),
+    ("Lean.Option", Other(TOOLCHAIN_MACRO_SCOPE)),
+    ("Lean.Option.register", Other(INIT_FN)),
+    ("Lean.Option.registerOption", Kind),
     (
         "Lean.Parser.Attr",
         Other("the namespace of the attribute parsers `register_grind_attr` declares (Lean/Meta/Tactic/Grind/RegisterCommand.lean:16)"),
     ),
+    ("Lean.Parser.Attr.default_instance", Kind),
+    ("Lean.Parser.Attr.extern", Kind),
     ("Lean.Parser.Attr.grindMod", Const),
+    ("Lean.Parser.Attr.instance", Kind),
+    ("Lean.Parser.Attr.macro", Kind),
     ("Lean.Parser.Attr.simple", Kind),
     ("Lean.Parser.CacheableParserContext", Other(LOW_LEVEL)),
     (
         "Lean.Parser.Category",
         Other("the prefix of category declaration names (Lean/Elab/Syntax.lean:319)"),
     ),
+    ("Lean.Parser.Command.InternalSyntax.end_local_scope", Kind),
+    ("Lean.Parser.Command.InternalSyntax.without_check_deprecated", Kind),
     ("Lean.Parser.Command.abbrev", Kind),
     ("Lean.Parser.Command.attribute", Kind),
     ("Lean.Parser.Command.axiom", Kind),
     ("Lean.Parser.Command.binderPredicate", Kind),
     ("Lean.Parser.Command.catBehaviorBoth", Kind),
+    ("Lean.Parser.Command.check", Kind),
     ("Lean.Parser.Command.classAbbrev", Kind),
     ("Lean.Parser.Command.classInductive", Kind),
+    ("Lean.Parser.Command.classTk", Kind),
     ("Lean.Parser.Command.coinductive", Kind),
     ("Lean.Parser.Command.commentBody", Kind),
     ("Lean.Parser.Command.contractDeclVal", Kind),
     ("Lean.Parser.Command.ctor", Kind),
+    ("Lean.Parser.Command.declId", Kind),
+    ("Lean.Parser.Command.declModifiers", Kind),
+    ("Lean.Parser.Command.declSig", Kind),
     ("Lean.Parser.Command.declValEqns", Kind),
     ("Lean.Parser.Command.declValSimple", Kind),
     ("Lean.Parser.Command.declaration", Kind),
     ("Lean.Parser.Command.definition", Kind),
+    ("Lean.Parser.Command.deriving", Kind),
+    ("Lean.Parser.Command.derivingClass", Kind),
     ("Lean.Parser.Command.docComment", Kind),
     ("Lean.Parser.Command.elab", Kind),
     ("Lean.Parser.Command.elabTail", Kind),
     ("Lean.Parser.Command.elab_rules", Kind),
     ("Lean.Parser.Command.end", Kind),
+    ("Lean.Parser.Command.eoi", Kind),
+    ("Lean.Parser.Command.eraseAttr", Kind),
     ("Lean.Parser.Command.export", Kind),
+    ("Lean.Parser.Command.extends", Kind),
     ("Lean.Parser.Command.identPrec", Kind),
     ("Lean.Parser.Command.in", Kind),
     ("Lean.Parser.Command.inductive", Kind),
@@ -356,6 +407,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.namedName", Kind),
     ("Lean.Parser.Command.namedPrio", Kind),
     ("Lean.Parser.Command.namespace", Kind),
+    ("Lean.Parser.Command.noncomputable", Kind),
     ("Lean.Parser.Command.notation", Kind),
     ("Lean.Parser.Command.opaque", Kind),
     ("Lean.Parser.Command.open", Kind),
@@ -365,6 +417,8 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.openRenamingItem", Kind),
     ("Lean.Parser.Command.openScoped", Kind),
     ("Lean.Parser.Command.openSimple", Kind),
+    ("Lean.Parser.Command.optDeclSig", Kind),
+    ("Lean.Parser.Command.optDeriving", Kind),
     ("Lean.Parser.Command.partial", Kind),
     ("Lean.Parser.Command.postfix", Kind),
     ("Lean.Parser.Command.prefix", Kind),
@@ -378,16 +432,19 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.structFields", Kind),
     ("Lean.Parser.Command.structImplicitBinder", Kind),
     ("Lean.Parser.Command.structInstBinder", Kind),
+    ("Lean.Parser.Command.structParent", Kind),
     ("Lean.Parser.Command.structSimpleBinder", Kind),
     ("Lean.Parser.Command.structure", Kind),
     ("Lean.Parser.Command.syntax", Kind),
     ("Lean.Parser.Command.syntaxAbbrev", Kind),
     ("Lean.Parser.Command.syntaxCat", Kind),
     ("Lean.Parser.Command.theorem", Kind),
+    ("Lean.Parser.Command.universe", Kind),
     ("Lean.Parser.Command.variable", Kind),
     ("Lean.Parser.Command.versoCommentBody", Kind),
     ("Lean.Parser.Command.versoCommentBodyFn", Other(HELPER)),
     ("Lean.Parser.Command.whereStructInst", Kind),
+    ("Lean.Parser.Command.withExporting", Kind),
     ("Lean.Parser.Command.withWeakNamespace", Kind),
     ("Lean.Parser.FirstTokens", Other(LOW_LEVEL)),
     ("Lean.Parser.InputContext", Other(LOW_LEVEL)),
@@ -429,9 +486,13 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.binderTactic", Kind),
     ("Lean.Parser.Term.byTactic", Kind),
     ("Lean.Parser.Term.byTactic'", Kind),
+    ("Lean.Parser.Term.cdot", Kind),
     ("Lean.Parser.Term.declName", Kind),
     ("Lean.Parser.Term.depArrow", Kind),
+    ("Lean.Parser.Term.do", Kind),
     ("Lean.Parser.Term.doExpr", Kind),
+    ("Lean.Parser.Term.doLet", Kind),
+    ("Lean.Parser.Term.doReturn", Kind),
     ("Lean.Parser.Term.doSeqBracketed", Kind),
     ("Lean.Parser.Term.doSeqIndent", Kind),
     ("Lean.Parser.Term.doSeqItem", Kind),
@@ -439,8 +500,10 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.doubleQuotedName", Kind),
     ("Lean.Parser.Term.dynamicQuot", Kind),
     ("Lean.Parser.Term.ellipsis", Kind),
+    ("Lean.Parser.Term.explicit", Kind),
     ("Lean.Parser.Term.explicitBinder", Kind),
     ("Lean.Parser.Term.falseVal", Kind),
+    ("Lean.Parser.Term.forall", Kind),
     ("Lean.Parser.Term.fun", Kind),
     ("Lean.Parser.Term.hole", Kind),
     ("Lean.Parser.Term.hygienicLParen", Kind),
@@ -453,7 +516,10 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.letIdDecl", Kind),
     ("Lean.Parser.Term.local", Kind),
     ("Lean.Parser.Term.matchAltExpr", Const),
+    ("Lean.Parser.Term.matchAlts", Kind),
     ("Lean.Parser.Term.namedArgument", Kind),
+    ("Lean.Parser.Term.namedPattern", Kind),
+    ("Lean.Parser.Term.nestedAction", Kind),
     ("Lean.Parser.Term.paren", Kind),
     ("Lean.Parser.Term.proj", Kind),
     ("Lean.Parser.Term.prop", Kind),
@@ -464,17 +530,24 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.sort", Kind),
     ("Lean.Parser.Term.strictImplicitBinder", Kind),
     ("Lean.Parser.Term.structInst", Kind),
+    ("Lean.Parser.Term.structInstField", Kind),
+    ("Lean.Parser.Term.structInstFieldDef", Kind),
     ("Lean.Parser.Term.structInstFields", Kind),
+    ("Lean.Parser.Term.structInstLVal", Kind),
     ("Lean.Parser.Term.trailing_parser", Kind),
     ("Lean.Parser.Term.trueVal", Kind),
+    ("Lean.Parser.Term.tuple", Kind),
     ("Lean.Parser.Term.type", Kind),
     ("Lean.Parser.Term.typeAscription", Kind),
+    ("Lean.Parser.Term.typeSpec", Kind),
     ("Lean.Parser.TokenTable", Other(LOW_LEVEL)),
     ("Lean.Parser.TrailingParser", Other(TYPE_CONST)),
     ("Lean.Parser.andthen", Other(DECL_NAME)),
     ("Lean.Parser.antiquotExpr", Other(DECL_NAME)),
     ("Lean.Parser.atomicFn", Other(PARSER_FN_MAP)),
     ("Lean.Parser.categoryParser", Other(DECL_NAME)),
+    ("Lean.Parser.cbvSimprocPattern", Kind),
+    ("Lean.Parser.cbvSimprocPatternBuiltin", Kind),
     ("Lean.Parser.ident", Const),
     ("Lean.Parser.interpolatedStrNoAntiquot", Other(GAP)),
     ("Lean.Parser.leadingNode", Other(DECL_NAME)),
@@ -506,6 +579,8 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.precedence", Kind),
     ("Lean.Parser.sepBy", Other(DECL_NAME)),
     ("Lean.Parser.sepBy1", Other(DECL_NAME)),
+    ("Lean.Parser.simprocPattern", Kind),
+    ("Lean.Parser.simprocPatternBuiltin", Kind),
     ("Lean.Parser.symbol", Other(DECL_NAME)),
     ("Lean.Parser.trailingNode", Other(DECL_NAME)),
     ("Lean.Parser.unicodeSymbol", Other(DECL_NAME)),
@@ -517,11 +592,37 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.withSetOptionFn", Other(PARSER_FN_MAP)),
     ("Lean.Parser.withSetOptionValueFn", Other(PARSER_FN_MAP)),
     ("Lean.ParserDescr", Other(TYPE_CONST)),
+    ("Lean.Quote.quote", Other(MACRO_FN)),
+    ("Lean.Server.RpcEncodable", Other(USERCODE_DERIVING)),
+    ("Lean.Syntax", Other("a type `command::macro_code` reads in a macro definition's signature or field notation")),
+    (
+        "Lean.Syntax.modifyArg",
+        Other("a Lean function the closed set of `command::macro_code` evaluates by name"),
+    ),
+    (
+        "Lean.Syntax.setKind",
+        Other("a Lean function the closed set of `command::macro_code` evaluates by name"),
+    ),
     ("Lean.SyntaxNodeKind", Other(TYPE_CONST)),
+    ("Lean.ToExpr", Other(USERCODE_DERIVING)),
+    ("Lean.ToJson", Other(USERCODE_DERIVING)),
     ("Lean.TrailingParserDescr", Other(TYPE_CONST)),
     ("Lean._root_.Lean.Parser.Command.registerLabelAttr", Kind),
     ("Lean.deprecated", Kind),
     ("Lean.guardMsgsCmd", Kind),
+    (
+        "Lean.mkAtomFrom",
+        Other("a Lean function the closed set of `command::macro_code` evaluates by name"),
+    ),
+    ("Lean.mkIdent", Other(MACRO_FN)),
+    ("Lean.mkMapDeclarationExtension", Other(INIT_FN)),
+    ("Lean.mkTagDeclarationExtension", Other(INIT_FN)),
+    ("Lean.registerBuiltinAttribute", Other(INIT_FN)),
+    ("Lean.registerParametricAttribute", Other(INIT_FN)),
+    ("Lean.registerSimplePersistentEnvExtension", Other(INIT_FN)),
+    ("Lean.registerSimpleScopedEnvExtension", Other(INIT_FN)),
+    ("Lean.registerTagAttribute", Other(INIT_FN)),
+    ("Lean.registerTraceClass", Other(INIT_FN)),
     ("Lean.«termRegister_parser_alias(Kind:=_)______»", Kind),
     ("Mathlib.CrossRef.dlmfIdNoAntiquot", Other(GAP)),
     ("Mathlib.CrossRef.lmfdbIdNoAntiquot", Other(GAP)),
@@ -534,19 +635,49 @@ const KEYED: &[(&str, Is)] = &[
     ("Mathlib.Notation3.identOptScoped", MathlibKind),
     ("Mathlib.Notation3.notation3", MathlibKind),
     ("Mathlib.Notation3.notation3Item", MathlibKind),
+    (
+        "Mathlib.Tactic.Ring.NamePolyVars",
+        Other("a module name: the declaring module of a hand port (`frontend::ported`)"),
+    ),
+    (
+        "Mathlib.Tactic.Ring.NamePowerVars",
+        Other("a module name: the declaring module of a hand port (`frontend::ported`)"),
+    ),
+    (
+        "Mathlib.Tactic.ScopedNS",
+        Other("a module name: the declaring module of a hand port (`frontend::ported`)"),
+    ),
     ("Mathlib.Tactic.Superscript.mkMapping", Other(HELPER)),
     ("Mathlib.Tactic.Superscript.scriptParser", Other(GAP)),
+    (
+        "Mathlib.Tactic.SuppressCompilation",
+        Other("a module name: the declaring module of a hand port (`frontend::ported`)"),
+    ),
     ("Mathlib.Tactic.namePolyVarsOver", MathlibKind),
     ("Mathlib.Tactic.namePowerVarsOver", MathlibKind),
     ("Mathlib.Tactic.scopedNS", MathlibKind),
     (
+        "Mathlib.Util.Notation3",
+        Other("a module name: the declaring module of a hand port (`frontend::ported`)"),
+    ),
+    (
+        "Mathlib.Util.Superscript",
+        Other("a module name: the module of `mkMapping` (`native::script::MK_MAPPING_MODULE`)"),
+    ),
+    (
+        "Mathlib.Util.WithWeakNamespace",
+        Other("a module name: the declaring module of a hand port (`frontend::ported`)"),
+    ),
+    (
         "ProofWidgets.Jsx.jsxText",
         Built("ProofWidgets/Data/Html/Jsx.lean:40-45 `jsxText`: the node its function builds (`mkNodeToken`); its information has only the antiquotation kind"),
     ),
+    ("Pure.pure", Other(INIT_CONST)),
     (
         "Unit.unit",
         Other("the constructor `onFirstUse` applies its argument to (Lean/DocString/Syntax.lean:62 `p ()`; `native::verso_quot::metadata`): a value, not a node kind"),
     ),
+    ("_", Other("the token of a hole binder (`fun _ => …`, `command::macro_code`)")),
     (
         "_internal",
         Other("the macro-scope module of the name `elabArrow` gives the binder of `A → B` (Lean/Elab/Binders.lean:302, `addMacroScope `_internal `a reservedMacroScope`); GK-5"),
@@ -592,6 +723,7 @@ const KEYED: &[(&str, Is)] = &[
         "atom",
         Other("a label of the gold driver for atoms (`Syntax.getKind` of an atom is its text)"),
     ),
+    ("autoParam", Other(USERCODE_NAME)),
     (
         "binders",
         Other("an identifier of Mathlib's `notation3` expansion (Mathlib/Util/Notation3.lean)"),
@@ -600,6 +732,12 @@ const KEYED: &[(&str, Is)] = &[
     ("choice", Builtin),
     ("command", Category),
     ("commandUnsuppress_compilationIn_", MathlibKind),
+    ("config", Other(USERCODE_NAME)),
+    ("csimp", Other(TEXT_HATCH_ATTR)),
+    (
+        "deprecation?",
+        Other("the field name `register_option` looks for in its declaration (`decl.raw.find? (·.getId == `deprecation?)`, Lean/Data/Options.lean:245; `src/frontend/toolchain_macros.rs`, step S4g): not a node kind"),
+    ),
     (
         "dlmfId",
         Built("Mathlib/Tactic/CrossRefAttribute.lean:332 `dlmfIdKind := `dlmfId`: the node `dlmfIdFn` builds (`mkNodeToken dlmfIdKind i true`, :353); the information of `dlmfIdNoAntiquot`, `mkAtomicInfo \"dlmfId\"` (:358), collects no kind, and the wrapper `dlmfIdParser`'s `mkAntiquot` (:363) the antiquotation's kinds (`dlmfId.antiquot`, …), not this one"),
@@ -609,19 +747,27 @@ const KEYED: &[(&str, Is)] = &[
         "extBinders",
         Other("an identifier of Mathlib's `notation3` expansion (Mathlib/Util/Notation3.lean)"),
     ),
+    ("false", Other(USERCODE_NAME)),
     ("fieldIdx", Builtin),
     ("group", Builtin),
     ("hexnum", Builtin),
+    ("hygiene", Other(OPTION)),
     ("hygieneInfo", Builtin),
     ("ident", Builtin),
     (
         "ident.antiquot",
         Built("Lean/Parser/Basic.lean:1862 `mkAntiquot` for `ident`"),
     ),
+    ("implemented_by", Other(TEXT_HATCH_ATTR)),
     (
         "inherit_doc",
         Other("an attribute name (Lean/Elab/Notation.lean, `mkSimpleDelab`'s doc attribute)"),
     ),
+    (
+        "init",
+        Other("the attribute `init` (`regularInitAttr`, `Lean/Compiler/InitAttr.lean:112`): an `@[init]` declaration runs in importers (`src/frontend/initializers.rs`, step S4f entry 1 (d)); an attribute name, not a node kind"),
+    ),
+    ("instance", Other(ERASED_ATTR)),
     ("interpolatedStrKind", Builtin),
     ("interpolatedStrLitKind", Builtin),
     ("lemma", MathlibKind),
@@ -629,6 +775,7 @@ const KEYED: &[(&str, Is)] = &[
         "lmfdbId",
         Built("Mathlib/Tactic/CrossRefAttribute.lean:253 `lmfdbIdKind := `lmfdbId`: the node `lmfdbIdFn` builds (`mkNodeToken lmfdbIdKind i true`, :270); the information of `lmfdbIdNoAntiquot`, `mkAtomicInfo \"lmfdbId\"` (:275), collects no kind, and the wrapper `lmfdbIdParser`'s `mkAntiquot` (:280) the antiquotation's kinds (`lmfdbId.antiquot`, …), not this one"),
     ),
+    ("macro", Other(USERCODE_NAME)),
     ("many", Alias),
     ("maxSynthPendingDepth", Other(OPTION)),
     ("missing", Builtin),
@@ -637,6 +784,7 @@ const KEYED: &[(&str, Is)] = &[
         Other("the default constructor name of a structure (Lean/Elab/Structure.lean)"),
     ),
     ("name", Builtin),
+    ("native", Other(USERCODE_NAME)),
     ("null", Builtin),
     ("num", Builtin),
     (
@@ -714,6 +862,10 @@ const KEYED: &[(&str, Is)] = &[
     ),
     ("tactic", Category),
     ("term", Category),
+    ("term_$__", Kind),
+    ("term_++_", Kind),
+    ("term_<|_", Kind),
+    ("term_=_", Kind),
     ("toNormal", Other(MAPPING_FIELD)),
     ("toSpecial", Other(MAPPING_FIELD)),
     (
@@ -729,6 +881,7 @@ const KEYED: &[(&str, Is)] = &[
         "wikidataId",
         Built("Mathlib/Tactic/CrossRefAttribute.lean:216 `wikidataIdKind := `wikidataId`: the node `wikidataIdFn` builds (`mkNodeToken wikidataIdKind i true`, :231); the information of `wikidataIdNoAntiquot`, `mkAtomicInfo \"wikidataId\"` (:242), collects no kind, and the wrapper `wikidataIdParser`'s `mkAntiquot` (:247) the antiquotation's kinds (`wikidataId.antiquot`, …), not this one"),
     ),
+    ("·", Other("the token of a cdot (`command::macro_code`)")),
 ];
 
 /// The entries of [`KEYED`] (the scan of the code at W9 instrument 2: 196 at K2, 204 after the
@@ -768,8 +921,42 @@ const KEYED: &[(&str, Is)] = &[
 /// test's rule lists every literal) and five type names of its argument errors (`Other`);
 /// `src/native/verso/`); 426 at W11 S2b: the modifier kinds `Lean.Parser.Command.public` (the
 /// declarations' visibility, `src/env/context/decls.rs`) and `Lean.Parser.Command.meta` (the
-/// `meta` check of the file's own parser declarations, `src/frontend/driver.rs`), each `Kind`.
-const KEYED_COUNT: usize = 426;
+/// `meta` check of the file's own parser declarations, `src/frontend/driver/`), each `Kind`;
+/// 427 at W11 S4: the option `Elab.inServer` the initializer rule of parser aliases reads
+/// (`src/frontend/alias.rs`); 431 at W11 S4b: the functions `Lean.mkIdent` and `Lean.Quote.quote`
+/// of the closed set of antiquotation terms (`src/command/macro_eval.rs`) and the kind
+/// `Lean.Parser.Command.declId` of its identifier coercion, and the namespace `Lean` of the
+/// planted fault `MacroTermsUnscoped` (`src/frontend/driver/`); 471 at W11 S4f: the kinds
+/// `Lean.Parser.Command.check` and `Lean.Parser.Command.universe` of `splitMutualPreamble`
+/// (`src/env/context/mod.rs`) and the option `hygiene` read where a macro is defined
+/// (`src/frontend/driver/effects.rs`); 472 at W11 S4f (instance 3): the attribute name `init`
+/// of `src/frontend/initializers.rs`, its kinds `Lean.Parser.Term.nestedAction` and
+/// `Lean.Parser.Term.structInstLVal` and its eight closed-set functions (482); 482 at W11 S4g
+/// (instance 2): the kind `Lean.Option.registerOption` and the field name `deprecation?` of the
+/// hand port `src/frontend/toolchain_macros.rs`, the module and namespace it resolves its
+/// quotations in, and the closed-set function `Lean.Option.register` (487); 487 at W11 S4g
+/// (instance 3): the module, namespace and opened namespace of `register_linter_set`'s hand
+/// port, the kind `Lean.Parser.Command.eoi` its template reader skips, and the closed-set
+/// function `Lean.Linter.registerSet` (492). Step S4h: the structure-instance kinds
+/// `structInstField`, `structInstFieldDef` and the two toolchain types of the closed set's data
+/// parameters (496); step S4h, entry 2: the kinds `Lean.Parser.Attr.extern`,
+/// `Lean.Parser.Command.declModifiers`, `Lean.Parser.Command.declSig`, `Lean.Parser.Term.explicit`
+/// and `term_=_` and the attribute names `csimp` and `implemented_by` that
+/// `src/frontend/text_eval.rs` reads hatches of text evaluation with (503); step S4i: four toolchain
+/// deriving classes and five names that `src/frontend/usercode.rs` reads (512). Step S4n: the
+/// kinds `Lean.Parser.Term.forall` (`src/command/pdef/vars.rs`, the written type of a section
+/// variable), `Lean.Parser.Command.deriving` and `Lean.Parser.Command.derivingClass`
+/// (`src/frontend/driver/plain_checks.rs`, E4 of the plain elaboration context) (519); since
+/// step S4n's entry 4 the kinds `Lean.Parser.Attr.instance`, `Lean.Parser.Command.classTk`,
+/// `Lean.Parser.Command.extends`, `Lean.Parser.Command.optDeclSig`,
+/// `Lean.Parser.Command.structParent` and `Lean.Parser.Term.typeSpec`
+/// (`src/frontend/instances.rs`, the conclusion of an instance) (525); since instance 3 of step
+/// S4n the attribute name `instance` of `attribute [-instance]` (`src/frontend/instances.rs`,
+/// an erased instance) (526); step S4o: the kinds `Lean.Parser.Attr.default_instance`
+/// (`Lean/Parser/Attr.lean:48`) and `Lean.Parser.Command.optDeriving`
+/// (`Lean/Parser/Command.lean:242`) that `src/frontend/instances.rs` reads (the default-instance
+/// attribute, the `deriving` clause of a type declaration) (528).
+const KEYED_COUNT: usize = 528;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [
@@ -779,8 +966,12 @@ const TABLE_FILES: [&str; 3] = [
 ];
 
 /// The roots of the names read in any string literal.
-const QUALIFIED: [&str; 11] = [
+const QUALIFIED: [&str; 13] = [
     "Lean.",
+    // The `Init` constants the closed set of macro code evaluates by name (step S4f, finding B6:
+    // `Pure.pure`, `Bool.true`, `Bool.false` of `src/command/macro_code.rs`).
+    "Pure.",
+    "Bool.",
     "Mathlib.",
     "Batteries.",
     "Std.",
@@ -1057,6 +1248,19 @@ fn scan_crate() -> BTreeMap<String, BTreeSet<String>> {
     out
 }
 
+/// The decision table of the toolchain's command kinds (step S4f, entry 1 (b)).
+const DECISIONS_FILE: &str = "src/frontend/decisions.rs";
+
+/// The command kinds of the shipped `data/core.cmdkinds.jsonl`: a literal of
+/// [`DECISIONS_FILE`] that is one of them is classified by the data.
+fn decided_kinds() -> BTreeSet<Name> {
+    embedded::CORE_CMDKINDS
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| v["kind"].as_str().and_then(|k| Name::from_display(k).ok()))
+        .collect()
+}
+
 /// The difference between a scan and a classification: (found but not listed, listed but not
 /// found).
 fn unclassified(
@@ -1064,9 +1268,17 @@ fn unclassified(
     keyed: &[(&str, Is)],
 ) -> (Vec<String>, Vec<String>) {
     let listed: BTreeSet<&str> = keyed.iter().map(|(k, _)| *k).collect();
+    let decided = decided_kinds();
     let new = scan
         .keys()
         .filter(|k| !listed.contains(k.as_str()))
+        // A key of the decision table of the toolchain's command kinds that no other file
+        // names: a kind of `data/core.cmdkinds.jsonl` (the table is checked against the data
+        // both ways by the unit test `every_toolchain_kind_has_one_decision`).
+        .filter(|k| {
+            !(scan[*k].iter().all(|f| f == DECISIONS_FILE)
+                && Name::from_display(k).is_ok_and(|n| decided.contains(&n)))
+        })
         .map(|k| {
             format!(
                 "{k} ({})",

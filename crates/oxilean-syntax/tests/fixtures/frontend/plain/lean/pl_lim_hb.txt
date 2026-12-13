@@ -1,0 +1,14 @@
+pl_lim_hb.lean:7:7: error: elaboration function for `termFoo0_` has not been implemented
+  foo0 a b
+pl_lim_hb.lean:9:19: error: failed to synthesize
+  HAndThen Parser Parser ?m.5
+(deterministic) timeout at `typeclass`, maximum number of heartbeats (1) has been reached
+
+Note: Use `set_option synthInstance.maxHeartbeats <num>` to set the limit.
+
+Hint: Additional diagnostic information may be available using the `set_option diagnostics true` command.
+
+Hint: Additional diagnostic information may be available using the `set_option diagnostics true` command.
+pl_lim_hb.lean:10:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_lim_hb.lean:11:7: error(lean.unknownIdentifier): Unknown identifier `foo3`
+rc=1

@@ -1,0 +1,5 @@
+u_linter_set.lean:2:0: error: elaboration function for `impRLs.commandZzls_1` has not been implemented
+u_linter_set.lean:3:0: error: elaboration function for `impRLs.commandZzlsd_1` has not been implemented
+u_linter_set.lean:5:0: error: elaboration function for `impRLs.commandZzls_1` has not been implemented
+u_linter_set.lean:9:0: error: elaboration function for `impRLs.commandZzls3` has not been implemented
+rc=1

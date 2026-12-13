@@ -1,0 +1,4 @@
+r_untag2.lean:12:35: error: Cannot erase attribute `command_elab`: `other` does not have this attribute
+r_untag2.lean:14:7: error: elaboration function for `Foo.termFooTok` has not been implemented
+  fooTok
+rc=1

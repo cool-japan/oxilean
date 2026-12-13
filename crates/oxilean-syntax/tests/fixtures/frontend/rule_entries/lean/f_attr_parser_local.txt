@@ -1,0 +1,4 @@
+elaboration function for `zzzAttrK` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+Unknown identifier `zzz_attr`
+rc=0

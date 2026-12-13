@@ -1,0 +1,7 @@
+pl_inst_erase.lean:6:19: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  HAndThen Parser Parser ?m.3
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+pl_inst_erase.lean:7:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_inst_erase.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `fooE`
+rc=1

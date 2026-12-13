@@ -1,0 +1,3 @@
+e_aesop.lean:21:7: error: elaboration function for `W11A.termW11aesop` has not been implemented
+  w11aesop
+rc=1

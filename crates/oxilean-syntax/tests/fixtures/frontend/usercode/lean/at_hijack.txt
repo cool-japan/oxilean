@@ -1,0 +1,4 @@
+HIJACK ran
+at_hijack.lean:17:0: error: elaboration function for `commandUc_bar` has not been implemented
+1 : Nat
+rc=1

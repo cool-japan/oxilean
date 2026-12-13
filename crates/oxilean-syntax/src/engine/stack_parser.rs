@@ -84,9 +84,15 @@ pub fn parser_of_stack_fn(offset: usize) -> ParserFn {
             &c.module.open_decls,
             &parser_name,
         );
+        c.module.env.note_parser_of_stack_candidates(
+            &c.module.curr_namespace,
+            &c.module.open_decls,
+            &parser_name,
+        );
         match resolved.as_slice() {
             [ParserResolution::Category(cat)] => category_parser_fn_inner(cat)(c, s),
             [ParserResolution::Parser { decl_name, .. }] => {
+                c.module.env.note_parser_of_stack_eval(decl_name);
                 eval_parser_const_dynamic(decl_name.clone())(c, s);
             }
             [ParserResolution::Alias(alias)] => match c.module.env.alias(alias).map(|e| &e.value) {

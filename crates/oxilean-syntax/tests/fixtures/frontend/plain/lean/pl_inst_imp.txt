@@ -1,0 +1,4 @@
+pl_inst_imp.lean:6:7: error: elaboration function for `termFooI_` has not been implemented
+  fooI a zz b
+pl_inst_imp.lean:7:13: error: unexpected identifier; expected 'zz'
+rc=1

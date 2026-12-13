@@ -1,0 +1,15 @@
+pl_inst_outparam.lean:7:7: error: elaboration function for `termFooC_` has not been implemented
+  fooC abc xyz
+pl_inst_outparam.lean:12:20: error: Type mismatch
+  ident >> ident
+has type
+  T
+but is expected to have type
+  Parser
+pl_inst_outparam.lean:13:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_inst_outparam.lean:14:7: error(lean.unknownIdentifier): Unknown identifier `fooB1`
+pl_inst_outparam.lean:18:0: error: call of unknown parser at `self.1`
+pl_inst_outparam.lean:19:7: error: elaboration function for `termFooB2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+pl_inst_outparam.lean:20:16: error: unexpected identifier; expected 'zz'
+rc=1

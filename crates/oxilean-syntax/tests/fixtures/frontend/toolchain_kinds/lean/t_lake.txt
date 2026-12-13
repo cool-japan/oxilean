@@ -1,0 +1,3 @@
+t_lake.lean:4:0: error: elaboration function for `Lake.DSL.packageCommand` has not been implemented
+1 : Nat
+rc=1

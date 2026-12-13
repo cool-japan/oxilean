@@ -1,0 +1,4 @@
+elaboration function for `Foo.termFooTok` has not been implemented
+  fooTok
+Unknown identifier `fooTok`
+rc=0

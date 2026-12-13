@@ -1,0 +1,3 @@
+pl_hyg.lean:8:7: error: elaboration function for `termFooH` has not been implemented
+  fooH
+rc=1

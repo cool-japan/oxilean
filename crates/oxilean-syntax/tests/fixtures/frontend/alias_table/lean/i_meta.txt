@@ -1,0 +1,5 @@
+i_meta.lean:3:11: error: elaboration function for `termW11v_` has not been implemented
+  w11v 1
+i_meta.lean:4:7: error: elaboration function for `termW11v_` has not been implemented
+  w11v 1
+rc=1

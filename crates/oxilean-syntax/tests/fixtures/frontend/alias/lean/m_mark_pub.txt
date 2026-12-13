@@ -1,0 +1,5 @@
+m_mark_pub.lean:3:16: error: Declaration `w11myp` must be marked or imported as `meta` to be used as parser
+m_mark_pub.lean:4:0: error: don't know how to generate formatter for non-definition `w11mym`
+m_mark_pub.lean:5:7: error: elaboration function for `termW11tok2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

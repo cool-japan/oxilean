@@ -1,0 +1,6 @@
+tkSimp : Nat
+r2_simproc.lean:8:0: warning: Definition `dSimp` is a proposition; use `theorem` instead of `def`
+
+Note: This linter can be disabled with `set_option linter.defProp false`
+r2_simproc.lean:9:6: error: unexpected token 'tkSimp'; expected term
+rc=1

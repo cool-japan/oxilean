@@ -1,0 +1,3 @@
+dq6_abbrev.lean:5:43: error: unknown parser `ap6
+1 : Nat
+rc=1

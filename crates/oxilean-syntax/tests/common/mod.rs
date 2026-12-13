@@ -110,3 +110,16 @@ pub fn run_lean_any_exit(lean: &std::ffi::OsStr, file_name: &str) -> (String, i3
     text.push_str(&String::from_utf8(output.stderr).expect("Lean prints UTF-8"));
     (text, output.status.code().unwrap_or(-1))
 }
+
+/// Whether the `Debug` form of a state gap's cause is rule E's `UserCodeInForce` for an
+/// attribute among `attrs` (directly, or carried into an importer as `ImportedSummaryPartial`):
+/// step S4i. The fixtures written before rule E (aliases, mappings) apply attributes whose row in
+/// the door table is `R` (`combinator_parenthesizer`, `code_action_provider`): Lean runs code the
+/// attribute stores, so the state from there on is a named gap; the trees after it are still
+/// compared with Lean's.
+pub fn is_rule_e_attribute_gap(cause: &str, attrs: &[&str]) -> bool {
+    cause.contains("UserCodeInForce")
+        && attrs
+            .iter()
+            .any(|a| cause.contains(&format!("Attribute {{ attr: `{a},")))
+}

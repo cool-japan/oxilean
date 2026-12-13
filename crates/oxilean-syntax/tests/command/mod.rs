@@ -101,7 +101,10 @@ impl Overlay {
                     own.insert(c.name.clone(), value);
                     leading.insert(c.name.clone(), !def.sig.trailing);
                 }
-                ConstValue::Category | ConstValue::Scalar(_) | ConstValue::MappingType => {}
+                ConstValue::Category
+                | ConstValue::Scalar(_)
+                | ConstValue::MappingType
+                | ConstValue::Mapping(_) => {}
             }
         }
         let mut aliases = self.own_aliases.write().expect("the overlay lock");

@@ -1,0 +1,4 @@
+pBy : Parser
+pl_by.lean:12:7: error: elaboration function for `termFooBy_` has not been implemented
+  fooBy abc xyz
+rc=1

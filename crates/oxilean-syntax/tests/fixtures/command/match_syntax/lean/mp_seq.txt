@@ -1,0 +1,15 @@
+mp_seq.lean:2:0: error: typeclass instance problem is stuck
+  MonadExcept Lean.Macro.Exception (?m.296 x✝¹ __discr✝² __discr✝¹ __discr✝ x✝)
+
+Note: Lean will not try to resolve this typeclass instance problem because the second type argument to `MonadExcept` contains metavariables. This argument must be fully determined before Lean will try to resolve the typeclass.
+
+Hint: Adding type annotations and supplying implicit arguments to functions can give Lean more information for typeclass resolution. For example, if you have a variable `x` that you intend to be a `Nat`, but Lean reports it as having an unresolved type like `?m`, replacing `x` with `(x : Nat)` can get typeclass resolution un-stuck.
+mp_seq.lean:8:0: error: elaboration function for `pb` has not been implemented
+mp_seq.lean:9:0: error: elaboration function for `pb` has not been implemented
+mp_seq.lean:10:0: error: elaboration function for `pb` has not been implemented
+mp_seq.lean:11:0: error: elaboration function for `pb` has not been implemented
+mp_seq.lean:12:0: error: elaboration function for `pb` has not been implemented
+mp_seq.lean:13:0: error: elaboration function for `pb` has not been implemented
+mp_seq.lean:14:0: error: elaboration function for `pb` has not been implemented
+mp_seq.lean:15:0: error: elaboration function for `pb` has not been implemented
+rc=1

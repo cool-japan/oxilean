@@ -1,0 +1,2 @@
+Unknown identifier `fooTok`
+rc=0

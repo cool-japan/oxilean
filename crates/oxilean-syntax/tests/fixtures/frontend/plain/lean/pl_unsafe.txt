@@ -1,0 +1,5 @@
+pl_unsafe.lean:10:7: error: elaboration function for `N.termFooU_` has not been implemented
+  fooU a b
+pl_unsafe.lean:12:7: error: elaboration function for `fooIn` has not been implemented
+  fooIn a
+rc=1

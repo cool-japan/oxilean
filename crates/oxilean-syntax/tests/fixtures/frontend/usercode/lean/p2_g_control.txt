@@ -1,0 +1,2 @@
+p2_g_control.lean:17:9: error: unexpected identifier; expected '_'
+rc=1

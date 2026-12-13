@@ -1,0 +1,3 @@
+t_eval.lean:6:7: error: elaboration function for `termZzz_eval` has not been implemented
+  zzz_eval
+rc=1

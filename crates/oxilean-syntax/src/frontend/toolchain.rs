@@ -165,6 +165,7 @@ impl Toolchain {
                     .push(SummaryConst {
                         name: constant.name.clone(),
                         ty: constant.ty.clone(),
+                        meta: super::meta_marks::is_marked_meta(&constant.name),
                     });
             }
             for def in layer.defs() {

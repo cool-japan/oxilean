@@ -1,0 +1,2 @@
+Unknown identifier `zzz_scoped`
+rc=0

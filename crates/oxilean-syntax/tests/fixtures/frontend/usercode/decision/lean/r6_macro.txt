@@ -1,0 +1,3 @@
+tkMac : Nat
+r6_macro.lean:10:6: error: unexpected token 'tkMac'; expected term
+rc=1

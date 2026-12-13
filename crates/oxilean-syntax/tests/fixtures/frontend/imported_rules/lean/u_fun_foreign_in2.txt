@@ -1,0 +1,3 @@
+5 : Nat
+u_fun_foreign_in2.lean:8:5: error: unknown namespace `Foo`
+rc=1

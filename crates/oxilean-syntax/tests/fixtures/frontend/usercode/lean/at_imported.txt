@@ -1,0 +1,4 @@
+user elaborator ran
+at_imported.lean:8:7: error: elaboration function for `termZzqqR` has not been implemented
+  zzqqR
+rc=1

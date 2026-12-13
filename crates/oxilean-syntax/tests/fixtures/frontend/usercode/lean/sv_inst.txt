@@ -1,0 +1,6 @@
+pInst2 [inst : AndThen Parser] : Parser
+sv_inst.lean:11:34: error: unknown parser `pInst2
+sv_inst.lean:11:41: error: unexpected token ')'; expected identifier
+sv_inst.lean:11:41: error: unexpected token ')'; expected ':=', 'where' or '|'
+1 : Nat
+rc=1

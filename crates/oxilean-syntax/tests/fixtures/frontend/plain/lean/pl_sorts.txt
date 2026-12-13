@@ -1,0 +1,4 @@
+pSorts : Parser
+pl_sorts.lean:12:7: error: elaboration function for `termFooSorts_` has not been implemented
+  fooSorts abc xyz
+rc=1

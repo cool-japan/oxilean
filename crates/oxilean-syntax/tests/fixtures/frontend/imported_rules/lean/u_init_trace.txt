@@ -1,0 +1,5 @@
+elaboration function for `termZztrace` has not been implemented
+  zztrace
+elaboration function for `termZztrace2` has not been implemented
+  zztrace2
+rc=0

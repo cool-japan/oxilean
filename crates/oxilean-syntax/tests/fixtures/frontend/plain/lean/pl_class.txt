@@ -1,0 +1,15 @@
+pExplCls (i : AndThen Parser) : Parser
+pl_class.lean:11:21: error: unknown parser declaration/category/alias `pExplCls`
+pl_class.lean:12:7: error(lean.unknownIdentifier): Unknown identifier `fooExplCls`
+pImplCls {j : AndThen Parser} : Parser
+pl_class.lean:20:21: error: unknown parser declaration/category/alias `pImplCls`
+pl_class.lean:21:7: error(lean.unknownIdentifier): Unknown identifier `fooImplCls`
+pNoVar : Parser
+pl_class.lean:27:7: error: elaboration function for `termFooNoVar_` has not been implemented
+  fooNoVar abc xyz
+qOfInst : Parser
+pl_class.lean:38:7: error: elaboration function for `termFooQ_` has not been implemented
+  fooQ abc xyz
+pl_class.lean:40:7: error: elaboration function for `termFooU_` has not been implemented
+  fooU abc
+rc=1

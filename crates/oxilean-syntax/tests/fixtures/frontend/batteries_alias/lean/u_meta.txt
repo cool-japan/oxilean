@@ -1,0 +1,7 @@
+u_meta.lean:7:12: error: Declaration `runQ` must be marked or imported as `meta` to be used as parser
+u_meta.lean:13:12: error: Declaration `secQ` must be marked or imported as `meta` to be used as parser
+u_meta.lean:15:7: error: elaboration function for `termX2_` has not been implemented
+  x2 metatok
+u_meta.lean:16:7: error(lean.unknownIdentifier): Unknown identifier `x1`
+u_meta.lean:17:7: error(lean.unknownIdentifier): Unknown identifier `x4`
+rc=1

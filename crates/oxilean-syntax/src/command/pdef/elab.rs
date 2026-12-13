@@ -619,11 +619,48 @@ impl<'a> Elab<'a> {
         Ok(out)
     }
 
+    /// **Entry 5 (c) of the plain elaboration context** (step S4n): a name that resolves to
+    /// several globals is undecided. Lean's `elabAppFn` elaborates every reading and keeps the
+    /// ones that elaborate without error (`Lean/Elab/App.lean`, `elabAppAux` /
+    /// `mergeFailures`, "Ambiguous term" when more than one succeeds); whether a reading of
+    /// another kind succeeds depends on coercions and instances the port does not evaluate
+    /// (real Lean, `handover/w11-s4n-work/probes5/Ambig2.lean`: a `String` reading types at
+    /// `Parser` through `Coe String Parser`, "Ambiguous term", the `syntax` naming the
+    /// definition fails). Not implemented (a gap) unless exactly one candidate exists.
+    fn single_candidate(&self, id: &Name, cands: &[(Name, Option<ConstInfo>)]) -> R<()> {
+        #[cfg(feature = "instrument-faults")]
+        if crate::command::has_fault(
+            self.env,
+            crate::command::CommandFault::AmbiguousNameFirstOfKind,
+        ) {
+            return Ok(());
+        }
+        if cands.len() > 1 {
+            return ni(format!(
+                "'{id}' resolves to several globals ({}): Lean elaborates every reading",
+                cands
+                    .iter()
+                    .map(|(n, _)| n.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        Ok(())
+    }
+
     /// The parser-typed constant `id` denotes (overload resolution at a parser position).
-    fn parser_const(&self, id: &Name) -> R<Arc<ParserSig>> {
+    ///
+    /// `atomic`: the identifier stands alone (no arguments), where a reading of another kind
+    /// can type through a coercion ([`Self::single_candidate`]); at an application head the
+    /// parser candidate is taken as before (the open route of README, an application head with
+    /// several readings).
+    fn parser_const(&self, id: &Name, atomic: bool) -> R<Arc<ParserSig>> {
         let cands = self.globals(id)?;
         if cands.is_empty() {
             return elab_err(format!("unknown identifier '{id}'"));
+        }
+        if atomic {
+            self.single_candidate(id, &cands)?;
         }
         let parsers: Vec<Arc<ParserSig>> = cands
             .iter()
@@ -789,7 +826,7 @@ impl<'a> Elab<'a> {
                 Bound::Let { .. } => ni("a let-bound function applied"),
             };
         }
-        let sig = self.parser_const(&id)?;
+        let sig = self.parser_const(&id, args.is_empty())?;
         let srcs = self.match_args(&sig, args)?;
         for (p, src) in sig.params.iter().zip(srcs.iter()) {
             if p.parser {
@@ -927,7 +964,7 @@ impl<'a> Elab<'a> {
                 Bound::Let { .. } => ni("a let-bound function applied"),
             };
         }
-        let sig = self.parser_const(&id)?;
+        let sig = self.parser_const(&id, args.is_empty())?;
         self.apply(&sig, args)
     }
 
@@ -1005,10 +1042,64 @@ impl<'a> Elab<'a> {
 
     /// Whether the printed type `ty` is a character mapping type (`GD.Walk.isMappingType`: a
     /// structure whose fields are exactly `toNormal` and `toSpecial`).
-    fn is_mapping_type(&self, ty: &str) -> bool {
+    pub(super) fn is_mapping_type(&self, ty: &str) -> bool {
         Name::from_display(ty)
             .ok()
             .is_some_and(|n| self.env.const_info(&n) == Some(ConstInfo::MappingType))
+    }
+
+    /// **The value of a mapping definition** (mode N): `body` is an application of a constant
+    /// that the crate ports by hand as a mapping constructor
+    /// ([`crate::native::script::mapping_constructor`]: Mathlib's `mkMapping`) to two string
+    /// literals (parentheses around the whole allowed). `None` when the head is not such a
+    /// constant; an error when it is and the arguments are not two string literals (the
+    /// constructor would need Lean's evaluator).
+    pub(super) fn mapping_value(
+        &self,
+        body: &Syntax,
+    ) -> R<Option<crate::native::script::MkMapping>> {
+        let kind = kind_of(body);
+        if kind == "Lean.Parser.Term.paren" {
+            return self.mapping_value(body.get_arg(1));
+        }
+        if kind != "Lean.Parser.Term.app" {
+            return Ok(None);
+        }
+        let head = body.get_arg(0);
+        if !head.is_ident() {
+            return Ok(None);
+        }
+        let id = head.get_id().erase_macro_scopes();
+        if self.local(&id).is_some() {
+            return Ok(None);
+        }
+        // A head that does not resolve to one constant is not a mapping constructor this port
+        // knows (its definition, if any, is elaborated as before).
+        let Ok(cands) = self.globals(&id) else {
+            return Ok(None);
+        };
+        let [(name, _)] = cands.as_slice() else {
+            return Ok(None);
+        };
+        let Some(construct) = crate::native::script::mapping_constructor(name) else {
+            return Ok(None);
+        };
+        // The hand port is the function of `Mathlib.Util.Superscript` (finding A-F5): in an
+        // environment without that module the constant is another function.
+        let module = Name::dotted(crate::native::script::MK_MAPPING_MODULE);
+        if self.env.has_module(&module) == Some(false) {
+            return ni(format!(
+                "{name} applied in an environment without {module} (a function of another module)"
+            ));
+        }
+        let args = body.get_arg(1).get_args();
+        let lits: Vec<String> = args.iter().filter_map(is_str_lit).collect();
+        match (args.len(), lits.as_slice()) {
+            (2, [s1, s2]) if lits.len() == 2 => Ok(Some(construct(s1, s2))),
+            _ => ni(format!(
+                "{name} applied to arguments other than two string literals (Lean's evaluator)"
+            )),
+        }
     }
 
     /// An argument at a parameter of a mapping type: the walk writes a `mapping` leaf when the
@@ -1134,6 +1225,7 @@ impl<'a> Elab<'a> {
             };
         }
         let cands = self.globals(&id)?;
+        self.single_candidate(&id, &cands)?;
         // The constructors of `Bool` (`closedScalar` of the constant: its value, `sym` itself).
         for (n, _) in &cands {
             if n == consts::bool_true() || n == consts::bool_false() {

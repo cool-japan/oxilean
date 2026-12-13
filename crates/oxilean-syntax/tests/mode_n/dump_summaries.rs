@@ -222,9 +222,11 @@ pub fn dump_summaries(
         if place(&summaries, &mut unplaced, "const", &c.module) {
             counts.consts += 1;
             if let Some(s) = summaries.get_mut(&c.module) {
+                // The grammar dump does not record `isMarkedMeta`.
                 s.consts.push(SummaryConst {
                     name: c.name,
                     ty: c.ty,
+                    meta: None,
                 });
             }
         }

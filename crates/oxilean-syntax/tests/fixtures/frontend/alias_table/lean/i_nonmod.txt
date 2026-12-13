@@ -1,0 +1,5 @@
+i_nonmod.lean:2:11: error: elaboration function for `termW11v_` has not been implemented
+  w11v 1
+i_nonmod.lean:3:7: error: elaboration function for `termW11v_` has not been implemented
+  w11v 1
+rc=1

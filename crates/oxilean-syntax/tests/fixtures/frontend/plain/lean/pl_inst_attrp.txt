@@ -1,0 +1,3 @@
+pl_inst_attrp.lean:11:7: error: elaboration function for `fooP` has not been implemented
+  fooP abc
+rc=1

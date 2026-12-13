@@ -1,0 +1,5 @@
+s3_implby.lean:10:13: error: unexpected identifier; expected 'atkImplB'
+s3_implby.lean:11:7: error: elaboration function for `termAtkuse_` has not been implemented
+  atkuse atkImplB
+s3_implby.lean:13:3: error: unexpected token 'atkImplB'; expected identifier
+rc=1

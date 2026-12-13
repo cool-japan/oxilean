@@ -1,0 +1,3 @@
+elaboration function for `Foo.termZzz_mut` has not been implemented
+  zzz_mut
+rc=0

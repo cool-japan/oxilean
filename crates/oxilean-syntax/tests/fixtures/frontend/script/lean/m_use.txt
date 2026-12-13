@@ -1,0 +1,3 @@
+m_use.lean:5:7: error: elaboration function for `_private.m_use.0.term__` has not been implemented
+  (2 : Nat)³
+rc=1

@@ -76,11 +76,31 @@ pub const CORE_DECLS: &str = include_str!("../../data/core.decls.txt");
 /// file).
 pub const CORE_META_UNMARKED: &str = include_str!("../../data/core.meta-unmarked.txt");
 
+/// `data/core.cmdkinds.jsonl`: every command kind of the toolchain with the macros and
+/// elaborators `elabCommand` finds for it (the global entries of `macroAttribute` and
+/// `commandElabAttribute`, newest first, with their modules), from `tools/lean-grammar-dump`
+/// (`grammardump cmdkinds`). Read by the crate-private module `frontend::cmdkinds` (class 1 of the driver's
+/// no-handler rule).
+pub const CORE_CMDKINDS: &str = include_str!("../../data/core.cmdkinds.jsonl");
+
+/// `data/doors.tsv`: the door table of the user-code rule (W11 user-code decision D1.3, step
+/// S4i): the toolchain syntax kinds whose elaborator or macro evaluates code taken from the
+/// command (`kind K C site`, one with the test `optconfig-native`), one row per toolchain
+/// attribute (`attr A R site`, `R undecided`, `R-if-simproc`, or `N how`: whether applying it
+/// makes Lean evaluate the tagged constant), the function fields of the toolchain's
+/// registration functions with the times Lean runs them (`reg F field times`) and the
+/// evaluation sites a declaration form feeds (`site root R by times`); computed from the
+/// compiled IR of the toolchain by `tools/lean-grammar-dump` (`grammardump doors`) with the
+/// hand files of `tools/lean-grammar-dump/doors/`. PROVISIONAL: the premises it rests on are
+/// listed in the crate's README; a later round of the door table replaces it.
+pub const DOORS: &str = include_str!("../../data/doors.tsv");
+
 /// Every shipped file: (name in `data/`, text), in the order of the checksums of
 /// [`MANIFEST`].
-pub const FILES: [(&str, &str); 14] = [
+pub const FILES: [(&str, &str); 16] = [
     ("core.aliases.jsonl", CORE_ALIASES),
     ("core.builtin-tokens.txt", CORE_BUILTIN_TOKENS),
+    ("core.cmdkinds.jsonl", CORE_CMDKINDS),
     ("core.consts.jsonl", CORE_CONSTS),
     ("core.decls.txt", CORE_DECLS),
     ("core.defs.txt", CORE_DEFS),
@@ -93,6 +113,7 @@ pub const FILES: [(&str, &str); 14] = [
     ("core.signatures.jsonl", CORE_SIGNATURES),
     ("core.tokens.tsv", CORE_TOKENS_TSV),
     ("core.tokens.txt", CORE_TOKENS),
+    ("doors.tsv", DOORS),
 ];
 
 /// The toolchain layer: `core.jsonl` with its side files `core.aliases.jsonl`,

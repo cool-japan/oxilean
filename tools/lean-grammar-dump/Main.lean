@@ -77,6 +77,30 @@ never freed, so a process that loops over files grows by a few GB per file):
       in the vocabulary of the walk (earlier parameters as `param` leaves), its `autoParam` tactic
       (GD.Signatures). Shipped as `data/core.signatures.jsonl` of the crate (`--import Lean,Lake`).
 
+  grammardump cmdkinds --import M1,M2 --out FILE.jsonl [--exclude-modules LOWER.modules.txt]
+      every command kind with the macros and elaborators `elabCommand` finds for it (the global
+      entries of `macroAttribute` and `commandElabAttribute`, newest first, with their modules;
+      `GD/CmdKinds.lean`); `--import Lean,Lake` is shipped as `data/core.cmdkinds.jsonl`.
+
+  grammardump doors --import Lean,Lake --seeds doors/doors.seeds.tsv --sites doors/doors.sites.tsv
+                    --regs doors/doors.reg.tsv --out FILE.tsv --report REPORT.tsv
+                    [--reg-search bounded|fixpoint] [--value-edges off|on] [--why C1,C2] [--why-file F]
+      the door table of the user-code rule (`GD/Doors.lean`, the legend; `GD/DoorsCore.lean` and the
+      other `GD/Doors*.lean` modules): toolchain syntax kinds whose elaborator or macro reaches an
+      evaluation primitive on code taken from the command (`kind K C site [condition]`), attributes
+      that evaluate the tagged constant (`attr A R …`, `R undecided`, `R-if-simproc`) or not (`attr A
+      N attrnot:<source>`, only from a hand row), registration fields with their run times (`reg`),
+      and the evaluation sites a declaration form feeds (`site`, times including `parse`). Shipped as
+      `data/doors.tsv` of the crate; `doors/run-doors.sh` runs it. Exit code 4 when a door-like
+      extern, a registry, an evaluation site or an attribute is left unclassified. `--reg-search
+      bounded` (the default) is the registry search of the shipped table (premise REG-BOUND);
+      `fixpoint` is a measurement only (the run-graph fixpoint, not decided) and its table is not
+      the shipped one. The value level (`--value-edges on`) is unfinished and off by default.
+
+  grammardump doorsprobe --import Lean,Lake NAME…
+      an exploration helper of the door rounds (`GD/DoorsProbe.lean`): counts of the IR entries of
+      the imported modules and what it prints for the named declarations; not used by the table.
+
   grammardump summaries --out ROOT --prims primitives.txt
       the summary tables `primitives.tsv`, `opaque.tsv`, `categories.tsv` of the dump root ROOT,
       computed from its records (`core.*`, `mathlib.*`, `local/**`; no environment is imported).
@@ -94,6 +118,9 @@ import GD.Decls
 import GD.PTyped
 import GD.Signatures
 import GD.Imports
+import GD.CmdKinds
+import GD.DoorsProbe
+import GD.Doors
 open Lean GD
 
 structure Args where
@@ -115,6 +142,14 @@ structure Args where
   moduleName : Option Name := none
   allOleans : Bool := false
   files : Array String := #[]
+  seeds : String := ""
+  sites : String := ""
+  regs : String := ""
+  report : String := ""
+  why : Array String := #[]
+  valueEdges : String := "off"
+  -- the shipped table is made with `bounded` (premise REG-BOUND); `fixpoint` is a measurement
+  regSearch : String := "bounded"
 
 def parseDataValue (v : String) : DataValue :=
   if v == "true" then .ofBool true
@@ -132,6 +167,16 @@ partial def parseArgs : List String → Args → IO Args
   | "--exclude-modules" :: v :: r, a => parseArgs r { a with exclMods := some v }
   | "--exclude-defs" :: v :: r, a => parseArgs r { a with exclDefs := some v }
   | "--exclude-records" :: v :: r, a => parseArgs r { a with exclRecords := a.exclRecords.push v }
+  | "--seeds" :: v :: r, a => parseArgs r { a with seeds := v }
+  | "--sites" :: v :: r, a => parseArgs r { a with sites := v }
+  | "--regs" :: v :: r, a => parseArgs r { a with regs := v }
+  | "--why" :: v :: r, a => parseArgs r { a with why := a.why ++ ((v.splitOn ",").filter (· != "")).toArray }
+  | "--why-file" :: f :: r, a => do
+      let ls ← IO.FS.lines f
+      parseArgs r { a with why := a.why ++ (ls.map (fun l => l.trimAscii.toString) |>.filter (fun l => !l.isEmpty && !l.startsWith "#")) }
+  | "--value-edges" :: v :: r, a => parseArgs r { a with valueEdges := v }
+  | "--reg-search" :: v :: r, a => parseArgs r { a with regSearch := v }
+  | "--report" :: v :: r, a => parseArgs r { a with report := v }
   | "--dump" :: v :: r, a => parseArgs r { a with dump := v }
   | "--variant" :: v :: r, a => parseArgs r { a with variant := some v }
   | "--src" :: v :: r, a => parseArgs r { a with src := v }
@@ -174,6 +219,14 @@ def main (argv : List String) : IO UInt32 := do
   | "signatures" => dumpSignatures a.imports a.out a.prims (a.exclMods.map (·))
   | "order" => orderCheck a.imports a.dump a.out (a.variant.getD "reg_index")
   | "stokens" => scopedTokensCheck a.imports a.out
+  | "cmdkinds" =>
+    dumpCmdKinds { imports := a.imports, out := a.out, excludeModules := a.exclMods.map (·),
+                   command := " ".intercalate argv }
+  | "doorsprobe" => doorsProbe a.imports (a.files.map fun f => if f.startsWith "~" then Name.mkSimple f else f.toName)
+  | "doors" =>
+    GD.Doors.run { imports := a.imports, out := a.out, seeds := a.seeds, sites := a.sites,
+                   regs := a.regs, report := a.report, command := " ".intercalate argv,
+                   why := a.why, valueEdges := a.valueEdges, regSearch := a.regSearch }
   | "summaries" => Summaries.writeSummaries a.out a.prims
   | "builtintokens" => dumpBuiltinTokens a.out; return 0
   | "file" =>

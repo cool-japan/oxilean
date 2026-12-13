@@ -1,0 +1,7 @@
+pl_async.lean:11:7: error: elaboration function for `termFooA_` has not been implemented
+  fooA x zz y
+pl_async.lean:12:7: error: elaboration function for `fooP` has not been implemented
+  fooP q
+fun y => y + 1 : Nat → Nat
+2 : Nat
+rc=1

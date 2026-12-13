@@ -1,0 +1,13 @@
+pl_autoimp.lean:5:12: error(lean.unknownIdentifier): Unknown identifier `α`
+
+Note: It is not possible to treat `α` as an implicitly bound variable here because the `autoImplicit` option is set to `false`.
+pl_autoimp.lean:6:4: warning: declaration uses `sorry`
+pl_autoimp.lean:7:0: warning: declaration uses `sorry`
+pl_autoimp.lean:7:0: error: (kernel) invalid reference to undefined universe level parameter 'u_1'
+pl_autoimp.lean:7:0: warning: declaration uses `sorry`
+pl_autoimp.lean:7:0: warning: declaration uses `sorry`
+pl_autoimp.lean:7:0: error: (kernel) invalid reference to undefined universe level parameter 'u_1'
+pl_autoimp.lean:7:0: warning: declaration uses `sorry`
+pl_autoimp.lean:8:7: error: elaboration function for `termFooA_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

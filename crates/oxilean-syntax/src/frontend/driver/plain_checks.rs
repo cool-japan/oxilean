@@ -1,0 +1,389 @@
+//! The consumers of the plain elaboration context ([`crate::frontend::plain`], step S4n) in
+//! the observer [`Effects`]: every decision of the driver that depends on what Lean's
+//! elaboration does consults [`plain_elaboration`] here.
+//!
+//! The consumers (found from the code; each named at its call):
+//! - E1, a declaration whose constants the handler enters or evaluates
+//!   ([`Effects::section_var_doubt`]: its constants are not entered, a registration it makes is
+//!   a gap);
+//! - E2, a command whose handler registers parsers, categories, aliases or constants that a
+//!   toolchain elaborator generates and elaborates (`syntax`, `declare_syntax_cat`, `macro`,
+//!   `notation`, mixfix, `binder_predicate`, `elab`, Batteries' `alias`, …): the gap before
+//!   the effect is applied ([`Effects::generating_not_plain`]);
+//! - E3, a rule the command adds whose right side the port reads (`macro`, `notation`, mixfix,
+//!   `macro_rules`, `@[macro]`): the same, with names (channel N) looked at
+//!   ([`Effects::generating_not_plain`] for the definers, [`Effects::rule_not_plain`] for the
+//!   rules `note_command` adds);
+//! - entry 1, the consumer rule: "unknown parser" about a declared candidate that the constant
+//!   table lacks and that is not certainly no parser ([`Effects::undecided_parser_name`]);
+//! - entry 4, the instances every command makes, recorded after its own decisions
+//!   ([`Effects::note_instances`]) and read by every decision above through
+//!   [`Effects::plain`];
+//! - entry 5 (a), the modifiers and attributes of a declaration whose effect evaluates a parser
+//!   (`what_runs_not_text`, through [`Effects::plain_with`] in `effects.rs`); entry 5 (b), the
+//!   options of the leaf's scope (`Effects::option_off_list`, read by every decision); entry
+//!   5 (c) is decided inside the evaluator (`command::pdef::elab`, `single_candidate`).
+
+use super::effects::Effects;
+use super::*;
+use crate::frontend::plain::{
+    plain_elaboration, ElabDecision, PlainChecks, PlainCondition, PlainContext,
+};
+
+impl Effects<'_> {
+    /// The branches of the predicate the planted faults leave on.
+    fn plain_checks(&self) -> PlainChecks {
+        #[cfg(feature = "instrument-faults")]
+        {
+            PlainChecks {
+                local_instances: self.frontend.fault != Some(FrontendFault::LocalInstancesIgnored),
+                names: true,
+                hidden_uses: true,
+                foreign_rules: self.frontend.fault != Some(FrontendFault::ForeignRulesIgnored),
+                foreign_instances: self.frontend.fault
+                    != Some(FrontendFault::ForeignInstancesIgnored),
+                what_runs: self.frontend.fault != Some(FrontendFault::WhatRunsIgnored),
+                options: self.frontend.fault != Some(FrontendFault::OptionsIgnored),
+            }
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            PlainChecks::default()
+        }
+    }
+
+    /// The predicate for `decision` on `cmd`, with the section variables in scope at the
+    /// innermost command of the top-level one (`variable … in` prefixes included).
+    ///
+    /// Under the opt-in Assumed ([`Frontend::assume_user_code`]) a foreign rule (entry 3) or a
+    /// foreign instance (entry 4) is code from outside the toolchain the caller chose to trust:
+    /// for the decisions E2 to E4, whose undecided outcome is a gap, the cause is passed over
+    /// (`AssumedUserCode::ForeignRule`, `AssumedUserCode::ForeignInstance`) and the decision is
+    /// taken as if no such rule or instance were in force. Not inside the predicate for E1: an
+    /// undecided definition without a registration is no gap but a constant in doubt (not
+    /// entered), in both modes, so the opt-in computes the same state as the plain run (S4j's
+    /// rule; instance 2 of step S4n measured that passing over at E1 made 2,032 rows known
+    /// without the opt-in assumed with it). A definition in doubt that REGISTERS a parser is
+    /// the gap E1 (`effects.rs`): under the opt-in a foreign rule or instance makes that gap an
+    /// assumed row and the registration is applied (instance 3, `pl_inst_attrp`); known rows
+    /// stay the same in both modes. Every other condition is Lean's elaboration the port
+    /// cannot show, never assumed.
+    pub(super) fn plain(
+        &mut self,
+        decision: ElabDecision,
+        cmd: &Syntax,
+    ) -> Result<(), PlainCondition> {
+        self.plain_with(decision, cmd, None)
+    }
+
+    /// [`Effects::plain`] with the modifier or attribute of a definition that is off the
+    /// allow-list of entry 5 (a) ([`crate::frontend::plain::what_runs_not_text`]).
+    pub(super) fn plain_with(
+        &mut self,
+        decision: ElabDecision,
+        cmd: &Syntax,
+        what_runs: Option<String>,
+    ) -> Result<(), PlainCondition> {
+        let mut context = PlainContext {
+            vars: self.state.section_vars.at_innermost(self.top),
+            foreign_rule: self.foreign_rule(decision == ElabDecision::Generated),
+            foreign_instance: self.foreign_instance(),
+            what_runs,
+            option: self.option_off_list.clone(),
+        };
+        let checks = self.plain_checks();
+        let pass_over = self.frontend.assumes_user_code() && decision != ElabDecision::Definition;
+        loop {
+            match plain_elaboration(decision, cmd, &context, checks) {
+                Err(c @ PlainCondition::ForeignRule { .. }) if pass_over => {
+                    self.not_plain_gap(c, "entry 3");
+                    context.foreign_rule = None;
+                }
+                Err(c @ PlainCondition::ForeignInstance { .. }) if pass_over => {
+                    self.not_plain_gap(c, "entry 4");
+                    context.foreign_instance = None;
+                }
+                other => return other,
+            }
+        }
+    }
+
+    /// **Entry 4**: the first instance from outside the toolchain in force whose conclusion is
+    /// not shown harmless ([`crate::frontend::instances`]): the file's own (from its command
+    /// on), else the import closure's
+    /// ([`crate::frontend::cmdkinds::ImportedRules::foreign_instance`]).
+    fn foreign_instance(&self) -> Option<String> {
+        self.state.own_foreign_instance.clone().or_else(|| {
+            self.state
+                .imported_rules
+                .foreign_instance()
+                .map(str::to_owned)
+        })
+    }
+
+    /// **Entry 4 at a command of the file**: records the structures, inductive types and
+    /// classes it declares ([`FrontendState::own_user_types`], exported to importers) and the
+    /// first instance it makes whose conclusion is not shown harmless
+    /// ([`FrontendState::own_foreign_instance`], exported).
+    pub(super) fn note_instances(&mut self, stx: &Syntax, scope: &CommandScope) {
+        let innermost = self.frontend.registry.innermost(stx);
+        let mut types: Vec<Name> = Vec::new();
+        for d in crate::env::context::declared_names(innermost) {
+            if d.structure_like != crate::env::context::StructureLike::No && !d.name.is_anonymous()
+            {
+                types.push(own_decl_name(&scope.curr_namespace, &d.name));
+            }
+        }
+        if !types.is_empty() {
+            let mut set = (*self.state.own_user_types).clone();
+            set.extend(types.iter().cloned());
+            self.state.own_user_types = Arc::new(set);
+            let mut log = (*self.state.exports).clone();
+            log.note_user_types(&types);
+            self.state.exports = Arc::new(log);
+        }
+        let found = {
+            let decls = self.state.scopes.declarations();
+            let own = &self.state.own_user_types;
+            let imported = &self.state.imported_rules;
+            let user_type = |id: &Name| -> bool {
+                let found = crate::env::resolve_global_name(
+                    decls,
+                    &scope.curr_namespace,
+                    &scope.open_decls,
+                    id,
+                );
+                !found.is_empty()
+                    && found.iter().all(|(c, fields)| {
+                        fields.is_empty() && (own.contains(c) || imported.is_user_type(c))
+                    })
+            };
+            let var_names = self.state.section_vars.at_innermost(self.top).names;
+            crate::frontend::instances::instances_not_shown_harmless(
+                stx,
+                &crate::frontend::instances::InstanceScope {
+                    user_type: &user_type,
+                    var_names: &var_names,
+                    #[cfg(feature = "instrument-faults")]
+                    erasures_ignored: self.frontend.fault
+                        == Some(FrontendFault::InstanceErasureIgnored),
+                    #[cfg(feature = "instrument-faults")]
+                    argument_heads: self.frontend.fault
+                        == Some(FrontendFault::ArgumentHeadsHarmless),
+                },
+            )
+        };
+        if found.is_empty() {
+            return;
+        }
+        let described: Vec<String> = found
+            .into_iter()
+            .map(|i| format!("{i} of the file"))
+            .collect();
+        if self.state.own_foreign_instance.is_none() {
+            self.state.own_foreign_instance = described.first().cloned();
+        }
+        let mut log = (*self.state.exports).clone();
+        log.note_foreign_instances(&described);
+        self.state.exports = Arc::new(log);
+    }
+
+    /// **Entry 3**: the first macro or elaborator rule from outside the toolchain that may be
+    /// in force for a toolchain kind (`elabCommand` and the term elaborator expand the macros
+    /// in force on every piece of syntax they elaborate, also on what a toolchain elaborator
+    /// generated, `Lean/Elab/Command.lean` `elabCommand`, `Lean/Elab/Term.lean`
+    /// `elabTermAux`; real Lean on `pl_rule_term`, `pl_rule_decl`, `pl_deriv_cmd`,
+    /// `pl_deriv_clause`): a rule of the file whose kind the file did not register and no
+    /// import outside the toolchain registers (or whose kind the port cannot name), or such a
+    /// rule of an import ([`crate::frontend::cmdkinds::ImportedRules::foreign_rule`]). The
+    /// simplest sound form: in force from the rule's command on, whatever its scope (a local
+    /// rule after its `end` counts too: the wide side). Without `tactics`, a toolchain kind of
+    /// `tactic` or `conv` does not count: the quotations of `Lean/Elab/Syntax.lean`,
+    /// `Notation.lean`, `Macro.lean`, `MacroRules.lean` and `Mixfix.lean` hold no `by`, and the
+    /// port's evaluator refuses a parser body with `by` ("parser term of kind byTactic"), so
+    /// no tactic block occurs in what E1 to E3 elaborate (`pl_rule_tactic`: Lean registers). For
+    /// E4 every category counts: a deriving handler may generate tactic blocks.
+    fn foreign_rule(&self, tactics: bool) -> Option<String> {
+        let imported = &self.state.imported_rules;
+        let own_kinds = &self.state.own_kinds;
+        let own = |k: &Name| own_kinds.contains_key(k);
+        for r in self.state.own_rules.added() {
+            match &r.kind {
+                None => return Some("a rule of the file whose kind is not named".to_owned()),
+                Some(k) => {
+                    if own(k)
+                        || imported.registered_outside_toolchain(k)
+                        || (!tactics && imported.is_toolchain_tactic_kind(k))
+                    {
+                        continue;
+                    }
+                    return Some(format!("a rule of the file on `{k}`"));
+                }
+            }
+        }
+        imported.foreign_rule(tactics).map(str::to_owned)
+    }
+
+    /// **E4 at a command of the file** (step S4n, entry 3; finding C7): a `deriving` command or
+    /// a declaration with a `deriving` clause runs toolchain handlers that elaborate commands
+    /// they generate; with a foreign rule in force (any category) the state after it is
+    /// undecided, whatever the measured kind answer says. Only the conditions that change WHICH
+    /// commands Lean elaborates count here ([`ElabDecision::Generated`], instance 4): the
+    /// toolchain's handlers generate declarations only, so instances, options and section
+    /// variables change what they elaborate to, never the parser state (`pl_deriv_inst`).
+    pub(super) fn generated_not_plain(&mut self, stx: &Syntax) -> Option<PlainCondition> {
+        if !has_deriving(stx) {
+            return None;
+        }
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::E4AllConditions) {
+            return self.plain(ElabDecision::Generating, stx).err();
+        }
+        self.plain(ElabDecision::Generated, stx).err()
+    }
+
+    /// The gap of a decision that is not plain.
+    pub(super) fn not_plain_gap(&mut self, condition: PlainCondition, decision: &'static str) {
+        self.set_gap(StateGapCause::ContextNotPlain {
+            condition,
+            decision,
+        });
+    }
+
+    /// Whether the planted fault `GeneratingUnchecked` is set.
+    fn generating_unchecked(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.frontend.fault == Some(FrontendFault::GeneratingUnchecked)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
+    /// **E2 and E3 at a command the registry handled that is not a declaration**: when its
+    /// effect registers anything or it defines a rule (`macro`, `notation`, mixfix,
+    /// `binder_predicate`, `elab`), the condition that makes it undecided (a rule definer's
+    /// right side is read with names, channel N; every generated definition under local
+    /// instances, channel I). `None`: plain, or nothing to decide.
+    pub(super) fn generating_not_plain(
+        &mut self,
+        innermost: &Syntax,
+        e: &CommandEffect,
+        rule_definer: bool,
+    ) -> Option<(PlainCondition, &'static str)> {
+        if self.generating_unchecked()
+            || innermost.is_of_kind(&Name::dotted("Lean.Parser.Command.declaration"))
+        {
+            return None;
+        }
+        if rule_definer {
+            if let Err(c) = self.plain(ElabDecision::Template, innermost) {
+                return Some((c, "E3"));
+            }
+        }
+        let registers = !e.parsers.is_empty()
+            || !e.categories.is_empty()
+            || !e.aliases.is_empty()
+            || !e.constants.is_empty();
+        if registers || rule_definer {
+            if let Err(c) = self.plain(ElabDecision::Generating, innermost) {
+                return Some((c, "E2"));
+            }
+        }
+        None
+    }
+
+    /// **E3 at a rule `note_command` added** (`macro_rules`, `elab_rules`, `attribute
+    /// [macro k]`, a `@[macro k]` definition): the generated rule function is elaborated with
+    /// the section variables (finding C2: a variable named like `mkIdent` makes Lean's
+    /// `[macro]` attribute fail).
+    ///
+    /// Computed BEFORE the command's rules are noted (`rule_not_plain_before`): a rule is not
+    /// in force for its own elaboration, so the foreign rules counted are the earlier ones.
+    pub(super) fn rule_not_plain_before(&self, stx: &Syntax) -> Option<PlainCondition> {
+        if self.generating_unchecked() {
+            return None;
+        }
+        let context = PlainContext {
+            vars: self.state.section_vars.at_innermost(self.top),
+            foreign_rule: self.foreign_rule(false),
+            foreign_instance: self.foreign_instance(),
+            what_runs: None,
+            option: self.option_off_list.clone(),
+        };
+        plain_elaboration(ElabDecision::Template, stx, &context, self.plain_checks()).err()
+    }
+
+    /// **The consumer rule** (step S4n, entry 1; findings C3, C4): the declared constant that
+    /// the name `id` of Lean's "unknown parser" error resolves to (`resolveGlobalName` in the
+    /// command's scope, over the file's and the imported declarations) when the constant table
+    /// lacks it and it is not certainly no parser: of the file, unless its written type rules
+    /// a parser out (`not_parsers`, step S4l); of a module outside the toolchain, always (the
+    /// declaration set does not hold the type); a name only the toolchain declares is no parser
+    /// (the grammar data lists every parser constant of the toolchain).
+    pub(super) fn undecided_parser_name(&self, id: &Name, scope: &CommandScope) -> Option<Name> {
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::ConsumerRuleIgnored) {
+            return self.section_var_doubt_name(id, scope);
+        }
+        let decls = self.state.scopes.declarations();
+        let toolchain = self.frontend.source.toolchain();
+        let found =
+            crate::env::resolve_global_name(decls, &scope.curr_namespace, &scope.open_decls, id);
+        found.into_iter().find_map(|(c, fields)| {
+            if !fields.is_empty() || self.state.consts.get(&c).is_some() {
+                return None;
+            }
+            let undecided = decls.declaring_modules(&c).iter().any(|m| match m {
+                None => !self.state.not_parsers.contains(&c),
+                Some(m) => toolchain.graph().get(m).is_none(),
+            });
+            undecided.then_some(c)
+        })
+    }
+
+    /// The rule of step S4m alone (the planted fault `ConsumerRuleIgnored`): only a name in
+    /// doubt for its section variables.
+    #[cfg(feature = "instrument-faults")]
+    fn section_var_doubt_name(&self, id: &Name, scope: &CommandScope) -> Option<Name> {
+        let decls = self.state.scopes.declarations();
+        crate::env::resolve_global_name(decls, &scope.curr_namespace, &scope.open_decls, id)
+            .into_iter()
+            .find_map(|(c, f)| {
+                (f.is_empty() && self.state.section_var_doubts.contains(&c)).then_some(c)
+            })
+    }
+}
+
+/// The full name of a declared name as written in the namespace `ns` (`_root_` dropped).
+fn own_decl_name(ns: &Name, written: &Name) -> Name {
+    match written.components().first() {
+        Some(crate::name::NameComponent::Str(s)) if &**s == "_root_" => {
+            let mut out = Name::anonymous();
+            for c in written.components().iter().skip(1) {
+                out = match c {
+                    crate::name::NameComponent::Str(s) => Name::mk_str(&out, s),
+                    crate::name::NameComponent::Num(n) => Name::mk_num(&out, *n),
+                };
+            }
+            out
+        }
+        _ => ns.append(written),
+    }
+}
+
+/// Whether the command is the `deriving instance` command or holds a `deriving` clause (a
+/// `Lean.Parser.Command.derivingClass` node, `optDeriving` of `inductive` and `structure`).
+fn has_deriving(stx: &Syntax) -> bool {
+    let mut stack = vec![stx];
+    while let Some(t) = stack.pop() {
+        let kind = t.get_kind().to_string();
+        if kind == "Lean.Parser.Command.deriving" || kind == "Lean.Parser.Command.derivingClass" {
+            return true;
+        }
+        stack.extend(t.get_args().iter());
+    }
+    false
+}

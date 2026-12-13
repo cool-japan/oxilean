@@ -226,6 +226,7 @@ struct DeclKinds {
     class_abbrev: Name,
     alias: Name,
     alias_lr: Name,
+    initialize: Name,
     named_name: Name,
     syntax_abbrev: Name,
     attr_kind: Name,
@@ -263,6 +264,7 @@ fn decl_kinds() -> &'static DeclKinds {
             class_abbrev: c("classAbbrev"),
             alias: Name::dotted("Batteries.Tactic.Alias.alias"),
             alias_lr: Name::dotted("Batteries.Tactic.Alias.aliasLR"),
+            initialize: c("initialize"),
             named_name: c("namedName"),
             syntax_abbrev: c("syntaxAbbrev"),
             attr_kind: Name::dotted("Lean.Parser.Term.attrKind"),
@@ -431,6 +433,18 @@ pub fn declared_names(stx: &Syntax) -> Vec<DeclaredName> {
     } else if *kind == k.alias {
         // Batteries' `alias` adds its declaration itself (`mkDeclName`, `addDecl`).
         named(decl_id_name(stx.get_arg(2)), StructureLike::No, false)
+    } else if *kind == k.initialize {
+        // `elabInitialize` (`Lean/Elab/Declaration.lean`, lines 360-379): with `id : type ←` it
+        // elaborates `opaque $id : $type` (a named declaration, `expandNamespacedDeclaration`)
+        // under the command's visibility, besides a private `initFn` with the macro scope of
+        // the quotation; without, only that private `initFn`.
+        let named_id = stx
+            .get_arg(2)
+            .get_args()
+            .first()
+            .filter(|id| id.is_ident())
+            .map(|id| id.get_id().clone());
+        named(named_id, StructureLike::No, true)
     } else if *kind == k.alias_lr {
         // `alias ⟨a, b⟩ := c`: the two `binderIdent`s; `_` declares nothing.
         [stx.get_arg(3), stx.get_arg(5)]

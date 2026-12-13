@@ -13,13 +13,13 @@ use super::EntryTier;
 use crate::engine::toolchain::ToolchainApp;
 use crate::name::Name;
 use crate::parser::{
-    AliasEntry, EnvRef, OpenDecl, Parser, ParserCategory, ParserConst, ParserConstError, ParserEnv,
-    ParserFn, ParserResolution,
+    AliasEntry, EnvRef, OpenDecl, Parser, ParserCategory, ParserConst, ParserConstError,
+    ParserConstType, ParserEnv, ParserFn, ParserResolution,
 };
 use crate::syntax::{Preresolved, Syntax};
 use crate::token::TokenTable;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Where the parsers of an environment come from.
 pub trait ParserBuilder: Send + Sync {
@@ -63,6 +63,29 @@ pub struct StateEnv {
     builder: Arc<dyn ParserBuilder>,
     open_in_seq: u32,
     activation_failures: Arc<AtomicU64>,
+    stack_evals: Arc<Mutex<Vec<StackEval>>>,
+}
+
+/// A parser constant `parserOfStackFn` evaluated while a command was parsed
+/// ([`StateEnv::with_stack_evals`]): the constant and the module that declares it (`None`: the
+/// file being parsed).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StackEval {
+    /// The constant.
+    pub decl_name: Name,
+    /// Its module ([`ParserConstInfo::module`](super::ParserConstInfo)); `None` for a
+    /// constant of the file. For a candidate the table does not have (step S4l), the module
+    /// that declares it, or `None` for the file's own (or an environment without declarations).
+    pub module: Option<Name>,
+    /// Whether the constant table has the constant: `true` for the constant `parserOfStackFn`
+    /// evaluates, `false` for a candidate of the resolution whose class the port cannot decide
+    /// (step S4l, [`crate::parser::ParserEnv::note_parser_of_stack_candidates`]).
+    pub known: bool,
+    /// Whether the constant is a `ParserDescr` / `TrailingParserDescr`: its value is one the
+    /// port evaluates from the text (a `syntax` / `notation` description or a written
+    /// description), not compiled code; a value the port cannot evaluate is a gap of the parse
+    /// itself.
+    pub is_descr: bool,
 }
 
 impl std::fmt::Debug for StateEnv {
@@ -97,7 +120,33 @@ impl StateEnv {
             builder,
             open_in_seq: 0,
             activation_failures: Arc::new(AtomicU64::new(0)),
+            stack_evals: Arc::new(Mutex::new(Vec::new())),
         }
+    }
+
+    /// Records every parser constant `parserOfStackFn` evaluates through this environment, or
+    /// one derived from it (`open … in`), into `log` (step S4k: Lean evaluates the constant a
+    /// dynamic quotation names while it parses the command, `Lean/Parser/Extension.lean:794-864`).
+    ///
+    /// ```
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::parser::InputContext;
+    /// use std::sync::atomic::AtomicU64;
+    /// use std::sync::{Arc, Mutex};
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let config = FileConfig::plain("A.lean");
+    /// let input = InputContext::new("def x := 1\n", "A.lean");
+    /// let header = frontend.header(&input, &config);
+    /// let log = Arc::new(Mutex::new(Vec::new()));
+    /// let _env = header
+    ///     .after
+    ///     .env(Arc::new(AtomicU64::new(0)))
+    ///     .with_stack_evals(log.clone());
+    /// assert!(log.lock().expect("log").is_empty());
+    /// ```
+    pub fn with_stack_evals(mut self, log: Arc<Mutex<Vec<StackEval>>>) -> StateEnv {
+        self.stack_evals = log;
+        self
     }
 
     /// Counts the activations of [`ParserEnv::activate_scoped`] that failed because a scoped
@@ -201,6 +250,13 @@ impl ParserEnv for StateEnv {
         self.consts.contains(decl_name)
     }
 
+    fn parser_const_type(&self, decl_name: &Name) -> Option<ParserConstType> {
+        self.consts.get(decl_name).map(|c| ParserConstType {
+            is_descr: c.is_descr,
+            leading: c.leading,
+        })
+    }
+
     fn eval_parser_const(&self, decl_name: &Name) -> Result<ParserConst, ParserConstError> {
         if !self.consts.contains(decl_name) {
             return Err(ParserConstError::Unknown(decl_name.clone()));
@@ -258,6 +314,99 @@ impl ParserEnv for StateEnv {
             return vec![ParserResolution::Alias(erased)];
         }
         Vec::new()
+    }
+
+    /// Records the candidates of the resolution whose class the port cannot decide (step S4l,
+    /// entry 2), as evaluations not in the table (`known: false`) with the declaring module:
+    /// Lean's `resolveParserNameCore` (`Lean/Parser/Extension.lean:794-825`) keeps the
+    /// candidates whose elaborated type is a parser type (`isParser`, lines 803-808), and the
+    /// constant table holds only the constants whose declaration the port read as one. A
+    /// candidate outside the table is certainly not a parser only where the port knows the
+    /// environment completely: a constant of the toolchain (the grammar data list every parser
+    /// constant of the toolchain; the driver skips it by its module). Every other candidate (a
+    /// constant of the file or of a module outside the toolchain, declared with a type the port
+    /// did not read as a parser type, with no written type, by `opaque`, `abbrev`, `instance`,
+    /// a declaration in doubt for its section variables (step S4m), ...) is recorded, and the
+    /// driver makes the command a door. **The limit** (finding F3 of the final check of S4l;
+    /// the open group R3 of the S4d review): candidates come only from the port's declaration
+    /// set (`resolve_global_name` over `env::context::decls::declared_names`, which records the
+    /// written name and the members of structure-like types). Constants Lean generates that
+    /// the set lacks, such as `where` and `let rec` auxiliaries (`f.g` of `def f … where g :
+    /// Parser := ident`, added by `Lean/Elab/MutualDef.lean`), are never candidates: the port
+    /// then answers Lean's "unknown parser" with a known state although Lean evaluates the
+    /// auxiliary there (R3, not repaired here). The candidates are those of each step that may
+    /// decide Lean's answer: the
+    /// pre-resolved declarations (step 1, taken before a category), then, when the name is no
+    /// category, the global resolutions without field part (step 3). Without the declarations
+    /// of the environment (`decls` is `None`) the identifier itself is recorded.
+    fn note_parser_of_stack_candidates(
+        &self,
+        curr_namespace: &Name,
+        open_decls: &[OpenDecl],
+        ident: &Syntax,
+    ) {
+        let Syntax::Ident(id) = ident else {
+            return;
+        };
+        let mut undecided: Vec<(Name, Option<Name>)> = Vec::new();
+        let mut note = |n: &Name| {
+            if self.consts.contains(n) {
+                return;
+            }
+            match &self.decls {
+                Some(d) => {
+                    for m in d.declaring_modules(n) {
+                        undecided.push((n.clone(), m));
+                    }
+                }
+                None => undecided.push((n.clone(), None)),
+            }
+        };
+        for pre in &id.preresolved {
+            if let Preresolved::Decl(n, fields) = pre {
+                if fields.is_empty() {
+                    note(n);
+                }
+            }
+        }
+        let erased = id.val.erase_macro_scopes();
+        if !self.state.categories().contains_key(&erased) {
+            if self.decls.is_none() {
+                note(&id.val);
+            }
+            for (n, fields) in resolve_global_name(self, curr_namespace, open_decls, &id.val) {
+                if fields.is_empty() {
+                    note(&n);
+                }
+            }
+        }
+        if undecided.is_empty() {
+            return;
+        }
+        if let Ok(mut log) = self.stack_evals.lock() {
+            for (decl_name, module) in undecided {
+                log.push(StackEval {
+                    decl_name,
+                    module,
+                    known: false,
+                    is_descr: false,
+                });
+            }
+        }
+    }
+
+    /// Records the constant with its module ([`StateEnv::with_stack_evals`]).
+    fn note_parser_of_stack_eval(&self, decl_name: &Name) {
+        let info = self.consts.get(decl_name);
+        let eval = StackEval {
+            decl_name: decl_name.clone(),
+            module: info.and_then(|i| i.module.clone()),
+            known: info.is_some(),
+            is_descr: info.is_some_and(|i| i.is_descr),
+        };
+        if let Ok(mut log) = self.stack_evals.lock() {
+            log.push(eval);
+        }
     }
 
     fn is_namespace(&self, ns: &Name) -> bool {

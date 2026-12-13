@@ -1,0 +1,3 @@
+r_twice.lean:12:7: error: elaboration function for `Foo.termFooTok` has not been implemented
+  fooTok
+rc=1

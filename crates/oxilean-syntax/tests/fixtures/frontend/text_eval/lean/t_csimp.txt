@@ -1,0 +1,5 @@
+t_csimp.lean:8:17: warning: declaration uses `sorry`
+t_csimp.lean:11:12: error: unexpected identifier; expected 'csB'
+t_csimp.lean:12:7: error: elaboration function for `termCsuse_` has not been implemented
+  csuse csB
+rc=1

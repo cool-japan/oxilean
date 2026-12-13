@@ -1,0 +1,3 @@
+n_midpriv.lean:3:7: error: elaboration function for `termW11tok_` has not been implemented
+  w11tok 1
+rc=1

@@ -1,0 +1,5 @@
+sv_shadow.lean:12:20: error: unknown parser declaration/category/alias `pShadow`
+sv_shadow.lean:14:7: error: elaboration function for `termFooGlobal_` has not been implemented
+  fooGlobal abc
+sv_shadow.lean:15:7: error(lean.unknownIdentifier): Unknown identifier `fooShadow`
+rc=1

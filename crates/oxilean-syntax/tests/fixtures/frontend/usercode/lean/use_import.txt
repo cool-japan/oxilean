@@ -1,0 +1,8 @@
+use_import.lean:4:3: error: unexpected token 'uctkInit'; expected identifier
+use_import.lean:7:6: error: unexpected token 'uctkInit'; expected term
+uctkImp : Nat
+use_import.lean:12:7: error: elaboration function for `termUcs_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+use_import.lean:13:10: error: unexpected token; expected identifier
+tokens: uctkInit true uctkImp false
+rc=1

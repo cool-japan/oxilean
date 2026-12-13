@@ -1,0 +1,4 @@
+at_hijack_ctl.lean:15:0: error: elaboration function for `ucFoo` has not been implemented
+at_hijack_ctl.lean:16:0: error: unexpected identifier; expected command
+1 : Nat
+rc=1

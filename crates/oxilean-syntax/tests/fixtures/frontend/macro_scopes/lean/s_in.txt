@@ -1,0 +1,9 @@
+s_in.lean:17:7: error: elaboration function for `kkb._@.s_in.1931738691._hygCtx._hyg.11` has not been implemented
+  tokb
+s_in.lean:18:7: error: elaboration function for `kkc._@.s_in.1510310166._hygCtx._hyg.9` has not been implemented
+  tokc
+s_in.lean:19:7: error: elaboration function for `Q.kkd._@.s_in.1612207442._hygCtx._hyg.15` has not been implemented
+  tokd
+s_in.lean:20:7: error: elaboration function for `kkf._@.s_in.148073131._hygCtx._hyg.17` has not been implemented
+  tokf
+rc=1

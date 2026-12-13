@@ -1,0 +1,4 @@
+t_import.lean:4:11: error: unexpected identifier; expected 'hB'
+t_import.lean:5:7: error: elaboration function for `termHuse_` has not been implemented
+  huse hB
+rc=1

@@ -1,0 +1,4 @@
+1 : Nat
+t_runners.lean:8:7: error: elaboration function for `termZzz_run` has not been implemented
+  zzz_run
+rc=1

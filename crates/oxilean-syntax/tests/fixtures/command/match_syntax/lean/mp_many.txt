@@ -1,0 +1,33 @@
+mp_many.lean:2:0: error: typeclass instance problem is stuck
+  MonadExcept Lean.Macro.Exception (?m.163 x✝¹ __discr✝² __discr✝¹ __discr✝ x✝)
+
+Note: Lean will not try to resolve this typeclass instance problem because the second type argument to `MonadExcept` contains metavariables. This argument must be fully determined before Lean will try to resolve the typeclass.
+
+Hint: Adding type annotations and supplying implicit arguments to functions can give Lean more information for typeclass resolution. For example, if you have a variable `x` that you intend to be a `Nat`, but Lean reports it as having an unresolved type like `?m`, replacing `x` with `(x : Nat)` can get typeclass resolution un-stuck.
+mp_many.lean:6:0: error: elaboration function for `pf` has not been implemented
+mp_many.lean:7:0: error: elaboration function for `pf` has not been implemented
+mp_many.lean:8:0: error: elaboration function for `pf` has not been implemented
+mp_many.lean:9:0: error: elaboration function for `pf` has not been implemented
+mp_many.lean:12:19: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_many.lean:12:22: warning: Variable name `ys` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ys
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_many.lean:12:27: warning: Variable name `z` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _z
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_many.lean:14:0: error: elaboration function for `pg` has not been implemented
+arm2
+arm1
+arm1
+rc=1

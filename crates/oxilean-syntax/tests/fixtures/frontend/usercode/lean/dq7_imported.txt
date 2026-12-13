@@ -1,0 +1,3 @@
+dq7_imported.lean:4:39: error: (interpreter) unknown declaration 'pImpOpaque'
+1 : Nat
+rc=1

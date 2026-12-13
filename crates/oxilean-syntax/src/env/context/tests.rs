@@ -162,6 +162,21 @@ fn namespace_pushes_one_scope_per_component_and_activates_in_order() {
     assert_eq!(fx.activations.len(), 1);
 }
 
+/// `elabEnd`'s quotation pattern: an optional without the trailing-dot part (a tree only a
+/// macro makes; real Lean: "unexpected syntax", fixture `u_code_ns` of
+/// `tests/frontend_imported_rules_lean.rs`) ends nothing.
+#[test]
+fn end_of_another_shape_is_unexpected_syntax() {
+    let mut t = tracker(&[]);
+    t.elaborate(&namespace("A"));
+    let fx = t.elaborate(&tree("(Lean.Parser.Command.end \"end\" [A])"));
+    assert_eq!(fx.issues, vec![ElabIssue::UnexpectedSyntax]);
+    assert_eq!(t.curr_namespace(), &Name::mk_simple("A"));
+    let fx = t.elaborate(&end(Some("A")));
+    assert!(fx.issues.is_empty());
+    assert!(t.curr_namespace().is_anonymous());
+}
+
 #[test]
 fn failing_ends_pop_nothing() {
     let mut t = tracker(&[]);
@@ -469,6 +484,34 @@ fn scoped_ns_notation3() {
     );
     u.elaborate(&local);
     assert!(!u.is_namespace(&Name::dotted("Topology")));
+}
+
+/// `scoped[NS] attribute [-k] f` and `scoped[NS] attribute [local k] f` match no arm of
+/// Mathlib's `macro_rules` (`Mathlib/Tactic/ScopedNS.lean`, lines 57-59; real Lean on a replica of
+/// the arm, review probe `p5_scopedns_attr_arm`: "elaboration function … has not been
+/// implemented"): nothing happens, not even the weak namespace (step S4f, finding B5).
+#[test]
+fn scoped_ns_attribute_without_an_arm_does_nothing() {
+    for element in [
+        "(Lean.Parser.Command.eraseAttr \"-\" simp)",
+        "(Lean.Parser.Term.attrInstance (Lean.Parser.Term.attrKind [(Lean.Parser.Term.local \"local\")]) (Lean.Parser.Attr.simple simp []))",
+    ] {
+        let mut t = tracker(&[]);
+        let stx = tree(&format!(
+            "(Mathlib.Tactic.scopedNS [] [] \"scoped\" \"[\" Topology \"]\" (Lean.Parser.Command.attribute \"attribute\" \"[\" [{element}] \"]\" [foo]))"
+        ));
+        let fx = t.elaborate(&stx);
+        assert!(!t.is_namespace(&Name::dotted("Topology")), "{element}");
+        assert!(fx.issues.contains(&ElabIssue::UnsupportedScopedNs), "{element}");
+    }
+    // The arm's own shape applies.
+    let mut t = tracker(&[]);
+    let stx = tree(
+        "(Mathlib.Tactic.scopedNS [] [] \"scoped\" \"[\" Topology \"]\" (Lean.Parser.Command.attribute \"attribute\" \"[\" [(Lean.Parser.Term.attrInstance (Lean.Parser.Term.attrKind []) (Lean.Parser.Attr.simple simp []))] \"]\" [foo]))",
+    );
+    let fx = t.elaborate(&stx);
+    assert!(t.is_namespace(&Name::dotted("Topology")));
+    assert!(!fx.issues.contains(&ElabIssue::UnsupportedScopedNs));
 }
 
 /// Real Lean (`tests/fixtures/with_weak_namespace_choice.lean`, W9 instrument 2, K2): the
@@ -896,7 +939,7 @@ fn module_file_declarations_are_private_by_default() {
     t.elaborate(&with_vis("(Lean.Parser.Command.private \"private\")", "d"));
     t.elaborate(&namespace("N"));
     t.elaborate(&def("e"));
-    t.elaborate(&tree("(Lean.Parser.Command.end \"end\" [N])"));
+    t.elaborate(&tree("(Lean.Parser.Command.end \"end\" [N []])"));
     t.elaborate(&end);
     t.elaborate(&def("f"));
     let d = t.declarations();

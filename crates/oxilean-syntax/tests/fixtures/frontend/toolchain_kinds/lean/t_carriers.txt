@@ -1,0 +1,58 @@
+t_carriers.lean:7:7: error: elaboration function for `termZzz_guard` has not been implemented
+  zzz_guard
+time: 1ms
+t_carriers.lean:11:7: error: elaboration function for `termZzz_time` has not been implemented
+  zzz_time
+t_carriers.lean:15:7: error: elaboration function for `termZzz_exp` has not been implemented
+  zzz_exp
+• [Command] @ ⟨18, 0⟩-⟨18, 24⟩ @ _private.Lean.Elab.Syntax.0.Lean.Elab.Command.elabSyntaxAux
+  • [Term] Parser.Category.term : Parser.Category @ ⟨18, 20⟩-⟨18, 24⟩
+  • [MacroExpansion]
+    syntax "zzz_info" : term
+    ===>
+    @[term_parser 1000]
+    public meta def termZzz_info : Lean.ParserDescr✝ :=
+      ParserDescr.node✝ `termZzz_info 1024 (ParserDescr.symbol✝ "zzz_info")
+    • [Command] @ ⟨18, 0⟩†-⟨18, 24⟩† @ Lean.Elab.Command.elabDeclaration
+      • [Term] ParserDescr : Type @ ⟨18, 0⟩†-⟨18, 24⟩† @ Lean.Elab.Term.elabIdent
+        • [Completion-Id] Lean.ParserDescr✝ : some Sort.{?_uniq.32} @ ⟨18, 0⟩†-⟨18, 24⟩†
+        • [Term] ParserDescr : Type @ ⟨18, 0⟩†-⟨18, 24⟩†
+      • [CustomInfo(Lean.Elab.Term.DeclValueInfo)]
+      • [CustomInfo(Lean.Elab.Term.BodyInfo)]
+        • [Term] ParserDescr.node `termZzz_info 1024
+            (ParserDescr.symbol "zzz_info") : ParserDescr @ ⟨18, 0⟩†-⟨18, 24⟩† @ Lean.Elab.Term.elabApp
+          • [Completion-Id] ParserDescr.node✝ : some Lean.ParserDescr @ ⟨18, 0⟩†-⟨18, 24⟩†
+          • [Term] ParserDescr.node : SyntaxNodeKind → Nat → ParserDescr → ParserDescr @ ⟨18, 0⟩†-⟨18, 24⟩†
+          • [Term] `termZzz_info : Name @ ⟨1, 0⟩†-⟨1, 0⟩† @ Lean.Elab.Term.elabQuotedName
+          • [Term] 1024 : Nat @ ⟨1, 0⟩†-⟨1, 0⟩† @ Lean.Elab.Term.elabNumLit
+          • [Term] ParserDescr.symbol "zzz_info" : ParserDescr @ ⟨18, 7⟩†-⟨18, 17⟩† @ Lean.Elab.Term.elabApp
+            • [Completion-Id] ParserDescr.symbol✝ : some Lean.ParserDescr @ ⟨18, 7⟩†-⟨18, 17⟩†
+            • [Term] ParserDescr.symbol : String → ParserDescr @ ⟨18, 7⟩†-⟨18, 17⟩†
+            • [Term] "zzz_info" : String @ ⟨1, 0⟩†-⟨1, 0⟩† @ Lean.Elab.Term.elabStrLit
+      • [Command] @ ⟨18, 0⟩†-⟨18, 24⟩† @ _private.Lean.Parser.Extension.0.Lean.Parser.initFn._@.Lean.Parser.Extension.3431364690._hygCtx._hyg.2
+        • [Command] @ ⟨18, 0⟩†-⟨18, 6⟩† @ _private.Lean.Parser.Extension.0.Lean.Parser.initFn._@.Lean.Parser.Extension.3431364690._hygCtx._hyg.2
+      • [Term] termZzz_info (isBinder := true) : ParserDescr @ ⟨18, 0⟩†!-⟨18, 6⟩†!
+      • [Term] termZzz_info (isBinder := true) : ParserDescr @ ⟨18, 0⟩†-⟨18, 24⟩†
+t_carriers.lean:20:7: error: elaboration function for `termZzz_info` has not been implemented
+  zzz_info
+t_carriers.lean:29:7: error: elaboration function for `Foo.termZzz_scoped` has not been implemented
+  zzz_scoped
+time: 0ms
+t_carriers.lean:35:7: error: elaboration function for `Foo.termZzz_scoped` has not been implemented
+  zzz_scoped
+t_carriers.lean:43:7: error: elaboration function for `termZzz_open_guard` has not been implemented
+  zzz_open_guard
+t_carriers.lean:50:7: error: elaboration function for `hygKind._@.t_carriers.3995548903._hygCtx._hyg.3` has not been implemented
+  zzz_hyg
+time: 2ms
+t_carriers.lean:58:7: error: overloaded, errors 
+  elaboration function for `hygKind._@.t_carriers.3995548904._hygCtx._hyg.3` has not been implemented
+    zzz_hyg
+  
+  elaboration function for `hygKind._@.t_carriers.3108550810._hygCtx._hyg.4` has not been implemented
+    zzz_hyg
+  
+  elaboration function for `hygKind._@.t_carriers.3995548903._hygCtx._hyg.3` has not been implemented
+    zzz_hyg
+t_carriers.lean:63:7: error(lean.unknownIdentifier): Unknown identifier `zzz_scoped`
+rc=1

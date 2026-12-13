@@ -1,0 +1,8 @@
+1 : Nat
+s_nested.lean:17:7: error: elaboration function for `N.kka._@.s_nested.3832711698._hygCtx._hyg.5` has not been implemented
+  toka
+s_nested.lean:18:7: error: elaboration function for `kk3._@.s_nested.557345111._hygCtx._hyg.7` has not been implemented
+  tok3
+s_nested.lean:19:7: error: elaboration function for `kke._@.s_nested.4223093826._hygCtx._hyg.3` has not been implemented
+  toke
+rc=1

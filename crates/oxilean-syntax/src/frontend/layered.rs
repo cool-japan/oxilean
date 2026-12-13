@@ -67,6 +67,7 @@
 //! assert!(term.kinds.iter().any(|k| *k == kind));
 //! ```
 
+use super::alias::SummaryAliasEntry;
 use super::summary::{ModuleSummary, SummaryScope};
 use super::toolchain::{CategoryEntry, ModuleData, Toolchain};
 use super::FrontendError;
@@ -105,6 +106,26 @@ pub trait ModuleSource: Send + Sync {
     fn decls(&self) -> Result<Arc<ModuleDecls>, FrontendError>;
     /// The parsers of every registration the source has, compiled once each.
     fn parsers(&self) -> &Arc<CoreParsers>;
+    /// The parser aliases the summaries of the source register (their initializers'), in the
+    /// order of the summaries; the toolchain's builtin aliases are not among them. Which are in
+    /// force in a file: [`super::alias::AliasesInForce`].
+    fn summary_aliases(&self) -> &[SummaryAliasEntry] {
+        &[]
+    }
+    /// The `meta` mark of a parser-typed constant a summary declares (`isMarkedMeta`), with the
+    /// module that declares it: `Some((module, None))` when the summary does not say.
+    fn summary_const_mark(&self, name: &Name) -> Option<(&Name, Option<bool>)> {
+        let _ = name;
+        None
+    }
+    /// Whether `module` defines a parser-typed constant or registers a (category, declaration)
+    /// that another summary of the source defines too ([`Duplicates`]): such summaries cannot
+    /// be in one Lean environment, and a file that loads one of them may read the other's
+    /// definition.
+    fn defines_duplicate(&self, module: &Name) -> bool {
+        let _ = module;
+        false
+    }
 }
 
 impl ModuleData {
@@ -170,6 +191,8 @@ pub struct Duplicates {
     pub parser_keys: Vec<(Name, Name)>,
     /// Definitions (`def` records) of the same constant in more than one summary.
     pub defs: Vec<Name>,
+    /// Parser aliases registered by more than one summary.
+    pub aliases: Vec<Name>,
 }
 
 /// **Summaries over the toolchain** (see the [module documentation](self)).
@@ -183,6 +206,9 @@ pub struct Layered {
     decls: OnceLock<Result<Arc<ModuleDecls>, FrontendError>>,
     parsers: Arc<CoreParsers>,
     duplicates: Duplicates,
+    aliases: Vec<SummaryAliasEntry>,
+    marks: HashMap<Name, (Name, Option<bool>)>,
+    duplicate_modules: HashSet<Name>,
 }
 
 impl std::fmt::Debug for Layered {
@@ -245,9 +271,10 @@ impl Layered {
             roots.insert(module.get_root());
             namespaces.add(module, s.namespaces.iter().cloned());
         }
-        let duplicates = Duplicates {
+        let mut duplicates = Duplicates {
             parser_keys: layer.duplicate_keys().to_vec(),
             defs: layer.duplicate_defs().to_vec(),
+            aliases: Vec::new(),
         };
         let mut grammar = Grammar::new();
         for l in toolchain.grammar().layers() {
@@ -255,6 +282,45 @@ impl Layered {
         }
         grammar.push(layer);
         let parsers = Arc::new(CoreParsers::new(Arc::new(grammar)));
+        let mut aliases = Vec::new();
+        let mut alias_names: HashSet<Name> = HashSet::new();
+        let mut marks = HashMap::new();
+        for module in &order {
+            let Some(s) = by_module.get(module) else {
+                continue;
+            };
+            for a in &s.aliases {
+                if !alias_names.insert(a.record.alias.clone())
+                    && !duplicates.aliases.contains(&a.record.alias)
+                {
+                    duplicates.aliases.push(a.record.alias.clone());
+                }
+                aliases.push(SummaryAliasEntry::new(
+                    module.clone(),
+                    a.meta_initializer,
+                    a.record.clone(),
+                    &parsers,
+                ));
+            }
+            for c in &s.consts {
+                marks
+                    .entry(c.name.clone())
+                    .or_insert_with(|| (module.clone(), c.meta));
+            }
+        }
+        let dup_defs: HashSet<&Name> = duplicates.defs.iter().collect();
+        let dup_keys: HashSet<(&Name, &Name)> =
+            duplicates.parser_keys.iter().map(|(c, d)| (c, d)).collect();
+        let duplicate_modules: HashSet<Name> = by_module
+            .values()
+            .filter(|s| {
+                s.defs.iter().any(|d| dup_defs.contains(&d.name))
+                    || s.parsers
+                        .iter()
+                        .any(|p| dup_keys.contains(&(&p.cat, &p.decl)))
+            })
+            .map(|s| s.module.clone())
+            .collect();
         Ok(Layered {
             toolchain,
             summaries: by_module,
@@ -265,6 +331,9 @@ impl Layered {
             decls: OnceLock::new(),
             parsers,
             duplicates,
+            aliases,
+            marks,
+            duplicate_modules,
         })
     }
 
@@ -367,5 +436,17 @@ impl ModuleSource for Layered {
 
     fn parsers(&self) -> &Arc<CoreParsers> {
         &self.parsers
+    }
+
+    fn summary_aliases(&self) -> &[SummaryAliasEntry] {
+        &self.aliases
+    }
+
+    fn summary_const_mark(&self, name: &Name) -> Option<(&Name, Option<bool>)> {
+        self.marks.get(name).map(|(m, mark)| (m, *mark))
+    }
+
+    fn defines_duplicate(&self, module: &Name) -> bool {
+        self.duplicate_modules.contains(module)
     }
 }

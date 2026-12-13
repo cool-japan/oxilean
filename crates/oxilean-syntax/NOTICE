@@ -10,7 +10,19 @@ released under the Apache License, Version 2.0:
   * The algorithms of the modules under `src/` are ports to Rust of Lean 4's
     parser engine and of the data types it works on (`Lean.Name`, `Lean.Syntax`,
     `Lean.SourceInfo`, `Lean.FileMap`, `Lean.Data.Trie`, `Lean.Parser.*`,
-    `Lean.ScopedEnvExtension`). The rustdoc of each ported item names the Lean
+    `Lean.ScopedEnvExtension`), and of the parts of Lean 4's command elaboration
+    that decide the parser state (`Lean.Elab.Command`: `elabCommand`,
+    `elabCommandTopLevel`, `withInitQuotContext`, `expandMacroImpl?`; the command
+    elaborators of `Lean.Elab.BuiltinCommand`, `Lean.Elab.Syntax`,
+    `Lean.Elab.Notation`, `Lean.Elab.Macro`, `Lean.Elab.MacroRules`,
+    `Lean.Elab.ElabRules`, `Lean.Elab.Declaration`, `Lean.Elab.GuardMsgs`,
+    `Lean.Elab.Time`, `Lean.Elab.InfoTrees`; `Lean.KeyedDeclsAttribute`;
+    `Lean.Hygiene`) in `src/env`, `src/command` and `src/frontend`; the table of
+    `src/frontend/decisions.rs` cites the Lean source of every toolchain command
+    kind it decides on; `src/frontend/toolchain_macros.rs` ports the toolchain
+    macro `register_option` and `declWithDeprecation` (`Lean/Data/Options.lean`)
+    and the elaborator `register_linter_set` (`Lean/Linter/Sets.lean`), their
+    quotations copied from those files. The rustdoc of each ported item names the Lean
     definition it follows. Pinned version: Lean v4.37.0-rc1.
 
   * A few functions port parsers and command elaborators of Mathlib 4
@@ -26,8 +38,14 @@ released under the Apache License, Version 2.0:
     identifiers (`Mathlib/Tactic/CrossRefAttribute.lean`) and sub-/superscript
     parsers (`Mathlib/Util/Superscript.lean`) in `src/grammar/natives.rs` and
     `src/canon`, and ProofWidgets' JSX text parser (`ProofWidgets/Data/Html/Jsx.lean`,
-    `jsxText`) in `src/grammar/natives.rs` and `src/native`. The rustdoc of each
-    names the definition it follows.
+    `jsxText`) in `src/grammar/natives.rs` and `src/native`; further the elaborator of
+    Mathlib's `notation3` (`Mathlib/Util/Notation3.lean`) in `src/command/notation3.rs`,
+    `name_poly_vars` and `name_power_vars` (`Mathlib/Tactic/Ring/NamePolyVars.lean`,
+    `Mathlib/Tactic/Ring/NamePowerVars.lean`) in `src/command/name_vars.rs`,
+    `unsuppress_compilation … in` (`Mathlib/Tactic/SuppressCompilation.lean`) in
+    `src/command/wrap.rs`, `with_weak_namespace` (`Mathlib/Util/WithWeakNamespace.lean`)
+    in `src/env/context`, and `mkMapping` (`Mathlib/Util/Superscript.lean`) in
+    `src/native/script`. The rustdoc of each names the definition it follows.
 
   * The grammar data read by this crate (the files of the grammar dump, format
     described in the rustdoc of `oxilean_syntax::grammar`) is extracted from the
@@ -37,12 +55,33 @@ released under the Apache License, Version 2.0:
     The data shipped in `data/` (and compiled into the library) is the toolchain
     part only; no Mathlib-derived data is shipped.
 
+  * `data/doors.tsv` is computed from the compiled IR of the Lean 4 toolchain
+    v4.37.0-rc1 (Lean, Lake; Apache License, Version 2.0) by `tools/lean-grammar-dump`
+    (`GD/Doors.lean` and the other `GD/Doors*.lean` modules), with hand-written
+    classifications that cite Lean's source lines. The tool's list of store-only externs
+    cites the Lean 4 sources `Init/System/ST.lean` (lines 190-199), `Init/Prelude.lean`
+    (line 3494) and `Init/Data/Array/Basic.lean` (lines 192, 249).
+
   * The files under `tests/fixtures/` whose names end in `.out` are output of
     the real Lean 4 binary for the `.lean` inputs stored next to them. Under
     `tests/fixtures/study/`, `messages.jsonl`, `gold.jsonl`, `grammar.jsonl` and
     `sets/` are output of the real Lean 4 binary (and of Lean programs run by it)
     for the `.lean` inputs stored there, and `probes.jsonl` is derived from them;
     the inputs are written for this project and import only the Lean toolchain.
+
+  * Copies of Batteries and Mathlib 4 sources and data used as test fixtures
+    (Apache License, Version 2.0, their copyright headers kept in each file):
+      - `tests/fixtures/frontend/batteries_alias/src/Batteries/Tactic/Alias.lean` and
+        `tests/fixtures/frontend/batteries_alias/src/Batteries/CodeAction/Deprecated.lean`:
+        verbatim copies of Batteries' files at the commit Mathlib a855d08be9 pins;
+      - `tests/fixtures/frontend/script/src/Mathlib/Util/Superscript.lean`: a MODIFIED copy of
+        Mathlib 4's `Mathlib/Util/Superscript.lean` at commit a855d08be9 (its import
+        `public import Mathlib.Init` replaced by `public import Lean`; the file marks the
+        changed line and carries a notice at its end);
+      - `tests/fixtures/frontend/script/dump-mappings.jsonl`: two records of the grammar dump
+        of Mathlib 4 (the character mappings of `Mathlib/Util/Superscript.lean`);
+      - the `gold*/` and `lean/` files next to these inputs are output of the real Lean 4
+        binary (and of `goldparse`, a Lean program run by it) for them.
 
 A copy of the Apache License, Version 2.0 is available at
 http://www.apache.org/licenses/LICENSE-2.0

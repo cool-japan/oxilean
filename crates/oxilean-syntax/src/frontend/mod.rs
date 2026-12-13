@@ -74,36 +74,98 @@
 //! * Equal to real Lean on 10 fixtures written for the step (`tests/frontend_files_lean.rs`): 10
 //!   headers and 157 commands, 153 of them in a known state, all identical, and 4 carried.
 //!
+//! # Implemented (step S4)
+//!
+//! * [`export`]: [`summary::ModuleSummary::of_run`], a module's summary from the driver's run
+//!   over its own file (global and scoped entries, never local ones; parser-typed constants
+//!   with their `meta` mark; aliases with whether their `initialize` is `meta`; namespaces,
+//!   declarations, `export` aliases; `Partial` at the first command not known).
+//! * [`alias`]: the initializer rule of `runInitAttrForMod` for parser aliases of summaries;
+//!   two initializers that both run and register one name fail the import as in Lean. The
+//!   driver refuses a summary constant that is not marked `meta` from a module imported for
+//!   run time, and stops after a header whose imports failed (Lean processes no command then).
+//! * Equal to real Lean on 26 importers of 11 declaring modules (`tests/frontend_alias_lean.rs`:
+//!   header failure, every tree, the rule messages).
+//!
+//! # Implemented (step S4b)
+//!
+//! * A summary made from source lists the constants a command declares (private ones
+//!   included), so a generated kind name skips the names of the imports as `mkUnusedBaseName`
+//!   does (`Lean/Elab/Util.lean:197-241`; `tests/frontend_unused_name_lean.rs`, 17 importers).
+//! * Character mapping definitions of a file (`mkMapping` of two string literals) are
+//!   evaluated and recorded in the summary (`tests/frontend_mapping_lean.rs`).
+//! * A file whose import closure holds a `Partial` summary gets the named gap
+//!   [`StateGapCause::ImportedSummaryPartial`] (the nearest such module, with its root cause).
+//! * Command macros whose antiquotations are Lean terms of a closed set (pattern variables,
+//!   `x.getId`, literals, `++`, `mkIdent`, `quote`, application, `$`, `<|`, parentheses) are
+//!   expanded, their identifiers resolved in the scope of the `macro` command as Lean elaborates
+//!   the `macro_rules` there (an identifier the port cannot resolve: syntax without rule and
+//!   Lean's message, which is Lean's answer only when the constant does not exist; the port's
+//!   set of declarations lacks generated ones, finding B1 of the S4b review); the
+//!   hygienic names are Lean's (`withInitQuotContext`: the context
+//!   `<module>.<hash of the command text>._hygCtx`; the scope numbers counted as Lean's
+//!   `nextMacroScope` advances, nested and under `… in` too, step S4d; module `hygiene`);
+//!   `initialize x : T ← …` declares `x` (`tests/frontend_macro_terms_lean.rs`, 13 files).
+//! * Elaborator attributes written inside a syntax quotation are data, not rules of the
+//!   command; a measured list of command kinds without parser effect
+//!   ([`Frontend::with_measured_no_effect`], corpus-side data) keeps the state known after a
+//!   command the file elaborates with its own `elab`.
+//! * Batteries' `alias name := target` of a `ParserDescr` / `TrailingParserDescr` constant
+//!   declares a description constant of the same type referring to the target, in the file and
+//!   in its summary ([`crate::command::pdef::decl_alias`];
+//!   `tests/frontend_batteries_alias_lean.rs`).
+//! * Imported parser registrations and constants whose compilation reaches an alias that
+//!   differs in the file are compiled with the file's alias table, and fail at their use with
+//!   Lean's "failed to load parser …" when it lacks the alias (`mkLazyImportedParser`,
+//!   `Lean/Parser/Extension.lean:370-397`; module `imported`;
+//!   `tests/frontend_alias_table_lean.rs`).
+//!
 //! # Not here
 //!
 //! The complete list is in `README.md` ("Not done"). Not done: the `meta` check of parser
-//! constants imported from modules outside the toolchain (the toolchain's is [`meta_marks`],
-//! the file's own declarations' the driver's; fixtures `s2b_m05` to `s2b_m08`, gate G-MSG);
-//! command macros whose right-hand side is Lean code, `notation` / mixfix commands of the
+//! constants read from summaries that do not carry the mark (made from the grammar dump; the
+//! toolchain's is [`meta_marks`], summaries made from source carry it);
+//! command macros whose right-hand side is Lean code or whose antiquotations are terms outside
+//! the closed set, `notation` / mixfix commands of the
 //! command category, `elab` / `elab_rules` / `macro_rules` of the file (named gaps),
-//! module summaries for modules outside the toolchain (S3, S4), the language server's import
-//! level `server` (`Elab.inServer`, which only the initializer rule of aliases reads), and the
+//! the namespace export rule of summaries (S5), the language server's import level `server`
+//! (only the option `Elab.inServer`, which the initializer rule of aliases reads, is), and the
 //! data of the 37 toolchain modules outside `import Lean, Lake` (their edges are shipped; their
 //! parsers, constants, namespaces and declarations are not: such a module loads no data, and the
 //! driver marks the file's state as not known).
 
+pub mod alias;
 pub mod cache;
+mod cmdkinds;
+mod decisions;
 pub mod decls;
 pub mod driver;
+pub mod export;
 mod exporting;
 pub mod header;
+mod hygiene;
+mod imported;
 pub mod imports;
+pub mod initializers;
+pub(crate) mod instances;
 pub mod layered;
 pub mod meta_marks;
+pub mod plain;
+mod ported;
 mod rules;
 pub mod state;
 pub mod summary;
+mod text_eval;
 pub mod toolchain;
+mod toolchain_macros;
+mod usercode;
 
 #[cfg(feature = "instrument-faults")]
 pub use driver::FrontendFault;
 pub use driver::{CommandStep, FileOutput, Frontend, HeaderStep};
-pub use state::{FileConfig, FrontendState, StateGap, StateGapCause};
+pub use state::{
+    AssumedUserCode, CommandStatus, FileConfig, FrontendState, StateGap, StateGapCause,
+};
 
 use std::fmt;
 

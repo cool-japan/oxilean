@@ -1,0 +1,7 @@
+v_verso.lean:19:10: error: unexpected identifier; expected numeral
+v_verso.lean:34:7: error: elaboration function for `termPv1_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+v_verso.lean:37:0: error: Can't add Verso-format module docs because there is already Markdown-format content present.
+v_verso.lean:44:7: error: elaboration function for `termPv2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

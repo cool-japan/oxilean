@@ -1,0 +1,3 @@
+e_outside.lean:4:7: error: elaboration function for `baz_x` has not been implemented
+  w11o
+rc=1

@@ -1,0 +1,476 @@
+# Call sites of the door primitives (seeds), by root (see GD/Doors.lean `rootOf`), classified:
+#   R  evaluates a constant that a registration recorded (an initializer, an extension entry, an autoParam's syntax constant)
+#   RA as R, and the constant is the one an attribute tags: the attribute's application, erasure or import (or a
+#      later request) evaluates the tagged declaration. Only RA sites make `attr` rows.
+#   C  evaluates code built from the command
+# Data-fed R sites (round six, part two): `feed <root> <feeders> <source file:lines> <reason>` for an R site whose evaluated
+# constant is looked up, by a key taken from data, in a table that only the listed feeders write (`attr:<a>` = an
+# attribute with an R row, `reg:<F>` = a registration function with a reg row; `|`-separated). An attribute that only
+# REACHES such a site is not made R by it (the site is left out of the attribute's unbounded reach); the attributes this
+# frees are listed in the report (ATTR-FREED-BY-FEED, with site and feeders) and written `attr <A> N data-fed:<site>`
+# unless an attrnot row decides them. The run fails on a feed row naming a non-R site (FEED-SITE-NOT-R), an `attr:` feeder
+# without an R row or a `reg:` feeder without a reg row (FEED-NOT-R). No row is keyed on the reaching attribute's name.
+#   T  a transparent wrapper: it evaluates what its caller names; its callers are classified instead
+#   P  runs outside the elaboration of a file: native code the run's options load (premise P0), `lean --run`, a compiled program
+# Rows: site <root> <class> <source file:line (src/lean/)> <note>
+site	Lean.Environment.evalConst	T	Lean/Environment.lean:2995	wrapper: evaluates the constant its caller names
+site	Lean.Environment.evalConstCheck	T	Lean/Environment.lean:3005	wrapper: evaluates the constant its caller names
+site	Lean.CodeAction.mkCommandCodeAction	RA	Lean/Server/CodeActions/Attr.lean:67	evaluates a constant tagged @[command_code_action] (server request time)
+site	Lean.CodeAction.mkHoleCodeAction	RA	Lean/Server/CodeActions/Attr.lean:32	evaluates a constant tagged @[hole_code_action] (server request time)
+site	_private.Lean.Server.CodeActions.Attr.0.Lean.CodeAction.mkCommandCodeAction	RA	?.lean:?	as Lean.CodeAction.mkCommandCodeAction
+site	_private.Lean.Server.CodeActions.Attr.0.Lean.CodeAction.mkHoleCodeAction	RA	?.lean:?	as Lean.CodeAction.mkHoleCodeAction
+site	Lean.Server.handleCodeAction	RA	Lean/Server/CodeActions/Basic.lean:117	evaluates constants of the code_action_provider extension (server request time)
+site	Lean.Elab.Command.elabEvalCoreUnsafe	C	Lean/Elab/BuiltinEvalCommand.lean:179	#eval / #print-like evaluation of the command's term (evalConst of the aux _eval declaration)
+site	Lean.Meta.nativeEqTrue	C	Lean/Meta/Native.lean:30	native_decide / decide +native / bv_decide: compiles the goal's Decidable instance and evaluates it
+site	Lean.Elab.Tactic.VCGen.getFrameProcFromDeclImpl	RA	Lean/Elab/Tactic/VCGen/FrameProcAttr.lean:22	evaluates a constant tagged by the frame-proc attribute
+site	Lean.KeyedDeclsAttribute.init	RA	Lean/KeyedDeclsAttribute.lean:117	add of every keyed attribute (term_elab, macro, tactic, command_elab, delab, ...) evaluates the tagged constant (KeyedDeclsAttribute.lean:118-129, 160-171)
+site	Lean.LibrarySuggestions.getSelectorImpl	RA	Lean/LibrarySuggestions/Basic.lean:501	evaluates the constant registered by @[library_suggestions]
+site	Lean.Meta.Simp.getSimprocFromDeclImpl	RA	Lean/Meta/Tactic/Simp/Simproc.lean:123	evaluates a constant tagged @[simproc]/@[sevalproc]
+site	Lean.Meta.Tactic.Cbv.getCbvSimprocFromDeclImpl	RA	Lean/Meta/Tactic/Cbv/CbvSimproc.lean:155	evaluates a constant tagged by the cbv simproc attribute
+site	Lean.Linter.mkIgnoreFnImpl	RA	Lean/Linter/UnusedVariables.lean:135	evaluates a constant tagged @[unused_variables_ignore_fn]
+site	Lean.Linter.MissingDocs.mkHandlerUnsafe	RA	Lean/Linter/MissingDocs.lean:36	evaluates a constant tagged @[missing_docs_handler]
+site	Lean.ParserCompiler.CombinatorAttribute.runDeclFor	RA	Lean/ParserCompiler/Attribute.lean:51	evaluates a constant tagged by a combinator attribute (combinator_formatter/parenthesizer)
+site	Lean.ParserCompiler.registerParserCompiler	RA	Lean/ParserCompiler.lean:150	evaluates the formatter/parenthesizer constants a parser registration generated
+site	Lean.Widget.getWidgets	RA	Lean/Widget/UserWidget.lean:283	evaluates constants of the widget_module / panel widget extensions
+site	_private.Lean.Widget.UserWidget.0.Lean.Widget.evalUserWidgetDefinitionUnsafe	RA	Lean/Widget/UserWidget.lean:244	evaluates a constant tagged @[widget_module]
+site	_private.Lean.Compiler.InitAttr.0.Lean.runInitAttrForMod	R	Lean/Compiler/InitAttr.lean:188	runs [init] declarations of imported modules (import time)
+site	_private.Lean.Compiler.InitAttr.0.Lean.runModInit	R	Lean/Compiler/InitAttr.lean:35	runs a module's native initializer (import time)
+site	_private.Lean.Environment.0.Lean.finalizePersistentExtensions.loop	R	Lean/Environment.lean:2377	runInitAttrs at import (importModules with loadExts)
+site	_private.Lean.Compiler.LCNF.PassManager.0.Lean.Compiler.LCNF.PassInstaller.getPassInstallerUnsafe	RA	Lean/Compiler/LCNF/PassManager.lean:216	evaluates a constant tagged @[cpass]
+site	_private.Lean.Compiler.LCNF.Simp.ConstantFold.0.Lean.Compiler.LCNF.Simp.ConstantFold.getFolderCoreUnsafe	RA	Lean/Compiler/LCNF/Simp/ConstantFold.lean:807	evaluates a constant registered as a constant folder
+site	_private.Lean.DocString.Markdown.0.Lean.Doc.inlineRendererForUnsafe	R	Lean/DocString/Markdown.lean:545	evaluates a constant registered as a markdown renderer [round six: RA->R and a feed row: the evaluated constant is the wrapper a doc_block_md / doc_inline_md registration stored (Elab/DocString.lean:1250,1264,1284) under the type name of a Verso element (Markdown.lean:546-548,556-558), not a constant an attribute reaching the site tags]
+site	_private.Lean.Elab.DeprecatedSyntax.Basic.0.Lean.Elab.evalReplacementUnsafe	RA	Lean/Elab/DeprecatedSyntax/Basic.lean:63	evaluates the replacement constant of a deprecated-syntax registration
+site	_private.Lean.Elab.DocString.0.Lean.Doc.codeSuggestionsUnsafe	RA	Lean/Elab/DocString.lean:1298	evaluates the constants of codeSuggestionExt
+site	_private.Lean.Elab.DocString.Builtin.Postponed.0.Lean.Doc.DeferredCheck.getHandlerUnsafe	RA	Lean/Elab/DocString/Builtin/Postponed.lean:86	evaluates a registered deferred-check handler
+site	_private.Lean.Elab.Tactic.Try.0.Lean.Elab.Tactic.Try.mkTryEvalSuggestStxUnsafe	RA	Lean/Elab/Tactic/Try.lean:1030	evaluates the generators of trySuggestionExtension (@[try_suggestion])
+site	_private.Lean.Server.Rpc.RequestHandling.0.Lean.Server.evalRpcProcedureUnsafe	RA	Lean/Server/Rpc/RequestHandling.lean:29	evaluates a constant tagged @[server_rpc_method] (server request time)
+site	Lean.evalConst	T	Lean/MonadEnv.lean:181	MonadEnv wrapper of Environment.evalConst
+site	Lean.evalConstCheck	T	Lean/MonadEnv.lean:187	MonadEnv wrapper of Environment.evalConstCheck
+site	Lean.Meta.evalExprCore	T	Lean/Meta/Eval.lean:18	declares the expression its caller gives as an aux constant and evaluates it
+site	Lean.Parser.mkParserOfConstantUnsafe	T	Lean/Parser/Extension.lean:268	evaluates the parser constant its caller names
+site	Lean.PrettyPrinter.runForNodeKind	T	Lean/PrettyPrinter/Basic.lean:20	evaluates the ParserDescr constant named by the kind its caller gives
+site	Lean.mkAttributeImplOfConstantUnsafe	T	Lean/Attributes.lean:481	evaluates the AttributeImpl constant its caller names
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.namedParserHasAtomPrefixUnsafe	T	Lean/Elab/DocString/Builtin/Keywords.lean:201	evaluates the parser constant its caller names
+site	_private.Lean.Elab.Util.0.Lean.Elab.evalSyntaxConstantUnsafe	T	Lean/Elab/Util.lean:107	evaluates the Syntax constant its caller names
+site	_private.Lean.PrettyPrinter.Delaborator.Builtins.0.Lean.PrettyPrinter.Delaborator.evalSyntaxConstantUnsafe	T	Lean/PrettyPrinter/Delaborator/Builtins.lean:1544	evaluates the Syntax constant its caller names
+site	Lean.Idbg.idbgCompileAndEval	T	Lean/Idbg.lean:222	compiles and evaluates the expression its caller gives
+site	_private.Lean.Idbg.0.Lean.Idbg.idbgCompileAndEval	T	?.lean:?	as Lean.Idbg.idbgCompileAndEval
+site	Lean.Linter.CodeQuality.getPackageCheck	T	Lean/Linter/CodeQuality/Frontend.lean:47	evaluates the PackageCheck constant its caller names
+site	Lean.Linter.EnvLinter.getEnvLinter	T	Lean/Linter/EnvLinter/Basic.lean:57	evaluates the env linter constant its caller names
+site	Lean.loadDynlib	P	Lean/LoadDynlib.lean:56	loads a shared library given by --load-dynlib / Lake's setup (P0)
+site	Lean.loadPlugin	P	Lean/LoadDynlib.lean:73	loads a plugin given by --plugin / Lake's setup (P0)
+site	_private.Lean.LoadDynlib.0.Lean.loadPlugin	P	?.lean:?	as Lean.loadPlugin
+site	_private.Lean.Shell.0.Lean.shellMain	P	Lean/Shell.lean:458	lean --run (runMain), never in a file's elaboration
+site	Lean.Elab.evalSyntaxConstant	T	Lean/Elab/Util.lean:110	evaluates the Syntax constant its caller names
+site	_private.Lean.PrettyPrinter.Delaborator.Builtins.0.Lean.PrettyPrinter.Delaborator.evalSyntaxConstant	T	Lean/PrettyPrinter/Delaborator/Builtins.lean:1547	evaluates the Syntax constant its caller names
+site	Lean.Meta.evalExpr	T	Lean/Meta/Eval.lean:57	evaluates the expression its caller gives
+site	Lean.Meta.evalExpr'	T	Lean/Meta/Eval.lean:50	evaluates the expression its caller gives
+site	Lean.Parser.mkParserOfConstantAux	T	Lean/Parser/Extension.lean:290	evaluates the parser constant its caller names
+site	Lean.Parser.mkParserOfConstantCore	T	Lean/Parser/Extension.lean:325	evaluates the parser constant its caller names
+site	Lean.mkAttributeImplOfConstant	T	Lean/Attributes.lean:489	evaluates the AttributeImpl constant its caller names
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.namedParserHasAtomPrefix	T	Lean/Elab/DocString/Builtin/Keywords.lean:207	evaluates the parser constant its caller names
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.parserDescrNameHasAtomsUnsafe	T	Lean/Elab/DocString/Builtin/Keywords.lean:284	evaluates the ParserDescr constant its caller names
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.kindHasAtoms	T	Lean/Elab/DocString/Builtin/Keywords.lean:293	evaluates the ParserDescr of the kind its caller names
+site	_private.Lean.Linter.CodeQuality.Frontend.0.Lean.Linter.CodeQuality.getPackageCheck	T	?.lean:?	as Lean.Linter.CodeQuality.getPackageCheck
+site	_private.Lean.Linter.EnvLinter.Basic.0.Lean.Linter.EnvLinter.getEnvLinter	T	?.lean:?	as Lean.Linter.EnvLinter.getEnvLinter
+site	Lean.PrettyPrinter.Formatter.formatterForKindUnsafe	R	Lean/PrettyPrinter/Formatter.lean:258	evaluates the formatter registered for a syntax kind, or the kind's ParserDescr (a parser registration)
+site	Lean.PrettyPrinter.Parenthesizer.parenthesizerForKindUnsafe	R	Lean/PrettyPrinter/Parenthesizer.lean:322	evaluates the parenthesizer registered for a syntax kind, or the kind's ParserDescr (a parser registration)
+site	_private.Lean.Elab.App.0.Lean.Elab.Term.ElabAppArgs.processExplicitArg	R	Lean/Elab/App.lean:762	evaluates the `_auto` tactic-syntax constant of an autoParam that a declaration recorded (toolchain-generated data; the tactic's kinds enter RunAt, D3.2)
+site	_private.Lean.Elab.StructInst.0.Lean.Elab.Term.StructInst.processNoField	R	Lean/Elab/StructInst.lean:1122	evaluates the `_auto` tactic-syntax constant of a structure field's autoParam (as processExplicitArg)
+site	_private.Lean.Elab.Print.0.Lean.Elab.Command.printStructure	R	Lean/Elab/Print.lean:179	evaluates the `_auto` tactic-syntax constant of a field's autoParam to print it
+site	_private.Lean.PrettyPrinter.Delaborator.Builtins.0.Lean.PrettyPrinter.Delaborator.delabForallParamsWithSignature.delabParamsAux	R	Lean/PrettyPrinter/Delaborator/Builtins.lean:1591	evaluates the `_auto` tactic-syntax constant of an autoParam to print it
+site	_private.Lean.Parser.Extension.0.Lean.Parser.compileParserDescrCore.visit	RA	Lean/Parser/Extension.lean:300	evaluates the parser constants a ParserDescr names (a parser registration)
+site	_private.Lean.DocString.Markdown.0.Lean.Doc.blockRendererForUnsafe	R	Lean/DocString/Markdown.lean:555	evaluates a registered markdown block renderer [round six: RA->R and a feed row: the evaluated constant is the wrapper a doc_block_md / doc_inline_md registration stored (Elab/DocString.lean:1250,1264,1284) under the type name of a Verso element (Markdown.lean:546-548,556-558), not a constant an attribute reaching the site tags]
+site	_private.Lean.Elab.DocString.0.Lean.Doc.codeBlockExpandersForUnsafe	RA	Lean/Elab/DocString.lean:1373	evaluates registered doc code-block expanders
+site	_private.Lean.Elab.DocString.0.Lean.Doc.codeBlockSuggestionsUnsafe	RA	Lean/Elab/DocString.lean:1305	evaluates registered doc code-block suggestions
+site	_private.Lean.Elab.DocString.0.Lean.Doc.commandExpandersForUnsafe	RA	Lean/Elab/DocString.lean:1412	evaluates registered doc command expanders
+site	_private.Lean.Elab.DocString.0.Lean.Doc.directiveExpandersForUnsafe	RA	Lean/Elab/DocString.lean:1393	evaluates registered doc directive expanders
+site	_private.Lean.Elab.DocString.0.Lean.Doc.roleExpandersForUnsafe	RA	Lean/Elab/DocString.lean:1349	evaluates registered doc role expanders
+site	_private.Lean.Server.CodeActions.Basic.0.Lean.Server.evalCodeActionProviderUnsafe	RA	Lean/Server/CodeActions/Basic.lean:110	evaluates a constant tagged @[code_action_provider] (server request time)
+site	Lean.Linter.CodeQuality.getPackageChecks	RA	Lean/Linter/CodeQuality/Frontend.lean:76	evaluates the package checks of packageCheckExt (registered)
+site	Lean.Linter.EnvLinter.getEnvLinters	RA	Lean/Linter/EnvLinter/Frontend.lean:26	evaluates the env linters of envLinterExt (@[env_linter], registered)
+site	_private.Lean.Meta.Native.0.Lean.Meta.nativeEqTrue	C	?.lean:?	as Lean.Meta.nativeEqTrue
+site	Lean.Idbg.idbgClientLoopImpl	P	Lean/Idbg.lean:241	runs inside a compiled program (export lean_idbg_client_loop), never during a file's elaboration
+site	Lean.Elab.ConfigEval.evalMetaEval	T	Lean/Elab/ConfigEval/DeriveEvalExpr.lean:100	compiles and evaluates the configuration expression its caller (a derived EvalExpr instance) gives
+site	Lean.Elab.ErrorExplanation.elabRegisterErrorExplanation	C	Lean/Elab/ErrorExplanation.lean:98	register_error_explanation: evaluates the explanation term of the command
+site	_private.Lean.Elab.ErrorExplanation.0.Lean.Elab.ErrorExplanation.elabRegisterErrorExplanation	C	?.lean:?	as Lean.Elab.ErrorExplanation.elabRegisterErrorExplanation
+site	Lean.Elab.Tactic.GuardExpr.evalGuardCmd	C	Lean/Elab/Tactic/Guard.lean:155	#guard: compiles and evaluates the command's Bool term (Elab/Tactic/Guard.lean:156-168)
+site	_private.Lean.Elab.Tactic.Guard.0.Lean.Elab.Tactic.GuardExpr.evalGuardCmd	C	?.lean:?	as Lean.Elab.Tactic.GuardExpr.evalGuardCmd
+site	Lean.Elab.Term.evalTerm	T	Lean/Elab/Eval.lean:17	elaborates and evaluates the term its caller gives
+site	Lean.Parser.evalParserConst	T	Lean/Parser/Extension.lean:441	evaluates the parser constant its caller names
+site	Lean.Parser.mkParserOfConstant	T	Lean/Parser/Extension.lean:332	evaluates the parser constant its caller names
+site	Lean.elabTestExtern	C	Lean/Util/TestExtern.lean:25	test_extern: evaluates the command's terms
+site	_private.Lake.DSL.Meta.0.Lake.DSL.elabRunIO	C	Lake/DSL/Meta.lean:42	Lake DSL run_io: evaluates the command's IO term
+site	_private.Lake.DSL.VerLit.0.Lake.DSL.evalDecodeVersion	C	Lake/DSL/VerLit.lean:80	Lake DSL version literal v!"...": evaluates the decoder on the term
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.kwImpl	R	Lean/Elab/DocString/Builtin/Keywords.lean:318	doc-string keyword role: evaluates the parser / ParserDescr of a kind that a parser registration recorded
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.parserDescrNameHasAtoms	T	Lean/Elab/DocString/Builtin/Keywords.lean:290	evaluates the ParserDescr constant its caller names
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.withAtoms	R	Lean/Elab/DocString/Builtin/Keywords.lean:307	doc-string keyword role: evaluates the parser / ParserDescr of a kind that a parser registration recorded
+site	_private.Lean.Parser.Extension.0.Lean.Parser.mkLazyImportedParser	R	Lean/Parser/Extension.lean:367	evaluates an imported parser registration's parser constant
+site	_private.Lean.PostprocessTraces.Basic.0.Lean.Elab.PostprocessTraces.evalPostprocessor	C	Lean/PostprocessTraces/Basic.lean:227	evaluates a trace postprocessor term written in the command
+site	_private.Lean.Widget.UserWidget.0.Lean.Widget.evalModuleUnsafe	T	Lean/Widget/UserWidget.lean:19	evaluates the widget module expression its caller gives
+site	_private.Lean.Widget.UserWidget.0.Lean.Widget.evalWidgetInstanceUnsafe	T	Lean/Widget/UserWidget.lean:25	evaluates the widget instance expression its caller gives
+site	Lean.Elab.Tactic.evalRunTac	C	Lean/Elab/Tactic/BuiltinTactic.lean:683	run_tac: evaluates the command's TacticM term
+site	_private.Lean.Elab.Tactic.BuiltinTactic.0.Lean.Elab.Tactic.evalRunTac	C	?.lean:?	as Lean.Elab.Tactic.evalRunTac
+site	Lean.Elab.Term.elabRunElab	C	Lean/Elab/BuiltinNotation.lean:582	run_elab / by_elab: evaluates the command's TermElabM term
+site	_private.Lean.Elab.BuiltinNotation.0.Lean.Elab.Term.elabRunElab	C	?.lean:?	as Lean.Elab.Term.elabRunElab
+site	Lean.Parser.evalInsideQuot	T	Lean/Parser/Extension.lean:458-469	PARSE time: inside a quotation (quotDepth > 0), when the option internal.parseQuotWithCurrentStage is set (a file may set it with set_option; registered at :453-456) and the environment contains declName, it runs evalParserConst on the declName that addBuiltinParser wrapped it with (:471-472); those are the toolchain's builtin parsers only, interpreted with interpreter.prefer_native false; no name from the text is evaluated [round six, part three: C6-7]
+site	Lean.Parser.parserOfStackFn	C	Lean/Parser/Extension.lean:836	parse time: `(p| ...) evaluates the parser constant p named in the text (any parser-typed constant, not only a registered one)
+site	Lean.Widget.elabShowPanelWidgetsCmd	C	Lean/Widget/Commands.lean:63	show_panel_widgets: evaluates the widget instance terms of the command
+site	Lean.Widget.elabWidgetCmd	C	Lean/Widget/Commands.lean:110	#widget: evaluates the widget term of the command
+site	Lean.Widget.evalModule	T	Lean/Widget/UserWidget.lean:22	evaluates the widget module expression its caller gives
+site	Lean.Widget.evalWidgetInstance	T	Lean/Widget/UserWidget.lean:28	evaluates the widget instance expression its caller gives
+site	Lean.Widget.evalPanelWidgets	R	Lean/Widget/UserWidget.lean:172	evaluates the panel widget instances that show_panel_widgets registrations recorded (server request time)
+site	Lean.Widget.getWidgetSource	RA	Lean/Widget/UserWidget.lean:108	evaluates a @[widget_module] constant (server request time)
+site	_private.Lean.Widget.UserWidget.0.Lean.Widget.initFn._@.Lean.Widget.UserWidget.1579414551._hygCtx._hyg.2	RA	Lean/Widget/UserWidget.lean:59	widget_module attribute add: evaluates the tagged module (Widget/UserWidget.lean:60-80)
+site	_private.Lake.DSL.Meta.0.Lake.DSL.elabMetaIf	C	Lake/DSL/Meta.lean:26	Lake DSL meta if: evaluates the command's Bool term
+site	_private.Lean.Elab.BuiltinTerm.0.Lean.Elab.Term.evalFilePathUnsafe	C	Lean/Elab/BuiltinTerm.lean:431	include_str and the like: evaluates the file path term of the command
+site	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add	RA	Lean/Parser/Extension.lean:612	parser attribute add: evaluates the tagged parser constant
+site	Lean.Parser.addBuiltinParser	R	Lean/Parser/Extension.lean:471	builtin parser registration (initialization of the toolchain's own parsers)
+# `condtime <test> parse <src> <reason>`: the test holds only on nodes of PARSED text (the conditional edge runs in the
+# parser); the edge is then no target of a node that toolchain code builds (kind-literal / kind-part edges).
+# Conditional edges: an IR edge taken only when a node of the command's tree says so. The condition sits on the
+# CARRIER node, written `<test>@<carrier kind>`: `node` = the presence of a node of that kind (versoCommentBody: the
+# parser builds it exactly when doc.verso / doc.verso.module holds); `optconfig-native` = the decide node's optConfig
+# selects native (premise K3 of the report: item names compared as names, only the literal values true / false read,
+# any unreadable item counts as C). `quot-parser-decl` = the identifier (child 1) of a dynamicQuot node of PARSED text, resolved
+# exactly as resolveParserNameCore does (Lean/Parser/Extension.lean:794-825, called with unsetExporting at :843, so private
+# names are visible), in the parser context of the parse (currNamespace and openDecls, with the scopes of `open ... in` /
+# `set_option ... in`, :681-717): (1) a pre-resolved `.decl n []` of a parser type (:805-808; only syntax built by a macro,
+# never parsed text); (2) a syntax CATEGORY of that name (:812): not C, the category's tables run; (3) the result of
+# ResolveName.resolveGlobalName (:815) TAKEN AS IT IS, i.e. the FIRST namespace level with ANY match, export aliases and
+# private names included, and only THEN filtered (:815-817) to the entries (name, []) whose declared type is syntactically
+# Parser / TrailingParser / ParserDescr / TrailingParserDescr (:798-803; an abbreviation of these does not count): EXACTLY
+# ONE entry left -> evalParserConst (:846-851, :441-446) = C, unless that constant is a toolchain constant (not C); two or
+# more left -> ambiguous, a parse error, nothing runs (:857-858); none left (also when a non-parser declaration at a nearer
+# level hides a parser further out, probe check6/probes/dq6.lean case 5) -> (4); (4) a parser ALIAS (:822; aliasExtension,
+# written only by registerAliasCore, which throws unless `initializing`, :187-191): not C; none -> a parse error. Counting
+# raw resolveGlobalName candidates BEFORE the type filter is wrong: `open A B in` with A.p : Parser and B.p : Nat runs
+# A.p (dq6 case 1). The evaluation runs while the command holding the quotation is PARSED: the gap is on that command
+# (its own tree), and on every later one. A dynamicQuot node that an expansion builds is never parsed again (elabQuot,
+# which reaches no C site; condtime row). The driver decides toolchain vs. file declarations (for_the_integrating_builder
+# of round six, part three; probes audit-cost/dq.lean, check6/probes/dq6.lean). The edge is left out of the graph; the
+# carrier kind gets the row `kind <carrier> C <site> [<test>]`; a kind listed in the sixth column (the condition always
+# holds for it) gets an unconditional row; every other kind that reaches a C site only through such an edge gets NO row
+# (report lines
+# KIND-CONTAINER), which rests on premise K1 of the report (user template rules that build a door node are in force).
+#   cond <from base> <to base> <source file:line> <condition> <kinds where it always holds, comma-separated, or ->
+cond	Lean.Elab.Tactic.evalDecideCore	Lean.Elab.Tactic.elabNativeDecideCore	Lean/Elab/Tactic/Decide.lean:94	optconfig-native@Lean.Parser.Tactic.decide	Lean.Parser.Tactic.nativeDecide
+cond	Lean.Parser.parserOfStack	Lean.Parser.parserOfStackFn	Lean/Parser/Term.lean:1164-1165; Lean/Parser/Extension.lean:794-864	quot-parser-decl@Lean.Parser.Term.dynamicQuot	-	the dynamic quotation's parser (parserOfStack 1, Term.lean:1165; its only user in src/) resolves the identifier on the stack (Extension.lean:836-843) and evaluates a parser constant only when the resolution is a single parser DECLARATION (:846-851 -> evalParserConst :441-446 -> mkParserOfConstantUnsafe :268-288, evalConst at :275,:278,:281,:285); a category runs the category's tables (:844-845), an alias its stored parser (:852-854; aliases only at initialization, :187-191), ambiguous / unknown is a parse error (:857-858). Evaluated while the command holding the quotation is PARSED
+condtime	quot-parser-decl	parse	Lean/Parser/Extension.lean:836-864; Lean/Parser/Term.lean:1164-1165	the conditional edge runs only inside the PARSER (parserOfStackFn); a dynamicQuot node that toolchain code builds (e.g. the macro of declare_simp_like_tactic, Init/Meta.lean:46-63, :57, `(optConfig| $cfg)`) is elaborated by elabQuot and never parsed again, so the edge is no target of a built node (KIND-LIT / KIND-PART); probe audit-cost/dq.lean
+cond	Lean.addDocStringOf	Lean.addVersoDocString	Lean/DocString/Add.lean:437-440	node@Lean.Parser.Command.versoCommentBody	-	Verso branch taken iff isVersoDocComment (Add.lean:472; DocString/Extension.lean:272-273: the docComment holds a versoCommentBody node), which the parser builds iff `doc.verso` is true at the parse site (DocString/Parser.lean:2251, ifVersoFn; option defined DocString/Extension.lean:116-119, default false)
+cond	Lean.Elab.Command.elabModuleDoc	Lean.addVersoModDocString	Lean/Elab/BuiltinCommand.lean:40-45	node@Lean.Parser.Command.versoCommentBody	-	Verso branch taken iff the moduleDoc holds a versoCommentBody node, which the parser builds iff `doc.verso.module` (if set) else `doc.verso` is true (DocString/Parser.lean:2273-2283, ifVersoModuleDocsFn; doc.verso.module defined DocString/Extension.lean:121-124, default false)
+cond	_private.Lean.Elab.Tactic.Doc.0.Lean.Elab.Tactic.Doc.docCommentMarkdown	Lean.Doc.elabBlocks	Lean/Elab/Tactic/Doc.lean:26-30	node@Lean.Parser.Command.versoCommentBody	-	tactic_extension / register_tactic_tag: elaborates the doc comment as Verso iff isVersoDocComment (the docComment holds a versoCommentBody node)
+# Callers of the run-time parser (runParserCategory, parseCommand), by root:
+#   any       the parsed tree is elaborated: it can be of any kind (its callers get the mark any-kind)
+#   inforce   as any, but the parse runs only on text a user registration produced (that registration is in force)
+#   data      the parsed tree is read as data, never elaborated
+#   frontend  the file's own command parse (each command is judged by its own kind by rule E)
+#   parse <root> <class> <source file:line> <note>
+parse	Lean.Doc.lean	any	Lean/Elab/DocString/Builtin.lean:906	doc-comment `lean` code blocks: parses and elaborates the commands of the block
+parse	Lean.Elab.Frontend.processCommand	frontend	Lean/Elab/Frontend.lean:64	the frontend's command loop
+parse	_private.Lean.Language.Lean.0.Lean.Language.Lean.process.parseCmd	frontend	Lean/Language/Lean.lean:558	the frontend's command parse (language processor)
+parse	_private.Lean.Parser.Module.0.Lean.Parser.testParseModuleAux.parse	frontend	Lean/Parser/Module.lean:199	test helper: parses a whole module, elaborates nothing
+parse	_private.Lean.Elab.Tactic.Grind.Main.0.Lean.Elab.Tactic.parseModifier	data	Lean/Elab/Tactic/Grind/Main.lean:168	grind modifier string -> Grind.AttrKind (getAttrKindCore reads the tree)
+parse	_private.Lean.Elab.Tactic.Grind.Param.0.Lean.Elab.Tactic.parseModifier	data	Lean/Elab/Tactic/Grind/Param.lean:84	grind modifier string -> Grind.AttrKind (getAttrKindCore reads the tree)
+parse	_private.Lean.Elab.Tactic.Try.0.Lean.Elab.Tactic.Try.expandUserTactic	inforce	Lean/Elab/Tactic/Try.lean:355	runs only on the tactics a user `try_suggestion` generator returned: its only caller is the loop over trySuggestionExtension entries in mkTryEvalSuggestStxUnsafe (Try.lean:1031-1041, each entry evaluated by evalConst at :1037); with no such registration in force it never runs (attr try_suggestion is R)
+# Attributes whose evaluation the computation does not link to the attribute (only adds rows):
+#   attr <attribute> R <site root> <source file:line> <note>
+attr	library_suggestions	R	Lean.LibrarySuggestions.getSelectorImpl	Lean/LibrarySuggestions/Basic.lean:495	the tag stores the declaration in librarySuggestionsExt; getSelectorImpl (:501) evaluates it
+attr	init	R	_private.Lean.Compiler.InitAttr.0.Lean.runInitAttrForMod	Lean/Compiler/InitAttr.lean:192	[init] declarations run at the import of their module (runInitAttrForMod); D3.2 rule 1
+attr	builtin_init	R	_private.Lean.Compiler.InitAttr.0.Lean.runInitAttrForMod	Lean/Compiler/InitAttr.lean:192	[builtin_init] declarations run when the toolchain starts; outside the toolchain only through a plugin (P0)
+parse	Lean.PrettyPrinter.Formatter.parseTokenCore	data	Lean/PrettyPrinter/Formatter.lean:363	formatter re-lexes one token (whitespace >> tokenFn) of a string it prints; no elaboration
+parse	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.parserHasAtomPrefix	data	Lean/Elab/DocString/Builtin/Keywords.lean:191	tests whether a parser accepts a keyword string; the tree is discarded
+parse	Lean.Doc.kw!.getArgs	data	Lean/Elab/DocString/Builtin/Keywords.lean:453	doc role kw!: parses a keyword reference, looks up kinds, no elaboration
+parse	Lean.Doc.name.getArgs	data	Lean/Elab/DocString/Builtin.lean:151	doc role name: parses an identifier, resolves it, no elaboration
+parse	_private.Lean.Elab.DocString.Builtin.0.Lean.Doc.getConvTactic	data	Lean/Elab/DocString/Builtin.lean:345	rawIdentFn, then a lookup in the conv category
+parse	Lean.Doc.tactic	data	Lean/Elab/DocString/Builtin.lean:301	doc role tactic: parses tactic syntax to check it and introduce antiquotations; not evaluated
+parse	Lean.Doc.option	data	Lean/Elab/DocString/Builtin.lean:1148	doc role option: parses `set_option` syntax / an option name; not elaborated
+parse	Lean.Doc.given	any	Lean/Elab/DocString/Builtin.lean:518	doc role given: parses `x := e` / `x : A` and elaborates the terms (conservative: any)
+parse	Lean.Doc.parseContent	any	Lean/Elab/DocString/Builtin/Parsing.lean:87	helper parametric in the parser; conservative: any
+parse	Lean.Doc.parseContent'	any	Lean/Elab/DocString/Builtin/Parsing.lean:167	helper parametric in the parser; conservative: any
+parse	_private.Lean.Elab.DocString.Builtin.Parsing.0.Lean.Doc.parseFromContents	any	Lean/Elab/DocString/Builtin/Parsing.lean:72	helper parametric in the parser; conservative: any
+parse	Lean.Doc.parseQuotedStrLit	any	Lean/Elab/DocString/Builtin/Parsing.lean:108	helper parametric in the parser; conservative: any
+parse	Lean.parseVersoDocStringAt	data	Lean/DocString/Add.lean:148	parses Verso docstring markup (the roles are reached as their own code)
+parse	Lean.versoDocStringOfText	data	Lean/DocString/Add.lean:254	parses Verso docstring markup from text (the roles are reached as their own code)
+parse	Lake.Toml.loadToml	data	lake/Lake/Toml/Load.lean:19	TOML file parser, no Lean elaboration
+parse	Lean.Parser.parseCommand	frontend	Lean/Parser/Module.lean:151	the frontend's command parser
+parse	Lean.Parser.parseHeader	frontend	Lean/Parser/Module.lean:76	the module header parser
+parse	_private.Lean.Parser.Module.0.Lean.Parser.consumeInput	frontend	Lean/Parser/Module.lean:138	error recovery of the command parser: skips input
+# R sites as rows (finding F3 of the first review): every R site states what names the constant it evaluates and
+# when it runs. `decl:<how>` = a constant that a DECLARATION names (no attribute): the port must treat the declaration
+# that names a non-toolchain constant there as a registration in force from that declaration on.
+#   rsite <root> <named-by> <when> <source file:line (src/lean/)> <what>
+rsite	_private.Lean.Elab.App.0.Lean.Elab.Term.ElabAppArgs.processExplicitArg	decl:autoParam	use	Lean/Elab/App.lean:832	evaluates the syntax constant c of a binder `autoParam T c` (written `(h : T := by tac)`, whose c is the generated `_auto` constant, or explicitly `autoParam T c` with any constant c) at every application of the declaration that omits the argument; probe check/probes/autocfg2.lean ran a user c
+rsite	_private.Lean.Elab.StructInst.0.Lean.Elab.Term.StructInst.processNoField	decl:autoParam	use	Lean/Elab/StructInst.lean:1137	evaluates the syntax constant c of a structure field `autoParam T c` at every structure instance that omits the field
+rsite	_private.Lean.Elab.Print.0.Lean.Elab.Command.printStructure	decl:autoParam	print	Lean/Elab/Print.lean:209	evaluates the syntax constant c of a field `autoParam T c` to print it (#print of the structure)
+rsite	_private.Lean.PrettyPrinter.Delaborator.Builtins.0.Lean.PrettyPrinter.Delaborator.delabForallParamsWithSignature.delabParamsAux	decl:autoParam	print	Lean/PrettyPrinter/Delaborator/Builtins.lean:1591	evaluates the syntax constant c of a binder `autoParam T c` when a signature is pretty-printed (#check of the constant, hovers, messages)
+rsite	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.kwImpl	decl:kind	verso-doc	Lean/Elab/DocString/Builtin/Keywords.lean:318	the keyword role of a Verso docstring evaluates the parser / ParserDescr declaration of a syntax kind named in the docstring text (condition option:doc.verso of the docstring)
+rsite	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.withAtoms	decl:kind	verso-doc	Lean/Elab/DocString/Builtin/Keywords.lean:307	as kwImpl
+rsite	Lean.PrettyPrinter.Formatter.formatterForKindUnsafe	decl:kind	print	Lean/PrettyPrinter/Formatter.lean:258	evaluates the formatter of a syntax kind: the `formatter` attribute's entry, or the one the parser compiler generates from the kind's parser declaration (combinator_formatter, a parser attribute registration)
+rsite	Lean.PrettyPrinter.Parenthesizer.parenthesizerForKindUnsafe	decl:kind	print	Lean/PrettyPrinter/Parenthesizer.lean:322	as formatterForKindUnsafe, for parenthesizers
+rsite	_private.Lean.Parser.Extension.0.Lean.Parser.mkLazyImportedParser	attr:parser	import	Lean/Parser/Extension.lean:367	evaluates the parser constant of an imported parser-attribute registration (term_parser, command_parser, ...; attr rows R)
+rsite	Lean.Parser.addBuiltinParser	toolchain	init,parse	Lean/Parser/Extension.lean:458-477	builtin parser registration at the toolchain's initialization (:471-477); the parser it stores is wrapped by evalInsideQuot (:471), which evaluates the SAME toolchain declName at PARSE time inside quotations under internal.parseQuotWithCurrentStage (:458-469); toolchain names only, never a name from the text [round six, part three: C6-7]
+rsite	Lean.Widget.evalPanelWidgets	decl:show_panel_widgets	server	Lean/Widget/UserWidget.lean:172	evaluates the panel widget instances that `show_panel_widgets` recorded (its command is a C kind); server request time
+rsite	_private.Lean.Compiler.InitAttr.0.Lean.runInitAttrForMod	attr:init	import	Lean/Compiler/InitAttr.lean:188	runs the [init] declarations of imported modules (attr rows init / builtin_init)
+rsite	_private.Lean.Compiler.InitAttr.0.Lean.runModInit	init	import	Lean/Compiler/InitAttr.lean:35	runs a module's native initializer at import
+rsite	_private.Lean.Environment.0.Lean.finalizePersistentExtensions.loop	attr:init	import	Lean/Environment.lean:2377	runInitAttrs at import (importModules with loadExts)
+# Always-run hooks: code Lean runs for every command, every file or every term without a choice by kind. The program
+# reports whether each reaches a C site or the run-time parser (HOOK lines); one that does becomes a row
+# `hook <root> C <site>` and makes every command a door.
+#   hook <root> <source file:line (src/lean/)> <note>
+hook	Lean.Elab.Command.runLinters	Lean/Elab/Command.lean:359	every linter after every command
+hook	Lean.Elab.Command.elabCommandTopLevel	Lean/Elab/Command.lean:925	every command (dispatch cut: the command's own kind is judged by its row)
+hook	Lean.Elab.Frontend.processCommand	Lean/Elab/Frontend.lean:64	the frontend's command loop
+hook	Lean.importModules	Lean/Environment.lean:2918	every file's header (extension initial states, imported entries, [init])
+hook	Lean.Elab.Term.elabTerm	Lean/Elab/Term/TermElabM.lean:658	every term (dispatch cut)
+hook	Lean.Elab.Tactic.evalTactic	Lean/Elab/Tactic/Basic.lean:147	every tactic (dispatch cut)
+hook	Lean.Meta.synthInstance?	Lean/Meta/SynthInstance.lean:1404	type class resolution
+hook	Lean.Meta.isExprDefEq	Lean/Meta/Basic.lean:2727	unification
+hook	Lean.addDecl	Lean/AddDecl.lean:246	every declaration added
+hook	Lean.compileDecls	Lean/CoreM.lean:954	every compiled definition
+# G2 (third round): the real 4.37 frontend and end-of-file paths. Lean.Language.reportMessages is not an IR
+# declaration of this build (inlined), so it is not a hook row (a hook must be an IR declaration).
+hook	Lean.Elab.runFrontend	Lean/Elab/Frontend.lean:269	the `lean` CLI path (Shell.lean:543)
+hook	Lean.Language.Lean.process	Lean/Language/Lean.lean:389	the incremental frontend
+hook	Lean.Language.Lean.processCommands	Lean/Language/Lean.lean:797	the command loop of the incremental frontend
+hook	Lean.Elab.processHeaderCore	Lean/Elab/Import.lean:141	the header (imports)
+hook	Lean.writeModule	Lean/Environment.lean:2279	end of file: the .olean is written
+hook	Lean.Elab.Command.runLintersAsync	Lean/Elab/Command.lean:554	the linters after a command (async)
+hook	Lean.Elab.Command.elabCommand	Lean/Elab/Command.lean:774	every command (dispatch cut)
+hook	Lean.MessageData.format	Lean/Message.lean:412	messages are formatted at the end of a command
+hook	Lean.MessageData.toString	Lean/Message.lean:415	messages are printed
+# G5 (third round, probe check2/probes/parserref3.lean): compileParserDescrCore.visit evaluates the constant a
+# ParserDescr NAMES (`ParserDescr.parser n`, Lean/Parser/Extension.lean:312-313 -> mkParserOfConstantAux ->
+# mkParserOfConstantUnsafe :268-290, evalConst at :275/:278/:281/:285), not only the tagged declaration: an rsite row
+# on this RA root. It runs at the `syntax` / `declare_syntax_cat` command (the parser attribute's add) and again in an
+# importer (mkLazyImportedParser :371, :398).
+rsite	_private.Lean.Parser.Extension.0.Lean.Parser.compileParserDescrCore.visit	decl:parserDescr	apply,import	Lean/Parser/Extension.lean:312	the constant n of ParserDescr.parser n (a Parser, TrailingParser, ParserDescr or TrailingParserDescr), evaluated through mkParserOfConstantUnsafe
+# (Round six: the registries and writers these rows rest on come from the BOUNDED search, premise REG-BOUND of the
+# report; "without a depth bound" below is the attribute's own reach, not the registry search.)
+# ---- hand decisions on attributes. An attribute is NOT R only when no evaluation site (RA or R root) is reachable
+# from its code in the cut graph without a depth bound, or by a row
+#   attrnot <attribute> <source file:lines of its registration> <what add / erase / afterSet / afterImport / import do>
+# written after reading that registration. Every other attribute is R: computed (`attr <A> R <site>`), or by default
+# (`attr <A> R undecided`). An attribute whose `ref` is no node of the graph (a bare name literal) is R undecided unless
+# such a row decides it (report lines ATTR-REF-NOT-A-NODE). The unbounded path each row overrides is printed in its
+# report line ATTR-NOT-R-HAND. Common premise of every attrnot row: the attribute's code calls no evaluation primitive
+# on the tagged constant or on a constant named in its argument; toolchain elaboration it runs (ext's proof, norm_cast's
+# simp set) reaches user code only through registrations that are themselves in force (InForce, rule E).
+# `local` / `scoped` forms are the same attribute with another AttributeKind: the same row applies.
+attrnot	instance	Lean/Meta/Instances.lean:428-436	add: addInstance (type check, discrimination-tree keys, instanceExtension.add); erase: eraseInstance; evaluates nothing
+attrnot	default_instance	Lean/Meta/Instances.lean:492-520	add: addDefaultInstance (reads the class, defaultInstanceExtension.add); addImportedFn rebuilds the state from entries; evaluates nothing
+attrnot	class	Lean/Class.lean:185-195	add: addClass (checks the type, classExtension.addEntry with out-params); evaluates nothing
+attrnot	reducible	Lean/ReducibilityAttrs.lean:193-260	add := addAttr .reducible (validates and stores a ReducibilityStatus); evaluates nothing
+attrnot	semireducible	Lean/ReducibilityAttrs.lean:193-260	add := addAttr .semireducible; as reducible
+attrnot	irreducible	Lean/ReducibilityAttrs.lean:193-260	add := addAttr .irreducible; as reducible
+attrnot	implicit_reducible	Lean/ReducibilityAttrs.lean:236-245	add := addAttr .implicitReducible; as reducible
+attrnot	instance_reducible	Lean/ReducibilityAttrs.lean:255-264	add := addAttr .instanceReducible; as reducible
+attrnot	inline	Lean/Compiler/InlineAttrs.lean:64-75	registerEnumAttributes; validate (:70) checks the declaration's shape; stores an InlineAttributeKind; evaluates nothing
+attrnot	always_inline	Lean/Compiler/InlineAttrs.lean:64-75	as inline
+attrnot	noinline	Lean/Compiler/InlineAttrs.lean:64-75	as inline
+attrnot	macro_inline	Lean/Compiler/InlineAttrs.lean:64-75	as inline
+attrnot	inline_if_reduce	Lean/Compiler/InlineAttrs.lean:64-75	as inline
+attrnot	specialize	Lean/Compiler/Specialize.lean:79-85	registerParametricAttribute; getParam (:82) reads the argument names/indices; evaluates nothing
+attrnot	nospecialize	Lean/Compiler/Specialize.lean:25	registerTagAttribute without validation code that evaluates; a tag only
+attrnot	expose	Lean/Elab/MutualDef.lean:29-36	add := fun _ _ _ => checks only (the flag is read by the elaborator of the definition); evaluates nothing
+attrnot	no_expose	Lean/Elab/MutualDef.lean:46-53	as expose
+attrnot	implemented_by	Lean/Compiler/ImplementedByAttr.lean:46-65	registerParametricAttribute; getParam checks the named function's universe levels and type; stores the name; the compiler later CALLS it only in compiled code of the tagged constant, which runs only through an evaluation primitive (P1)
+attrnot	extern	Lean/Compiler/ExternAttr.lean:62-73	getParam parses the extern data; afterSet compiles (compileDecls) a projection/constructor; compiling is not evaluating
+attrnot	export	Lean/Compiler/ExportAttr.lean:55-62	getParam checks the C name; stores it; evaluates nothing
+attrnot	deprecated	Lean/Linter/Deprecated.lean:81-99	registerParametricAttribute; getParam reads the new name, text and since; evaluates nothing
+attrnot	match_pattern	Lean/Meta/Match/MatchPatternAttr.lean:35-40	registerTagAttribute with validate (:37) that checks the declaration is a definition; evaluates nothing
+attrnot	elab_as_elim	Lean/Elab/App.lean:1124	registerTagAttribute, no evaluating validation (read by the application elaborator); a tag only
+attrnot	induction_eliminator	Lean/Meta/Tactic/ElimInfo.lean:216-232	add: checks the eliminator shape (getElimInfo) and stores it in customEliminatorExt; evaluates nothing
+attrnot	cases_eliminator	Lean/Meta/Tactic/ElimInfo.lean:256-272	as induction_eliminator
+attrnot	csimp	Lean/Compiler/CSimpAttr.lean:106-115	add: CSimp.add checks the statement `@f = @g` and stores the pair for the compiler; evaluates nothing
+attrnot	coe	Lean/Meta/CoeAttr.lean:79-95	add (:83, MetaM.run'): registerCoercion reads the type and stores coe info (and a delab entry kept as data); evaluates nothing
+attrnot	norm_cast	Lean/Meta/Tactic/NormCast.lean:147-170	add (:157): classifies the lemma (countCoes, Meta) and adds it to the norm_cast simp extensions; prio by eval_prio, a toolchain macro; evaluates nothing
+attrnot	refl	Lean/Meta/Tactic/Rfl.lean:42-55	add (:45): checks the relation and stores reflexivity keys in reflExt; evaluates nothing
+attrnot	symm	Lean/Meta/Tactic/Symm.lean:39-50	add (:42): as refl, symmExt
+attrnot	congr	Lean/Meta/Tactic/Simp/SimpCongrTheorems.lean:144-155	add (:147): mkSimpCongrTheorem checks the statement; congrExtension.add; evaluates nothing
+attrnot	computed_field	Lean/Elab/ComputedFields.lean:63-66	registerTagAttribute; validate only checks the option elaboratingComputedFields; the computed-field implementation compiles code, it evaluates nothing
+attrnot	never_extract	Lean/Compiler/NeverExtractAttr.lean:28	registerTagAttribute; a tag only
+attrnot	unbox	Lean/Compiler/IR/UnboxResult.lean:22-25	registerTagAttribute; validate checks that the type is a structure-like inductive; evaluates nothing
+attrnot	ext	Lean/Elab/Tactic/Ext.lean:183-203	add: realizeExtTheorem (:190) elaborates a toolchain-built proof (`intros; ...; rfl | simp`, :150-154) and extExtension.add; evalPrio expands the prio syntax (MacroM); the toolchain tactics it runs reach user code only through registrations in force (H7: no C site, no any-kind mark computed)
+attrnot	grind	Lean/Meta/Tactic/Grind/Attr.lean:267-330	mkGrindAttr add (:299, MetaM.run'): computes E-matching patterns / case-split info and stores them in grindExt; evaluates nothing
+attrnot	grind!	Lean/Meta/Tactic/Grind/Attr.lean:267-330	as grind (mkGrindAttr with minIndexable)
+attrnot	grind?	Lean/Meta/Tactic/Grind/Attr.lean:267-330	as grind (showInfo: logInfo of the patterns)
+attrnot	grind!?	Lean/Meta/Tactic/Grind/Attr.lean:267-330	as grind
+# simp and seval (H4): mkSimpAttr's add forwards a simproc declaration to the simproc attribute of the same set
+# (Meta/Tactic/Simp/Attr.lean:49-52: `if isSimproc declName then Attribute.add declName simprocAttrName`), which
+# evaluates it (Simproc.lean:147-148 -> getSimprocFromDeclImpl :123-136). Row class R-if-simproc: the driver counts
+# the application as user code in force iff the tagged constant is a simproc declaration (`simproc_decl`, `simproc`,
+# `dsimproc`, `dsimproc_decl` of the file or of its imports, simprocDeclExt, Simproc.lean:76-77, 91-98); otherwise
+# not R (theorems and definitions are stored as simp lemmas, nothing is evaluated).
+attr	simp	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Meta/Tactic/Simp/Attr.lean:49-52	forwards a simproc declaration to simprocAttr; evaluates nothing else
+attr	seval	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Meta/Tactic/Simp/Attr.lean:49-52	as simp (sevalprocAttr)
+# ---- round 4b, item 3 (H2): every R / RA root is named by a row or excused
+rsite	_private.Lean.Elab.DeprecatedSyntax.Basic.0.Lean.Elab.evalReplacementUnsafe	decl:deprecatedSyntax	use,import	Lean/Elab/DeprecatedSyntax/Basic.lean:60-64	`deprecated_syntax K ... | alt => code` compiles the alternatives as a user `meta def : Lean.Macro` (Elab/BuiltinCommand.lean:810-855) stored in deprecatedSyntaxReplacementExt (addImportedFn :52-57); mkReplacementHint (:73-100) evaluates AND RUNS it when a node of kind K is later elaborated (checkDeprecatedSyntax :113-124, from Elab/Command.lean:719-721 and Elab/Term/TermElabM.lean:1766), in the file and in every importer (probe check3/probes/hooks.lean H3)
+rsite	Lean.Meta.Simp.getSimprocFromDeclImpl	decl:simproc	apply,use,import	Lean/Meta/Tactic/Simp/Simproc.lean:123-136	evaluates a simproc declaration: at `attribute [simproc]` / `simp` forwarding (attr rows), at `simp [c]` naming it (Elab/Tactic/Simp.lean:222-224 -> Simprocs.add, Simproc.lean:174-179), and at import of a tagged one
+rsite	_private.Lean.Compiler.LCNF.Simp.ConstantFold.0.Lean.Compiler.LCNF.Simp.ConstantFold.getFolderCoreUnsafe	code:folderExt	import	Lean/Compiler/LCNF/Simp/ConstantFold.lean:807,834-855	folderExt.addImportedFn evaluates every imported folder entry; registerFolder has no toolchain caller, so an entry exists only if user code run in the imported module wrote it (a C kind there, H8): the driver carries a module's RunAt into its importers' InForce
+rsite	_private.Lean.Elab.DocString.0.Lean.Doc.roleExpandersForUnsafe	attr:doc_role	verso-doc	Lean/Elab/DocString.lean:1349	evaluates the doc_role expanders of a role named in a Verso docstring (only under a versoCommentBody node, carrier row)
+rsite	_private.Lean.Elab.DocString.0.Lean.Doc.directiveExpandersForUnsafe	attr:doc_directive	verso-doc	Lean/Elab/DocString.lean:1393	as roleExpandersForUnsafe, doc_directive
+rsite	_private.Lean.Elab.DocString.0.Lean.Doc.codeBlockExpandersForUnsafe	attr:doc_code_block	verso-doc	Lean/Elab/DocString.lean:1373	as roleExpandersForUnsafe, doc_code_block
+rsite	_private.Lean.Elab.DocString.0.Lean.Doc.commandExpandersForUnsafe	attr:doc_command	verso-doc	Lean/Elab/DocString.lean:1412	as roleExpandersForUnsafe, doc_command
+rsite	_private.Lean.Elab.DocString.0.Lean.Doc.codeBlockSuggestionsUnsafe	attr:doc_code_block_suggestions	verso-doc	Lean/Elab/DocString.lean:1305	as roleExpandersForUnsafe, doc_code_block_suggestions
+rsite	_private.Lean.Elab.DocString.0.Lean.Doc.codeSuggestionsUnsafe	attr:doc_code_suggestions	verso-doc	Lean/Elab/DocString.lean:1298	as roleExpandersForUnsafe, doc_code_suggestions
+rsite	_private.Lean.DocString.Markdown.0.Lean.Doc.inlineRendererForUnsafe	attr:doc_inline_md	verso-doc,print	Lean/DocString/Markdown.lean:545	evaluates the doc_inline_md renderer of a Verso inline when a Verso docstring is rendered to Markdown (hover, docstring display)
+rsite	_private.Lean.DocString.Markdown.0.Lean.Doc.blockRendererForUnsafe	attr:doc_block_md	verso-doc,print	Lean/DocString/Markdown.lean:555-558	evaluates the doc_block_md renderer wrapper registered for the type name of a Verso custom block when a Verso docstring is rendered to Markdown (findSimpleDocString?, Markdown.lean:654-663: hover, inherit_doc, the missing-docs check); the toolchain registers none (no doc_block_md / builtin_doc_block_md use, no addBuiltinBlockMdRenderer caller in src/)
+feed	_private.Lean.DocString.Markdown.0.Lean.Doc.blockRendererForUnsafe	attr:doc_block_md	Lean/DocString/Markdown.lean:522-529,555-558; Lean/Elab/DocString.lean:1277-1285	evalConst of the name stored under the element's type name in docBlockMdExt (addImportedFn / addEntryFn only fold (key, wrapper) pairs, :522-529); the only writer in src/ is doc_block_md's add (:1284, docBlockMdExt.addEntry); the other branch reads the IO.Ref builtinBlockMdRenderers (:535, written only by addBuiltinBlockMdRenderer :542, which builtin_doc_block_md wraps in a builtin_init declaration, :1287-1295) and returns a stored closure without evalConst; the docstring data picks the KEY (a Dynamic's type name), never the constant (probe audit-cost/ih.lean control 2, ih2.lean A)
+feed	_private.Lean.DocString.Markdown.0.Lean.Doc.inlineRendererForUnsafe	attr:doc_inline_md	Lean/DocString/Markdown.lean:512-519,545-548; Lean/Elab/DocString.lean:1257-1265	as blockRendererForUnsafe: evalConst of the name stored under the element's type name in docInlineMdExt, written only by doc_inline_md's add (:1264); builtinInlineMdRenderers (:532) is written only by addBuiltinInlineMdRenderer (:538, builtin_doc_inline_md :1267-1275) and read without evalConst
+rsite	_private.Lean.Elab.DocString.Builtin.Postponed.0.Lean.Doc.DeferredCheck.getHandlerUnsafe	attr:deferred_doc_check	verso-doc	Lean/Elab/DocString/Builtin/Postponed.lean:86	evaluates the deferred_doc_check handler named by a postponed check of a Verso docstring
+rsite	_private.Lean.Elab.Tactic.Try.0.Lean.Elab.Tactic.Try.mkTryEvalSuggestStxUnsafe	attr:try_suggestion	use	Lean/Elab/Tactic/Try.lean:1031-1045	`try?` evaluates and runs every try_suggestion generator in force (trySuggestionExtension; attr row try_suggestion R)
+rsite	Lean.ParserCompiler.CombinatorAttribute.runDeclFor	attr:combinator_formatter|combinator_parenthesizer	apply,print	Lean/ParserCompiler/Attribute.lean:51-54	evaluates the combinator_formatter / combinator_parenthesizer declaration of a parser constant `ParserDescr.parser c` (Lean/Parser.lean:99, 134) when a formatter/parenthesizer is compiled or run for a ParserDescr naming c
+excuse	Lean.Linter.EnvLinter.getEnvLinters	lake/Lake/CLI/BuiltinLint.lean:361	called only by `lake lint` (Lake CLI), never while a file is elaborated
+excuse	Lean.Linter.CodeQuality.getPackageChecks	lake/Lake/CLI/BuiltinLint.lean:423	called only by `lake lint` (Lake CLI), never while a file is elaborated
+excuse	Lean.Server.handleCodeAction	Lean/Server/CodeActions/Basic.lean:117	server request time (code actions); not part of reading a file
+excuse	_private.Lean.Server.CodeActions.Basic.0.Lean.Server.evalCodeActionProviderUnsafe	Lean/Server/CodeActions/Basic.lean:110	server request time (code_action_provider entries)
+excuse	_private.Lean.Server.CodeActions.Attr.0.Lean.CodeAction.mkCommandCodeAction	Lean/Server/CodeActions/Attr.lean:67	server request time (command_code_action entries; the public twin is named by the attr row)
+excuse	_private.Lean.Server.CodeActions.Attr.0.Lean.CodeAction.mkHoleCodeAction	Lean/Server/CodeActions/Attr.lean:32	server request time (hole_code_action entries)
+excuse	_private.Lean.Server.Rpc.RequestHandling.0.Lean.Server.evalRpcProcedureUnsafe	Lean/Server/Rpc/RequestHandling.lean:29	server request time (server_rpc_method entries)
+excuse	_private.Lean.Widget.UserWidget.0.Lean.Widget.evalUserWidgetDefinitionUnsafe	Lean/Widget/UserWidget.lean:244	server request time (widget definitions)
+excuse	Lean.Widget.getWidgets	Lean/Widget/UserWidget.lean:283	server request time (the widgets RPC)
+excuse	Lean.Widget.getWidgetSource	Lean/Widget/UserWidget.lean:108	server request time (widget_module source RPC)
+# ---- round 4b, after review: attributes whose tagged constant is evaluated by a LATER reader (the unbounded reach
+# follows only the attribute's own code; a reader of its extension is found by the bounded state link or by these rows)
+attr	combinator_formatter	R	Lean.ParserCompiler.CombinatorAttribute.runDeclFor	Lean/ParserCompiler/Attribute.lean:51-54	the tagged declaration is evaluated by runDeclFor when a ParserDescr `parser c` is formatted (Lean/Parser.lean:134)
+attr	combinator_parenthesizer	R	Lean.ParserCompiler.CombinatorAttribute.runDeclFor	Lean/ParserCompiler/Attribute.lean:51-54	as combinator_formatter (Lean/Parser.lean:99)
+attr	run_parser_attribute_hooks	R	Lean.ParserCompiler.registerParserCompiler	Lean/Parser/Extension.lean:349-364	add = runParserAttributeHooks (:338-347): every parser attribute hook, among them registerParserCompiler's postAdd (Lean/ParserCompiler.lean:151-157), which evaluates a tagged ParserDescr / TrailingParserDescr (evalConstCheck); H1, probe check3/probes/hooks.lean H1
+attr	run_builtin_parser_attribute_hooks	R	Lean.ParserCompiler.registerParserCompiler	Lean/Parser/Extension.lean:349-364	as run_parser_attribute_hooks; probe check3/probes/hooks.lean H2
+# simp sets made by registerSimpAttr share mkSimpAttr's add (Meta/Tactic/Simp/Attr.lean:49-52, 90): R-if-simproc as simp
+attr	push_cast	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Meta/Tactic/NormCast.lean:99	registerSimpAttr; as simp
+attr	bool_to_prop	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Elab/Tactic/BoolToPropSimps.lean:17	registerSimpAttr; as simp
+attr	bitvec_to_nat	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Elab/Tactic/Omega/Frontend.lean:713	registerSimpAttr; as simp
+attr	wf_preprocess	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Elab/PreDefinition/WF/Preprocess.lean:73	registerSimpAttr; as simp
+attr	method_specs_simp	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Meta/MethodSpecs.lean:127	registerSimpAttr; as simp
+attr	mvcgen_simp	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Elab/Tactic/Do/Attr.lean:32	registerSimpAttr; as simp
+attr	Std.Internal.tree_tac	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Elab/Tactic/TreeTacAttr.lean:18	registerSimpAttr; as simp
+attr	int_toBitVec_meta	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl	Lean/Meta/Tactic/BVDecide/Attr.lean:81,87	registerSimpAttr; as simp
+# ---- round five, item 1 (K4): attributes whose `ref` is a bare name literal, no declaration (the tool reports them
+# as ATTR-REF-NOT-A-NODE and makes them `R undecided` unless a row below decides them)
+# ---- round six, part two, item 1: the renderer attributes (feeders of the two data-fed renderer sites) and inherit_doc
+attr	doc_block_md	R	_private.Lean.DocString.Markdown.0.Lean.Doc.blockRendererForUnsafe	Lean/Elab/DocString.lean:1277-1285	add stores (element type name, decl ++ mdRenderer) in docBlockMdExt (:1284; the wrapper is compiled at :1249-1253); blockRendererForUnsafe (Markdown.lean:555-558) evaluates it at every Markdown rendering of a Verso docstring holding such an element
+attr	doc_inline_md	R	_private.Lean.DocString.Markdown.0.Lean.Doc.inlineRendererForUnsafe	Lean/Elab/DocString.lean:1257-1265	as doc_block_md: docInlineMdExt (:1264) / inlineRendererForUnsafe (Markdown.lean:545-548)
+attrnot	inherit_doc	Lean/Elab/InheritDoc.lean:24-41	the handler whole (add only; no erase, no extension of its own, no addImportedFn): (1) kind check :25-26, syntax match :27-28 (no code); (2) realizeGlobalConstNoOverloadWithInfo :32 (Elab/InfoTree/Main.lean:251; ReservedNameAction.lean:46-61): resolveGlobalName, then executeReservedNameAction for a reserved name, which runs the actions of reservedNameActionsRef (row `reg Lean.registerReservedNameAction act use`; user actions are registrations in force) and toolchain realizations (equation lemmas: toolchain elaboration, user code only through rows in force); (3) Core.checkDeprecatedAt :33 (CoreM.lean:774-775) runs the function in checkDeprecatedAtRef, whose only writer is Linter/Deprecated.lean:327 (toolchain); (4) findSimpleDocString? on the TAGGED decl :34 (Markdown.lean:654-662): reads docStringExt / versoDocStringExt / inheritDocStringExt (DocString/Extension.lean:203-217); for a Verso docstring it renders, and rendering evaluates only through the two FEED sites (doc_block_md / doc_inline_md R rows); (5) findInternalDocString? on the source :38 reads only; (6) logWarning / logWarningAt :35, :39 with mkConstWithLevelParams: formatting a message runs the pretty printer, whose user parts are delab / app_unexpander / formatter / parenthesizer registrations (R rows) and ppFnsRef (followed registry), the same for every message of every command; (7) addInheritedDocString :40 (DocString/Extension.lean:219-237) checks the module index, inheritDocStringExt cycles, and inserts into docStringExt / versoDocStringExt / inheritDocStringExt (data maps, no function stored). No step calls an evaluation primitive on the tagged decl or on the named source; probes audit-cost/ih.lean (positive fires only with a doc_block_md registration; controls 1-3 do not), ih2.lean B (toolchain-only Verso data: nothing runs)
+# ---- round six, part two, item 3: the attributes linked to parserExtension by a READ only. The tool's state link
+# (irOnly references within two IR levels, DoorsAttrs.lean) cannot tell a read from a write on the IR: both are calls
+# with the extension as argument. Decided here after reading each handler whole.
+attrnot	tactic_alt	Lean/Parser/Tactic/Doc.lean:69-105	add only (no erase: the default erase throws; no afterSet / afterImport): global check :75, module check :76-77, syntax match :78, realizeGlobalConstNoOverloadWithInfo :81 (reserved-name actions: reg row `reg Lean.registerReservedNameAction act use`), recordExtraModUseFromDecl :82 (ExtraModUses.lean:111-118, data), isTactic :84 = parserExtension.getState READ (:25-28), getSyntaxNodeKindCategories :86 (Parser/Extension.lean:424-428, READ), alternativeOfTactic :92 (READ of tacticAlternativeExt), tacticAlternativeExt.addEntry :94; the extension (:34-42) has mkInitial pure {}, addImportedFn fun _ => pure {}, a data addEntryFn; messages: throwError with names (the pretty printer, as for every message). No evaluation primitive on the tagged decl or the target; the parserExtension link is a read
+attrnot	tactic_tag	Lean/Parser/Tactic/Doc.lean:183-229	add only (no erase, no afterSet / afterImport): global check :189, syntax match :190, isTactic :194 (parserExtension READ, :25-28), alternativeOfTactic :197 (READ), tagInfo :202 (READ of knownTacticTagExt, :127-134), tacticTagExt.addEntry :203 (data; extension :169-181: mkInitial pure {}, addImportedFn fun _ => pure {}), allTags :205 for the error message (READ); no evaluation primitive; the parserExtension link is a read
+attrnot	tactic_name	Lean/Parser/Tactic/Doc.lean:303-339	add only (no erase, no afterSet / afterImport): global check :309, syntax match :310-316 (a string or identifier, no code), isTactic :319 (parserExtension READ), module checks :321-325, alternativeOfTactic :327 and customTacticName :330 (READ), tacticNameExt.addEntry :333 (data; extension :278-289: mkInitial pure {}, addImportedFn fun _ => pure {}); no evaluation primitive; the parserExtension link is a read. The parser attribute hook of the file (tacticDocsOnTactics :349-364) is registered by the toolchain at builtin_initialize, not by these attributes, and only reads the three extensions
+# ---- round six, part two, item 4: undecided attributes the corpus writes (audit-cost/counts.tsv), decided after reading the
+# registration whole. registerTagAttribute (Lean/Attributes.lean:212-250): the extension has mkInitial pure {}, addImportedFn
+# fun _ _ => pure {}, addEntryFn NameSet.insert, exportEntriesFnEx / statsFn / replay? on data (:217-235); add = ensureNoArgs,
+# global, module and async checks, `validate decl`, ext.addEntry (:238-247); no erase field (the default erase throws).
+attrnot	pp_nodot	Lean/PrettyPrinter/Delaborator/Attributes.lean:27-29; Lean/Attributes.lean:212-250	registerTagAttribute with no validate: the tag is a NameSet entry the delaborator READS (FieldNotation.lean:121); no evaluation primitive
+attrnot	incremental	Lean/Elab/Term.lean:36-40; Lean/Attributes.lean:212-250	registerTagAttribute with no validate: a NameSet entry read when an elaborator is chosen (whether its snapshot field is set); the tagged elaborator itself is registered only by its own keyed attribute (R rows); no evaluation primitive
+attrnot	elab_without_expected_type	Lean/Elab/App.lean:28-32; Lean/Attributes.lean:212-250	registerTagAttribute with no validate: a NameSet entry read by the application elaborator (App.lean:32); no evaluation primitive
+attrnot	backward_defeq	Lean/DefEqAttrib.lean:88-95,52-71; Lean/Attributes.lean:212-250	registerTagAttribute with validate := validateDefEqAttr (:52-71): getConstVal, then isDefEqCareful of the equation's sides in MetaM (toolchain unification, no compiled user code: premise P1 probe final/doors, decide / #reduce never ran an implemented_by body); a failure message is built lazily (MessageData.ofLazyM, pretty printer as for every message); no evaluation primitive
+attrnot	defeq	Lean/DefEqAttrib.lean:113-122,52-71; Lean/Attributes.lean:212-261	registerTagAttribute with validate := validateDefEqAttr (as backward_defeq) then backwardDefeqAttr.setTag (Attributes.lean:255-261: checks and a NameSet addEntry, no validate); no evaluation primitive
+attrnot	univ_out_params	Lean/Class.lean:197-222	add only (registerBuiltinAttribute, no erase / afterSet / afterImport): global check, isClass (READ of classExtension), getConstInfo, universe names of the syntax checked against the level params, getOutParamPositions? (READ), classExtension.addEntry of a data record {name, outParams, outLevelParams} (the extension as for `class`, attrnot class Lean/Class.lean:185-195); no evaluation primitive
+attrnot	cbv_eval	Lean/Meta/Tactic/Cbv/CbvEvalExt.lean:119-135	add: mkCbvTheoremFromConst builds a rewrite theorem from the tagged constant's type (:49-64, isProp check, mkAuxLemma) and cbvEvalExt.add (scoped ext, addEntry CbvEvalState.addEntry :74, :102-106 stores the entry); erase: edits the state or warns; evaluates nothing
+attrnot	cbv_opaque	Lean/Meta/Tactic/Cbv/Opaque.lean:32-45	add: isReducible check, cbvOpaqueExt.add (scoped ext, addEntry NameSet.insert :25-30); erase: NameSet.erase; evaluates nothing
+# ---- round five, item 3: entries of an attribute's unbounded path into a FOLLOWED registry. A followed registry
+# leads to every initializer that touches it, so the path is one of the attribute's own stored functions only when
+# the calling function runs the registry's entries. These registration functions only read the registry to check a
+# name or take its size, and append; no entry's function is called. The cut holds in the attribute reach only (the
+# kind graph keeps every edge).
+#   attredge <calling function, base> <registry> cut|keep <source file:lines> <what the function does with the registry>
+attredge	Lean.registerBuiltinAttribute	Lean.attributeMapRef	cut	Lean/Attributes.lean:69-74	m.contains attr.name, then attributeMapRef.modify (insert attr.name attr); no stored AttributeImpl is called
+attredge	Lean.registerPersistentEnvExtensionUnsafe	Lean.persistentEnvExtensionsRef	cut	Lean/Environment.lean:2106-2128	pExts.any (name ==) check, then persistentEnvExtensionsRef.modify (push pExt); no stored extension function is called
+attredge	Lean.registerEnvExtension	_private.Lean.Environment.0.Lean.EnvExtension.envExtensionsRef	cut	Lean/Environment.lean:1846-1867	exts.size (the new index), then envExtensionsRef.modify (push ext); no stored mkInitial or replay is called
+# the six rows round five left unread, read in round six, part two (item 4): four cut, two keep with the reason
+attredge	_private.Lean.Attributes.0.Lean.AttributeExtension.mkInitial	Lean.attributeMapRef	cut	Lean/Attributes.lean:477-479	attributeMapRef.get, stored as the extension's initial map; no stored AttributeImpl is called [round six, part two, item 4]
+attredge	_private.Lean.ResolveName.0.Lean.initFn._@.Lean.ResolveName.3876355841._hygCtx._hyg.2	Lean.reservedNamePredicatesRef	cut	Lean/ResolveName.lean:46,52-60	the initializers create the ref (IO.mkRef #[], :46) and register an env extension whose mkInitial reads it (:60); registerReservedNamePredicate pushes (:56); no stored predicate is called on this edge [round six, part two, item 4]
+attredge	_private.Lean.Util.PPExt.0.Lean.initFn._@.Lean.Util.PPExt.1764952756._hygCtx._hyg.2	Lean.ppFnsRef	cut	Lean/Util/PPExt.lean:57-67	the initializers create the ref with the default printing functions (:57-64) and register an env extension whose mkInitial reads it (:67); no stored function is called on this edge [round six, part two, item 4]
+attredge	Lean.Core.checkDeprecatedAt	Lean.Core.checkDeprecatedAtRef	keep	Lean/CoreM.lean:766-775; Lean/Linter/Deprecated.lean:327	RUNS the stored function ((<- checkDeprecatedAtRef.get) ref declName); its only writer in src/ is Deprecated.lean:327 (toolchain), but the followed registry leads to every initializer touching the ref, so the path stays (provisional, finding F1: the registry search's readers) [round six, part two, item 4]
+attredge	Lean.getBuiltinAttributeImpl	Lean.attributeMapRef	keep	Lean/Attributes.lean:524-528	returns the stored AttributeImpl, which its callers run (Attribute.add / erase by name); not registration only [round six, part two, item 4]
+attredge	Lean.Parser.runParserAttributeHooks	Lean.Parser.parserAttributeHooks	keep	Lean/Parser/Extension.lean:345-347	RUNS every stored hook (hook.postAdd); hooks are registered by registerParserAttributeHook (:342-343) at initialization: the path stays [round six, part two]
+attredge	Lean.Meta.Sym.Simp.registerSymSimpAttr	Lean.Meta.Sym.Simp.symSimpExtensionMapRef	cut	Lean/Meta/Sym/Simp/Attr.lean:59-64	mkSymSimpExt, mkSymSimpAttr, then symSimpExtensionMapRef.modify (insert attrName ext) (:63); no stored extension is called [round six, part two]
+attredge	Lean.registerSimpleScopedEnvExtensionWithSummaries	Lean.persistentEnvExtensionsRef	cut	Lean/ScopedEnvExtension.lean:400-412	importGlobals finds the summary extension BY NAME in persistentEnvExtensionsRef (:406) and reads its module entries (getModuleEntries, data, :411); no stored extension function is called [round six, part two]
+attredge	_private.Lean.Attributes.0.Lean.AttributeExtension.addImported	Lean.attributeMapRef	cut	Lean/Attributes.lean:492-502	reads the builtin attribute map (:493) and inserts the impls built for imported entries (mkAttributeImplOfEntry :498: its own edges to the builder table are not cut); no stored AttributeImpl is called on this edge [round six, part two]
+attredge	Lean.registerScopedEnvExtensionUnsafe	Lean.scopedEnvExtensionsRef	cut	Lean/ScopedEnvExtension.lean:184-205	registerPersistentEnvExtension with the descriptor's functions (stored, not called) and scopedEnvExtensionsRef.modify (push ext) (:204); no stored extension function is called [round six, part two, item 4]
+
+# ---- round five, part two (ii): DK, the door kinds whose name parts are searched (KIND-PART, KIND-PREFIX lines of the
+# report). Checked at the end of the run to be exactly the kinds with a row (ERROR DK-INCOMPLETE / DK-STALE).
+#   doorkind <kind>
+doorkind	Lake.DSL.evalVer
+doorkind	Lake.DSL.metaIf
+doorkind	Lake.DSL.requireDecl
+doorkind	Lake.DSL.runIO
+doorkind	Lake.DSL.verLit
+doorkind	Lean.byElab
+doorkind	Lean.Elab.Html.htmlCmd
+doorkind	Lean.includeStr
+doorkind	Lean.Parser.Command.docs_to_verso
+doorkind	Lean.Parser.Command.eval
+doorkind	Lean.Parser.Command.evalBang
+doorkind	Lean.Parser.Command.guardCmd
+doorkind	Lean.Parser.Command.registerErrorExplanationStx
+doorkind	Lean.Parser.Command.versoCommentBody
+doorkind	Lean.Parser.Tactic.bvCheck
+doorkind	Lean.Parser.Tactic.bvDecide
+doorkind	Lean.Parser.Tactic.bvTrace
+doorkind	Lean.Parser.Tactic.decide
+doorkind	Lean.Parser.Tactic.epr
+doorkind	Lean.Parser.Tactic.Grind.bvCheck
+doorkind	Lean.Parser.Tactic.Grind.bvDecide
+doorkind	Lean.Parser.Tactic.Grind.bvTrace
+doorkind	Lean.Parser.Tactic.nativeDecide
+doorkind	Lean.Parser.Tactic.runTac
+doorkind	Lean.Parser.Term.dynamicQuot
+doorkind	Lean.PostprocessTraces.postprocessStoredTracesCmd
+doorkind	Lean.PostprocessTraces.postprocessTracesCmd
+doorkind	Lean.runCmd
+doorkind	Lean.runElab
+doorkind	Lean.runMeta
+doorkind	Lean.testExternCmd
+doorkind	Lean.Widget.showPanelWidgetsCmd
+doorkind	Lean.Widget.widgetCmd
+# ---- round five, part two (ii): hits of the name-part search excused after reading the source (KIND-PART lines):
+#   strlit <declaration> <string or name> notkind <source file:lines> <reason>
+# An excuse that matches no hit fails the run (ERROR STALE strlit).
+strlit	Lean.Elab.Command.elabModuleDoc	versoCommentBody	notkind	Lean/Elab/BuiltinCommand.lean:36-45	kind test: `match stx[1] with | Syntax.node _ ``Lean.Parser.Command.versoCommentBody _ =>` (the compiled match compares the name's components); builds no node
+strlit	_private.Lean.Linter.MissingDocs.0.Lean.Linter.MissingDocs.isEmptyDocString	versoCommentBody	notkind	Lean/Linter/MissingDocs.lean:136-140	kind test: `if let .node _ `Lean.Parser.Command.versoCommentBody _ := docStx.raw[1]`; builds no node
+strlit	Lean.Elab.Tactic.evalDecide	decide	notkind	Lean/Elab/Tactic/Decide.lean:198-200,70-75,83	`evalDecideCore `decide cfg`: the tactic's name for messages (tacticName); no node is built
+strlit	_private.Lean.Meta.Tactic.Cbv.ControlFlow.0.Lean.Meta.Sym.Simp.simpDecideCbv._lam_0	decide	notkind	Lean/Meta/Tactic/Cbv/ControlFlow.lean:119	`mkConst ``decide`: the Expr constant Decidable.decide, no syntax
+strlit	_private.Lean.Elab.Tactic.Simp.0.Lean.Elab.Tactic.elabSimpConfigAux.evalConfigItem._lam_0	decide	notkind	Lean/Elab/Tactic/Simp.lean:47; Lean/Elab/ConfigEval/Builtins.lean:112-124; Init/MetaTypes.lean:312	configuration field name (declare_config_elab compares item names with the field decide)
+strlit	_private.Lean.Elab.Tactic.Simp.0.Lean.Elab.Tactic.elabDSimpConfigCore.evalConfigItem._lam_0	decide	notkind	Lean/Elab/Tactic/Simp.lean:88; Lean/Elab/ConfigEval/Builtins.lean:112-124; Init/MetaTypes.lean:189	configuration field name decide
+strlit	_private.Lean.Elab.Tactic.NormCast.0.Lean.Elab.Tactic.NormCast.elabNormCastConfig.evalConfigItem._lam_0	decide	notkind	Lean/Elab/Tactic/NormCast.lean:174; Lean/Elab/ConfigEval/Builtins.lean:112-124	configuration field name decide (NormCastConfig's simp part)
+strlit	_private.Lean.Meta.Tactic.BVDecide.Attr.0.Lean.Meta.Tactic.BVDecide.elabBVDecideConfig.evalConfigItem._lam_0	epr	notkind	Lean/Meta/Tactic/BVDecide/Attr.lean:44; Std/Tactic/BVDecide/Syntax.lean:128	configuration field name epr
+strlit	_private.Lean.Meta.Tactic.BVDecide.Attr.0.Lean.Meta.Tactic.BVDecide.elabEprConfig.evalConfigItem._lam_0	epr	notkind	Lean/Meta/Tactic/BVDecide/Attr.lean:45; Std/Tactic/BVDecide/Syntax.lean:128	configuration field name epr
+strlit	_private.Lean.Elab.Tactic.SimpArith.0.Lean.Elab.Tactic.addDecide._redArg	decide	notkind	Lean/Elab/Tactic/SimpArith.lean:26-27	the identifier of the config item `+decide` (an ident node, not a kind)
+strlit	_private.Lean.Elab.Tactic.SimpArith.0.Lean.Elab.Tactic.addDecide._redArg._closed_1	decide	notkind	Lean/Elab/Tactic/SimpArith.lean:26-27	the identifier text of the config item `+decide`
+strlit	Lean.Compiler.LCNF.Pass.phaseInv._autoParam._closed_33	decide	notkind	Lean/Compiler/LCNF/PassManager.lean:66	`by simp +arith +decide`: identifier text of a config item
+strlit	Lean.Compiler.LCNF.Pass.phaseInv._autoParam._closed_35	decide	notkind	Lean/Compiler/LCNF/PassManager.lean:66	`by simp +arith +decide`: identifier name of a config item
+strlit	_private.Lean.Elab.ConfigEval.Builtins.0.Lean.Elab.ConfigEval.mkElabConfigCmd	eval	notkind	Lean/Elab/ConfigEval/Builtins.lean:119-124	the local identifier `eval` in the generated term (elaborated as a term)
+strlit	_private.Lean.Elab.ConfigEval.Builtins.0.Lean.Elab.ConfigEval.mkElabConfigCmd._closed_93	eval	notkind	Lean/Elab/ConfigEval/Builtins.lean:119-124	identifier text `eval`
+strlit	_private.Lean.Elab.Tactic.Config.0.Lean.Elab.Tactic.mkConfigElaborator	eval	notkind	Lean/Elab/Tactic/Config.lean:152-170	the generated declaration name `eval` (an identifier), not a kind
+strlit	_private.Lean.Elab.Tactic.Config.0.Lean.Elab.Tactic.mkConfigElaborator._closed_78	eval	notkind	Lean/Elab/Tactic/Config.lean:152-170	identifier text `eval`
+strlit	_private.Std.Tactic.BVDecide.EPR.BitVec.0.Std.Tactic.BVDecide.EPR.BitVec._aux_Std_Tactic_BVDecide_EPR_BitVec___macroRules__private_Std_Tactic_BVDecide_EPR_BitVec_0_Std_Tactic_BVDecide_EPR_BitVec_commandDeclare_bv_pred__1	decide	notkind	Std/Tactic/BVDecide/EPR/BitVec.lean:228-230	`@decide (p ...) ...`: an identifier term (Decidable.decide), not a kind
+strlit	_private.Std.Tactic.BVDecide.EPR.BitVec.0.Std.Tactic.BVDecide.EPR.BitVec._aux_Std_Tactic_BVDecide_EPR_BitVec___macroRules__private_Std_Tactic_BVDecide_EPR_BitVec_0_Std_Tactic_BVDecide_EPR_BitVec_commandDeclare_bv_pred__1._closed_42	decide	notkind	Std/Tactic/BVDecide/EPR/BitVec.lean:228-230	identifier text of `@decide`
+strlit	Lean.Syntax.isQuot	dynamicQuot	notkind	Lean/Syntax.lean:562-565	kind test (`| Syntax.node _ `Lean.Parser.Term.dynamicQuot _ => true`)
+strlit	Lean.Elab.Term.Quotation.getQuotKind	dynamicQuot	notkind	Lean/Elab/Quotation.lean:205-216	kind test (`match stx.getKind with ... | ``dynamicQuot =>`); returns the parser's name read from the tree
+# ---- round six, item 4: the KIND-PART edges round five left unread. Eight excused here; one kept with its reason:
+#   KEPT Lean.Parser.Tactic._aux_Init_Meta___macroRules_Lean_Parser_Tactic_declareSimpLikeTactic_1._lam_1 dynamicQuot:
+#   the macro declare_simp_like_tactic emits a command whose body holds the quotation `(optConfig| $cfg)`
+#   (Init/Meta.lean:46-63, :57), a node of kind Lean.Parser.Term.dynamicQuot the expansion really contains.
+# The parser declaration of a door kind D names D for the node it builds (leading_parser): that node is the command's
+# own syntax, in the tree the driver reads and judges by D's kind row (CL-TREE); the parser does not elaborate it.
+strlit	Lean.Parser.Command.eval._closed_2	eval	notkind	Lean/Parser/Command.lean:639	the kind of the node the #eval parser builds (leading_parser); the node is the command itself (CL-TREE)
+strlit	Lean.Parser.Command.evalBang._closed_2	evalBang	notkind	Lean/Parser/Command.lean:641	the kind of the node the #eval! parser builds (leading_parser); the node is the command itself (CL-TREE)
+strlit	Lean.Parser.Command.registerErrorExplanationStx._closed_2	registerErrorExplanationStx	notkind	Lean/Parser/Command.lean:1095	the kind of the node the register_error_explanation parser builds (leading_parser); the node is the command itself (CL-TREE)
+strlit	Lean.Parser.Command.docs_to_verso._closed_2	docs_to_verso	notkind	Lean/Parser/Command.lean:729-730	the kind of the node the docs_to_verso parser builds (leading_parser); the node is the command itself (CL-TREE)
+strlit	Lean.Parser.Term.dynamicQuot._closed_2	dynamicQuot	notkind	Lean/Parser/Term.lean:1164	the kind of the node the dynamic quotation parser builds (leading_parser); the node is in the command's own tree (CL-TREE)
+# evalBvTraceTactic (bv_decide?) builds bv_check / bv_decide syntax by quotation only to show it as a TryThis
+# suggestion (Lean/Elab/Tactic/BVDecide.lean:234-241: TryThis.addSuggestion); the nodes are never elaborated.
+strlit	Lean.Elab.Tactic.BVDecide.evalBvTraceTactic._lam_1	bvCheck	notkind	Lean/Elab/Tactic/BVDecide.lean:234-237	the bv_check node is only a TryThis suggestion (addSuggestion), never elaborated
+strlit	Lean.Elab.Tactic.BVDecide.evalBvTraceTactic._lam_1	bvDecide	notkind	Lean/Elab/Tactic/BVDecide.lean:238-241	the bv_decide node is only a TryThis suggestion (addSuggestion), never elaborated
+# round six, part three (C6-0): every R / RA site the table ships has exactly one rsite row or a computed attr row; these two sites were named only by hand attr rows
+rsite	Lean.LibrarySuggestions.getSelectorImpl	attr:library_suggestions	use	Lean/LibrarySuggestions/Basic.lean:484-521	evaluates (evalConstCheck Selector, :505-510) the declaration that the library_suggestions tag stored last in librarySuggestionsExt (:484-500; last entry wins, also over imports); runs when a tactic calls LibrarySuggestions.select (:514-521, through getSelector, implemented_by :512)
+rsite	Lean.ParserCompiler.registerParserCompiler	attr:run_parser_attribute_hooks|run_builtin_parser_attribute_hooks	apply	Lean/ParserCompiler.lean:151-163; Lean/PrettyPrinter.lean:119-121; Lean/Parser/Extension.lean:338-347	the parser attribute hook registered for the formatter and the parenthesizer (PrettyPrinter.lean:119-121): its postAdd evaluates a tagged ParserDescr / TrailingParserDescr (evalConstCheck, ParserCompiler.lean:155-157) when a parser attribute or run_parser_attribute_hooks / run_builtin_parser_attribute_hooks is applied (runParserAttributeHooks, Extension.lean:345-347)
+# round six, part three (item 3): the two registry edges left undecided by part two; both RUN stored functions
+attredge	Lean.Environment.realizeConst	_private.Lean.Environment.0.Lean.EnvExtension.envExtensionsRef	keep	Lean/Environment.lean:3239-3252,3055-3069	realizeConst reads envExtensionsRef (:3239) and hands the extensions to replayConsts.replayKernel (:3247-3252), which RUNS the stored replay? function of every registered extension (:3061-3069); not registration only (check6 C6-6 agrees)
+attredge	Lean.mkAttributeImplOfEntry	Lean.attributeImplBuilderTableRef	keep	Lean/Attributes.lean:464-468,492-502,543-550	looks up the stored AttributeImplBuilder by builderId and RUNS it (builder e.ref e.args, :468); called at import (AttributeExtension.addImported :498) and by registerAttributeOfBuilder (:545); not registration only (check6 C6-6 agrees)
+# round six, part three (C6-8): a KIND-PART hit that is a real kind use is read and kept with `strlit <decl> <what> kind <src> <reason>`; an unread hit fails the run (ERROR KIND-PART-UNREAD)
+strlit	Lean.Parser.Tactic._aux_Init_Meta___macroRules_Lean_Parser_Tactic_declareSimpLikeTactic_1._lam_1	dynamicQuot	kind	Init/Meta.lean:46-63,57	the macro of declare_simp_like_tactic emits the nested quotation `(optConfig| $cfg)`, a dynamicQuot node built by the expansion; the edge is kept, and its only C target (the quot-parser-decl conditional edge) is removed by the condtime row: a built dynamicQuot node is elaborated by elabQuot and never parsed

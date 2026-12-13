@@ -1,0 +1,2 @@
+u_local.lean:2:0: error: elaboration function for `commandMk_loc` has not been implemented
+rc=1

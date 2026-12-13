@@ -1,0 +1,6 @@
+uctkAttr : Nat
+use_attr.lean:9:6: error: unexpected token 'uctkAttr'; expected term
+uctkDeriv : Nat
+use_attr.lean:14:7: error: elaboration function for `termUctkDeriv` has not been implemented
+  uctkDeriv
+rc=1

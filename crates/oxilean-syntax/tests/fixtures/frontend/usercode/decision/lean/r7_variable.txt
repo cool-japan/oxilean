@@ -1,0 +1,4 @@
+tkVar : Nat
+«tkVar» : Nat
+r7_variable.lean:14:6: error: unexpected token 'tkVar'; expected term
+rc=1

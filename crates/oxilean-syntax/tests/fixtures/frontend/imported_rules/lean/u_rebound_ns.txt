@@ -1,0 +1,2 @@
+u_rebound_ns.lean:5:0: error: elaboration function for `Mathlib.Tactic.scopedNS` has not been implemented
+rc=1

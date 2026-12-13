@@ -1,0 +1,8 @@
+u_fun_local.lean:7:0: error: elaboration function for `lcK` has not been implemented
+u_fun_local.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `zzl1`
+2 : Nat
+u_fun_local.lean:13:0: error: elaboration function for `lcK` has not been implemented
+u_fun_local.lean:15:0: error: elaboration function for `lcK` has not been implemented
+Nat.zero : Nat
+u_fun_local.lean:24:0: error: elaboration function for `lcK` has not been implemented
+rc=1

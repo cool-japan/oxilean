@@ -110,6 +110,7 @@ impl std::error::Error for RetierError {}
 /// default): the instruments that check the incremental tables must catch it.
 #[cfg(feature = "instrument-faults")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StateFault {
     /// FAULT (W8 leftovers check, F2): removing an entry does not decrement the counts of its
     /// tokens, so a token whose last parser left stays in the token table.

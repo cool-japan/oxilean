@@ -1,0 +1,4 @@
+pl_implby.lean:7:0: error: (interpreter) unknown declaration 'pImpl'
+pl_implby.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `fooM`
+pl_implby.lean:9:7: error(lean.unknownIdentifier): Unknown identifier `fooM`
+rc=1

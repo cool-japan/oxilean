@@ -1,0 +1,3 @@
+u_scoped.lean:2:0: error: elaboration function for `commandMk_sc` has not been implemented
+4 : Nat
+rc=1

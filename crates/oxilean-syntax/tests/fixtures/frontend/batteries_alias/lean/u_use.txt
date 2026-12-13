@@ -1,0 +1,9 @@
+AliasT.inQ : Lean.ParserDescr
+AliasT.trQ : Lean.TrailingParserDescr
+AliasT.inR : Lean.ParserDescr
+AliasT.nQ : Nat
+u_use.lean:15:0: error: elaboration function for `u1` has not been implemented
+u_use.lean:17:0: error: elaboration function for `u2` has not been implemented
+u_use.lean:19:0: error: elaboration function for `AliasT.cmdQ` has not been implemented
+u_use.lean:21:0: error: elaboration function for `AliasT.cmdR` has not been implemented
+rc=1

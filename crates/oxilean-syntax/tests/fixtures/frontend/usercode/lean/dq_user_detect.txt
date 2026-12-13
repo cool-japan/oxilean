@@ -1,0 +1,4 @@
+dq_user_detect.lean:13:9: error: unexpected identifier; expected character literal
+dq_user_detect.lean:16:7: error: elaboration function for `termQ3_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

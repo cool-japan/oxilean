@@ -1,0 +1,3 @@
+pl_noncomp.lean:6:0: error: (interpreter) unknown declaration 'pNc'
+pl_noncomp.lean:7:7: error(lean.unknownIdentifier): Unknown identifier `fooN`
+rc=1

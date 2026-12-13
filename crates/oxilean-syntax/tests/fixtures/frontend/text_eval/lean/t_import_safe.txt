@@ -1,0 +1,4 @@
+t_import_safe.lean:4:12: error: unexpected identifier; expected 'hsB'
+t_import_safe.lean:5:7: error: elaboration function for `termHsuse_` has not been implemented
+  hsuse hsB
+rc=1

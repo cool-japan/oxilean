@@ -1,0 +1,6 @@
+u_template_only.lean:7:10: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  HAdd Prop Prop ?m.13
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+1 : Nat
+rc=1

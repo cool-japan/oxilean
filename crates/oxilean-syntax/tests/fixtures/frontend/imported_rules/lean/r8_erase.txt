@@ -1,0 +1,4 @@
+tkErase : Nat
+r8_erase.lean:8:6: error: unexpected token 'tkErase'; expected term
+r8_erase.lean:12:6: error: unexpected token 'tkHelp'; expected term
+rc=1

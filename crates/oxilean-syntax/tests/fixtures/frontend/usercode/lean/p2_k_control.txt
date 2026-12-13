@@ -1,0 +1,2 @@
+p2_k_control.lean:15:9: error: unexpected identifier; expected Name literal
+rc=1

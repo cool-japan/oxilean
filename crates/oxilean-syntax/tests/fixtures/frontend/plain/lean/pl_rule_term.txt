@@ -1,0 +1,4 @@
+pl_rule_term.lean:9:7: error: elaboration function for `termFooR_` has not been implemented
+  fooR abc zz xyz
+pl_rule_term.lean:10:15: error: unexpected identifier; expected 'zz'
+rc=1

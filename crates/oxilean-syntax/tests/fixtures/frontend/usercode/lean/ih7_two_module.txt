@@ -1,0 +1,9 @@
+ih7_two_module.lean:9:9: error: unexpected identifier; expected numeral
+ih7_two_module.lean:11:9: error: unexpected identifier; expected string literal
+ih7_two_module.lean:15:11: warning: tgtU already has a doc string
+ih7_two_module.lean:17:9: error: unexpected identifier; expected numeral
+ih7_two_module.lean:22:9: error: unexpected identifier; expected string literal
+true
+ih7_two_module.lean:28:7: error: elaboration function for `termP6_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

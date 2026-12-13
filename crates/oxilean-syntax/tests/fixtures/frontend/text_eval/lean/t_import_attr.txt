@@ -1,0 +1,2 @@
+t_import_attr.lean:7:11: error: Cannot add attribute `[implemented_by]` to declaration `Parser.Term.app` because it is in an imported module
+rc=1

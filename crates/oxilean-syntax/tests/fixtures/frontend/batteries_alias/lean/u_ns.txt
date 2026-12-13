@@ -1,0 +1,9 @@
+u_ns.lean:5:41: warning: `AliasT.inD` has been deprecated: Use `AliasT.inP` instead
+
+Hint: Replace the deprecated name:
+  inD̵P̲
+u_ns.lean:5:41: warning: `AliasT.inD` has been deprecated: Use `AliasT.inP` instead
+u_ns.lean:13:0: error: elaboration function for `AliasT.v1` has not been implemented
+u_ns.lean:15:0: error: elaboration function for `AliasT.v2` has not been implemented
+u_ns.lean:19:15: error(lean.unknownIdentifier): Unknown constant `noSuchParser`
+rc=1

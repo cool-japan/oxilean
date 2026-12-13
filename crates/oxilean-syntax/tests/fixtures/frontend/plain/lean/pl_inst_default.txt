@@ -1,0 +1,10 @@
+nC : Nat
+pl_inst_default.lean:10:7: error: Type mismatch
+  nD
+has type
+  T
+but is expected to have type
+  Nat
+pl_inst_default.lean:12:7: error: elaboration function for `termFooD` has not been implemented
+  fooD
+rc=1

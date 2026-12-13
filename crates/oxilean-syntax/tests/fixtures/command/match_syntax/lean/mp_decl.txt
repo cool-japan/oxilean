@@ -1,0 +1,293 @@
+mp_decl.lean:2:29: warning: Variable name `attrs?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _attrs?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:2:40: warning: Variable name `vis?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _vis?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:2:67: warning: Variable name `unsafe?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _unsafe?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:3:8: warning: Variable name `recKind?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _recKind?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:3:24: warning: Variable name `id` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _id
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:3:28: warning: Variable name `sig` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _sig
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:3:44: warning: Variable name `val` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _val
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:4:29: warning: Variable name `attrs?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _attrs?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:4:40: warning: Variable name `vis?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _vis?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:4:67: warning: Variable name `unsafe?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _unsafe?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:5:8: warning: Variable name `recKind?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _recKind?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:5:24: warning: Variable name `id` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _id
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:5:28: warning: Variable name `sig` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _sig
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:5:44: warning: Variable name `val` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _val
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:5:66: warning: Variable name `derivs` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _derivs
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:6:29: warning: Variable name `attrs?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _attrs?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:6:40: warning: Variable name `vis?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _vis?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:6:67: warning: Variable name `unsafe?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _unsafe?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:7:8: warning: Variable name `recKind?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _recKind?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:7:21: warning: Variable name `attrKind?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _attrKind?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:7:44: warning: Variable name `prio?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _prio?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:7:54: warning: Variable name `id?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _id?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:7:61: warning: Variable name `sig` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _sig
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:7:74: warning: Variable name `val` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _val
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:8:29: warning: Variable name `attrs?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _attrs?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:8:40: warning: Variable name `vis?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _vis?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:8:67: warning: Variable name `unsafe?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _unsafe?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:9:8: warning: Variable name `recKind?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _recKind?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:9:28: warning: Variable name `sig` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _sig
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:9:44: warning: Variable name `val` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _val
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:10:29: warning: Variable name `attrs?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _attrs?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:10:40: warning: Variable name `vis?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _vis?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:10:67: warning: Variable name `unsafe?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _unsafe?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:11:8: warning: Variable name `recKind?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _recKind?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:11:27: warning: Variable name `id` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _id
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:11:31: warning: Variable name `sig` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _sig
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:11:47: warning: Variable name `val` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _val
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+arm1
+next
+arm1
+next
+arm1
+next
+arm1
+next
+arm1
+next
+arm2
+next
+arm3
+next
+arm3
+next
+arm4
+next
+arm5
+next
+next
+next
+arm1
+next
+mp_decl.lean:41:29: warning: Variable name `attrs?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _attrs?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:41:40: warning: Variable name `attrKind` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _attrKind
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:42:8: warning: Variable name `prec?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _prec?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:42:18: warning: Variable name `name?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _name?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:42:28: warning: Variable name `prio?` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _prio?
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:42:37: warning: Variable name `items` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _items
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_decl.lean:42:48: warning: Variable name `v` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _v
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+arm1
+next
+arm1
+next
+rc=0

@@ -1,0 +1,5 @@
+f (x : Nat) : Nat
+pl_inst_ofnat.lean:9:9: error: unexpected token 'fooC'; expected command
+pl_inst_ofnat.lean:10:7: error: elaboration function for `termFooC` has not been implemented
+  fooC
+rc=1

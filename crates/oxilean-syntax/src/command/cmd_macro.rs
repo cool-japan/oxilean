@@ -24,15 +24,36 @@
 //!   commands); a command of a kind with neither a macro nor an elaborator fails with
 //!   "elaboration function for `k` has not been implemented" ([`no_elaborator_message`]).
 //!
+//! * An antiquotation whose term is not a pattern variable, `$(e)`, is evaluated when `e` is
+//!   built from a closed set of Lean functions (`x.getId`, name, string and number literals,
+//!   `++` on names and strings, `mkIdent`, `quote` of a name or a literal, application, `$`,
+//!   `<|`, parentheses), its identifiers resolved in the scope of the `macro` command as Lean
+//!   elaborates the `macro_rules` there: the module `macro_eval` (step S4b) lists the set with
+//!   each function's Lean source. An identifier that resolves to nothing is Lean's "Unknown
+//!   identifier" error: the `macro_rules` is not added ([`CommandMacro::rules_error`]).
+//!
 //! What the template does not instantiate is a named outcome ([`TemplateError`]), never a guess:
-//! a right-hand side that is not a quotation (Lean code), an antiquotation whose term is not a
-//! bound pattern variable (`$(e)`, a Lean variable), an antiquotation splice `$[…]*`, a token
+//! a right-hand side that is not a quotation (Lean code), an antiquotation whose term is outside
+//! that closed set (another function, a Lean variable), an antiquotation splice `$[…]*`, a token
 //! antiquotation, a nested quotation, a missing node.
 //!
-//! Differences from Lean that do not reach the parser state: the macro scope numbers are the
-//! driver's own counter, not Lean's `nextMacroScope` (which every elaboration step advances), and
-//! quoted identifiers carry no `preresolved` bindings (`resolveGlobalName` at the quotation).
+//! The macro scope context and number are the caller's: the driver gives Lean's (the command's
+//! `<main module>.<idx>._hygCtx`, and Lean's `nextMacroScope` as every `elabCommand` step and
+//! every macro entry tried in the command took it: 3 for a macro used as a top-level command,
+//! `_hyg.5` for a nested use, `_hyg.11` under `open X in`; module `frontend::hygiene`, step
+//! S4d). After an elaborator whose scopes the port does not count, a hygienic registration is
+//! the named gap `MacroScopeUnknown` (the number reaches the parser state when the template
+//! declares `syntax (name := k) …`, whose kind is the hygienic name). Quoted identifiers carry no
+//! `preresolved` bindings (`resolveGlobalName` and `resolveNamespaceCore` at the quotation,
+//! `Lean/Elab/Quotation.lean`, lines 114-130). They reach the parser state where a command
+//! resolves the identifier as a namespace or constant (`open Inner` in a macro defined inside
+//! `namespace P` opens `P.Inner` wherever it is used: real Lean, fixture `u_tmpl_preres` of
+//! `tests/frontend_imported_rules_lean.rs`), so a template with an identifier of its own text
+//! inside `open`, `export` or `attribute` is not instantiated
+//! ([`TemplateError::Preresolved`]).
 
+pub(crate) use super::macro_eval::Resolver;
+use super::macro_eval::{check_term, eval_antiquot, Func, Resolution};
 use crate::name::{add_macro_scope, Name};
 use crate::syntax::{kinds, SourceInfo, Syntax};
 use std::collections::HashMap;
@@ -42,6 +63,7 @@ use std::sync::OnceLock;
 /// Why a command macro's template cannot be instantiated (the driver's
 /// `StateGapCause::MacroNotExpanded`).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TemplateError {
     /// The `macro` command does not have the shape `elabMacro` matches.
     Shape,
@@ -65,6 +87,16 @@ pub enum TemplateError {
     /// A splice of a variable bound to something that is not a null node, or a plain
     /// antiquotation of a variable bound to a null node (a type error in Lean).
     BindingShape(Name),
+    /// A template an imported module's summary records as not instantiated, or whose
+    /// recorded body does not read (the reason).
+    Recorded(String),
+    /// An identifier of the template's own text inside a command that resolves it as a
+    /// namespace or constant (`open`, `export`, `attribute`): Lean resolves it where the macro is
+    /// defined (`quoteSyntax` records the namespaces and constants it denotes there as
+    /// `preresolved`, `Lean/Elab/Quotation.lean`, lines 114-130, and `resolveNamespace` /
+    /// `resolveGlobalConst` read those first, `Lean/ResolveName.lean`, lines 358-367); the port
+    /// does not record them.
+    Preresolved(Name),
 }
 
 impl fmt::Display for TemplateError {
@@ -84,6 +116,12 @@ impl fmt::Display for TemplateError {
                 write!(f, "{found} children for {expected} macro arguments")
             }
             TemplateError::BindingShape(x) => write!(f, "the binding of {x} has another shape"),
+            TemplateError::Recorded(reason) => write!(f, "{reason}"),
+            TemplateError::Preresolved(kind) => write!(
+                f,
+                "an identifier of the template inside `{kind}` is resolved where the macro is \
+                 defined (preresolved)"
+            ),
         }
     }
 }
@@ -97,6 +135,15 @@ struct Kinds {
     term_quot: Name,
     dynamic_quot: Name,
     attr_simple: Name,
+    /// `Lean.Parser.Attr.macro`: `@[macro k]` (`macro` is a keyword, so the attribute has its
+    /// own parser, `Lean/Parser/Attr.lean`, line 41: `"macro " >> ident`).
+    attr_macro: Name,
+    attr_instance: Name,
+    attr_kind: Name,
+    scoped: Name,
+    local: Name,
+    /// The commands that resolve an identifier as a namespace or a constant.
+    resolving: [Name; 3],
 }
 
 fn cmd_kinds() -> &'static Kinds {
@@ -110,6 +157,16 @@ fn cmd_kinds() -> &'static Kinds {
         term_quot: Name::dotted("Lean.Parser.Term.quot"),
         dynamic_quot: Name::dotted("Lean.Parser.Term.dynamicQuot"),
         attr_simple: Name::dotted("Lean.Parser.Attr.simple"),
+        attr_macro: Name::dotted("Lean.Parser.Attr.macro"),
+        attr_instance: Name::dotted("Lean.Parser.Term.attrInstance"),
+        attr_kind: Name::dotted("Lean.Parser.Term.attrKind"),
+        scoped: Name::dotted("Lean.Parser.Term.scoped"),
+        local: Name::dotted("Lean.Parser.Term.local"),
+        resolving: [
+            Name::dotted("Lean.Parser.Command.open"),
+            Name::dotted("Lean.Parser.Command.export"),
+            Name::dotted("Lean.Parser.Command.attribute"),
+        ],
     })
 }
 
@@ -117,7 +174,7 @@ fn cmd_kinds() -> &'static Kinds {
 /// argument 3), or `None` when `stx` is not a quotation (`getQuotKind`'s cases:
 /// `Lean/Elab/Quotation.lean`, lines 203-215: `Command.quot`, `Term.quot`, `Tactic.quot`,
 /// `Tactic.quotSeq`, any `k.quot`, `dynamicQuot`).
-fn quotation_body(stx: &Syntax) -> Option<&Syntax> {
+pub(crate) fn quotation_body(stx: &Syntax) -> Option<&Syntax> {
     let k = cmd_kinds();
     let kind = stx.get_kind();
     if kind == k.dynamic_quot {
@@ -144,6 +201,10 @@ pub struct CommandMacro {
     vars: Vec<Option<Name>>,
     /// The quotation's body (`quoteSyntax`'s input), or why it cannot be instantiated.
     body: Result<Syntax, TemplateError>,
+    /// The identifiers of antiquotation terms that are functions of the closed set.
+    funcs: HashMap<Name, Func>,
+    /// Lean's error when the right-hand side does not elaborate (an unknown identifier).
+    rules_error: Option<String>,
 }
 
 impl CommandMacro {
@@ -157,6 +218,13 @@ impl CommandMacro {
     /// assert!(CommandMacro::of_macro(&Syntax::mk_atom("macro")).is_none());
     /// ```
     pub fn of_macro(stx: &Syntax) -> Option<CommandMacro> {
+        CommandMacro::of_macro_in(stx, &|_: &Name| None)
+    }
+
+    /// [`CommandMacro::of_macro`] with the identifiers of antiquotation terms resolved by
+    /// `resolve` (`resolveGlobalName` in the scope of the `macro` command; `None` when no scope
+    /// is known, and the template is then not instantiated).
+    pub(crate) fn of_macro_in(stx: &Syntax, resolve: &Resolver<'_>) -> Option<CommandMacro> {
         let k = cmd_kinds();
         if !(stx.is_of_kind(&k.macro_) && stx.get_num_args() == 9) {
             return None;
@@ -165,7 +233,7 @@ impl CommandMacro {
         if !tail.is_of_kind(&k.macro_tail) {
             return None;
         }
-        let vars = stx
+        let vars: Vec<Option<Name>> = stx
             .get_arg(7)
             .get_args()
             .iter()
@@ -182,16 +250,57 @@ impl CommandMacro {
             })
             .collect();
         let rhs = tail.get_arg(3);
+        let names: Vec<Name> = vars.iter().flatten().cloned().collect();
+        let mut res = Resolution::default();
         // `rhs.getArgs.size == 1`: the right-hand side is a term (`elabMacro`, line 35).
         let body = if rhs.get_num_args() == 1 {
             match quotation_body(rhs.get_arg(0)) {
-                Some(body) => check_body(body).map(|()| body.clone()),
+                Some(body) => {
+                    let ctx = Check {
+                        vars: &names,
+                        resolve,
+                    };
+                    ctx.body(body, &mut res).map(|()| body.clone())
+                }
                 None => Err(TemplateError::NotAQuotation),
             }
         } else {
             Err(TemplateError::Shape)
         };
-        Some(CommandMacro { vars, body })
+        // An identifier that resolves to nothing: the elaboration of the `macro_rules` throws
+        // (`throwError "Unknown identifier"`, `Lean/Elab/Term.lean`), so no rule is added.
+        let rules_error = match (&body, res.unknown.first()) {
+            (Ok(_), Some(id)) => Some(format!("Unknown identifier `{id}`")),
+            _ => None,
+        };
+        // Identifiers Lean resolves where the macro is defined: not followed by the port.
+        let body = body.and_then(|b| match preresolved_in(&b) {
+            Some(kind) => Err(TemplateError::Preresolved(kind)),
+            None => Ok(b),
+        });
+        Some(CommandMacro {
+            vars,
+            body,
+            funcs: res.funcs,
+            rules_error,
+        })
+    }
+
+    /// Lean's error when the right-hand side of the macro does not elaborate in the scope of the
+    /// `macro` command (an identifier of an antiquotation term that resolves to nothing): the
+    /// command then registers its syntax and no `macro_rules`.
+    ///
+    /// ```
+    /// use oxilean_syntax::command::cmd_macro::CommandMacro;
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let text = "macro \"mk_def \" x:ident : command => `(def $x := 1)\n";
+    /// let out = frontend.parse_file(text, &FileConfig::plain("M.lean"));
+    /// let m = CommandMacro::of_macro(&out.commands[0].output.syntax).expect("a macro");
+    /// assert!(m.rules_error().is_none());
+    /// ```
+    pub fn rules_error(&self) -> Option<&str> {
+        self.rules_error.as_deref()
     }
 
     /// Whether the right-hand side can be instantiated (else why not).
@@ -244,60 +353,252 @@ impl CommandMacro {
                 binds.insert(var.clone(), child.clone());
             }
         }
-        let info = match (use_.get_pos(false), use_.get_tail_pos(false)) {
-            (Some(pos), Some(end_pos)) => SourceInfo::Synthetic {
-                pos,
-                end_pos,
-                canonical: false,
-            },
-            _ => SourceInfo::None,
-        };
         let quote = Quote {
             binds: &binds,
+            funcs: &self.funcs,
             main_module,
             scope,
-            info,
+            info: expansion_info(use_),
         };
         quote.syntax(body)
     }
+
+    /// What a module summary records of the template for the module's importers (step S4c,
+    /// entry 1 (b)): a `macro` command's `macro_rules` is an entry of `macroAttribute` that
+    /// Lean exports with the module (global and scoped entries), and an importer runs it on its
+    /// own commands. The body is recorded in the canonical bracket form ([`crate::canon`]):
+    /// nothing of the instantiation reads the body's positions (`quoteSyntax`'s port gives every
+    /// atom and identifier the use's position and every node none, and the antiquotation terms
+    /// of the module `macro_eval` read no position), and the identifiers of a template come from
+    /// source text, whose raw form determines the name (a body whose canonical text does not
+    /// read back to the same tree is recorded as outside, with the reason). The functions of
+    /// the antiquotation terms are recorded as resolved in the scope of the `macro` command
+    /// (where Lean elaborates the `macro_rules`).
+    ///
+    /// ```
+    /// use oxilean_syntax::command::cmd_macro::CommandMacro;
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::name::Name;
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let text = "macro \"mk_def \" x:ident : command => `(def $x := 1)\nmk_def foo\n";
+    /// let out = frontend.parse_file(text, &FileConfig::plain("M.lean"));
+    /// let m = CommandMacro::of_macro(&out.commands[0].output.syntax).expect("a macro");
+    /// let again = CommandMacro::of_record(&m.record());
+    /// let use_ = &out.commands[1].output.syntax;
+    /// let main = Name::mk_simple("M");
+    /// assert_eq!(
+    ///     format!("{:?}", again.expand(use_, &main, 3)),
+    ///     format!("{:?}", m.expand(use_, &main, 3))
+    /// );
+    /// ```
+    pub fn record(&self) -> TemplateRecord {
+        let mut funcs: Vec<(Name, Func)> =
+            self.funcs.iter().map(|(n, f)| (n.clone(), *f)).collect();
+        funcs.sort_by(|a, b| a.0.cmp(&b.0));
+        let (body, outside) = match &self.body {
+            Ok(body) => {
+                let text = crate::canon::print(body);
+                match crate::canon::read_tree_strict(&text) {
+                    Ok(back) if same_tree(body, &back) => (Some(text), None),
+                    _ => (
+                        None,
+                        Some("the template's canonical text does not read back to its tree".into()),
+                    ),
+                }
+            }
+            Err(e) => (None, Some(e.to_string())),
+        };
+        TemplateRecord {
+            vars: self.vars.clone(),
+            body,
+            outside,
+            funcs,
+        }
+    }
+
+    /// The template a module summary recorded ([`CommandMacro::record`]); a record whose body
+    /// does not read is a template that is not instantiated ([`TemplateError::Recorded`]).
+    pub fn of_record(record: &TemplateRecord) -> CommandMacro {
+        let body = match (&record.body, &record.outside) {
+            (Some(text), None) => crate::canon::read_tree_strict(text)
+                .map_err(|e| TemplateError::Recorded(format!("the recorded template: {e}"))),
+            (_, Some(reason)) => Err(TemplateError::Recorded(reason.clone())),
+            (None, None) => Err(TemplateError::Recorded("no body recorded".into())),
+        };
+        CommandMacro {
+            vars: record.vars.clone(),
+            body,
+            funcs: record.funcs.iter().cloned().collect(),
+            rules_error: None,
+        }
+    }
 }
 
-/// The checks `quoteSyntax` makes that do not depend on the bindings.
-fn check_body(stx: &Syntax) -> Result<(), TemplateError> {
-    match stx {
-        Syntax::Missing => Err(TemplateError::Missing),
-        Syntax::Atom(_) | Syntax::Ident(_) => Ok(()),
-        Syntax::Node(_) => {
-            if is_quotation(stx) {
-                return Err(TemplateError::NestedQuotation);
+/// The source information `quoteSyntax` gives the atoms and identifiers of an expansion of
+/// `use_` (`SourceInfo.fromRef` of the macro's reference, synthetic, not canonical).
+fn expansion_info(use_: &Syntax) -> SourceInfo {
+    match (use_.get_pos(false), use_.get_tail_pos(false)) {
+        (Some(pos), Some(end_pos)) => SourceInfo::Synthetic {
+            pos,
+            end_pos,
+            canonical: false,
+        },
+        _ => SourceInfo::None,
+    }
+}
+
+/// The checks of a quotation body written in Lean code (a right-hand side of a `fun` with
+/// quotation alternatives, `command::macro_code`) that do not depend on the bindings: the same
+/// as a `macro` command's template, its antiquotations limited to the pattern variables `vars`
+/// (no other term is resolved), and no identifier of its own text inside `open`, `export` or
+/// `attribute` ([`TemplateError::Preresolved`]).
+pub(crate) fn check_quotation_body(body: &Syntax, vars: &[Name]) -> Result<(), TemplateError> {
+    let ctx = Check {
+        vars,
+        resolve: &|_: &Name| None,
+    };
+    let mut res = Resolution::default();
+    ctx.body(body, &mut res)?;
+    match preresolved_in(body) {
+        Some(kind) => Err(TemplateError::Preresolved(kind)),
+        None => Ok(()),
+    }
+}
+
+/// `quoteSyntax` of a quotation body with the bindings `binds` (a pattern variable bound to an
+/// optional or a repetition is bound to the null node of its children), the expansion's macro
+/// scope `scope` and quotation context `main_module`, the reference being `use_`.
+pub(crate) fn quote_body(
+    body: &Syntax,
+    binds: &HashMap<Name, Syntax>,
+    use_: &Syntax,
+    main_module: &Name,
+    scope: u64,
+) -> Result<Syntax, TemplateError> {
+    let funcs = HashMap::new();
+    let quote = Quote {
+        binds,
+        funcs: &funcs,
+        main_module,
+        scope,
+        info: expansion_info(use_),
+    };
+    quote.syntax(body)
+}
+
+/// What a module summary records of a command macro's template ([`CommandMacro::record`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct TemplateRecord {
+    /// One entry per macro argument: the name a named argument binds.
+    vars: Vec<Option<Name>>,
+    /// The quotation's body in canonical bracket form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    body: Option<String>,
+    /// Why the template is not instantiated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outside: Option<String>,
+    /// The identifiers of antiquotation terms that are functions of the closed set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    funcs: Vec<(Name, Func)>,
+}
+
+/// Whether two trees are equal up to source information (kinds, atoms, identifiers' raw text,
+/// names and bindings).
+pub(crate) fn same_tree(a: &Syntax, b: &Syntax) -> bool {
+    let mut todo: Vec<(&Syntax, &Syntax)> = vec![(a, b)];
+    while let Some((a, b)) = todo.pop() {
+        match (a, b) {
+            (Syntax::Missing, Syntax::Missing) => {}
+            (Syntax::Atom(x), Syntax::Atom(y)) if x.val == y.val => {}
+            (Syntax::Ident(x), Syntax::Ident(y))
+                if x.raw_val == y.raw_val && x.val == y.val && x.preresolved == y.preresolved => {}
+            (Syntax::Node(x), Syntax::Node(y))
+                if x.kind == y.kind && x.args.len() == y.args.len() =>
+            {
+                todo.extend(x.args.iter().zip(y.args.iter()));
             }
-            if stx.is_antiquots() {
-                let antiquot = stx.get_canonical_antiquot();
-                if antiquot.is_escaped_antiquot() {
-                    return Err(TemplateError::Splice);
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// The scope of the checks of a template: the pattern variables and the resolver.
+struct Check<'c, 'r> {
+    vars: &'c [Name],
+    resolve: &'c Resolver<'r>,
+}
+
+/// The first command of the template body that resolves an identifier of the template's own
+/// text as a namespace or constant ([`TemplateError::Preresolved`]); antiquotations (the use's
+/// syntax, resolved where the macro is used) are not looked into.
+fn preresolved_in(body: &Syntax) -> Option<Name> {
+    let k = cmd_kinds();
+    let mut todo: Vec<(&Syntax, Option<&Name>)> = vec![(body, None)];
+    while let Some((stx, inside)) = todo.pop() {
+        match stx {
+            Syntax::Ident(_) => {
+                if let Some(kind) = inside {
+                    return Some(kind.clone());
                 }
-                return antiquot_var(antiquot).map(|_| ());
             }
-            if stx.is_token_antiquot() || stx.is_antiquot_splice() {
-                return Err(TemplateError::Splice);
+            Syntax::Node(node) => {
+                if stx.is_antiquots() || is_quotation(stx) {
+                    continue;
+                }
+                let inside = inside.or_else(|| k.resolving.iter().find(|r| **r == node.kind));
+                todo.extend(node.args.iter().map(|a| (a, inside)));
             }
-            if stx.is_antiquot_suffix_splice() {
-                // Only inside a null node (checked by the parent below).
-                return Err(TemplateError::Splice);
-            }
-            let in_null = stx.is_of_kind(kinds::null());
-            for arg in stx.get_args() {
-                if in_null && arg.is_antiquot_suffix_splice() {
-                    let inner = arg.get_arg(0).get_canonical_antiquot();
-                    if inner.is_escaped_antiquot() || !inner.is_antiquot() {
+            Syntax::Atom(_) | Syntax::Missing => {}
+        }
+    }
+    None
+}
+
+impl Check<'_, '_> {
+    /// The checks `quoteSyntax` makes that do not depend on the bindings, and the resolution
+    /// of the identifiers of antiquotation terms.
+    fn body(&self, stx: &Syntax, res: &mut Resolution) -> Result<(), TemplateError> {
+        match stx {
+            Syntax::Missing => Err(TemplateError::Missing),
+            Syntax::Atom(_) | Syntax::Ident(_) => Ok(()),
+            Syntax::Node(_) => {
+                if is_quotation(stx) {
+                    return Err(TemplateError::NestedQuotation);
+                }
+                if stx.is_antiquots() {
+                    let antiquot = stx.get_canonical_antiquot();
+                    if antiquot.is_escaped_antiquot() {
                         return Err(TemplateError::Splice);
                     }
-                    antiquot_var(inner)?;
-                } else {
-                    check_body(arg)?;
+                    let term = antiquot.get_arg(2);
+                    if term.is_ident() && self.vars.contains(term.get_id()) {
+                        return Ok(());
+                    }
+                    // A term of the closed set of [`super::macro_eval`].
+                    return check_term(term, self.vars, self.resolve, res);
                 }
+                if stx.is_token_antiquot() || stx.is_antiquot_splice() {
+                    return Err(TemplateError::Splice);
+                }
+                if stx.is_antiquot_suffix_splice() {
+                    // Only inside a null node (checked by the parent below).
+                    return Err(TemplateError::Splice);
+                }
+                let in_null = stx.is_of_kind(kinds::null());
+                for arg in stx.get_args() {
+                    if in_null && arg.is_antiquot_suffix_splice() {
+                        let inner = arg.get_arg(0).get_canonical_antiquot();
+                        if inner.is_escaped_antiquot() || !inner.is_antiquot() {
+                            return Err(TemplateError::Splice);
+                        }
+                        antiquot_var(inner)?;
+                    } else {
+                        self.body(arg, res)?;
+                    }
+                }
+                Ok(())
             }
-            Ok(())
         }
     }
 }
@@ -315,6 +616,7 @@ fn antiquot_var(antiquot: &Syntax) -> Result<&Name, TemplateError> {
 
 struct Quote<'a> {
     binds: &'a HashMap<Name, Syntax>,
+    funcs: &'a HashMap<Name, Func>,
     main_module: &'a Name,
     scope: u64,
     info: SourceInfo,
@@ -341,7 +643,14 @@ impl Quote<'_> {
             Syntax::Atom(atom) => Ok(Syntax::atom(self.info, &atom.val)),
             Syntax::Node(node) => {
                 if stx.is_antiquots() && !stx.get_canonical_antiquot().is_escaped_antiquot() {
-                    let value = self.bound(stx.get_canonical_antiquot())?;
+                    let antiquot = stx.get_canonical_antiquot();
+                    let term = antiquot.get_arg(2);
+                    if !term.is_ident() || !self.binds.contains_key(term.get_id()) {
+                        // A term of the closed set of [`super::macro_eval`].
+                        let kind = antiquot.antiquot_kind().map(|(k, _)| k);
+                        return eval_antiquot(term, self.binds, self.funcs, kind.as_ref());
+                    }
+                    let value = self.bound(antiquot)?;
                     if value.is_of_kind(kinds::null()) {
                         return Err(TemplateError::BindingShape(
                             antiquot_var(stx.get_canonical_antiquot())?.clone(),
@@ -394,6 +703,46 @@ pub struct RuleTargets {
     /// nor from a name (a pattern that is not a node in a quotation that can hold a command, an
     /// attribute without an identifier argument).
     pub unknown: bool,
+    /// The rules of [`RuleTargets::kinds`] and [`RuleTargets::explicit_kinds`] are elaborators
+    /// (`elab_rules`: entries of `commandElabAttribute`), not macros (`macro_rules`: entries of
+    /// `macroAttribute`).
+    pub rules_elab: bool,
+    /// The `attrKind` of a `macro_rules` / `elab_rules` command (its third argument): the
+    /// attribute kind its rules are added with (`elabMacroRulesAux`, `Lean/Elab/MacroRules.lean`;
+    /// `elabElabRulesAux`, `Lean/Elab/ElabRules.lean`).
+    pub rules_scope: RuleScope,
+}
+
+/// The attribute kind a macro or elaborator rule is added with (`Lean.AttributeKind`; the
+/// namespace of a scoped one is the current namespace of the command).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum RuleScope {
+    /// No keyword: a global entry, exported to importers.
+    #[default]
+    Global,
+    /// `scoped`: exported, in force where the namespace is open.
+    Scoped,
+    /// `local`: in force in the file only, never exported.
+    Local,
+}
+
+impl RuleScope {
+    /// The scope an `attrKind` node (`Lean.Parser.Term.attrKind`, `optional («scoped» <|>
+    /// «local»)`, `Lean/Parser/Term.lean`, line 710) says.
+    ///
+    /// ```
+    /// use oxilean_syntax::command::cmd_macro::RuleScope;
+    /// use oxilean_syntax::syntax::Syntax;
+    /// assert_eq!(RuleScope::of_attr_kind(&Syntax::Missing), RuleScope::Global);
+    /// ```
+    pub fn of_attr_kind(attr_kind: &Syntax) -> RuleScope {
+        let k = cmd_kinds();
+        match attr_kind.get_arg(0).get_args().first() {
+            Some(x) if x.is_of_kind(&k.scoped) => RuleScope::Scoped,
+            Some(x) if x.is_of_kind(&k.local) => RuleScope::Local,
+            _ => RuleScope::Global,
+        }
+    }
 }
 
 /// One elaborator attribute: the kind as written and the namespace `syntaxNodeKindOfAttrParam`
@@ -405,6 +754,11 @@ pub struct AttributeTarget {
     /// `Lean.Parser.Command` for `command_elab` (`Lean/Elab/Command.lean`, line 684), anonymous
     /// for `macro` (`Lean/Elab/Util.lean`, line 135).
     pub default_namespace: Name,
+    /// The attribute is a command elaborator attribute (`command_elab`, `builtin_command_elab`),
+    /// not a macro attribute.
+    pub elab: bool,
+    /// The `attrKind` of the attribute instance (`attrInstance := attrKind >> attrParser`).
+    pub scope: RuleScope,
 }
 
 /// The attributes that add a macro or a command elaborator (`macroAttribute`,
@@ -420,7 +774,8 @@ const RULE_ATTRIBUTES: [(&str, bool); 4] = [
 /// The kinds a command gives a macro or an elaborator for ([`RuleTargets`]): the pattern kinds of
 /// `macro_rules` / `elab_rules` (`expandMacroRules` / `elabElabRules` take the kind of the
 /// first alternative's quotation, and every alternative must have it), their `(kind := k)`, and
-/// every elaborator attribute anywhere in the tree.
+/// every elaborator attribute of the tree outside syntax quotations (a quotation is data: its
+/// attributes belong to the command it builds).
 ///
 /// ```
 /// use oxilean_syntax::command::cmd_macro::rule_targets;
@@ -429,10 +784,23 @@ const RULE_ATTRIBUTES: [(&str, bool); 4] = [
 /// assert!(targets.kinds.is_empty() && targets.attributes.is_empty() && !targets.unknown);
 /// ```
 pub fn rule_targets(stx: &Syntax) -> RuleTargets {
+    rule_targets_with(stx, true)
+}
+
+/// [`rule_targets`], reading the attributes inside syntax quotations too when
+/// `quotations_as_data` is `false` (the planted fault `AttributesInQuotations` only).
+pub(crate) fn rule_targets_with(stx: &Syntax, quotations_as_data: bool) -> RuleTargets {
     let k = cmd_kinds();
     let mut out = RuleTargets::default();
     let kind = stx.get_kind();
     if kind == k.macro_rules || kind == k.elab_rules {
+        out.rules_elab = kind == k.elab_rules;
+        // `optional docComment >> optional Term.attributes >> Term.attrKind >> …`
+        // (`Lean/Parser/Syntax.lean`, lines 102-125).
+        let attr_kind = stx.get_arg(2);
+        if attr_kind.is_of_kind(&k.attr_kind) {
+            out.rules_scope = RuleScope::of_attr_kind(attr_kind);
+        }
         for arg in stx.get_args() {
             // `optKind`: `(kind := k)`.
             if arg.is_of_kind(kinds::null())
@@ -454,7 +822,7 @@ pub fn rule_targets(stx: &Syntax) -> RuleTargets {
             out.kinds = no_kind_rule_kinds(alts.unwrap_or_default());
         }
     }
-    rule_attributes(stx, &mut out);
+    rule_attributes(stx, &mut out, quotations_as_data);
     out
 }
 
@@ -499,10 +867,36 @@ fn no_kind_rule_kinds(alts: &[Syntax]) -> Vec<Name> {
     kinds
 }
 
-fn rule_attributes(stx: &Syntax, out: &mut RuleTargets) {
+fn rule_attributes(stx: &Syntax, out: &mut RuleTargets, quotations_as_data: bool) {
     let k = cmd_kinds();
-    let mut todo = vec![stx];
-    while let Some(s) = todo.pop() {
+    // Each node with the `attrKind` of the attribute instance it is in.
+    let mut todo = vec![(stx, RuleScope::Global)];
+    while let Some((s, scope)) = todo.pop() {
+        // A syntax quotation is data: the attributes written in it are applied by the command
+        // the quotation builds, when it is elaborated (a macro's expansion), not by this one.
+        if quotations_as_data && is_quotation(s) {
+            continue;
+        }
+        if s.is_of_kind(&k.attr_instance) {
+            let scope = RuleScope::of_attr_kind(s.get_arg(0));
+            todo.extend(s.get_args().iter().map(|a| (a, scope)));
+            continue;
+        }
+        if s.is_of_kind(&k.attr_macro) {
+            // `@[macro k]`: a macro for the kind `k`, resolved without a default namespace.
+            let ident = s.get_arg(1);
+            if ident.is_ident() {
+                out.attributes.push(AttributeTarget {
+                    kind: ident.get_id().clone(),
+                    default_namespace: Name::anonymous(),
+                    elab: false,
+                    scope,
+                });
+            } else {
+                out.unknown = true;
+            }
+            continue;
+        }
         if s.is_of_kind(&k.attr_simple) {
             let id = s.get_arg(0);
             let attribute = RULE_ATTRIBUTES
@@ -521,12 +915,14 @@ fn rule_attributes(stx: &Syntax, out: &mut RuleTargets) {
                         } else {
                             Name::anonymous()
                         },
+                        elab: *command_namespace,
+                        scope,
                     }),
                     None => out.unknown = true,
                 }
             }
         }
-        todo.extend(s.get_args());
+        todo.extend(s.get_args().iter().map(|a| (a, scope)));
     }
 }
 

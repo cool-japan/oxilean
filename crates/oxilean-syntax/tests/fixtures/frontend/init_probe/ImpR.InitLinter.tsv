@@ -1,0 +1,7 @@
+version	initprobe-2
+module	ImpR.InitLinter
+init_entries	1
+ran	true
+refs	106
+wrote	Lean.Elab.Command.lintersRef	plant
+harness	Lean.interpretedModInits

@@ -1,0 +1,113 @@
+t2_local.lean:20:6: error: unexpected token 'tkDef'; expected term
+PANIC at _private.Lean.Environment.0.Lean.EnvExtension.modifyStateCore Lean.Environment:1693:13: environment extension is marked as `mainOnly` but used in async context 't1'
+backtrace:
+0   libleanshared.dylib                 0x0000000113606d44 _ZN4leanL15print_backtraceEb + 60
+1   libleanshared.dylib                 0x00000001135fc954 _ZN4leanL15lean_panic_implEPKcmb + 224
+2   libleanshared.dylib                 0x00000001135fcaac lean_panic_fn_borrowed + 64
+3   libleanshared.dylib                 0x000000011002f838 Lean.EnvExtension.modifyStateCore [arity↓, private] + 4536
+4   libleanshared.dylib                 0x0000000112f9348c Lean.ScopedEnvExtension.addEntry [arity↓] + 904
+5   libleanshared.dylib                 0x0000000112c49560 Lean.ScopedEnvExtension.add [arity↓] spec at Lean.Parser.addToken + 424
+6   libleanshared.dylib                 0x0000000112c49e4c Lean.Parser.addToken [boxed] + 32
+7   libleanshared.dylib                 0x00000001135e84e0 _ZN4lean2ir11interpreter4callERKNS_4nameERKNS_9array_refINS_10object_refEEE + 680
+8   libleanshared.dylib                 0x00000001135e6830 _ZN4lean2ir11interpreter9eval_bodyERKNS_10object_refE + 1328
+9   libleanshared.dylib                 0x00000001135e8784 _ZN4lean2ir11interpreter4callERKNS_4nameERKNS_9array_refINS_10object_refEEE + 1356
+10  libleanshared.dylib                 0x00000001135e6830 _ZN4lean2ir11interpreter9eval_bodyERKNS_10object_refE + 1328
+11  libleanshared.dylib                 0x00000001135e8784 _ZN4lean2ir11interpreter4callERKNS_4nameERKNS_9array_refINS_10object_refEEE + 1356
+12  libleanshared.dylib                 0x00000001135e6830 _ZN4lean2ir11interpreter9eval_bodyERKNS_10object_refE + 1328
+13  libleanshared.dylib                 0x00000001135ea9b8 _ZN4lean2ir11interpreter6stub_mEPP11lean_object + 496
+14  libleanshared.dylib                 0x00000001135e1eec _ZN4lean2ir11interpreter16with_interpreterIP11lean_objectEET_RKNS_16elab_environmentERKNS_7optionsERKNS_4nameERKNSt3__18functionIFS5_RS1_EEE + 320
+15  libleanshared.dylib                 0x00000001135ea59c _ZN4lean2ir11interpreter10stub_m_auxEPP11lean_object + 92
+16  libleanshared.dylib                 0x00000001135ea3bc _ZN4lean2ir11interpreter11stub_13_auxEP11lean_objectS3_S3_S3_S3_S3_S3_S3_S3_S3_S3_S3_S3_ + 68
+17  libleanshared.dylib                 0x000000011361a3c0 <apply/10> + 1964
+18  libleanshared.dylib                 0x000000010eebcdd4 Lean.Elab.Tactic.evalTactic.eval [λ, private] + 284
+19  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+20  libleanshared.dylib                 0x000000010eeb1c34 Lean.Elab.Tactic.withDeprecatedSyntaxCheck [boxed, private] + 100
+21  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+22  libleanshared.dylib                 0x000000010eeb38c0 Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.throwNotAccepted + 432
+23  libleanshared.dylib                 0x000000010eebdbd4 Lean.Elab.Tactic.evalTactic.eval [λ, private] + 536
+24  libleanshared.dylib                 0x000000010eebdd24 Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private] + 64
+25  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+26  libleanshared.dylib                 0x000000010eebe7c4 Lean.Elab.Tactic.evalTactic.eval [private] + 1052
+27  libleanshared.dylib                 0x000000010eec8760 Lean.Elab.Tactic.evalTactic [λ] + 4564
+28  libleanshared.dylib                 0x000000011360ff30 <apply/3> + 4960
+29  libleanshared.dylib                 0x000000010eecc298 Lean.Elab.Tactic.evalTactic [λ] + 748
+30  libleanshared.dylib                 0x000000010eecc428 Lean.Elab.Tactic.evalTactic [boxed, λ] + 28
+31  libleanshared.dylib                 0x000000011360abbc <apply/1> + 4576
+32  libleanshared.dylib                 0x000000011344b454 Lean.profileitIOUnsafe [λ, arity↓] + 20
+33  libleanshared.dylib                 0x00000001135db560 lean_profileit + 128
+34  libleanshared.dylib                 0x000000011344b64c Lean.profileitIOUnsafe [arity↓] + 156
+35  libleanshared.dylib                 0x000000010eec7050 Lean.Elab.Tactic.evalTactic + 408
+36  libleanshared.dylib                 0x000000010eefbf78 Lean.Elab.Term.withNarrowedTacticReuse [λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven + 1608
+37  libleanshared.dylib                 0x000000010eefeac4 Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven + 84
+38  libleanshared.dylib                 0x000000011360c448 _ZN4leanL11apply_exactEP11lean_objectPS1_j + 876
+39  libleanshared.dylib                 0x0000000113619154 <apply/9> + 1792
+40  libleanshared.dylib                 0x000000010eefa490 Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven + 68
+41  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+42  libleanshared.dylib                 0x000000010eeff618 Lean.Elab.Tactic.evalSepTactics.goEven [private] + 256
+43  libleanshared.dylib                 0x000000010eeffb6c Lean.Elab.Tactic.evalSepTactics.goEven [boxed, private] + 72
+44  libleanshared.dylib                 0x000000010eef2bf4 Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ, arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState + 136
+45  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+46  libleanshared.dylib                 0x000000010ef00f3c Lean.Elab.Tactic.evalTacticSeq1Indented [boxed] + 164
+47  libleanshared.dylib                 0x000000010eebcdd4 Lean.Elab.Tactic.evalTactic.eval [λ, private] + 284
+48  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+49  libleanshared.dylib                 0x000000010eeb1c34 Lean.Elab.Tactic.withDeprecatedSyntaxCheck [boxed, private] + 100
+50  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+51  libleanshared.dylib                 0x000000010eeb38c0 Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.throwNotAccepted + 432
+52  libleanshared.dylib                 0x000000010eebdbd4 Lean.Elab.Tactic.evalTactic.eval [λ, private] + 536
+53  libleanshared.dylib                 0x000000010eebdd24 Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private] + 64
+54  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+55  libleanshared.dylib                 0x000000010eebe7c4 Lean.Elab.Tactic.evalTactic.eval [private] + 1052
+56  libleanshared.dylib                 0x000000010eec8760 Lean.Elab.Tactic.evalTactic [λ] + 4564
+57  libleanshared.dylib                 0x000000011360ff30 <apply/3> + 4960
+58  libleanshared.dylib                 0x000000010eecc298 Lean.Elab.Tactic.evalTactic [λ] + 748
+59  libleanshared.dylib                 0x000000010eecc428 Lean.Elab.Tactic.evalTactic [boxed, λ] + 28
+60  libleanshared.dylib                 0x000000011360abbc <apply/1> + 4576
+61  libleanshared.dylib                 0x000000011344b454 Lean.profileitIOUnsafe [λ, arity↓] + 20
+62  libleanshared.dylib                 0x00000001135db560 lean_profileit + 128
+63  libleanshared.dylib                 0x000000011344b64c Lean.profileitIOUnsafe [arity↓] + 156
+64  libleanshared.dylib                 0x000000010eec7050 Lean.Elab.Tactic.evalTactic + 408
+65  libleanshared.dylib                 0x000000010eeceb18 Lean.Elab.Tactic.evalTactic [boxed] + 72
+66  libleanshared.dylib                 0x000000010eef2bf4 Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ, arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState + 136
+67  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+68  libleanshared.dylib                 0x000000010ef2cb0c Lean.Elab.Tactic.evalTacticSeq [boxed] + 164
+69  libleanshared.dylib                 0x000000010eebcdd4 Lean.Elab.Tactic.evalTactic.eval [λ, private] + 284
+70  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+71  libleanshared.dylib                 0x000000010eeb1c34 Lean.Elab.Tactic.withDeprecatedSyntaxCheck [boxed, private] + 100
+72  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+73  libleanshared.dylib                 0x000000010eeb38c0 Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.throwNotAccepted + 432
+74  libleanshared.dylib                 0x000000010eebdbd4 Lean.Elab.Tactic.evalTactic.eval [λ, private] + 536
+75  libleanshared.dylib                 0x000000010eebdd24 Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private] + 64
+76  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+77  libleanshared.dylib                 0x000000010eebe7c4 Lean.Elab.Tactic.evalTactic.eval [private] + 1052
+78  libleanshared.dylib                 0x000000010eec8760 Lean.Elab.Tactic.evalTactic [λ] + 4564
+79  libleanshared.dylib                 0x000000011360ff30 <apply/3> + 4960
+80  libleanshared.dylib                 0x000000010eecc298 Lean.Elab.Tactic.evalTactic [λ] + 748
+81  libleanshared.dylib                 0x000000010eecc428 Lean.Elab.Tactic.evalTactic [boxed, λ] + 28
+82  libleanshared.dylib                 0x000000011360abbc <apply/1> + 4576
+83  libleanshared.dylib                 0x000000011344b454 Lean.profileitIOUnsafe [λ, arity↓] + 20
+84  libleanshared.dylib                 0x00000001135db560 lean_profileit + 128
+85  libleanshared.dylib                 0x000000011344b64c Lean.profileitIOUnsafe [arity↓] + 156
+86  libleanshared.dylib                 0x000000010eec7050 Lean.Elab.Tactic.evalTactic + 408
+87  libleanshared.dylib                 0x000000010eeceb18 Lean.Elab.Tactic.evalTactic [boxed] + 72
+88  libleanshared.dylib                 0x000000010ee36ce4 Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ, arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Term.runTactic + 136
+89  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+90  libleanshared.dylib                 0x000000010ee38070 Lean.Elab.Term.withNarrowedArgTacticReuse [boxed] spec at Lean.Elab.Term.runTactic + 176
+91  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+92  libleanshared.dylib                 0x000000010ee3bce8 Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Term.runTactic + 432
+93  libleanshared.dylib                 0x000000010ee3c8d0 Lean.Elab.Term.runTactic [boxed, λ] + 68
+94  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+95  libleanshared.dylib                 0x000000010ee3bce8 Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Term.runTactic + 432
+96  libleanshared.dylib                 0x000000010ee4284c Lean.Elab.Term.runTactic [λ] + 420
+97  libleanshared.dylib                 0x000000010ee42a1c Lean.Elab.Term.runTactic [boxed, λ] + 68
+98  libleanshared.dylib                 0x00000001136194d8 <apply/9> + 2692
+99  libleanshared.dylib                 0x000000010ee31410 Lean.Elab.Term.TacticMVarKind.maybeWithoutRecovery [boxed, private] + 104
+tkThm : Nat
+tkEx : Nat
+t2_local.lean:30:6: error: unexpected token 'tkThmSync'; expected term
+t2_local.lean:33:6: error: unexpected token 'tkTerm'; expected term
+t2_local.lean:36:6: error: unexpected token 'tkInst'; expected term
+t2_local.lean:38:13: error(lean.inferDefTypeFailed): Failed to infer type of theorem `t3`
+
+Note: All parameter types and holes (e.g., `_`) in the header of a theorem are resolved before the proof is processed; information from the proof cannot be used to infer what these values should be
+t2_local.lean:39:6: error: unexpected token 'tkThmMvar'; expected term
+rc=1

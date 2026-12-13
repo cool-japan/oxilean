@@ -1,0 +1,3 @@
+s_rules.lean:7:7: error: elaboration function for `kkr._@.s_rules.317812649._hygCtx._hyg.4` has not been implemented
+  tokr
+rc=1

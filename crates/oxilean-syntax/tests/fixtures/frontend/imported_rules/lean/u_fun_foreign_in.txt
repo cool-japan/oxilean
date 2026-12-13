@@ -1,0 +1,4 @@
+f
+u_fun_foreign_in.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `zzr4`
+4 : Nat
+rc=1

@@ -1,0 +1,12 @@
+pl_lim_cat.lean:7:7: error: elaboration function for `termFoo0_` has not been implemented
+  foo0 a b
+pl_lim_cat.lean:9:0: error: maximum recursion depth has been reached
+use `set_option maxRecDepth <num>` to increase limit
+use `set_option diagnostics true` to get diagnostic information
+pl_lim_cat.lean:9:0: error: maximum recursion depth has been reached
+use `set_option maxRecDepth <num>` to increase limit
+use `set_option diagnostics true` to get diagnostic information
+pl_lim_cat.lean:10:0: error: maximum recursion depth has been reached
+use `set_option maxRecDepth <num>` to increase limit
+use `set_option diagnostics true` to get diagnostic information
+rc=1

@@ -1,0 +1,2 @@
+HIJACK-G ran
+rc=0

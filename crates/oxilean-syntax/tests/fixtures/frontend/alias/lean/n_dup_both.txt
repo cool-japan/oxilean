@@ -1,0 +1,2 @@
+n_dup_both.lean:1:0: error: alias `w11dP` has already been declared
+rc=1

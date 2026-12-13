@@ -30,11 +30,13 @@
 //! * [`ty`]: the types the evaluator needs (written type terms; the rule that recognises a
 //!   parser-typed definition without a type ascription).
 //! * [`alias`]: `initialize register_parser_alias …` (a module effect for importers).
+//! * [`decl_alias`]: Batteries' `alias name := target` of a description constant (step S4b).
 //! * [`vars`]: whether the scope has section variables (`withCache` of `leading_parser`).
 
 pub mod alias;
 pub mod attr;
 pub mod decl;
+pub mod decl_alias;
 pub(crate) mod descr_val;
 pub mod elab;
 pub mod funbind;

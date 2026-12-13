@@ -9,6 +9,7 @@
 
 /// A wrong implementation that can be planted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum EngineFault {
     /// `orelse`: when `p` fails without consuming, the stack and the position are restored but
     /// the error is kept (Lean's `restore` clears it), so `q` runs on a failed state.

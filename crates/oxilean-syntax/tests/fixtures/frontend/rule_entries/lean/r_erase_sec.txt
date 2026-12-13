@@ -1,0 +1,2 @@
+r_erase_sec.lean:15:7: error(lean.unknownIdentifier): Unknown identifier `fooTok`
+rc=1

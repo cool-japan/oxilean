@@ -1,0 +1,4 @@
+pl_var_attrp.lean:11:2: error: unexpected parser type at `fooV` (`ParserDescr`, `TrailingParserDescr`, `Parser` or `TrailingParser` expected)
+pl_var_attrp.lean:12:12: error(lean.unknownIdentifier): Unknown identifier `abc`
+fooV sorry : Parser
+rc=1

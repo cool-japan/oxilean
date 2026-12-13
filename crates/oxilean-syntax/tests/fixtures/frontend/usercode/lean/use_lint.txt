@@ -1,0 +1,9 @@
+use_lint.lean:7:11: error: unexpected identifier; expected numeral
+uc_go
+use_lint.lean:8:0: error: linter Uc.lint failed: aliases can only be registered during initialization
+uctkLint : Nat
+use_lint.lean:11:7: error: elaboration function for `termUcn1_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+use_lint.lean:12:11: error: unexpected token; expected identifier
+token uctkLint in env: false
+rc=1

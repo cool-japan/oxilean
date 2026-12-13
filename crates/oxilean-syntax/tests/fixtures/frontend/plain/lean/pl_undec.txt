@@ -1,0 +1,24 @@
+pl_undec.lean:8:7: error: elaboration function for `termFooPlainC_` has not been implemented
+  fooPlainC abc
+pOpq : Parser
+pl_undec.lean:13:0: error: don't know how to generate formatter for non-definition `pOpq`
+pl_undec.lean:14:7: error: elaboration function for `termFooOpq_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+pl_undec.lean:14:14: error: unexpected identifier; expected command
+pNoTy : Parser
+pl_undec.lean:19:7: error: elaboration function for `termFooNoTy_` has not been implemented
+  fooNoTy abc
+pAsc : Parser
+pl_undec.lean:24:7: error: elaboration function for `termFooAsc_` has not been implemented
+  fooAsc abc
+pAt : Parser
+pl_undec.lean:29:7: error: elaboration function for `termFooAt_` has not been implemented
+  fooAt abc
+pl_undec.lean:32:21: error(lean.unknownIdentifier): Unknown identifier `notAThingAnywhere`
+pErr : Parser
+pl_undec.lean:34:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_undec.lean:35:7: error(lean.unknownIdentifier): Unknown identifier `fooErr`
+pMut : Parser
+pl_undec.lean:43:7: error: elaboration function for `termFooMut_` has not been implemented
+  fooMut abc
+rc=1

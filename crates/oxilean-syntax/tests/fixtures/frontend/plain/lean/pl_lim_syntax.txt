@@ -1,0 +1,9 @@
+pl_lim_syntax.lean:7:7: error: elaboration function for `termFoo0_` has not been implemented
+  foo0 a b
+pl_lim_syntax.lean:9:0: error: (deterministic) timeout at `whnf`, maximum number of heartbeats (1) has been reached
+
+Note: Use `set_option maxHeartbeats <num>` to set the limit.
+
+Hint: Additional diagnostic information may be available using the `set_option diagnostics true` command.
+pl_lim_syntax.lean:10:7: error(lean.unknownIdentifier): Unknown identifier `foo6`
+rc=1

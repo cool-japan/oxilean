@@ -100,6 +100,7 @@ use std::sync::{Arc, OnceLock};
 /// [`TrackerFault::None`] is the tracker.
 #[cfg(feature = "instrument-faults")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TrackerFault {
     /// No fault.
     #[default]
@@ -132,6 +133,10 @@ pub enum TrackerFault {
     /// FAULT: `scoped[NS] cmd` elaborates `cmd` as written (the tracker before W11 S2b instance
     /// 4): its attribute kind is not made `scoped`.
     ScopedNsUnchanged,
+    /// FAULT: the preamble of a `mutual` block (`open`, `set_option`, …) is elaborated in the
+    /// current scope, not inside `section … end` (`expandMutualPreamble` skipped; step S4f,
+    /// finding A-F6).
+    MutualPreambleUnscoped,
 }
 
 /// A namespace activated by a command (`activateScoped`).
@@ -146,6 +151,7 @@ pub struct Activated {
 /// An elaboration error the tracker predicts (Lean logs it and goes on with the next command;
 /// the effect of the failing command up to the error stays, the rest does not happen).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ElabIssue {
     /// `unknown namespace` (`resolveNamespaceCore`): the identifier names no namespace.
     UnknownNamespace(Name),
@@ -182,6 +188,10 @@ pub enum ElabIssue {
     BadOptionValue(Name),
     /// `scoped[NS] cmd` whose command no rule of the macro accepts.
     UnsupportedScopedNs,
+    /// A command of a kind the tracker follows whose tree its elaborator's quotation pattern
+    /// does not match (`throwUnsupportedSyntax`, then `elabCommand`'s "unexpected syntax"): a
+    /// tree a macro made (step S4c), never one the parser makes.
+    UnexpectedSyntax,
 }
 
 impl fmt::Display for ElabIssue {
@@ -211,6 +221,7 @@ impl fmt::Display for ElabIssue {
             ElabIssue::InvalidScope(n) => write!(f, "invalid scope `{n}`"),
             ElabIssue::BadOptionValue(n) => write!(f, "bad value for option `{n}`"),
             ElabIssue::UnsupportedScopedNs => f.write_str("scoped[NS]: unsupported command"),
+            ElabIssue::UnexpectedSyntax => f.write_str("unexpected syntax"),
         }
     }
 }
@@ -270,6 +281,27 @@ struct ScopeFlags {
     is_meta: bool,
 }
 
+/// `isDeprecatedDeclSyntax` (`Lean/Elab/BuiltinCommand.lean`, lines 545-552): `C₂` of
+/// `C₁ in C₂` is a declaration with `@[deprecated …]` among its attributes (through nested
+/// `… in`).
+fn is_deprecated_decl_syntax(cmd: &Syntax) -> bool {
+    let k = kinds();
+    if cmd.is_of_kind(&k.in_) {
+        is_deprecated_decl_syntax(cmd.get_arg(2))
+    } else if cmd.is_of_kind(&k.declaration) {
+        first_of_optional(cmd.get_arg(0).get_arg(1)).is_some_and(|attrs| {
+            attrs
+                .get_arg(1)
+                .get_args()
+                .iter()
+                .step_by(2)
+                .any(|a| a.get_arg(1).is_of_kind(&k.deprecated))
+        })
+    } else {
+        false
+    }
+}
+
 /// The names of the command kinds the tracker elaborates.
 struct Kinds {
     namespace: Name,
@@ -283,6 +315,10 @@ struct Kinds {
     scoped_ns: Name,
     mutual: Name,
     export: Name,
+    declaration: Name,
+    end_local_scope: Name,
+    without_check_deprecated: Name,
+    deprecated: Name,
 }
 
 fn kinds() -> &'static Kinds {
@@ -299,7 +335,35 @@ fn kinds() -> &'static Kinds {
         scoped_ns: Name::dotted("Mathlib.Tactic.scopedNS"),
         mutual: Name::dotted("Lean.Parser.Command.mutual"),
         export: Name::dotted("Lean.Parser.Command.export"),
+        declaration: Name::dotted("Lean.Parser.Command.declaration"),
+        end_local_scope: Name::dotted("Lean.Parser.Command.InternalSyntax.end_local_scope"),
+        without_check_deprecated: Name::dotted(
+            "Lean.Parser.Command.InternalSyntax.without_check_deprecated",
+        ),
+        deprecated: Name::dotted("Lean.deprecated"),
     })
+}
+
+/// Whether `elabCommand` of the tracker takes a command of `kind` apart itself (its scope
+/// operations, a toolchain macro it follows) instead of leaving it as a leaf.
+pub(crate) fn takes_apart(kind: &Name) -> bool {
+    let k = kinds();
+    [
+        &k.namespace,
+        &k.section,
+        &k.end,
+        &k.open,
+        &k.set_option,
+        &k.in_,
+        &k.with_weak_namespace,
+        &k.with_weak_namespace_mathlib,
+        &k.scoped_ns,
+        &k.mutual,
+        &k.export,
+        &k.declaration,
+    ]
+    .contains(&kind)
+        || kind == crate::syntax::kinds::choice()
 }
 
 /// One scope operation of a command, in Lean's order ([`ContextTracker::elaborate_with`]).
@@ -362,6 +426,151 @@ pub trait CommandExpander {
     /// assert_eq!(tracker.curr_namespace().to_string(), "B");
     /// ```
     fn expand(&self, stx: &Syntax, scope: &CommandScope) -> Option<Syntax>;
+
+    /// [`CommandExpander::expand`] with the namespaces whose scoped entries are in force at the
+    /// command (`activateScoped` on the innermost level: the scoped macros of an imported
+    /// module apply only there). The tracker calls this one; by default it is `expand`.
+    ///
+    /// ```
+    /// use oxilean_syntax::env::{CommandExpander, CommandScope};
+    /// use oxilean_syntax::name::Name;
+    /// use oxilean_syntax::syntax::Syntax;
+    /// use std::collections::BTreeSet;
+    /// struct Never;
+    /// impl CommandExpander for Never {
+    ///     fn expand(&self, _stx: &Syntax, _scope: &CommandScope) -> Option<Syntax> {
+    ///         None
+    ///     }
+    /// }
+    /// let active: BTreeSet<Name> = BTreeSet::new();
+    /// assert!(Never
+    ///     .expand_in(&Syntax::Missing, &CommandScope::default(), &active)
+    ///     .is_none());
+    /// ```
+    fn expand_in(
+        &self,
+        stx: &Syntax,
+        scope: &CommandScope,
+        active: &BTreeSet<Name>,
+    ) -> Option<Syntax> {
+        let _ = active;
+        self.expand(stx, scope)
+    }
+
+    /// The macros `expandMacroImpl?` tries before those of the kinds the tracker takes apart
+    /// itself (`Lean/Elab/Util.lean`, lines 160-170: the entries of `macroAttribute`, newest
+    /// first; a module's own entries for a kind of the toolchain or of an import come before
+    /// the toolchain's): the expansion of `stx` by one of them, or `None` when none applies
+    /// (the tracker then follows the command as without them). The tracker asks this first for
+    /// every command node it elaborates. By default `None`.
+    ///
+    /// ```
+    /// use oxilean_syntax::env::{CommandExpander, CommandScope};
+    /// use oxilean_syntax::name::Name;
+    /// use oxilean_syntax::syntax::Syntax;
+    /// use std::collections::BTreeSet;
+    /// struct Never;
+    /// impl CommandExpander for Never {
+    ///     fn expand(&self, _stx: &Syntax, _scope: &CommandScope) -> Option<Syntax> {
+    ///         None
+    ///     }
+    /// }
+    /// let active: BTreeSet<Name> = BTreeSet::new();
+    /// assert!(Never
+    ///     .expand_first(&Syntax::Missing, &CommandScope::default(), &active)
+    ///     .is_none());
+    /// ```
+    fn expand_first(
+        &self,
+        stx: &Syntax,
+        scope: &CommandScope,
+        active: &BTreeSet<Name>,
+    ) -> Option<Syntax> {
+        let _ = (stx, scope, active);
+        None
+    }
+
+    /// One step of `elabCommand` that moves Lean's `nextMacroScope` ([`ElabStep`]), told in the
+    /// order the tracker follows the command: an expander that instantiates templates counts
+    /// the scopes with it (the expansions' own steps it counts itself). By default nothing.
+    ///
+    /// ```
+    /// use oxilean_syntax::env::{CommandExpander, CommandScope, ElabStep};
+    /// use oxilean_syntax::name::Name;
+    /// use oxilean_syntax::syntax::Syntax;
+    /// struct Never;
+    /// impl CommandExpander for Never {
+    ///     fn expand(&self, _stx: &Syntax, _scope: &CommandScope) -> Option<Syntax> {
+    ///         None
+    ///     }
+    /// }
+    /// Never.elab_step(ElabStep::Command(&Name::mk_simple("k")));
+    /// ```
+    fn elab_step(&self, step: ElabStep<'_>) {
+        let _ = step;
+    }
+
+    /// The command a toolchain command carries and that its elaborator elaborates in place
+    /// (`#guard_msgs in cmd`, `#time cmd`, `#info_trees in cmd`, `#with_exporting cmd`, a
+    /// written `without_check_deprecated cmd`), with whether the elaborator uses
+    /// `elabCommandTopLevel` (a fresh quotation context and macro scope counter, restored when
+    /// it ends: `Lean/Elab/Command.lean`, lines 894-937) instead of `elabCommand`; `None` for
+    /// any other command, which the tracker then follows as a leaf. By default `None` (mode G
+    /// reads gold's deltas for these commands).
+    ///
+    /// ```
+    /// use oxilean_syntax::env::{CommandExpander, CommandScope};
+    /// use oxilean_syntax::syntax::Syntax;
+    /// struct Never;
+    /// impl CommandExpander for Never {
+    ///     fn expand(&self, _stx: &Syntax, _scope: &CommandScope) -> Option<Syntax> {
+    ///         None
+    ///     }
+    /// }
+    /// assert!(Never.carried(&Syntax::Missing).is_none());
+    /// ```
+    fn carried<'s>(&self, stx: &'s Syntax) -> Option<(&'s Syntax, bool)> {
+        let _ = stx;
+        None
+    }
+}
+
+/// **A step of `elabCommand` that takes macro scopes** (step S4d, entry 1), as the tracker
+/// follows a command ([`CommandExpander::elab_step`]). Lean 4.37 (`Lean/Elab/Command.lean`,
+/// `Lean/Elab/Util.lean`):
+/// * `elabCommand` runs under `withFreshMacroScope` (line 780): one scope for every command it
+///   is called on, null nodes (lists of commands) included;
+/// * `expandMacroImpl?` (`Util.lean`, lines 160-170) runs every macro entry of the kind, newest
+///   first, under `withFreshMacroScope`, until one does not throw `unsupportedSyntax`; the scope
+///   of an entry that threw stays taken (the macro state is not backtracked), so every entry
+///   tried takes one;
+/// * an elaborator that throws `unsupportedSyntax` gives its scopes back (`elabCommandUsing`,
+///   lines 723-737: `set s`), and an elaborator that calls `withInitQuotContext` restores the
+///   counter when it ends (lines 894-912); what else an elaborator takes is its own.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub enum ElabStep<'a> {
+    /// `elabCommand` is called on a command of this kind (or on a null node).
+    Command(&'a Name),
+    /// The macros of the toolchain for this kind are tried, newest first, up to the one named
+    /// (it expands: `expandInCmd`, `expandNamespacedDeclaration`), or all of them (`None`: none
+    /// expands; the kind's elaborator runs next).
+    MacrosTried {
+        /// The command kind.
+        kind: &'a Name,
+        /// The declaration of the macro that expands, if one does.
+        expanding: Option<&'a str>,
+    },
+    /// The elaborator of this kind starts (the tracker's own port, or a leaf's elaborator).
+    Elaborated(&'a Name),
+    /// `elabCommandTopLevel` starts on this carried command ([`CommandExpander::carried`]):
+    /// `withInitQuotContext` with the hash of its source text gives it its own quotation
+    /// context and starts its scopes at `firstFrontendMacroScope + 1`; without source text
+    /// nothing changes.
+    TopLevelBegin(&'a Syntax),
+    /// The `elabCommandTopLevel` of the last [`ElabStep::TopLevelBegin`] ends: its
+    /// `withInitQuotContext` restores the counter (`finally`) and the quotation context.
+    TopLevelEnd,
 }
 
 /// `maxRecDepth`'s default (`defaultMaxRecDepth`, `Init/Prelude.lean`, line 5007).
@@ -678,6 +887,58 @@ impl ContextTracker {
         let Syntax::Node(node) = stx else { return };
         let k = kinds();
         let kind = &node.kind;
+        // `elabCommand`'s `withFreshMacroScope` (`Lean/Elab/Command.lean`, line 780).
+        self.step(ElabStep::Command(kind));
+        // `expandMacroImpl?`'s newest entries: the expander's, before the toolchain's macros the
+        // tracker follows below.
+        if kind != crate::syntax::kinds::choice() && kind != crate::syntax::kinds::null() {
+            if let Some(expansion) = self.expand_first(stx) {
+                self.elab_expansion(&expansion);
+                return;
+            }
+        }
+        if let Some((cmd, top_level)) = self.carried(stx) {
+            // A toolchain command whose elaborator elaborates a carried command in place
+            // (`elabGuardMsgs` / `elabGuardPanic`: `runAndCollectMessages` =
+            // `elabCommandTopLevel cmd`, `Lean/Elab/GuardMsgs.lean`, lines 196-213, 287-289;
+            // `elabTimeCmd`, `Lean/Elab/Time.lean`, lines 23-27; `elabInfoTrees`,
+            // `Lean/Elab/InfoTrees.lean`, lines 18-23; `elabWithExporting`,
+            // `Lean/Elab/BuiltinCommand.lean`, lines 754-758; `elabWithoutCheckDeprecated`,
+            // lines 538-540). No toolchain macro of these kinds; the elaborators take no macro
+            // scope of their own besides the carried command's `elabCommand`.
+            self.step(ElabStep::MacrosTried {
+                kind,
+                expanding: None,
+            });
+            if top_level {
+                self.step(ElabStep::TopLevelBegin(cmd));
+            }
+            self.elab_command(cmd);
+            if top_level {
+                self.step(ElabStep::TopLevelEnd);
+            }
+            return;
+        }
+        if self.scope_free(kind) {
+            // No macro of the toolchain for these kinds expands; their elaborators run.
+            self.step(ElabStep::MacrosTried {
+                kind,
+                expanding: None,
+            });
+            self.step(ElabStep::Elaborated(kind));
+        } else if [
+            crate::syntax::kinds::choice(),
+            &k.with_weak_namespace,
+            &k.with_weak_namespace_mathlib,
+            &k.scoped_ns,
+            &k.mutual,
+            &k.export,
+        ]
+        .contains(&kind)
+        {
+            // Elaborators (or macros) whose own scopes the tracker does not count.
+            self.step(ElabStep::Elaborated(kind));
+        }
         if kind == crate::syntax::kinds::choice() {
             if let Some(first) = node.args.first() {
                 self.elab_command(first);
@@ -707,6 +968,14 @@ impl ContextTracker {
                 }
             }
         } else if *kind == k.end {
+            // `elabEnd`'s pattern `` `(end $[$header? $[.%$trailingDotTk?$_]?]?) ``
+            // (`Lean/Elab/BuiltinCommand.lean`, lines 244-246): the optional holds the
+            // identifier and the optional trailing dot (`identWithPartialTrailingDot`); a tree
+            // of another shape (only a macro makes one) is `throwUnsupportedSyntax`.
+            if !end_matches(stx) {
+                self.effects.issues.push(ElabIssue::UnexpectedSyntax);
+                return;
+            }
             let header = first_of_optional(stx.get_arg(1)).map(|h| h.get_id().clone());
             self.elab_end(header.as_ref());
         } else if *kind == k.open {
@@ -714,13 +983,27 @@ impl ContextTracker {
         } else if *kind == k.set_option {
             self.elab_set_option(stx.get_arg(1), stx.get_arg(3));
         } else if *kind == k.in_ {
-            // `expandInCmd`: `section C₁ end_local_scope C₂ end`.
+            // `expandInCmd`: `section C₁ end_local_scope C₂ end`, one quotation of four
+            // commands (a null node), `C₁` inside `without_check_deprecated` when `C₂` is a
+            // deprecated declaration (`Elab/BuiltinCommand.lean`, lines 545-566).
+            self.step(ElabStep::MacrosTried {
+                kind,
+                expanding: Some("Lean.Elab.Command.expandInCmd"),
+            });
+            self.step(ElabStep::Command(crate::syntax::kinds::null()));
+            self.synthesized_step(&k.section);
             let ns = self.curr_namespace().clone();
             self.add_scope(false, String::new(), ns);
+            if is_deprecated_decl_syntax(stx.get_arg(2)) {
+                self.step(ElabStep::Command(&k.without_check_deprecated));
+                self.step(ElabStep::Elaborated(&k.without_check_deprecated));
+            }
             self.elab_command(stx.get_arg(0));
             // `end_local_scope 1` (`elabEndLocalScope`, `Elab/BuiltinCommand.lean:123-125`).
+            self.synthesized_step(&k.end_local_scope);
             self.record(|_| ScopeOp::SetDelimitsLocal(1));
             self.elab_command(stx.get_arg(2));
+            self.synthesized_step(&k.end);
             self.elab_end(None);
         } else if *kind == k.with_weak_namespace || *kind == k.with_weak_namespace_mathlib {
             // Both parsers read `"with_weak_namespace " ident command`: the identifier is
@@ -730,8 +1013,25 @@ impl ContextTracker {
         } else if *kind == k.scoped_ns {
             self.elab_scoped_ns(stx);
         } else if *kind == k.mutual {
-            for decl in stx.get_arg(1).get_args() {
-                self.elab_command(decl);
+            let elems = stx.get_arg(1).get_args();
+            match self.mutual_preamble(elems) {
+                Some(_) => {
+                    // `expandMutualPreamble` (`Lean/Elab/Declaration.lean`, lines 279-286):
+                    // `section`, the preamble, `mutual` with the rest, `end`, so the preamble's
+                    // `open` and `set_option` end with the block. The tracker does not count the
+                    // scopes of `mutual` (above): none are told here either.
+                    let ns = self.curr_namespace().clone();
+                    self.add_scope(false, String::new(), ns);
+                    for cmd in elems {
+                        self.elab_command(cmd);
+                    }
+                    self.elab_end(None);
+                }
+                None => {
+                    for decl in elems {
+                        self.elab_command(decl);
+                    }
+                }
             }
         } else if *kind == k.export {
             self.elab_export(stx);
@@ -746,31 +1046,118 @@ impl ContextTracker {
             // registers and the declared names are the same either way (the declaration's own
             // registration, [`DeclRegistration`]), and its activations do not outlive it.
             self.expansion_depth += 1;
+            // `namespace ns`, `end_local_scope depth`, the declaration and `end ns`: one
+            // quotation of four commands (a null node).
+            self.step(ElabStep::MacrosTried {
+                kind,
+                expanding: Some("Lean.Elab.Command.expandNamespacedDeclaration"),
+            });
+            self.step(ElabStep::Command(crate::syntax::kinds::null()));
+            self.synthesized_step(&k.namespace);
             self.add_scopes(&ns, true);
             let depth = ns.get_num_parts();
+            self.synthesized_step(&k.end_local_scope);
             self.record(|_| ScopeOp::SetDelimitsLocal(depth));
             self.elab_command(&decl);
+            self.synthesized_step(&k.end);
             self.elab_end(Some(&ns));
             self.expansion_depth -= 1;
         } else if let Some(expansion) = self.expand(stx) {
-            // `elabCommand`: `expandMacroImpl?`, then the expansion in the command's place; a
-            // null node is a list of commands (`args.forM elabCommand`).
-            self.expansion_depth += 1;
-            if expansion.is_of_kind(crate::syntax::kinds::null()) {
-                for cmd in expansion.get_args() {
-                    self.elab_command(cmd);
-                }
-            } else {
-                self.elab_command(&expansion);
-            }
-            self.expansion_depth -= 1;
+            self.elab_expansion(&expansion);
         } else {
+            // No macro expanded it: the toolchain's macros of the kind were all tried, then
+            // its elaborator runs.
+            self.step(ElabStep::MacrosTried {
+                kind,
+                expanding: None,
+            });
+            self.step(ElabStep::Elaborated(kind));
             self.record(|t| ScopeOp::Leaf {
                 stx: stx.clone(),
                 scope: t.head().scope.clone(),
             });
             self.register_declarations(stx);
         }
+    }
+
+    /// `elabCommand` after `expandMacroImpl?` expanded the command: the expansion in its place;
+    /// a null node is a list of commands (`args.forM elabCommand`).
+    fn elab_expansion(&mut self, expansion: &Syntax) {
+        self.expansion_depth += 1;
+        if expansion.is_of_kind(crate::syntax::kinds::null()) {
+            self.step(ElabStep::Command(crate::syntax::kinds::null()));
+            for cmd in expansion.get_args() {
+                self.elab_command(cmd);
+            }
+        } else {
+            self.elab_command(expansion);
+        }
+        self.expansion_depth -= 1;
+    }
+
+    /// `splitMutualPreamble` (`Lean/Elab/Declaration.lean`, lines 193-212): the number of
+    /// leading `variable`, `universe`, `#check`, `set_option` and `open` commands of a `mutual`
+    /// block's elements, when there is at least one and at least one element follows them.
+    /// Followed only with an expander (mode N; mode G reads gold's deltas for `mutual`).
+    fn mutual_preamble(&self, elems: &[Syntax]) -> Option<usize> {
+        self.expander.as_ref()?;
+        #[cfg(feature = "instrument-faults")]
+        if self.fault == TrackerFault::MutualPreambleUnscoped {
+            return None;
+        }
+        let k = kinds();
+        let preamble = |stx: &Syntax| {
+            let kind = stx.get_kind();
+            kind == k.open
+                || kind == k.set_option
+                || kind == Name::dotted("Lean.Parser.Command.variable")
+                || kind == Name::dotted("Lean.Parser.Command.universe")
+                || kind == Name::dotted("Lean.Parser.Command.check")
+        };
+        let n = elems.iter().take_while(|e| preamble(e)).count();
+        (n > 0 && n < elems.len()).then_some(n)
+    }
+
+    /// The expander's expansion of `stx` by the macros tried before the toolchain's
+    /// ([`CommandExpander::expand_first`]; none without an expander or past the depth limit).
+    fn expand_first(&self, stx: &Syntax) -> Option<Syntax> {
+        let expander = self.expander.as_ref()?;
+        if self.expansion_depth >= MAX_EXPANSION_DEPTH {
+            return None;
+        }
+        let head = self.head();
+        expander.expand_first(stx, &head.scope, &head.active)
+    }
+
+    /// The command a carrier elaborates in place ([`CommandExpander::carried`]; none without
+    /// an expander).
+    fn carried<'s>(&self, stx: &'s Syntax) -> Option<(&'s Syntax, bool)> {
+        self.expander.as_ref()?.carried(stx)
+    }
+
+    /// Tells the expander one step of `elabCommand` ([`CommandExpander::elab_step`]).
+    fn step(&self, step: ElabStep<'_>) {
+        if let Some(expander) = &self.expander {
+            expander.elab_step(step);
+        }
+    }
+
+    /// The steps of a command a toolchain macro's quotation made (`section`, `end_local_scope`,
+    /// `end`, `namespace`), whose elaborator the tracker follows.
+    fn synthesized_step(&self, kind: &Name) {
+        self.step(ElabStep::Command(kind));
+        self.step(ElabStep::MacrosTried {
+            kind,
+            expanding: None,
+        });
+        self.step(ElabStep::Elaborated(kind));
+    }
+
+    /// The kinds the tracker elaborates itself with no macro of the toolchain expanding
+    /// (`namespace`, `section`, `end`, `open`, `set_option`).
+    fn scope_free(&self, kind: &Name) -> bool {
+        let k = kinds();
+        [&k.namespace, &k.section, &k.end, &k.open, &k.set_option].contains(&kind)
     }
 
     /// Whether `expandNamespacedDeclaration` is followed: only when the scope operations are
@@ -793,7 +1180,8 @@ impl ContextTracker {
         if self.expansion_depth >= MAX_EXPANSION_DEPTH {
             return None;
         }
-        expander.expand(stx, &self.head().scope)
+        let head = self.head();
+        expander.expand_in(stx, &head.scope, &head.active)
     }
 
     /// `registerNamespace` with the effect recorded.
@@ -985,7 +1373,19 @@ impl ContextTracker {
             crate::command::wrap::ScopedNsArm::Attribute(_) => {
                 crate::command::wrap::scoped_attribute_command(cmd)
             }
-            crate::command::wrap::ScopedNsArm::None => cmd.clone(),
+            // No arm of Mathlib's `macro_rules` matches (an `attribute` element with its own
+            // attribute kind, an erasure: `Mathlib/Tactic/ScopedNS.lean`, lines 57-59): the
+            // macro throws `unsupportedSyntax`, no elaborator runs, nothing happens (step S4f,
+            // finding B5).
+            crate::command::wrap::ScopedNsArm::None => {
+                #[cfg(feature = "instrument-faults")]
+                if self.fault == TrackerFault::ScopedNsUnchanged {
+                    self.with_weak_namespace(&root, cmd);
+                    return;
+                }
+                self.effects.issues.push(ElabIssue::UnsupportedScopedNs);
+                return;
+            }
         };
         #[cfg(feature = "instrument-faults")]
         let made = if self.fault == TrackerFault::ScopedNsUnchanged {
@@ -1060,6 +1460,25 @@ impl ContextTracker {
 /// pattern): `None` for the empty null node.
 fn first_of_optional(stx: &Syntax) -> Option<&Syntax> {
     stx.get_args().first()
+}
+
+/// Whether `stx` (of kind `end`) matches `` `(end $[$header? $[.%$trailingDotTk?$_]?]?) ``:
+/// two children; the optional empty, or an identifier and an optional that is empty or holds
+/// two children (a quotation pattern compares kinds and arities, not atoms' text).
+fn end_matches(stx: &Syntax) -> bool {
+    if stx.get_num_args() != 2 {
+        return false;
+    }
+    let null = crate::syntax::kinds::null();
+    let opt = stx.get_arg(1);
+    if !opt.is_of_kind(null) {
+        return false;
+    }
+    match opt.get_args() {
+        [] => true,
+        [id, dot] => id.is_ident() && (dot.is_node_of(null, 0) || dot.is_node_of(null, 2)),
+        _ => false,
+    }
 }
 
 /// `resolveNamespaceRelative ns n`: `n` relative to `ns`, with `_root_` as the root.

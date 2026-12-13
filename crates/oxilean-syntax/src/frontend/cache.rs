@@ -65,6 +65,7 @@ pub struct CacheStats {
 /// A planted defect of the cache (the feature `instrument-faults` only).
 #[cfg(feature = "instrument-faults")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CacheFault {
     /// A hit is served with the times it was filed with (the re-stamping lost).
     NoRetier,

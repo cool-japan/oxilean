@@ -43,12 +43,42 @@ use study::{Class, Fixture};
 /// any macro or elaborator, `#pd8` (`w9c_c06_pdef` #19) and `y21` (`w9c_c07_syntax_more` #59),
 /// are Lean's "elaboration function … has not been implemented" with a known state): the
 /// `elab` command `el3` (#27, Lean code) and `def pd11` (#26, a handler's NotImplemented: `max`
-/// is `Max.max`, as the design and `gate-data/w9c/mini/not-equal.tsv` name it).
-const FIRST_GAPS: [(&str, usize); 2] = [("w9c_c03_macro", 27), ("w9c_c06_pdef", 26)];
+/// is `Max.max`, as the design and `gate-data/w9c/mini/not-equal.tsv` name it). Since step S4f
+/// a toolchain kind without a handler is not without effect by default (`frontend::decisions`):
+/// `builtin_cbv_simproc` (`w9c_c05_scoped` #27, a toolchain macro not ported:
+/// `MacroNotExpanded`), `deriving instance` (`w9c_e12_decls` #41), `aux_def` (`w9c_e13_quot` #10)
+/// and `#eval` (`w9c_e20_attrs` #33) are named gaps (`ElabCommandEffectUnknown`).
+///
+/// Step S4i (rule E, user code in force, `frontend::usercode`) moves four of them: the `elab`
+/// command `el3` itself is the registration (`w9c_c03_macro` #22, `UserCodeInForce` with the entry
+/// `Rule` `elab`; its use was #27); `builtin_cbv_simproc` is a simproc declaration (#27, the entry
+/// `Rule` `simproc`, the same command); `@[inherit_doc] def f2` (`w9c_e12_decls` #35) applies an
+/// attribute whose row in the door table is `R` (`attr inherit_doc R`: the table's verdict,
+/// applied as provisional data); and `w9c_e14_quotcat` #16 elaborates a `dynamicQuot` node (a
+/// quotation of a category other than term, tactic and command), a `kind … C` row of the door
+/// table (`UserCodeRunAt`). `#eval` (#33) is now `UserCodeRunAt` (`kind Lean.Parser.Command.eval
+/// C`), at the same command.
+///
+/// Step S4k (door round six) moves two back: `inherit_doc` is an `attrnot` row, so
+/// `w9c_e12_decls`' first gap is the `deriving instance` (#41) again; and `dynamicQuot` carries
+/// the condition `quot-parser-decl`, under which no quotation of `w9c_e14_quotcat` is a door (its
+/// categories, the toolchain parsers named in full and the `syntax` abbreviation `w9item`, a
+/// description the port evaluates from the text): the file has no gap, as before step S4i.
+const FIRST_GAPS: [(&str, usize); 6] = [
+    ("w9c_c03_macro", 22),
+    ("w9c_c05_scoped", 27),
+    ("w9c_c06_pdef", 26),
+    ("w9c_e12_decls", 41),
+    ("w9c_e13_quot", 10),
+    ("w9c_e20_attrs", 33),
+];
 
-/// The command records after those (55 − 28, 43 − 27). Before S2b: 82 (first gaps c03 #7,
-/// c06 #19, c07 #59).
-const CARRIED_ROWS: usize = 43;
+/// The command records after those: 121 = 148 − 6 (`w9c_e12_decls` from #41 again) − 21
+/// (`w9c_e14_quotcat` without gap again), step S4k; before S4k: 148 = 116 + 5 (`w9c_c03_macro` from #22 instead of #27) + 6
+/// (`w9c_e12_decls` from #35 instead of #41) + 21 (`w9c_e14_quotcat` from #16, no gap before
+/// step S4i); before S4i: 116; before S4f: 43 (55 − 28, 43 − 27); before
+/// S2b: 82 (first gaps c03 #7, c06 #19, c07 #59).
+const CARRIED_ROWS: usize = 121;
 
 /// Known-state rows that differ from Lean, each with its established cause. None now: until
 /// step S2b's entry 6, `w9c_c06_pdef` #25 (`def u10 := use10 pd10!`) differed, the `syntax`
@@ -388,8 +418,10 @@ fn g_n0_toolchain_files_from_text_alone() {
 /// the fixtures' sources and real Lean's answers): every command macro of
 /// `s2b_c01_cmd_macro` is expanded (a definition, a `syntax` command, two commands, a
 /// namespace with scoped syntax, a local notation in a section, a splice `$xs*`, a hygienic
-/// namespace, a macro that uses a macro) except `computed` (#27, 0-based as gold's `i`: `$(Lean.mkIdent …)`, Lean
-/// code), whose one following record is carried; `s2b_c02` and `s2b_c03` have no gap;
+/// namespace, a macro that uses a macro), `computed` (#27, 0-based as gold's `i`:
+/// `$(Lean.mkIdent (x.getId ++ `z))`) included since step S4b's closed set of antiquotation
+/// terms (its gap until then; the following record is equal to real Lean's in a known state);
+/// `s2b_c02` and `s2b_c03` have no gap;
 /// `s2b_c04_foreign_elab` and `s2b_c05_foreign_macro` (the file's elaborator attributes and
 /// `macro_rules` for imported command kinds) get their first gap at the first command of such a
 /// kind (`#check stillKnown`, #15, after `@[command_elab check]`; `#print Nat`, #5, after
@@ -440,10 +472,13 @@ fn g_n0_s2b_fixtures_from_text_alone() {
     assert_eq!(
         first,
         [
-            ("s2b_c01_cmd_macro".to_owned(), 27),
-            ("s2b_c04_foreign_elab".to_owned(), 15),
+            // Step S4i: `@[command_elab cmdA] def elabA` (#2) applies `command_elab`, an `R` row
+            // of the door table: the registration itself (until S4i: its first use, #15).
+            ("s2b_c04_foreign_elab".to_owned(), 2),
             ("s2b_c05_foreign_macro".to_owned(), 5),
             ("s2b_c09_descr_term".to_owned(), 24),
+            // `register_option` (a toolchain macro not ported, step S4f).
+            ("s2b_m02_module_public".to_owned(), 4),
         ]
         .into_iter()
         .collect(),
@@ -458,12 +493,16 @@ fn g_n0_s2b_fixtures_from_text_alone() {
     };
     assert_eq!(
         get("command", "carried", "identical") + get("command", "carried", "different"),
-        1 + 2 + 1 + 5
+        // + 1: the command after `register_option` in `s2b_m02_module_public` (step S4f);
+        // + 13: rule E (step S4i), `s2b_c04` from #2 instead of #15.
+        2 + 1 + 5 + 1 + 13
     );
     assert_eq!(get("header", "known", "identical"), 17, "identical headers");
     assert_eq!(
         get("command", "known", "identical"),
-        28 + 25 + 12 + 16 + 6 + 17 + 18 + 6 + 18 + 7 + 59 + 24 + 18 + 8 + 8 + 6 + 25,
+        // − 1: `s2b_m02_module_public` from its `register_option` on (step S4f).
+        // − 13: rule E (step S4i), the rows above.
+        29 + 25 + 12 + 16 + 6 + 17 + 18 + 6 + 18 + 7 + 59 + 24 + 18 + 8 + 8 + 6 + 25 - 1 - 13,
         "known rows identical"
     );
     let different: BTreeSet<(&str, &str)> = rows
@@ -584,21 +623,33 @@ fn planted_no_macro_expansion_is_caught() {
     let (_, gaps) = run(&frontend, "fault-no-macro-expansion");
     let first: BTreeSet<(String, usize)> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
     eprintln!("NoMacroExpansion: first gaps {first:?}");
-    let expected: BTreeSet<(String, usize)> = [("w9c_c03_macro", 7), ("w9c_c06_pdef", 26)]
-        .into_iter()
-        .map(|(f, i)| (f.to_owned(), i))
-        .collect();
+    let expected: BTreeSet<(String, usize)> = [
+        ("w9c_c03_macro", 7),
+        ("w9c_c05_scoped", 27),
+        ("w9c_c06_pdef", 26),
+        ("w9c_e12_decls", 41),
+        ("w9c_e13_quot", 10),
+        ("w9c_e20_attrs", 33),
+    ]
+    .into_iter()
+    .map(|(f, i)| (f.to_owned(), i))
+    .collect();
     assert_eq!(first, expected, "the first state gaps under the fault");
     // The S2b fixtures: the first use of a command macro (`mk_def a1 := 1`, #1).
     let (_, gaps) = run_in(&base_s2b(), &frontend, "fault-no-macro-expansion-s2b");
+    eprintln!("NoMacroExpansion S2b: first gaps {gaps:?}");
     let first: BTreeSet<(String, usize)> = gaps.iter().map(|(f, (i, _))| (f.clone(), *i)).collect();
     assert_eq!(
         first,
         [
             ("s2b_c01_cmd_macro".to_owned(), 1),
-            ("s2b_c04_foreign_elab".to_owned(), 15),
+            ("s2b_c04_foreign_elab".to_owned(), 2),
             ("s2b_c05_foreign_macro".to_owned(), 5),
             ("s2b_c09_descr_term".to_owned(), 24),
+            // The partial `register_option` node of the misplaced `public meta import`
+            // (a toolchain macro kind the port does not expand: its gap with or without the
+            // fault, step S4f).
+            ("s2b_m02_module_public".to_owned(), 4),
         ]
         .into_iter()
         .collect(),
@@ -623,8 +674,11 @@ fn planted_no_foreign_rules_is_caught() {
     assert_eq!(
         first,
         [
-            ("s2b_c01_cmd_macro".to_owned(), 27),
+            // Rule E (step S4i) does not depend on the fault: the registration of `s2b_c04`
+            // (see `g_n0_s2b_fixtures_from_text_alone`).
+            ("s2b_c04_foreign_elab".to_owned(), 2),
             ("s2b_c09_descr_term".to_owned(), 24),
+            ("s2b_m02_module_public".to_owned(), 4)
         ]
         .into_iter()
         .collect(),
@@ -661,10 +715,10 @@ fn planted_no_exporting_is_caught() {
     assert_eq!(
         first,
         [
-            ("s2b_c01_cmd_macro".to_owned(), 27),
-            ("s2b_c04_foreign_elab".to_owned(), 15),
+            ("s2b_c04_foreign_elab".to_owned(), 2),
             ("s2b_c05_foreign_macro".to_owned(), 5),
             ("s2b_c09_descr_term".to_owned(), 24),
+            ("s2b_m02_module_public".to_owned(), 4),
         ]
         .into_iter()
         .collect(),
@@ -715,10 +769,10 @@ fn planted_no_own_visibility_is_caught() {
     assert_eq!(
         first,
         [
-            ("s2b_c01_cmd_macro".to_owned(), 27),
-            ("s2b_c04_foreign_elab".to_owned(), 15),
+            ("s2b_c04_foreign_elab".to_owned(), 2),
             ("s2b_c05_foreign_macro".to_owned(), 5),
             ("s2b_c09_descr_term".to_owned(), 24),
+            ("s2b_m02_module_public".to_owned(), 4),
         ]
         .into_iter()
         .collect(),
@@ -922,11 +976,11 @@ fn planted_no_meta_marks_is_caught() {
 }
 
 /// The planted fault `NoDescrEvaluation` (a `ParserDescr` definition written as constructor
-/// applications is not evaluated): `w9c_c06_pdef` #25 differs again, and in
-/// `s2b_c09_descr_term` the command after each `syntax` that names such a definition (the
-/// `def eN := useN …` rows) differs, and so does the row after `e4`, `e5` and `e6b` (#13, #16,
-/// #20: the tokens the failed use leaves, `, 2,`, `; b`, `⟪⟪`, make the next record a parse error,
-/// as in real Lean when a parser is missing); with nothing evaluated the file has no gap.
+/// applications is not evaluated): `w9c_c06_pdef`'s `syntax "use10 " pd10` is the gap of the
+/// consumer rule (step S4n; until then #25 differed), and so is the first `syntax` of
+/// `s2b_c09_descr_term` that names such a definition (until step S4n the command after each
+/// such `syntax` differed, with no gap): Lean's "unknown parser" about a definition of the file
+/// the constant table lacks is never taken as known.
 #[test]
 #[cfg(feature = "instrument-faults")]
 fn planted_no_descr_evaluation_is_caught() {
@@ -934,17 +988,22 @@ fn planted_no_descr_evaluation_is_caught() {
     let frontend = Frontend::toolchain()
         .expect("the shipped toolchain builds")
         .with_fault(FrontendFault::NoDescrEvaluation);
-    let (rows, _) = run(&frontend, "fault-no-descr-evaluation");
+    let (rows, w9c_gaps) = run(&frontend, "fault-no-descr-evaluation");
     let different: BTreeSet<(&str, &str)> = rows
         .iter()
         .filter(|r| r.state == "known" && r.outcome != "identical")
         .map(|r| (r.file.as_str(), r.item.as_str()))
         .collect();
     eprintln!("NoDescrEvaluation (w9c): known rows not identical {different:?}");
-    assert_eq!(
-        different,
-        [("w9c_c06_pdef", "c25")].into_iter().collect(),
-        "the row after `syntax \"use10 \" pd10 : term`"
+    // Since step S4n the consumer rule (entry 1) defuses the fault in `w9c_c06_pdef`: Lean's
+    // "unknown parser `pd10`" is about a definition of the file the constant table lacks, so
+    // the `syntax` is the gap `UndecidedParserName` and no known row differs there.
+    assert_eq!(different, BTreeSet::new(), "no known row differs (w9c)");
+    let gap = w9c_gaps.get("w9c_c06_pdef");
+    eprintln!("NoDescrEvaluation (w9c): the gap {gap:?}");
+    assert!(
+        gap.is_some_and(|(_, cause)| cause.contains("UndecidedParserName")),
+        "the `syntax \"use10 \" pd10 : term` row is the consumer rule's gap"
     );
     let (rows, gaps) = run_in(&base_s2b(), &frontend, "fault-no-descr-evaluation-s2b");
     let different: BTreeSet<(&str, &str)> = rows
@@ -953,16 +1012,15 @@ fn planted_no_descr_evaluation_is_caught() {
         .map(|r| (r.file.as_str(), r.item.as_str()))
         .collect();
     eprintln!("NoDescrEvaluation (S2b): known rows not identical {different:?}");
-    let expected: BTreeSet<(&str, &str)> = [
-        "c3", "c6", "c9", "c12", "c13", "c15", "c16", "c18", "c19", "c20", "c22", "c26", "c29",
-    ]
-    .into_iter()
-    .map(|c| ("s2b_c09_descr_term", c))
-    .collect();
-    assert_eq!(different, expected, "the uses of the descriptions");
+    // Until step S4n the uses of the descriptions differed (#3, #6, #9, #12, …, #29) with no
+    // gap; the consumer rule now makes the first use the gap `UndecidedParserName`: the fault
+    // shows as a gap where the file has none.
+    assert_eq!(different, BTreeSet::new(), "no known row differs (S2b)");
+    let gap = gaps.get("s2b_c09_descr_term");
+    eprintln!("NoDescrEvaluation (S2b): the gap {gap:?}");
     assert!(
-        !gaps.contains_key("s2b_c09_descr_term"),
-        "no gap without the evaluation"
+        gap.is_some_and(|(_, cause)| cause.contains("UndecidedParserName")),
+        "the first use of a description is the consumer rule's gap"
     );
 }
 

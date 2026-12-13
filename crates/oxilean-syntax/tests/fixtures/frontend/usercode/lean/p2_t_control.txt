@@ -1,0 +1,2 @@
+p2_t_control.lean:16:9: error: unexpected identifier; expected '?'
+rc=1

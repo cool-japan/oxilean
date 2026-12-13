@@ -1,0 +1,5 @@
+n_mark.lean:2:0: error: refusing to generate code for imported parser declaration `w11myp`; use `@[run_parser_attribute_hooks]` on its definition instead.
+n_mark.lean:3:0: error: refusing to generate code for imported parser declaration `w11mym`; use `@[run_parser_attribute_hooks]` on its definition instead.
+n_mark.lean:4:7: error: elaboration function for `termW11tok_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

@@ -1,0 +1,3 @@
+e_mkident_paren.lean:4:7: error: elaboration function for `W11P2.bar` has not been implemented
+  w11bar
+rc=1

@@ -1,0 +1,3 @@
+elaboration function for `Foo.termFooTok` has not been implemented
+  fooTok
+rc=0

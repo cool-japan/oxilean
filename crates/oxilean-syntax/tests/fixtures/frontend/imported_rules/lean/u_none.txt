@@ -1,0 +1,3 @@
+u_none.lean:2:0: error: elaboration function for `commandMk_none` has not been implemented
+zzz : Nat
+rc=1

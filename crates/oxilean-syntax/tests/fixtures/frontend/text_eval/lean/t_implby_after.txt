@@ -1,0 +1,4 @@
+t_implby_after.lean:9:15: error: unexpected identifier; expected 'afterB'
+t_implby_after.lean:10:7: error: elaboration function for `termAfteruse_` has not been implemented
+  afteruse afterB
+rc=1

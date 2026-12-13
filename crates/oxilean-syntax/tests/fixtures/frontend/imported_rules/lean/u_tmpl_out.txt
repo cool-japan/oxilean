@@ -1,0 +1,3 @@
+u_tmpl_out.lean:2:0: error: unexpected identifier; expected command
+1 : Nat
+rc=1

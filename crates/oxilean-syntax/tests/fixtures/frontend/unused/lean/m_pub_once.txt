@@ -1,0 +1,7 @@
+m_pub_once.lean:8:8: error: Ambiguous term
+  wsc
+Possible interpretations:
+  4 : Nat
+  
+  2 : Nat
+rc=1

@@ -106,7 +106,8 @@ fn run(
                                 ConstValue::Category
                                 | ConstValue::Parser(_)
                                 | ConstValue::Scalar(_)
-                                | ConstValue::MappingType => None,
+                                | ConstValue::MappingType
+                                | ConstValue::Mapping(_) => None,
                             },
                         },
                     );

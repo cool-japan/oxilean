@@ -1,0 +1,3 @@
+7 : Nat
+u_tmpl_ns.lean:6:3: error: unexpected token 'zzt'; expected identifier
+rc=1

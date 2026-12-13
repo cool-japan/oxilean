@@ -1,0 +1,8 @@
+USER LINTER ran
+1 : Nat
+USER LINTER ran
+USER LINTER ran
+2 : Nat
+USER LINTER ran
+USER LINTER ran
+rc=0

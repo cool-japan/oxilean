@@ -1,0 +1,4 @@
+t_implby_safe.lean:9:14: error: unexpected identifier; expected 'safeB'
+t_implby_safe.lean:10:7: error: elaboration function for `termSafeuse_` has not been implemented
+  safeuse safeB
+rc=1

@@ -21,7 +21,9 @@
 //!    in a file that is not a `module` nothing is hidden.
 //! 4. **Import failure** (`importModules` throws; `processHeaderCore` catches): the environment
 //!    is `mkEmptyEnvironment`, i.e. the builtin part alone, and the error is a message at the
-//!    header's start ([`HeaderIssue`]).
+//!    header's start ([`HeaderIssue`]). Two initializers that register the same parser alias
+//!    fail the import too ([`HeaderIssue::AliasAlreadyDeclared`]).
+//! 5. **Parser aliases of summaries**: in force by the initializer rule ([`super::alias`]).
 //!
 //! ```
 //! use oxilean_syntax::api::CommandParser;
@@ -41,23 +43,27 @@
 //! assert_eq!(state.order.with_data().count(), 0);
 //! ```
 
+use super::alias::{AliasView, AliasesInForce};
 use super::cache::{FiledState, FilingStep, HeaderStateCache};
+use super::imported::ImportedCompile;
 use super::imports::HeaderSyntax;
 use super::layered::ModuleSource;
 use super::toolchain::Toolchain;
 use super::FrontendError;
 use crate::env::decls::{FileDecls, ImportedDecls, ModuleView};
 use crate::env::{
-    ActiveParser, ConstTable, EntryScope, EntryTier, NamespaceSet, OrderedState, Placed,
+    ActiveParser, ConstTable, EntryScope, EntrySpec, EntryTier, NamespaceSet, OrderedState, Placed,
     ScopedIndex, ScopedItem, StateEnv,
 };
 use crate::module::{import_modules, Import, ImportGraph, ModuleOrder, OLeanLevel};
 use crate::name::{Name, NameComponent};
+use crate::parser::{Parser, ParserConstError};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Why `importModules` failed for a header (rule 4); the state is then the builtin part alone.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum HeaderIssue {
     /// A module the import closure reaches whose root no toolchain module has: `findOLean`
     /// finds no search path entry with a directory or `.olean` of the root
@@ -72,6 +78,11 @@ pub enum HeaderIssue {
     /// A parser registration of a loaded module could not be compiled (a defect of the shipped
     /// data or of the compiler, never Lean's behaviour).
     ParserNotBuilt(String),
+    /// Two initializers of the imported modules that run register the same parser alias (or
+    /// one registers a name of the toolchain's builtin aliases): `registerAliasCore` throws
+    /// while the imports are initialized (`Lean/Parser/Extension.lean`, lines 187-191), so
+    /// `importModules` fails ([`super::alias::AliasesInForce::duplicates`]).
+    AliasAlreadyDeclared(Name),
     /// The shipped declarations do not read.
     Data(FrontendError),
 }
@@ -102,6 +113,9 @@ impl HeaderIssue {
             HeaderIssue::NonModuleImport(m) => {
                 format!("cannot import non-`module` {m} from `module`")
             }
+            HeaderIssue::AliasAlreadyDeclared(a) => {
+                format!("alias `{a}` has already been declared")
+            }
             HeaderIssue::ParserNotBuilt(e) => format!("parser not built: {e}"),
             HeaderIssue::Data(e) => e.to_string(),
         }
@@ -112,6 +126,7 @@ impl HeaderIssue {
 /// header (G-A1, G-A2) must catch each.
 #[cfg(feature = "instrument-faults")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum HeaderFault {
     /// Load the data of every module of the order, ignoring `has_data` (rule 3 lost).
     IgnoreHasData,
@@ -124,6 +139,9 @@ pub enum HeaderFault {
     /// Every import of the file and of every module of the graph read as `public` (rule 3 lost:
     /// in a `module` file nothing reached through a non-public import is hidden).
     AllImportsPublic,
+    /// Imported parsers compiled with every alias of the source, not the file's alias table
+    /// (`mkLazyImportedParser`'s `s.aliases` lost, module `frontend::imported`).
+    ImportedEveryAlias,
 }
 
 /// The state after a header: the parser environment, the module order, and what failed.
@@ -145,6 +163,9 @@ pub struct HeaderState {
     /// their parsers, constants, namespaces and declarations are not). Non-empty means the state
     /// lacks what these modules register: not known to be Lean's.
     pub data_not_shipped: Vec<Name>,
+    /// The parser aliases of the source's summaries that are in force (the initializer rule,
+    /// [`super::alias`]; for the command-line frontend, `Elab.inServer` unset).
+    pub aliases: Arc<AliasesInForce>,
 }
 
 impl HeaderState {
@@ -175,6 +196,18 @@ impl HeaderState {
         cache: &HeaderStateCache,
     ) -> HeaderState {
         build(source, header, main_module, Some(cache), None)
+    }
+
+    /// [`HeaderState::build_cached`] with a planted defect ([`HeaderFault`]).
+    #[cfg(feature = "instrument-faults")]
+    pub(crate) fn build_cached_with_fault(
+        source: &dyn ModuleSource,
+        header: &HeaderSyntax,
+        main_module: Name,
+        cache: &HeaderStateCache,
+        fault: Option<HeaderFault>,
+    ) -> HeaderState {
+        build(source, header, main_module, Some(cache), fault)
     }
 
     /// [`HeaderState::build`] with a planted defect ([`HeaderFault`]).
@@ -309,13 +342,17 @@ fn module_order(
 
 /// Files `steps` into a new state: categories declared, registrations filed with the parser
 /// `source` compiles for each (a key filed twice keeps its first filing, the state model).
-fn file_steps(source: &dyn ModuleSource, steps: &[FilingStep]) -> FiledState {
+fn file_steps(
+    source: &dyn ModuleSource,
+    steps: &[FilingStep],
+    imported: Option<&ImportedCompile>,
+) -> FiledState {
     let mut state = OrderedState::new();
     let mut failures = Vec::new();
     for step in steps {
         match step {
             FilingStep::Category(name, decl) => state.add_category(name.clone(), decl.clone()),
-            FilingStep::Entry(tier, spec) => match source.parsers().parser(&spec.cat, &spec.decl) {
+            FilingStep::Entry(tier, spec) => match imported_entry(source, spec, imported) {
                 Ok(parser) => {
                     let _ = state.insert(
                         *tier,
@@ -335,6 +372,32 @@ fn file_steps(source: &dyn ModuleSource, steps: &[FilingStep]) -> FiledState {
     FiledState { state, failures }
 }
 
+/// The parser of an imported registration: the source's compilation, or the file's
+/// ([`ImportedCompile::entry_parser`]).
+fn imported_entry(
+    source: &dyn ModuleSource,
+    spec: &EntrySpec,
+    imported: Option<&ImportedCompile>,
+) -> Result<Parser, String> {
+    let shared = || {
+        source
+            .parsers()
+            .parser(&spec.cat, &spec.decl)
+            .map_err(|message| ParserConstError::Failed {
+                decl_name: spec.decl.clone(),
+                message,
+            })
+    };
+    let result = match imported {
+        Some(i) => i.entry_parser(spec, &shared),
+        None => shared(),
+    };
+    result.map_err(|e| match e {
+        ParserConstError::Failed { message, .. } => message,
+        other => other.to_string(),
+    })
+}
+
 fn build(
     source: &dyn ModuleSource,
     header: &HeaderSyntax,
@@ -348,11 +411,20 @@ fn build(
     let is_module = header.is_module;
     let order = module_order(source.import_graph(), &imports, is_module, fault);
     let mut issues = Vec::new();
-    let failed = import_failure(source, &imports, is_module, &order);
+    let mut failed = import_failure(source, &imports, is_module, &order);
+    let mut aliases = AliasesInForce::default();
+    if failed.is_none() {
+        aliases = AliasesInForce::of_order(source, &order, false);
+        if let Some((alias, _)) = aliases.duplicates.first() {
+            failed = Some(HeaderIssue::AliasAlreadyDeclared(alias.clone()));
+        }
+    }
     let order = match failed {
         Some(issue) => {
             issues.push(issue);
-            ModuleOrder::default()
+            let order = ModuleOrder::default();
+            aliases = AliasesInForce::of_order(source, &order, false);
+            order
         }
         None => order,
     };
@@ -436,9 +508,21 @@ fn build(
             consts.insert(name.clone(), info.clone());
         }
     }
-    let filed = match cache {
-        Some(cache) => cache.serve(&steps, &|| file_steps(source, &steps)),
-        None => file_steps(source, &steps),
+    // `mkLazyImportedParser` with the file's alias table: when an alias of the source differs
+    // in the file, the filed state depends on the table, so the cache (keyed by the filing
+    // sequence) is not used.
+    #[cfg(feature = "instrument-faults")]
+    let every_alias = has_fault(fault, HeaderFault::ImportedEveryAlias);
+    #[cfg(not(feature = "instrument-faults"))]
+    let every_alias = false;
+    let imported = if every_alias {
+        None
+    } else {
+        ImportedCompile::new(source.parsers().grammar(), &Arc::new(aliases.clone())).map(Arc::new)
+    };
+    let filed = match (cache, &imported) {
+        (Some(cache), None) => cache.serve(&steps, &|| file_steps(source, &steps, None)),
+        (_, imported) => file_steps(source, &steps, imported.as_deref()),
     };
     issues.extend(filed.failures.into_iter().map(HeaderIssue::ParserNotBuilt));
     let state = filed.state;
@@ -475,13 +559,23 @@ fn build(
             None
         }
     };
+    let aliases = Arc::new(aliases);
+    let builder: Arc<dyn crate::env::ParserBuilder> = if aliases.is_empty() {
+        source.parsers().clone()
+    } else {
+        Arc::new(AliasView {
+            base: source.parsers().clone(),
+            aliases: aliases.clone(),
+            imported,
+        })
+    };
     let mut env = StateEnv::new(
         state,
         Arc::new(scoped),
         NamespaceSet::from_modules(namespaces, loaded),
         Arc::new(consts),
         main_module,
-        source.parsers().clone(),
+        builder,
     );
     env.import_all_modules = Arc::from(import_all);
     env.decls = decls;
@@ -492,5 +586,6 @@ fn build(
         env,
         issues,
         data_not_shipped,
+        aliases,
     }
 }

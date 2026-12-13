@@ -1,0 +1,3 @@
+pl_inst_abbrev.lean:6:7: error: elaboration function for `termFooA` has not been implemented
+  fooA
+rc=1

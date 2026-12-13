@@ -1,0 +1,111 @@
+# Door primitives of the toolchain (design W11 user code, section 0, P1): the extern symbols whose
+# call runs compiled code that may be outside the toolchain. Read by `grammardump doors --seeds`.
+# Rows (tab-separated):
+#   seed     <extern symbol>  <source file:line (src/lean/)>  <what it runs>
+#   exclude  <symbol>         <source file:line>              <why it is not a door>
+# Every extern or export symbol of the environment that starts with lean_eval, lean_run, lean_load
+# or lean_dynlib must be one of these rows, or the run fails (exit 4).
+seed	lean_eval_const	Lean/Environment.lean:2984	evalConstCore: runs the compiled code (or the interpreter) of a named constant
+seed	lean_eval_check_meta	Lean/Environment.lean:2988	evalCheckMeta: the meta check of evalConstCheck, which then evaluates (P1)
+seed	lean_run_init_attrs	Lean/Environment.lean:2366	runInitAttrs (export Lean/Compiler/InitAttr.lean:235): runs the [init] declarations of the imported modules
+seed	lean_run_mod_init_core	Lean/Compiler/InitAttr.lean:32	runModInit: runs a module's native initializer
+seed	lean_run_init	Lean/Compiler/InitAttr.lean:44	runInit: runs one [init] declaration's initializer through the interpreter
+seed	lean_eval_main	Lean/Shell.lean:26	runMain: `lean --run` only
+seed	lean_dynlib_load	Lean/LoadDynlib.lean:33	Dynlib.load: dlopen of a shared library (its constructors run); reached from loadDynlib / loadPlugin
+seed	lean_dynlib_symbol_run_as_init	Lean/LoadDynlib.lean:53	Dynlib.Symbol.runAsInit: runs a loaded library's initializer (loadPlugin)
+exclude	lean_dynlib_get	Lean/LoadDynlib.lean:37	symbol lookup only; the code runs through lean_dynlib_symbol_run_as_init (a seed)
+exclude	lean_load_dynlib	Lean/LoadDynlib.lean:66	@[export] of Lean.loadDynlib, Lean code; it reaches lean_dynlib_load (a seed) through IR references
+exclude	lean_load_plugin	Lean/LoadDynlib.lean:94	@[export] of Lean.loadPlugin, Lean code; it reaches lean_dynlib_load / lean_dynlib_symbol_run_as_init (seeds) through IR references
+exclude	lean_eval_suggest_tactic	Lean/Elab/Tactic/Try.lean:665	forward declaration of a toolchain function, implemented by the @[export] at Lean/Elab/Tactic/Try.lean:841; the extern -> export edge follows it, it runs no compiled code of its own
+exclude	lean_runtime_mark_multi_threaded	Init/System/IO.lean:1983	runtime object marking (memory management), runs no code
+exclude	lean_runtime_mark_persistent	Init/System/IO.lean:1996	runtime object marking (memory management), runs no code
+exclude	lean_runtime_forget	Init/System/IO.lean:2007	reference count adjustment, runs no code
+exclude	lean_runtime_hold	Init/System/IO.lean:2016	reference count adjustment, runs no code
+exclude	lean_runtime_deep_copy	Init/System/IO.lean:2034	object copy, runs no code
+# The dispatch tables (THE CUT): keyed tables whose readers dispatch on the kind of a node of the tree
+# being elaborated; their entries are reached by kind (the command's tree, kind-name literals of toolchain
+# code), never from the readers. Every other keyed table of the environment (found by type
+# KeyedDeclsAttribute _) is followed from its readers to all its entries.
+#   dispatch <table> <source file:line> <reader>
+dispatch	Lean.Elab.Term.termElabAttribute	Lean/Elab/Term/TermElabM.lean:658	elabTerm (elabUsingElabFns)
+dispatch	Lean.Elab.Command.commandElabAttribute	Lean/Elab/Command.lean:683	elabCommand
+dispatch	Lean.Elab.Tactic.tacticElabAttribute	Lean/Elab/Tactic/Basic.lean:147	evalTactic
+dispatch	Lean.Elab.macroAttribute	Lean/Elab/Util.lean:151	expandMacroImpl? (elabTerm, elabCommand, evalTactic, expandMacros)
+dispatch	Lean.Elab.Do.doElemElabAttribute	Lean/Elab/Do/Basic.lean:993	the do elaborator (Do/Basic.lean:1064)
+dispatch	Lean.Elab.Tactic.Grind.grindTacElabAttribute	Lean/Elab/Tactic/Grind/Basic.lean:118	evalGrindTactic: the grind tactic language, by the kind of the script's node
+dispatch	Lean.Elab.Tactic.Try.tryTacticElabAttribute	Lean/Elab/Tactic/Try.lean:260	try?: by the kind of the candidate tactic's node
+dispatch	Lean.Elab.Tactic.Grind.symSimprocElabAttribute	Lean/Elab/Tactic/Grind/SimprocDSL.lean:21	the sym simproc language, by the kind of the node
+dispatch	Lean.Elab.Tactic.Grind.symDischargerElabAttribute	Lean/Elab/Tactic/Grind/SimprocDSL.lean:25	the sym discharger language, by the kind of the node
+# Registries: every builtin IO.Ref constant that an initializer touches, directly or through helper functions, with
+# its decision. THE SHIPPED DATA USE THE BOUNDED SEARCH (--reg-search bounded): two helper levels below the
+# initializer's own code, on the full graph of round four (report lines REGSEARCH mode=bounded, PREMISE REG-BOUND);
+# the helpers' descent stops at refs, keyed tables, other initializers, initialized constants and closed terms. The
+# same run measures the run-graph fixpoint of round six (GD/DoorsRun.lean: no depth bound, descends only into code
+# the initializer RUNS, never into a function value it only stores; lines REG-NEW-BY-FIXPOINT, REG-FIXPOINT-MISS),
+# whose new registries are not decided yet. follow: ref -> every initializer
+# that touches it (its readers reach every entry); cut: no edge, with the reason that keeps rule E sound. A registry
+# without a row fails the run (ERROR REGISTRY-UNDECIDED), a row that matches no registry fails it (STALE), and a `cut`
+# whose reason starts with `data` fails when the value type holds a function (checked without a depth bound).
+#   registry <ref> follow|cut <source file:line (src/lean/), the ref's declaration> <reason>
+registry	Lean.CodeAction.builtinCmdCodeActions	cut	Lean/Server/CodeActions/Attr.lean:98	server request time only (language server handlers and RPC); outside mode N, which models the command-line run (D3.3)
+registry	Lean.Core.checkDeprecatedAtRef	follow	Lean/CoreM.lean:761	run by checkDeprecated for every constant use (CoreM.lean:761 onwards), without a choice by kind
+registry	Lean.Doc.DeferredCheck.builtinHandlers	follow	Lean/Elab/DocString/Builtin/Postponed.lean:72	deferred doc checks: run when a Verso docstring is elaborated, all handlers (Elab/DocString/Builtin/Postponed.lean:72)
+registry	Lean.Doc.builtinCodeBlockSuggestions	follow	Lean/Elab/DocString.lean:1101	Verso docstring code-block suggesters: run on every code block of a Verso docstring (Elab/DocString.lean:1101)
+registry	Lean.Doc.builtinCodeSuggestions	follow	Lean/Elab/DocString.lean:915	Verso docstring code suggesters: run on inline code of a Verso docstring (Elab/DocString.lean:915)
+registry	Lean.Doc.builtinDocCodeBlocks	follow	Lean/Elab/DocString.lean:855	Verso docstring code blocks (`lean` etc.): the reader codeBlockExpandersForUnsafe (Elab/DocString.lean:1380-1382) picks by the block name written in the docstring text; followed (finding F1)
+registry	Lean.Doc.builtinDocCommands	follow	Lean/Elab/DocString.lean:884	Verso doc commands: picked by the name in the docstring text (Elab/DocString.lean:884); followed
+registry	Lean.Doc.builtinDocRoles	follow	Lean/Elab/DocString.lean:841	Verso docstring roles: picked by the role name in the docstring text (Elab/DocString.lean:841); followed
+registry	Lean.Elab.Command.lintersRef	follow	Lean/Elab/Command.lean:166	linters: runLinters runs every one after EVERY command (Elab/Command.lean:359-390, read at :363)
+registry	Lean.Elab.Term.derivableRef	cut	Lean/Elab/Term/TermElabM.lean:1231	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.Elab.builtinIncrementalElabs	cut	Lean/Elab/Term.lean:42	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.Elab.derivingHandlersRef	follow	Lean/Elab/Deriving/Basic.lean:274	deriving handlers: applyDerivingHandlers / elabDeriving pick by the class name in the tree (Elab/Deriving/Basic.lean:274, 302); followed, an over-approximation
+registry	Lean.Linter.Extra.UnnecessarySeqFocus.multigoalKindsRef	cut	Lean/Linter/Extra/UnnecessarySeqFocus.lean:51	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.Linter.Extra.UnreachableTactic.ignoreTacticKindsRef	cut	Lean/Linter/Extra/UnreachableTactic.lean:41	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.Linter.MissingDocs.builtinHandlersRef	follow	Lean/Linter/MissingDocs.lean:52	missing-docs handlers: run by the missingDocs linter after commands (Linter/MissingDocs.lean:52)
+registry	Lean.Linter.builtinLinterSetsRef	cut	Lean/Linter/Init.lean:43	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.Linter.builtinUnusedVariablesIgnoreFnsRef	follow	Lean/Linter/UnusedVariables.lean:148	unused-variables ignore functions: run by the unusedVariables linter after every command (Linter/UnusedVariables.lean:148)
+registry	Lean.Meta.Grind.builtinPropagatorsRef	follow	Lean/Meta/Tactic/Grind/PropagatorAttr.lean:25	grind propagators: run by grind without a choice by kind (Meta/Tactic/Grind/PropagatorAttr.lean:25)
+registry	Lean.Meta.Grind.extensionMapRef	follow	Lean/Meta/Tactic/Grind/Attr.lean:377	grind attribute extensions: read when grind or its attributes run (Meta/Tactic/Grind/Attr.lean:377)
+registry	Lean.Meta.Simp.builtinSEvalprocsRef	follow	Lean/Meta/Tactic/Simp/Simproc.lean:118	builtin seval simprocs: run by seval / simp default simprocs (Meta/Tactic/Simp/Simproc.lean:118)
+registry	Lean.Meta.Simp.builtinSimprocDeclsRef	follow	Lean/Meta/Tactic/Simp/Simproc.lean:28	builtin simproc declarations (procs): read by getSimprocs (Meta/Tactic/Simp/Simproc.lean:28, 414)
+registry	Lean.Meta.Simp.builtinSimprocsRef	follow	Lean/Meta/Tactic/Simp/Simproc.lean:115	builtin default simprocs: run by every simp call without a choice by kind (Meta/Tactic/Simp/Simproc.lean:115, 414)
+registry	Lean.Meta.Simp.simprocExtensionMapRef	follow	Lean/Meta/Tactic/Simp/Simproc.lean:368	simproc sets registered by register_simproc_attr (Meta/Tactic/Simp/Simproc.lean:368)
+registry	Lean.Meta.Sym.Simp.symSimpExtensionMapRef	follow	Lean/Meta/Sym/Simp/Theorems.lean:310	sym simp sets (Meta/Sym/Simp/Theorems.lean:310)
+registry	Lean.Meta.Tactic.Cbv.builtinCbvSimprocDeclsRef	follow	Lean/Meta/Tactic/Cbv/CbvSimproc.lean:83	cbv simprocs (Meta/Tactic/Cbv/CbvSimproc.lean:83)
+registry	Lean.Meta.Tactic.Cbv.builtinCbvSimprocsRef	follow	Lean/Meta/Tactic/Cbv/CbvSimproc.lean:172	cbv default simprocs (Meta/Tactic/Cbv/CbvSimproc.lean:172)
+registry	Lean.Meta.simpExtensionMapRef	follow	Lean/Meta/Tactic/Simp/SimpTheorems.lean:899	simp sets registered by register_simp_attr (Meta/Tactic/Simp/SimpTheorems.lean:899)
+registry	Lean.Parser.builtinParserCategoriesRef	cut	Lean/Parser/Extension.lean:40	the builtin parser tables, copied into the parser extension at import (Parser/Extension.lean:40, 401-407); a parser runs at parse time and is judged by its own kind: the kind row includes the kind's parser declaration (D1.3 (iii)); parse-time C kinds (dynamicQuot) are kind rows
+registry	Lean.Parser.builtinSyntaxNodeKindSetRef	cut	Lean/Parser/Extension.lean:23	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.Parser.categoryParserFnRef	follow	Lean/Parser/Basic.lean:1767	the category parser function (set once to the toolchain's categoryParserFnImpl, Parser/Basic.lean:1767); run by every category parse
+registry	Lean.Parser.parserAlias2kindRef	cut	Lean/Parser/Extension.lean:234	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.Parser.parserAliases2infoRef	cut	Lean/Parser/Extension.lean:235	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.Parser.parserAliasesRef	follow	Lean/Parser/Extension.lean:233	parser aliases: looked up by the alias name in a `syntax` command tree (Parser/Extension.lean:233); followed, an over-approximation
+registry	Lean.Parser.parserAttributeHooks	follow	Lean/Parser/Extension.lean:340	parser attribute hooks: run on every parser attribute application (Parser/Extension.lean:340)
+registry	Lean.PrettyPrinter.Formatter.formatterAliasesRef	follow	Lean/PrettyPrinter/Formatter.lean:585	formatter aliases (PrettyPrinter/Formatter.lean:585)
+registry	Lean.PrettyPrinter.Parenthesizer.parenthesizerAliasesRef	follow	Lean/PrettyPrinter/Parenthesizer.lean:581	parenthesizer aliases (PrettyPrinter/Parenthesizer.lean:581)
+registry	Lean.Server.requestHandlers	cut	Lean/Server/Requests.lean:292	server request time only (language server handlers and RPC); outside mode N, which models the command-line run (D3.3)
+registry	Lean.attributeImplBuilderTableRef	follow	Lean/Attributes.lean:452	attribute implementation builders: run by registerAttributeOfBuilder (Attributes.lean:452)
+registry	Lean.attributeMapRef	follow	Lean/Attributes.lean:66	the attribute table: elabAttr picks by the attribute name in the tree (Attributes.lean:66); followed, and an attribute whose code reaches a C site is also written as `attr <A> C`
+registry	Lean.builtinDeclRanges	cut	Lean/DeclarationRange.lean:19	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.compileDeclsRef	follow	Lean/CoreM.lean:954	the compiler entry (CoreM.lean:954), run by compileDecls for every definition
+registry	Lean.inheritedTraceOptions	cut	Lean/Util/Trace.lean:77	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.internalExceptionsRef	cut	Lean/InternalExceptionId.lean:21	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	Lean.persistentEnvExtensionsRef	follow	Lean/Environment.lean:2058	persistent environment extensions: their addImportedFn / mkInitial run at every import (Environment.lean:2058, finalizePersistentExtensions)
+registry	Lean.ppFnsRef	follow	Lean/Util/PPExt.lean:57	the pretty-printer functions (Util/PPExt.lean:57), run for messages
+registry	Lean.reservedNamePredicatesRef	follow	Lean/ResolveName.lean:45	reserved name predicates: run by name resolution for any name (ResolveName.lean:45)
+registry	Lean.scopedEnvExtensionsRef	follow	Lean/ScopedEnvExtension.lean:182	scoped environment extensions: activateScoped / popScope run their addEntry at open / namespace / end (ScopedEnvExtension.lean:182, 305-315)
+registry	_private.Lean.Data.Options.0.Lean.optionDeclsRef	cut	Lean/Data/Options.lean:115	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	_private.Lean.DocString.Extension.0.Lean.builtinDocStrings	cut	Lean/DocString/Extension.lean:126	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	_private.Lean.DocString.Extension.0.Lean.builtinVersoDocStrings	cut	Lean/DocString/Extension.lean:138	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	_private.Lean.Environment.0.Lean.EnvExtension.envExtensionsRef	follow	Lean/Environment.lean:1582	environment extensions: mkInitial of every one runs at import (Environment.lean:1582, 1603, 1643-1645)
+registry	_private.Lean.Environment.0.Lean.EnvExtension.numTrackedExtsRef	cut	Lean/Environment.lean:1583	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	_private.Lean.ImportingFlag.0.Lean.importingRef	cut	Lean/ImportingFlag.lean:14	data: the stored values hold no function (checked against the value type by the program); its readers never run code taken from it
+registry	_private.Lean.Meta.Eqns.0.Lean.Meta.getEqnsFnsRef	follow	Lean/Meta/Eqns.lean:110	equation generators: run by getEqnsFor? for any declaration (Meta/Eqns.lean:110)
+registry	_private.Lean.Meta.Eqns.0.Lean.Meta.getUnfoldEqnFnsRef	follow	Lean/Meta/Eqns.lean:287	unfold-equation generators: run by getUnfoldEqnFor? (Meta/Eqns.lean:287)
+registry	_private.Lean.Meta.Sym.SymM.0.Lean.Meta.Sym.symExtensionsRef	follow	Lean/Meta/Sym/SymM.lean:45	sym extensions (Meta/Sym/SymM.lean:45)
+registry	_private.Lean.Meta.Tactic.Grind.Types.0.Lean.Meta.Grind.solverExtensionsRef	follow	Lean/Meta/Tactic/Grind/Types.lean:2450	grind solver extensions: run by grind (Meta/Tactic/Grind/Types.lean:2450)
+registry	_private.Lean.ReservedNameAction.0.Lean.reservedNameActionsRef	follow	Lean/ReservedNameAction.lean:24	reserved name actions: run by name resolution / realizeGlobalName for any reserved name (ReservedNameAction.lean:24)
+registry	_private.Lean.ResolveName.0.Lean.reservedNamePredsRef	follow	Lean/ResolveName.lean:48	reserved name predicates (ResolveName.lean:48)
+registry	_private.Lean.Server.CodeActions.Basic.0.Lean.Server.builtinCodeActionProviders	cut	Lean/Server/CodeActions/Basic.lean:74	server request time only (language server handlers and RPC); outside mode N, which models the command-line run (D3.3)
+registry	_private.Lean.Server.Rpc.RequestHandling.0.Lean.Server.builtinRpcProcedures	cut	Lean/Server/Rpc/RequestHandling.lean:24	server request time only (language server handlers and RPC); outside mode N, which models the command-line run (D3.3)
+registry	_private.Lean.Widget.UserWidget.0.Lean.Widget.builtinModulesRef	cut	Lean/Widget/UserWidget.lean:38	data: widget JavaScript modules, served to the infoview at request time; server request time only (language server handlers and RPC); outside mode N, which models the command-line run (D3.3)

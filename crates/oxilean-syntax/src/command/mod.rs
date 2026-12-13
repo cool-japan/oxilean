@@ -120,7 +120,10 @@ pub mod layer;
 pub mod lit;
 pub mod macro_arg;
 pub mod macro_cmd;
+pub mod macro_code;
+mod macro_eval;
 pub mod macro_expand;
+pub mod match_syntax;
 pub mod name_vars;
 pub mod names;
 pub mod notation;
@@ -140,6 +143,7 @@ pub use env::{CommandEnv, ModuleContextEnv};
 /// `instrument-faults` only).
 #[cfg(feature = "instrument-faults")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CommandFault {
     /// FAULT: the precedence of the left-recursive first item (`lhsPrec`) is dropped (0).
     DropLeftRecPrec,
@@ -186,6 +190,20 @@ pub enum CommandFault {
     /// FAULT (step S2b): a `ParserDescr` definition written as constructor applications is not
     /// evaluated (no constant: a `syntax` naming it finds no parser).
     PdefDescrNotEvaluated,
+    /// FAULT (step S4b): a definition whose value is a hand-ported mapping constructor applied
+    /// to string literals (`def m := mkMapping "…" "…"`) is not evaluated (no mapping record:
+    /// a parser naming the constant finds no mapping).
+    PdefMappingNotEvaluated,
+    /// FAULT (step S4b): Batteries' `alias` of a description constant declares nothing the
+    /// parser reads (the target's type not carried over): a `syntax` naming the alias finds no
+    /// parser.
+    AliasOfDescrDropped,
+    /// FAULT (step S4n, entry 5 (c)): a name of an evaluated term that resolves to several
+    /// globals is taken for the one candidate of the expected kind (a parser, a known value),
+    /// as before step S4n: real Lean elaborates every reading and fails with "Ambiguous term"
+    /// when more than one types (a `String` reading types at `Parser` through `Coe String
+    /// Parser`).
+    AmbiguousNameFirstOfKind,
 }
 
 /// Whether the environment carries the planted fault `f`.
@@ -373,7 +391,8 @@ impl Registry {
 
     /// The handlers of task 4.5: declarations (`def`, `abbrev`, `structure`, … with the
     /// parser-typed definitions, scalar constants and parser attributes among them,
-    /// [`pdef::decl`]) and `initialize` (`register_parser_alias`, [`pdef::alias`]).
+    /// [`pdef::decl`]), `initialize` (`register_parser_alias`, [`pdef::alias`]) and Batteries'
+    /// `alias` ([`pdef::decl_alias`]).
     pub fn parser_commands() -> Registry {
         let mut r = Registry::new();
         r.register(
@@ -385,6 +404,11 @@ impl Registry {
             pdef::decl::initialize_kind().clone(),
             pdef::alias::elab_initialize,
             "4.5",
+        );
+        r.register(
+            pdef::decl_alias::alias_kind().clone(),
+            pdef::decl_alias::elab_alias,
+            "S4b",
         );
         r
     }

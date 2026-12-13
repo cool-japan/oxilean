@@ -1,0 +1,4 @@
+parserref3.lean:18:10: error: unexpected identifier; expected numeral
+parserref3.lean:24:7: error: elaboration function for `termR_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

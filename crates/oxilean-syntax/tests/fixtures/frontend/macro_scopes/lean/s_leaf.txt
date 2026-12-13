@@ -1,0 +1,4 @@
+2 : Nat
+s_leaf.lean:8:7: error: elaboration function for `kkl._@.s_leaf.2154134380._hygCtx._hyg.9` has not been implemented
+  tokl
+rc=1

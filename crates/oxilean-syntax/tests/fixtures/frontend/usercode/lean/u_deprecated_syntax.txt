@@ -1,0 +1,10 @@
+u_deprecated_syntax.lean:15:0: warning: syntax 'Lean.Parser.Command.check' has been deprecated: probe
+
+Note: This linter can be disabled with `set_option linter.deprecated.syntax false`
+0 : Nat
+u_deprecated_syntax.lean:17:0: warning: syntax 'Lean.Parser.Command.check' has been deprecated: probe
+
+Note: This linter can be disabled with `set_option linter.deprecated.syntax false`
+u_deprecated_syntax.lean:17:7: error: elaboration function for `termH3_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

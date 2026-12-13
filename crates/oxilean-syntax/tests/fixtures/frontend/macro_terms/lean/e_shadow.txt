@@ -1,0 +1,3 @@
+e_shadow.lean:7:7: error: elaboration function for `termW11sh` has not been implemented
+  w11sh
+rc=1

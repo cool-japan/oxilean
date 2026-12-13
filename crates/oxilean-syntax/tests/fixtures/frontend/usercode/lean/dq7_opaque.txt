@@ -1,0 +1,3 @@
+dq7_opaque.lean:7:36: error: (interpreter) unknown declaration 'pOpaque'
+1 : Nat
+rc=1

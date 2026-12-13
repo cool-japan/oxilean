@@ -1,0 +1,4 @@
+pl_nc_scalar.lean:6:4: error(lean.dependsOnNoncomputable): failed to compile definition, consider marking it as 'noncomputable' because it depends on 'n', which is 'noncomputable'
+pl_nc_scalar.lean:7:0: error: (interpreter) unknown declaration 'p'
+pl_nc_scalar.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `x`
+rc=1

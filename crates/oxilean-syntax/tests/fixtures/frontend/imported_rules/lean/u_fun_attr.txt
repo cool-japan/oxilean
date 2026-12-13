@@ -1,0 +1,5 @@
+1 : Nat
+u_fun_attr.lean:4:0: error: elaboration function for `faK` has not been implemented
+u_fun_attr.lean:5:7: error(lean.unknownIdentifier): Unknown identifier `zzg2`
+Nat.zero : Nat
+rc=1

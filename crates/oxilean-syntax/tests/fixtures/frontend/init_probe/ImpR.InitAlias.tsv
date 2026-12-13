@@ -1,0 +1,11 @@
+version	initprobe-2
+module	ImpR.InitAlias
+init_entries	1
+ran	true
+refs	106
+wrote	Lean.Parser.parserAliases2infoRef	data
+wrote	Lean.Parser.parserAliasesRef	plant
+wrote	Lean.PrettyPrinter.Formatter.formatterAliasesRef	plant
+wrote	Lean.PrettyPrinter.Parenthesizer.parenthesizerAliasesRef	plant
+harness	Lean.interpretedModInits
++alias	impRiAlias

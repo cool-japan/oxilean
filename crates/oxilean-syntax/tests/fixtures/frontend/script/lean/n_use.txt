@@ -1,0 +1,5 @@
+n_use.lean:5:7: error: elaboration function for `_private.n_use.0.term__` has not been implemented
+  (2 : Nat)³
+n_use.lean:6:30: error: elaboration function for `_private.n_use.0.term___1` has not been implemented
+  (a)ᵢ
+rc=1

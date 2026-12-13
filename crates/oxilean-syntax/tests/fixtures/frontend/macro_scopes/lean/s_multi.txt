@@ -1,0 +1,13 @@
+s_multi.lean:15:0: error: invalid scope
+s_multi.lean:15:0: error: Invalid `end`: There is no current scope to end
+
+Note: Scopes are introduced using `namespace` and `section`
+s_multi.lean:17:7: error: elaboration function for `kkm._@.s_multi.3897492206._hygCtx._hyg.7` has not been implemented
+  tokm
+s_multi.lean:18:7: error: elaboration function for `kkn._@.s_multi.3998613432._hygCtx._hyg.10` has not been implemented
+  tokn
+s_multi.lean:19:7: error: elaboration function for `kkp._@.s_multi.1090879729._hygCtx._hyg.3` has not been implemented
+  tokp
+s_multi.lean:20:7: error: elaboration function for `kkq._@.s_multi.1090879729._hygCtx._hyg.3` has not been implemented
+  tokq
+rc=1

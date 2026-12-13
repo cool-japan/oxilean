@@ -1,0 +1,2 @@
+myMap3 : Superscript.Mapping
+rc=0

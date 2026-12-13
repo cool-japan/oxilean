@@ -1,0 +1,376 @@
+attr	Std.Internal.tree_tac	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	always_inline	N	attrnot:Lean/Compiler/InlineAttrs.lean:64-75
+attr	app_unexpander	R	Lean.KeyedDeclsAttribute.init
+attr	attr_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	backward_defeq	N	attrnot:Lean/DefEqAttrib.lean:88-95,52-71; Lean/Attributes.lean:212-250
+attr	bitvec_to_nat	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	bool_to_prop	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	builtin_attr_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	builtin_category_parenthesizer	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_code_action_provider	R	Lean.Server.codeActionProviderExt
+attr	builtin_command_code_action	R	undecided
+attr	builtin_command_elab	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_command_parser	R	undecided
+attr	builtin_deferred_doc_check	R	undecided
+attr	builtin_delab	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_doElem_control_info	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_doElem_elab	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_doElem_parser	R	undecided
+attr	builtin_doc	R	undecided
+attr	builtin_doc_block_md	R	undecided
+attr	builtin_doc_code_block	R	undecided
+attr	builtin_doc_code_block_suggestions	R	undecided
+attr	builtin_doc_code_suggestions	R	undecided
+attr	builtin_doc_command	R	undecided
+attr	builtin_doc_directive	R	undecided
+attr	builtin_doc_inline_md	R	undecided
+attr	builtin_doc_role	R	undecided
+attr	builtin_env_linter	R	Lean.Linter.EnvLinter.envLinterExt
+attr	builtin_formatter	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_grind_tactic	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_incremental	R	undecided
+attr	builtin_inductive_elab	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_init	R	_private.Lean.Compiler.InitAttr.0.Lean.runInitAttrForMod
+attr	builtin_level_parser	R	undecided
+attr	builtin_macro	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_missing_docs_handler	R	Lean.Linter.MissingDocs.mkHandlerUnsafe
+attr	builtin_parenthesizer	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_prec_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	builtin_prio_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	builtin_quot_precheck	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_structInstFieldDecl_parser	R	undecided
+attr	builtin_sym_discharger	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_sym_dsimproc	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_sym_simproc	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_syntax_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	builtin_tactic	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_tactic_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	builtin_term_elab	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_term_parser	R	undecided
+attr	builtin_try_tactic	R	Lean.KeyedDeclsAttribute.init
+attr	builtin_unused_variables_ignore_fn	R	Lean.Linter.mkIgnoreFnImpl
+attr	builtin_widget_module	R	_private.Lean.Widget.UserWidget.0.Lean.Widget.initFn._@.Lean.Widget.UserWidget.1579414551._hygCtx._hyg.2
+attr	bv_normalize	R	undecided
+attr	cases_eliminator	N	attrnot:Lean/Meta/Tactic/ElimInfo.lean:256-272
+attr	category_parenthesizer	R	Lean.KeyedDeclsAttribute.init
+attr	cbvSimprocAttr	R	Lean.Meta.Tactic.Cbv.getCbvSimprocFromDeclImpl
+attr	cbvSimprocBuiltinAttr	R	undecided
+attr	cbv_eval	N	attrnot:Lean/Meta/Tactic/Cbv/CbvEvalExt.lean:119-135
+attr	cbv_opaque	N	attrnot:Lean/Meta/Tactic/Cbv/Opaque.lean:32-45
+attr	class	N	attrnot:Lean/Class.lean:185-195
+attr	code_action_provider	R	Lean.Server.codeActionProviderExt
+attr	coe	N	attrnot:Lean/Meta/CoeAttr.lean:79-95
+attr	coe_decl	R	undecided
+attr	combinator_formatter	R	Lean.ParserCompiler.CombinatorAttribute.runDeclFor
+attr	combinator_parenthesizer	R	Lean.ParserCompiler.CombinatorAttribute.runDeclFor
+attr	command_code_action	R	Lean.CodeAction.mkCommandCodeAction
+attr	command_elab	R	Lean.KeyedDeclsAttribute.init
+attr	command_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	computed_field	N	attrnot:Lean/Elab/ComputedFields.lean:63-66
+attr	congr	N	attrnot:Lean/Meta/Tactic/Simp/SimpCongrTheorems.lean:144-155
+attr	cpass	R	_private.Lean.Compiler.LCNF.PassManager.0.Lean.Compiler.LCNF.PassInstaller.getPassInstallerUnsafe
+attr	csimp	N	attrnot:Lean/Compiler/CSimpAttr.lean:106-115
+attr	default_instance	N	attrnot:Lean/Meta/Instances.lean:492-520
+attr	defeq	N	attrnot:Lean/DefEqAttrib.lean:113-122,52-71; Lean/Attributes.lean:212-261
+attr	deferred_doc_check	R	Lean.Doc.DeferredCheck.handlerExt
+attr	delab	R	Lean.KeyedDeclsAttribute.init
+attr	deprecated	N	attrnot:Lean/Linter/Deprecated.lean:81-99
+attr	deprecated_arg	R	undecided
+attr	doElem_control_info	R	Lean.KeyedDeclsAttribute.init
+attr	doElem_elab	R	Lean.KeyedDeclsAttribute.init
+attr	doElem_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	doc_block_md	R	_private.Lean.DocString.Markdown.0.Lean.Doc.blockRendererForUnsafe
+attr	doc_code_block	R	Lean.Doc.docCodeBlockExt
+attr	doc_code_block_suggestions	R	Lean.Doc.codeBlockSuggestionExt
+attr	doc_code_suggestions	R	Lean.Doc.codeSuggestionExt
+attr	doc_command	R	Lean.Doc.docCommandExt
+attr	doc_directive	R	Lean.Doc.docDirectiveExt
+attr	doc_inline_md	R	_private.Lean.DocString.Markdown.0.Lean.Doc.inlineRendererForUnsafe
+attr	doc_role	R	Lean.Doc.docRoleExt
+attr	elab_as_elim	N	attrnot:Lean/Elab/App.lean:1124
+attr	elab_without_expected_type	N	attrnot:Lean/Elab/App.lean:28-32; Lean/Attributes.lean:212-250
+attr	export	N	attrnot:Lean/Compiler/ExportAttr.lean:55-62
+attr	expose	N	attrnot:Lean/Elab/MutualDef.lean:29-36
+attr	ext	N	attrnot:Lean/Elab/Tactic/Ext.lean:183-203
+attr	extern	N	attrnot:Lean/Compiler/ExternAttr.lean:62-73
+attr	formatter	R	Lean.KeyedDeclsAttribute.init
+attr	frameproc	R	Lean.Elab.Tactic.VCGen.getFrameProcFromDeclImpl
+attr	gen_constructor_elims	R	undecided
+attr	grind	N	attrnot:Lean/Meta/Tactic/Grind/Attr.lean:267-330
+attr	grind!	N	attrnot:Lean/Meta/Tactic/Grind/Attr.lean:267-330
+attr	grind!?	N	attrnot:Lean/Meta/Tactic/Grind/Attr.lean:267-330
+attr	grind?	N	attrnot:Lean/Meta/Tactic/Grind/Attr.lean:267-330
+attr	grindPropagatorBuiltinAttr	R	undecided
+attr	grind_tactic	R	Lean.KeyedDeclsAttribute.init
+attr	hole_code_action	R	Lean.CodeAction.mkHoleCodeAction
+attr	implemented_by	N	attrnot:Lean/Compiler/ImplementedByAttr.lean:46-65
+attr	implicit_reducible	N	attrnot:Lean/ReducibilityAttrs.lean:236-245
+attr	incremental	N	attrnot:Lean/Elab/Term.lean:36-40; Lean/Attributes.lean:212-250
+attr	induction_eliminator	N	attrnot:Lean/Meta/Tactic/ElimInfo.lean:216-232
+attr	inductive_elab	R	Lean.KeyedDeclsAttribute.init
+attr	inherit_doc	N	attrnot:Lean/Elab/InheritDoc.lean:24-41
+attr	init	R	_private.Lean.Compiler.InitAttr.0.Lean.runInitAttrForMod
+attr	inline	N	attrnot:Lean/Compiler/InlineAttrs.lean:64-75
+attr	inline_if_reduce	N	attrnot:Lean/Compiler/InlineAttrs.lean:64-75
+attr	instance	N	attrnot:Lean/Meta/Instances.lean:428-436
+attr	instance_reducible	N	attrnot:Lean/ReducibilityAttrs.lean:255-264
+attr	int_toBitVec	R	undecided
+attr	int_toBitVec_meta	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	int_toBitVec_sym	R	undecided
+attr	irreducible	N	attrnot:Lean/ReducibilityAttrs.lean:193-260
+attr	lia	R	undecided
+attr	lia!	R	undecided
+attr	lia!?	R	undecided
+attr	lia?	R	undecided
+attr	library_suggestions	R	Lean.LibrarySuggestions.getSelectorImpl
+attr	macro	R	Lean.KeyedDeclsAttribute.init
+attr	macro_inline	N	attrnot:Lean/Compiler/InlineAttrs.lean:64-75
+attr	match_pattern	N	attrnot:Lean/Meta/Match/MatchPatternAttr.lean:35-40
+attr	method_specs	R	undecided
+attr	method_specs_simp	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	missing_docs_handler	R	Lean.Linter.MissingDocs.mkHandlerUnsafe
+attr	mvcgen_simp	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	never_extract	N	attrnot:Lean/Compiler/NeverExtractAttr.lean:28
+attr	no_expose	N	attrnot:Lean/Elab/MutualDef.lean:46-53
+attr	no_fallback	R	undecided
+attr	noinline	N	attrnot:Lean/Compiler/InlineAttrs.lean:64-75
+attr	norm_cast	N	attrnot:Lean/Meta/Tactic/NormCast.lean:147-170
+attr	nospecialize	N	attrnot:Lean/Compiler/Specialize.lean:25
+attr	package_code_quality_check	R	Lean.Linter.CodeQuality.packageCheckExt
+attr	parenthesizer	R	Lean.KeyedDeclsAttribute.init
+attr	partial_fixpoint_monotone	R	undecided
+attr	pp_nodot	N	attrnot:Lean/PrettyPrinter/Delaborator/Attributes.lean:27-29; Lean/Attributes.lean:212-250
+attr	pp_using_anonymous_constructor	R	undecided
+attr	prec_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	prio_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	push_cast	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	quot_precheck	R	Lean.KeyedDeclsAttribute.init
+attr	recursor	R	undecided
+attr	reducible	N	attrnot:Lean/ReducibilityAttrs.lean:193-260
+attr	refl	N	attrnot:Lean/Meta/Tactic/Rfl.lean:42-55
+attr	run_builtin_parser_attribute_hooks	R	Lean.ParserCompiler.registerParserCompiler
+attr	run_parser_attribute_hooks	R	Lean.ParserCompiler.registerParserCompiler
+attr	semireducible	N	attrnot:Lean/ReducibilityAttrs.lean:193-260
+attr	server_rpc_method	R	Lean.Server.userRpcProcedures
+attr	seval	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	sevalprocAttr	R	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	sevalprocBuiltinAttr	R	undecided
+attr	simp	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	simprocAttr	R	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	simprocBuiltinAttr	R	undecided
+attr	spec	R	undecided
+attr	spec_invariant_type	R	undecided
+attr	specialize	N	attrnot:Lean/Compiler/Specialize.lean:79-85
+attr	stx_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	suggest_for	R	undecided
+attr	sym_discharger	R	Lean.KeyedDeclsAttribute.init
+attr	sym_dsimproc	R	Lean.KeyedDeclsAttribute.init
+attr	sym_simp	R	undecided
+attr	sym_simproc	R	Lean.KeyedDeclsAttribute.init
+attr	symm	N	attrnot:Lean/Meta/Tactic/Symm.lean:39-50
+attr	tactic	R	Lean.KeyedDeclsAttribute.init
+attr	tactic_alt	N	attrnot:Lean/Parser/Tactic/Doc.lean:69-105
+attr	tactic_name	N	attrnot:Lean/Parser/Tactic/Doc.lean:303-339
+attr	tactic_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	tactic_tag	N	attrnot:Lean/Parser/Tactic/Doc.lean:183-229
+attr	tagged_return	R	undecided
+attr	term_elab	R	Lean.KeyedDeclsAttribute.init
+attr	term_parser	R	_private.Lean.Parser.Extension.0.Lean.Parser.ParserAttribute.add
+attr	try_suggestion	R	Lean.Elab.Tactic.Try.trySuggestionExtension
+attr	try_tactic	R	Lean.KeyedDeclsAttribute.init
+attr	unbox	N	attrnot:Lean/Compiler/IR/UnboxResult.lean:22-25
+attr	unification_hint	R	undecided
+attr	univ_out_params	N	attrnot:Lean/Class.lean:197-222
+attr	unused_variables_ignore_fn	R	Lean.Linter.mkIgnoreFnImpl
+attr	vcgen_rintro	R	undecided
+attr	vcgen_simp	R	undecided
+attr	weak_specialize	R	undecided
+attr	wf_preprocess	R-if-simproc	Lean.Meta.Simp.getSimprocFromDeclImpl
+attr	widget_module	R	_private.Lean.Widget.UserWidget.0.Lean.Widget.initFn._@.Lean.Widget.UserWidget.1579414551._hygCtx._hyg.2
+kind	Lake.DSL.evalVer	C	_private.Lake.DSL.VerLit.0.Lake.DSL.evalDecodeVersion
+kind	Lake.DSL.metaIf	C	_private.Lake.DSL.Meta.0.Lake.DSL.elabMetaIf
+kind	Lake.DSL.requireDecl	C	_private.Lake.DSL.VerLit.0.Lake.DSL.evalDecodeVersion
+kind	Lake.DSL.runIO	C	_private.Lake.DSL.Meta.0.Lake.DSL.elabRunIO
+kind	Lake.DSL.verLit	C	_private.Lake.DSL.VerLit.0.Lake.DSL.evalDecodeVersion
+kind	Lean.Elab.Html.htmlCmd	C	Lean.Elab.Command.elabEvalCoreUnsafe
+kind	Lean.Parser.Command.docs_to_verso	C	any-kind:Lean.Doc.given
+kind	Lean.Parser.Command.eval	C	Lean.Elab.Command.elabEvalCoreUnsafe
+kind	Lean.Parser.Command.evalBang	C	Lean.Elab.Command.elabEvalCoreUnsafe
+kind	Lean.Parser.Command.guardCmd	C	Lean.Elab.Tactic.GuardExpr.evalGuardCmd
+kind	Lean.Parser.Command.registerErrorExplanationStx	C	Lean.Elab.ErrorExplanation.elabRegisterErrorExplanation
+kind	Lean.Parser.Command.versoCommentBody	C	any-kind:Lean.Doc.given
+kind	Lean.Parser.Tactic.Grind.bvCheck	C	Lean.Meta.nativeEqTrue
+kind	Lean.Parser.Tactic.Grind.bvDecide	C	Lean.Meta.nativeEqTrue
+kind	Lean.Parser.Tactic.Grind.bvTrace	C	Lean.Meta.nativeEqTrue
+kind	Lean.Parser.Tactic.bvCheck	C	Lean.Meta.nativeEqTrue
+kind	Lean.Parser.Tactic.bvDecide	C	Lean.Meta.nativeEqTrue
+kind	Lean.Parser.Tactic.bvTrace	C	Lean.Meta.nativeEqTrue
+kind	Lean.Parser.Tactic.decide	C	Lean.Meta.nativeEqTrue	optconfig-native
+kind	Lean.Parser.Tactic.epr	C	Lean.Meta.nativeEqTrue
+kind	Lean.Parser.Tactic.nativeDecide	C	Lean.Meta.nativeEqTrue
+kind	Lean.Parser.Tactic.runTac	C	Lean.Elab.Tactic.evalRunTac
+kind	Lean.Parser.Term.dynamicQuot	C	Lean.Parser.parserOfStackFn	quot-parser-decl
+kind	Lean.PostprocessTraces.postprocessStoredTracesCmd	C	_private.Lean.PostprocessTraces.Basic.0.Lean.Elab.PostprocessTraces.evalPostprocessor
+kind	Lean.PostprocessTraces.postprocessTracesCmd	C	_private.Lean.PostprocessTraces.Basic.0.Lean.Elab.PostprocessTraces.evalPostprocessor
+kind	Lean.Widget.showPanelWidgetsCmd	C	Lean.Widget.elabShowPanelWidgetsCmd
+kind	Lean.Widget.widgetCmd	C	Lean.Widget.elabWidgetCmd
+kind	Lean.byElab	C	Lean.Elab.Term.elabRunElab
+kind	Lean.includeStr	C	_private.Lean.Elab.BuiltinTerm.0.Lean.Elab.Term.evalFilePathUnsafe
+kind	Lean.runCmd	C	Lean.Elab.Command.elabEvalCoreUnsafe
+kind	Lean.runElab	C	Lean.Elab.Command.elabEvalCoreUnsafe
+kind	Lean.runMeta	C	Lean.Elab.Command.elabEvalCoreUnsafe
+kind	Lean.testExternCmd	C	Lean.elabTestExtern
+reg	Lake.registerOrderedTagAttribute	validate	apply
+reg	Lean.CodeAction.insertBuiltin	proc	server
+reg	Lean.Doc.DeferredCheck.addBuiltinHandler	impl	doc
+reg	Lean.Doc.addBuiltinCodeBlockExpander	impl	doc
+reg	Lean.Doc.addBuiltinCodeBlockSuggester	val	doc
+reg	Lean.Doc.addBuiltinCodeSuggester	val	doc
+reg	Lean.Doc.addBuiltinCommandExpander	impl	doc
+reg	Lean.Doc.addBuiltinRoleExpander	impl	doc
+reg	Lean.Elab.Command.addLinter	run	command
+reg	Lean.Elab.Command.registerStatefulLinter	post	command
+reg	Lean.Elab.Command.registerStatefulLinter	pre	command
+reg	Lean.Elab.Command.registerStatefulLinterImpl	post	command
+reg	Lean.Elab.Command.registerStatefulLinterImpl	pre	command
+reg	Lean.Elab.registerDerivingHandler	handler	deriving
+reg	Lean.KeyedDeclsAttribute.init	evalKey	apply
+reg	Lean.KeyedDeclsAttribute.init	onAdded	apply
+reg	Lean.Linter.MissingDocs.addBuiltinHandler	h	command
+reg	Lean.Linter.addBuiltinUnusedVariablesIgnoreFn	h	command
+reg	Lean.MessageData.ofFormatWithInfosM	fmt	print
+reg	Lean.MessageData.ofLazyM	f	print
+reg	Lean.Meta.Grind.SolverExtension.setMethods	action	tactic
+reg	Lean.Meta.Grind.SolverExtension.setMethods	check	tactic
+reg	Lean.Meta.Grind.SolverExtension.setMethods	checkInv	tactic
+reg	Lean.Meta.Grind.SolverExtension.setMethods	enabled	tactic
+reg	Lean.Meta.Grind.SolverExtension.setMethods	internalize	tactic
+reg	Lean.Meta.Grind.SolverExtension.setMethods	mbtc	tactic
+reg	Lean.Meta.Grind.SolverExtension.setMethods	mkInitial	tactic
+reg	Lean.Meta.Grind.SolverExtension.setMethods	newDiseq	tactic
+reg	Lean.Meta.Grind.SolverExtension.setMethods	newEq	tactic
+reg	Lean.Meta.Grind.registerSolverExtension	mkInitial	tactic
+reg	Lean.Meta.Simp.registerBuiltinDSimproc	proc	tactic
+reg	Lean.Meta.Simp.registerBuiltinSimproc	proc	tactic
+reg	Lean.Meta.Sym.Simp.addSymSimpDecl	validate	apply
+reg	Lean.Meta.Sym.registerSymExtension	mkInitial	tactic
+reg	Lean.Meta.Tactic.Cbv.addCbvSimprocBuiltinAttr	proc	tactic
+reg	Lean.Meta.Tactic.Cbv.addCbvSimprocBuiltinAttrCore	proc	tactic
+reg	Lean.Meta.Tactic.Cbv.registerBuiltinCbvSimproc	proc	tactic
+reg	Lean.Meta.registerGetEqnsFn	f	use
+reg	Lean.Meta.registerGetUnfoldEqnFn	f	use
+reg	Lean.Parser.addBuiltinLeadingParser	fn	parse
+reg	Lean.Parser.addBuiltinParser	fn	parse
+reg	Lean.Parser.addBuiltinTrailingParser	fn	parse
+reg	Lean.Parser.registerParserAttributeHook	postAdd	apply
+reg	Lean.Server.addBuiltinCodeActionProvider	provider	server
+reg	Lean.Server.registerBuiltinRpcProcedure	handler	server
+reg	Lean.Server.registerLspRequestHandler	handler	server
+reg	Lean.Server.registerLspRequestHandler	serialize?	server
+reg	Lean.Widget.WidgetInstance.ofHash	props	server
+reg	Lean.Widget.savePanelWidgetInfo	props	server
+reg	Lean.mkMapDeclarationExtension	exportEntriesFn	export
+reg	Lean.registerAttributeImplBuilder	builder	import
+reg	Lean.registerBuiltinAttribute	add	apply
+reg	Lean.registerBuiltinAttribute	erase	erase
+reg	Lean.registerEnumAttributes	validate	apply
+reg	Lean.registerEnvExtension	mkInitial	import
+reg	Lean.registerEnvExtension	replay?	any
+reg	Lean.registerModuleEnvExtension	mkInitial	import
+reg	Lean.registerParametricAttribute	afterSet	apply
+reg	Lean.registerParametricAttribute	filterExport	export
+reg	Lean.registerParametricAttribute	getParam	apply
+reg	Lean.registerParametricAttributeExt	filterExport	export
+reg	Lean.registerParametricAttributeForExt	addEntryFn	apply
+reg	Lean.registerParametricAttributeForExt	addImportedFn	import
+reg	Lean.registerParametricAttributeForExt	afterSet	apply
+reg	Lean.registerParametricAttributeForExt	exportEntriesFn	export
+reg	Lean.registerParametricAttributeForExt	filterExport	export
+reg	Lean.registerParametricAttributeForExt	getParam	apply
+reg	Lean.registerParametricAttributeForExt	statsFn	any
+reg	Lean.registerPersistentEnvExtension	addEntryFn	apply
+reg	Lean.registerPersistentEnvExtension	addImportedFn	import
+reg	Lean.registerPersistentEnvExtension	exportEntriesFn	export
+reg	Lean.registerPersistentEnvExtension	exportEntriesFnEx	export
+reg	Lean.registerPersistentEnvExtension	mkInitial	import
+reg	Lean.registerPersistentEnvExtension	replay?	any
+reg	Lean.registerPersistentEnvExtension	statsFn	any
+reg	Lean.registerPersistentEnvExtensionUnsafe	addEntryFn	apply
+reg	Lean.registerPersistentEnvExtensionUnsafe	addImportedFn	import
+reg	Lean.registerPersistentEnvExtensionUnsafe	exportEntriesFn	any
+reg	Lean.registerPersistentEnvExtensionUnsafe	exportEntriesFnEx	export
+reg	Lean.registerPersistentEnvExtensionUnsafe	mkInitial	import
+reg	Lean.registerPersistentEnvExtensionUnsafe	replay?	any
+reg	Lean.registerPersistentEnvExtensionUnsafe	statsFn	any
+reg	Lean.registerReservedNameAction	act	use
+reg	Lean.registerReservedNamePredicate	isCandidate	use
+reg	Lean.registerReservedNamePredicate	isReserved	use
+reg	Lean.registerScopedEnvExtension	addEntry	import,open,apply
+reg	Lean.registerScopedEnvExtension	addImportedEntry	import
+reg	Lean.registerScopedEnvExtension	entryDecl?	apply
+reg	Lean.registerScopedEnvExtension	exportEntry?	export
+reg	Lean.registerScopedEnvExtension	finalizeImport	import
+reg	Lean.registerScopedEnvExtension	importGlobals	import
+reg	Lean.registerScopedEnvExtension	mkInitial	import
+reg	Lean.registerScopedEnvExtension	ofOLeanEntry	import
+reg	Lean.registerScopedEnvExtension	toOLeanEntry	export
+reg	Lean.registerScopedEnvExtensionUnsafe	addEntry	import,open,apply
+reg	Lean.registerScopedEnvExtensionUnsafe	addImportedEntry	import
+reg	Lean.registerScopedEnvExtensionUnsafe	entryDecl?	apply
+reg	Lean.registerScopedEnvExtensionUnsafe	exportEntry?	export
+reg	Lean.registerScopedEnvExtensionUnsafe	finalizeImport	import
+reg	Lean.registerScopedEnvExtensionUnsafe	importGlobals	import
+reg	Lean.registerScopedEnvExtensionUnsafe	mkInitial	import
+reg	Lean.registerScopedEnvExtensionUnsafe	ofOLeanEntry	import
+reg	Lean.registerScopedEnvExtensionUnsafe	toOLeanEntry	export
+reg	Lean.registerSimplePersistentEnvExtension	addEntryFn	apply
+reg	Lean.registerSimplePersistentEnvExtension	addImportedFn	import
+reg	Lean.registerSimplePersistentEnvExtension	exportEntriesFnEx?	export
+reg	Lean.registerSimplePersistentEnvExtension	replay?	any
+reg	Lean.registerSimplePersistentEnvExtension	toArrayFn	export
+reg	Lean.registerSimpleScopedEnvExtension	addEntry	import,open,apply
+reg	Lean.registerSimpleScopedEnvExtension	addImportedEntry	import
+reg	Lean.registerSimpleScopedEnvExtension	entryDecl?	apply
+reg	Lean.registerSimpleScopedEnvExtension	exportEntry?	export
+reg	Lean.registerSimpleScopedEnvExtension	finalizeImport	import
+reg	Lean.registerSimpleScopedEnvExtension	importGlobals	import
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	addEntry	import,open,apply
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	addImported	import
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	addImportedEntry	import
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	build	import
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	entryDecl?	apply
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	exportEntry?	export
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	finalizeImport	import
+reg	Lean.registerSimpleScopedEnvExtensionWithSummaries	importGlobals	import
+reg	Lean.registerTagAttribute	validate	apply
+site	Lean.LibrarySuggestions.getSelectorImpl	R	attr:library_suggestions	use
+site	Lean.Meta.Simp.getSimprocFromDeclImpl	R	decl:simproc	apply,use,import
+site	Lean.Parser.addBuiltinParser	R	toolchain	init,parse
+site	Lean.ParserCompiler.CombinatorAttribute.runDeclFor	R	attr:combinator_formatter|combinator_parenthesizer	apply,print
+site	Lean.ParserCompiler.registerParserCompiler	R	attr:run_parser_attribute_hooks|run_builtin_parser_attribute_hooks	apply
+site	Lean.PrettyPrinter.Formatter.formatterForKindUnsafe	R	decl:kind	print
+site	Lean.PrettyPrinter.Parenthesizer.parenthesizerForKindUnsafe	R	decl:kind	print
+site	Lean.Widget.evalPanelWidgets	R	decl:show_panel_widgets	server
+site	_private.Lean.Compiler.InitAttr.0.Lean.runInitAttrForMod	R	attr:init	import
+site	_private.Lean.Compiler.InitAttr.0.Lean.runModInit	R	init	import
+site	_private.Lean.Compiler.LCNF.Simp.ConstantFold.0.Lean.Compiler.LCNF.Simp.ConstantFold.getFolderCoreUnsafe	R	code:folderExt	import
+site	_private.Lean.DocString.Markdown.0.Lean.Doc.blockRendererForUnsafe	R	attr:doc_block_md	verso-doc,print
+site	_private.Lean.DocString.Markdown.0.Lean.Doc.inlineRendererForUnsafe	R	attr:doc_inline_md	verso-doc,print
+site	_private.Lean.Elab.App.0.Lean.Elab.Term.ElabAppArgs.processExplicitArg	R	decl:autoParam	use
+site	_private.Lean.Elab.DeprecatedSyntax.Basic.0.Lean.Elab.evalReplacementUnsafe	R	decl:deprecatedSyntax	use,import
+site	_private.Lean.Elab.DocString.0.Lean.Doc.codeBlockExpandersForUnsafe	R	attr:doc_code_block	verso-doc
+site	_private.Lean.Elab.DocString.0.Lean.Doc.codeBlockSuggestionsUnsafe	R	attr:doc_code_block_suggestions	verso-doc
+site	_private.Lean.Elab.DocString.0.Lean.Doc.codeSuggestionsUnsafe	R	attr:doc_code_suggestions	verso-doc
+site	_private.Lean.Elab.DocString.0.Lean.Doc.commandExpandersForUnsafe	R	attr:doc_command	verso-doc
+site	_private.Lean.Elab.DocString.0.Lean.Doc.directiveExpandersForUnsafe	R	attr:doc_directive	verso-doc
+site	_private.Lean.Elab.DocString.0.Lean.Doc.roleExpandersForUnsafe	R	attr:doc_role	verso-doc
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.kwImpl	R	decl:kind	verso-doc
+site	_private.Lean.Elab.DocString.Builtin.Keywords.0.Lean.Doc.withAtoms	R	decl:kind	verso-doc
+site	_private.Lean.Elab.DocString.Builtin.Postponed.0.Lean.Doc.DeferredCheck.getHandlerUnsafe	R	attr:deferred_doc_check	verso-doc
+site	_private.Lean.Elab.Print.0.Lean.Elab.Command.printStructure	R	decl:autoParam	print
+site	_private.Lean.Elab.StructInst.0.Lean.Elab.Term.StructInst.processNoField	R	decl:autoParam	use
+site	_private.Lean.Elab.Tactic.Try.0.Lean.Elab.Tactic.Try.mkTryEvalSuggestStxUnsafe	R	attr:try_suggestion	use
+site	_private.Lean.Environment.0.Lean.finalizePersistentExtensions.loop	R	attr:init	import
+site	_private.Lean.Parser.Extension.0.Lean.Parser.compileParserDescrCore.visit	R	decl:parserDescr	apply,import
+site	_private.Lean.Parser.Extension.0.Lean.Parser.mkLazyImportedParser	R	attr:parser	import
+site	_private.Lean.PrettyPrinter.Delaborator.Builtins.0.Lean.PrettyPrinter.Delaborator.delabForallParamsWithSignature.delabParamsAux	R	decl:autoParam	print

@@ -1,0 +1,6 @@
+pl_rule_decl.lean:7:0: error: maximum recursion depth has been reached
+use `set_option maxRecDepth <num>` to increase limit
+use `set_option diagnostics true` to get diagnostic information
+pl_rule_decl.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `tokDecl`
+pl_rule_decl.lean:9:7: error(lean.unknownIdentifier): Unknown identifier `fooD`
+rc=1

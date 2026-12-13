@@ -1,0 +1,3 @@
+e_own_elab.lean:5:7: error: elaboration function for `termW11e2` has not been implemented
+  w11e2
+rc=1

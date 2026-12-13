@@ -1,0 +1,263 @@
+//! The planted defects of the driver (the feature `instrument-faults` only): moved out of
+//! `driver/mod.rs` in step S4l to keep that file below the line limit.
+
+/// A planted defect of the driver (the feature `instrument-faults` only): the gates of mode N
+/// must catch each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FrontendFault {
+    /// The driver applies no scoped activation to the state stack (`namespace`, `open`): scoped
+    /// syntax is never in force.
+    NoScopedActivation,
+    /// The driver expands no command macro of the file (the macro step of `elabCommand` is
+    /// skipped): the commands of a `macro` stay leaves, and the state after the first one is
+    /// not known.
+    NoMacroExpansion,
+    /// The driver ignores the file's macros and elaborators for kinds it did not register
+    /// (`macro_rules | `(#print $x) => …`, `@[command_elab check]`): such commands keep the
+    /// toolchain's effect and the state stays known.
+    NoForeignRules,
+    /// Commands Lean elaborates with exporting on (`withExporting`: a non-local `syntax` of a
+    /// `module` file and the commands that expand into one) read the private part of the
+    /// environment, so parser constants and categories of modules imported without `public`
+    /// stay visible.
+    NoExporting,
+    /// The context tracker counts the file's own declarations without a visibility modifier
+    /// as public in a `module` file too (no private-by-default, `public section` not needed):
+    /// a non-local `syntax` sees the file's private syntax abbreviations and parsers.
+    NoOwnVisibility,
+    /// The context tracker elaborates a namespaced declaration (`@[scoped term_parser] def
+    /// Foo.p`) in the current scope instead of `namespace Foo … end Foo`
+    /// (`expandNamespacedDeclaration`): its scoped attribute names the wrong namespace.
+    NoNamespacedExpansion,
+    /// The context tracker does not tell the driver's observer `set_delimits_local`
+    /// (`end_local_scope`): a local entry of a namespaced declaration ends with `end Foo`.
+    SkipDelimitsLocal,
+    /// The `meta` check of a parser constant (`elabParserName?`, `getIRPhases`) is skipped: a
+    /// `syntax` names the file's own non-`meta` parser of a `module` file.
+    NoMetaCheck,
+    /// Every imported toolchain parser is taken as not marked `meta` (`isMarkedMeta` false),
+    /// so its module's `irPhases` decide alone.
+    NoMetaMarks,
+    /// The handler of declarations leaves a `ParserDescr` definition written as constructor
+    /// applications unevaluated (the command fault `PdefDescrNotEvaluated`): a `syntax` naming
+    /// it finds no parser.
+    NoDescrEvaluation,
+    /// The `meta` marks of summaries' parser constants are ignored (every one taken as not
+    /// marked): a `module` importer refuses a marked constant of a module it imports for run
+    /// time.
+    NoSummaryMarks,
+    /// The summary of a run ([`super::super::summary::ModuleSummary::of_run`]) exports the file's
+    /// `local` parser registrations too.
+    ExportLocalEntries,
+    /// Every parser alias of every summary is in force in every file (the initializer rule of
+    /// [`super::super::alias`] lost).
+    NoAliasRule,
+    /// The summary of a run leaves out the constants the command handlers declared (a syntax
+    /// command's generated definition): an importer's `mkUnusedBaseName` does not see them
+    /// and repeats an imported generated name.
+    NoGeneratedDecls,
+    /// A partial summary in the import closure is ignored: the file starts in a state counted
+    /// as known (the silent guess `ImportedSummaryPartial` replaces).
+    NoPartialImports,
+    /// The handler of declarations leaves a mapping definition (`def m := mkMapping "…" "…"`)
+    /// unevaluated (the command fault `PdefMappingNotEvaluated`): the summary has no mapping
+    /// record and a parser naming the constant finds no mapping.
+    NoMappingValues,
+    /// Batteries' `alias` of a description constant declares nothing the parser reads (the
+    /// command fault `AliasOfDescrDropped`): a `syntax` naming the alias finds no parser.
+    AliasOfDescrDropped,
+    /// Imported parsers are compiled with every alias of the source, not the file's alias table
+    /// (`mkLazyImportedParser`'s `s.aliases` lost): an imported `syntax` naming an alias that is
+    /// not in force in the file parses.
+    ImportedEveryAlias,
+    /// The identifiers of a command macro's antiquotation terms are resolved as if `Lean` were
+    /// always open (the scope of the `macro` command ignored): a macro whose right-hand side
+    /// does not elaborate in Lean (an unknown `mkIdent`) gets its rule.
+    MacroTermsUnscoped,
+    /// The elaborator attributes inside syntax quotations count as rules of the command that
+    /// writes the quotation (they are data until the quotation's command is elaborated).
+    AttributesInQuotations,
+    /// The driver reads no macro or elaborator of the imports and no `data/core.cmdkinds.jsonl`:
+    /// every command of a kind the file did not register is a toolchain command without a
+    /// parser effect (the rule of steps S2 to S4b, findings A-F1 and B2 of the S4b review).
+    ImportedRulesIgnored,
+    /// The driver runs no command macro written as Lean code (`@[macro k] def f : Macro := …`,
+    /// [`crate::command::macro_code`]): every such command is `MacroNotExpanded` (step S4c,
+    /// entry 1 (b)).
+    CodeMacrosNotRun,
+    /// A command macro written as Lean code that declines the command
+    /// (`Macro.throwUnsupported`) is taken as not expanded: the fall-through to Lean's "has not
+    /// been implemented" is ignored (step S4e, entry 1 (b)).
+    CodeFallThroughIgnored,
+    /// The file's own macro entries of a kind it did not register are tried oldest first
+    /// instead of newest first (`expandMacroImpl?`; step S4e, entry 1 (b)).
+    ForeignMacrosOldestFirst,
+    /// A command node nested in a command is expanded by the file's own entries of its kind as
+    /// they were at the command's start, although a leaf before it in the command may have
+    /// erased or added one (step S4e, entry 1 (b)).
+    NestedForeignUnchecked,
+    /// The preamble of a `mutual` block is elaborated in the current scope
+    /// (`expandMutualPreamble` skipped: `TrackerFault::MutualPreambleUnscoped`; step S4f,
+    /// finding A-F6).
+    MutualPreambleUnscoped,
+    /// The option `hygiene` is not read where a macro is defined (the rule before step S4f,
+    /// finding A-F7): a template quoted under `set_option hygiene false` is instantiated with
+    /// macro scopes Lean does not add.
+    HygieneOptionIgnored,
+    /// A parser attribute given to an existing constant by an `attribute` command
+    /// (`attribute [term_parser] p`) is taken as without effect (the rule before step S4f,
+    /// finding A-F5).
+    ParserAttributeCommandIgnored,
+    /// The imports' macros and elaborators for a toolchain kind (and other modules' entries
+    /// for a kind ported by hand) are asked for the top-level command only (the rule before
+    /// step S4f, findings A-F1, B3, B4): a nested `open` follows the builtin elaborator, and a
+    /// hand-ported kind registered by its declaring module ignores other modules' entries.
+    ImportedRulesAtTopOnly,
+    /// The hand ports of kinds of modules outside the toolchain apply to any kind of that name,
+    /// whoever registered it (the rule before step S4c, finding A-F5).
+    PortedKindsUnbound,
+    /// The driver instantiates no template of an imported `macro` command (the rule before
+    /// step S4c's third instance): every command of such a kind is `MacroNotExpanded`.
+    ImportedTemplatesNotRun,
+    /// Every expansion after the first of a command gets one macro scope more than Lean's
+    /// `nextMacroScope` (step S4d, entry 1): nested templates and templates under `… in`
+    /// declare their kinds under other hygienic names.
+    MacroScopeNestedOffByOne,
+    /// The file's local macro and elaborator entries (`attribute [local command_elab k] f`)
+    /// and its erasures do not end with their section or namespace (step S4d, entry 2 (a)).
+    LocalRuleEntriesSurviveEnd,
+    /// Batteries' `alias` ignores its target's `meta` mark and its own `meta` / `noncomputable`
+    /// modifier (the rule before step S4d's third instance): in a `module` file every alias is
+    /// a compile-time constant, so a `syntax` naming an alias of a run-time description is
+    /// accepted where Lean refuses it.
+    AliasMetaMarkIgnored,
+    /// Every toolchain command kind no handler takes keeps the state known (the class-1 rule
+    /// before step S4f, findings A-F2 to A-F4, A-F9, B2): code runners, unexpanded toolchain
+    /// macros and the kinds decided a gap are taken for commands without effect.
+    ToolchainDecisionsIgnored,
+    /// The carried command of `#guard_msgs in`, `#time`, `#info_trees in`, `#with_exporting`
+    /// and a written `without_check_deprecated` is not elaborated (step S4f, entry 1 (c)).
+    CarriersNotFollowed,
+    /// `attribute [-macro] f` also erases `f`'s `command_elab` entries and the reverse (the
+    /// rule before step S4f, finding B1: one erased set for both attributes).
+    ErasureAnyAttribute,
+    /// The `[init]` declarations whose code the port does not follow are not recorded in the
+    /// summary, so an importer in which Lean runs them is taken for known (step S4f, entry 1
+    /// (d)).
+    InitializersIgnored,
+    /// The toolchain macros the port expands ([`crate::frontend::decisions::Decision::Expanded`],
+    /// step S4g: `register_option`; and the elaborator `register_linter_set`,
+    /// [`crate::frontend::decisions::Decision::ElabExpanded`]) are not expanded: their commands
+    /// are named gaps.
+    ToolchainMacrosNotExpanded,
+    /// A pure `let` item of an `initialize` block is taken for code (the check before step
+    /// S4g, entry 3), so an importer of a module whose initializer binds a pure function with
+    /// `let` before a closed-set registration is a header gap.
+    InitializerLetsAsCode,
+    /// The functions the closed-set registrations of an initializer store are taken for data
+    /// (the check before step S4h: a `fun`, an identifier that does not resolve, any argument
+    /// without `←` or `do`), so an importer of a module whose registration stores user code is
+    /// taken for known.
+    StoredCodeUnchecked,
+    /// Values the port computes from text are taken for what Lean's compiled code gives under
+    /// every hatch (`implemented_by`, `extern`, `csimp`: the check before step S4h, S-U0), so a
+    /// `syntax` naming a constant under one, or an importer of a module with such a constant,
+    /// is taken for known.
+    TextHatchIgnored,
+    /// InForce of rule E taken as empty (step S4i, decision D6.2): attribute applications, rules
+    /// with code, deriving handlers and declaration forms of the file and of the closure are
+    /// not registrations.
+    UserCodeInForceIgnored,
+    /// RunAt of rule E taken as empty (step S4i): no node is looked up in the door table.
+    DoorKindIgnored,
+    /// A `macro` / `macro_rules` whose right side is code (`=> do …`) taken as a template.
+    TemplateExemptionTooWide,
+    /// A template rule whose right side holds a door taken as exempt (the template exemption of
+    /// D3.2 without the narrowing of finding K1/K2 of the door rounds).
+    TemplateWithDoorExempt,
+    /// Under [`super::Frontend::assume_user_code`], the assumed cause leaves the state `None` (step
+    /// S4j, decision D6.2): Assumed counted as known.
+    AssumedCountedKnown,
+    /// The door table's condition `quot-parser-decl` is never C (step S4k): a dynamic quotation
+    /// whose identifier names a parser constant outside the toolchain is taken as running
+    /// nothing at its parse.
+    QuotParserDeclIgnored,
+    /// The candidates of a dynamic quotation's resolution whose class the port cannot decide
+    /// are dropped (step S4l, entry 2): only constants of the constant table count, as in
+    /// step S4k.
+    UndecidedParserCandidatesIgnored,
+    /// The macro rules in force for an attribute node's kind are not looked at (step S4l,
+    /// entry 1): the attribute is named from the node as parsed, as in step S4k.
+    AttrMacrosIgnored,
+    /// The in-force markers on a rule's right side are not looked for (step S4l, entry 5 (b);
+    /// finding B-F6): a template that puts an `autoParam` head, an attribute or a registering
+    /// command where it is used is taken for an inert template, as in step S4k.
+    RhsMarkersIgnored,
+    /// The calls of `reg` rows of the door table outside the closed set of registrations are
+    /// not looked for in an initializer (step S4l, entry 3 (a); findings A3 and B2-F1): the
+    /// module's summary does not name the function the registration stores (until step S4m a
+    /// measured answer that lifted the module's `Initializer` entry then left its importers
+    /// known; since S4m the importers stay behind that entry and the summary is what differs).
+    RegRowCallsIgnored,
+    /// The section variables of a declaration's scope are not looked at (step S4m, entry 2;
+    /// finding F2 of the final check of S4l): a parser definition that names a section
+    /// variable (`variable (ident : Parser)` then `def p : Parser := ident`) is entered as a
+    /// parser constant evaluated with the global, although Lean's constant takes the variable
+    /// as a binder and is no parser.
+    SectionVarsIgnored,
+    /// Channel I of the plain elaboration context not looked at (step S4n; findings C1, C8): a
+    /// section variable of a type the port cannot show is no class is taken for no local
+    /// instance (`variable (i : AndThen Parser)`, `variable [OfNat Nat 1024]`).
+    LocalInstancesIgnored,
+    /// The predicate not consulted for the commands whose effect a toolchain elaborator
+    /// generates (E2) nor for rule right sides (E3) (step S4n; findings C2, C8): only
+    /// declarations consult it, as in step S4m.
+    GeneratingUnchecked,
+    /// The consumer rule not applied (step S4n, entry 1; findings C3, C4): "unknown parser" for
+    /// a declared candidate the constant table lacks stays Lean's error text in a known state,
+    /// as in step S4m (except for S4m's section-variable doubts).
+    ConsumerRuleIgnored,
+    /// Entry 3 of the plain elaboration context not looked at (step S4n; finding C7): a rule
+    /// from outside the toolchain on a toolchain kind is taken for none.
+    ForeignRulesIgnored,
+    /// Entry 4 of the plain elaboration context not looked at (step S4n): an instance from
+    /// outside the toolchain is taken for none.
+    ForeignInstancesIgnored,
+    /// The registration of a parser definition in doubt (E1) is dropped after its gap, as
+    /// before instance 3 of step S4n, and a definition in doubt that the port's evaluation
+    /// rejects is not looked at for a parser attribute: under the opt-in an assumed row then
+    /// continues without the parser Lean registered (`pl_inst_attrp`), and a rejected
+    /// definition with `@[term_parser]` leaves the state known (`pl_var_attrp`).
+    E1RegistrationSkipped,
+    /// Entry 5 (a) of the plain elaboration context not looked at (step S4n, instance 3): a
+    /// parser definition with `noncomputable` or `@[implemented_by …]` is entered from its text
+    /// (`pl_noncomp`, `pl_implby`).
+    WhatRunsIgnored,
+    /// Entry 5 (c) (step S4n, instance 3): a name of an evaluated parser term that resolves to
+    /// several globals is taken for its one parser candidate (the command fault
+    /// `AmbiguousNameFirstOfKind`; `pl_ambig`).
+    AmbiguousNamesResolved,
+    /// Entry 5 (b) (step S4n, instance 3): the options set in a scope are not looked at
+    /// (`pl_option`).
+    OptionsIgnored,
+    /// Entry 4 (step S4n, instance 3): `attribute [-instance] c` is not read as a change of the
+    /// instances in force (`pl_inst_erase`).
+    InstanceErasureIgnored,
+    /// E4 (step S4n, instance 4) consults every condition again, also those that change only
+    /// what a definition elaborates to (instances from outside the toolchain, options off the
+    /// list, local instances): a `deriving` command after a foreign instance is a gap although
+    /// the toolchain's handlers generate declarations only (`pl_deriv_inst`).
+    E4AllConditions,
+    /// Entry 4 as step S4n had it (step S4o restores it as the planted fault): an instance from
+    /// outside the toolchain is harmless when the head of ONE ARGUMENT of its conclusion is a
+    /// type declared outside the toolchain (also the derived class at the declared type of a
+    /// `structure` / `inductive` `deriving` clause, and `deriving instance C for T` with a user
+    /// `T`); false at an out-parameter (`pl_inst_outparam`) and for every instance of a
+    /// toolchain class at a user type (`pl_inst_tcuser`).
+    ArgumentHeadsHarmless,
+    /// Entry 5 (b) as step S4n had it (step S4o restores it as the planted fault): the limit
+    /// options are allowed by name at any value (`pl_lim_def`, `pl_lim_syntax`, `pl_lim_cat`,
+    /// `pl_lim_global`).
+    LimitsByName,
+}

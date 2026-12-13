@@ -1,0 +1,3 @@
+pl_depth_raised.lean:606:7: error: elaboration function for `termFooZ` has not been implemented
+  fooZ
+rc=1

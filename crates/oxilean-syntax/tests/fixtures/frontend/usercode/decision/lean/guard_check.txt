@@ -1,0 +1,5 @@
+guard_check.lean:17:3: error: unexpected token 'abtkGuard'; expected identifier
+guard_check.lean:22:12: error: unexpected identifier; expected numeral
+Nat.zero : Nat
+0 : Nat
+rc=1

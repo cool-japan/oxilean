@@ -1,0 +1,3 @@
+u_attr.lean:4:7: error: elaboration function for `myAP` has not been implemented
+  myap!
+rc=1

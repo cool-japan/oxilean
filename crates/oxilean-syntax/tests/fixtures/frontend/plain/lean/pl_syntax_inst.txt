@@ -1,0 +1,8 @@
+nUse [OfNat Nat 1024] : Nat
+pl_syntax_inst.lean:11:0: error: unexpected parser type at `termFooO` (`ParserDescr`, `TrailingParserDescr`, `Parser` or `TrailingParser` expected)
+pl_syntax_inst.lean:12:0: error: unexpected parser type at `termFooP_` (`ParserDescr`, `TrailingParserDescr`, `Parser` or `TrailingParser` expected)
+pl_syntax_inst.lean:14:7: error(lean.unknownIdentifier): Unknown identifier `fooO`
+pl_syntax_inst.lean:15:7: error(lean.unknownIdentifier): Unknown identifier `fooP`
+pl_syntax_inst.lean:19:7: error: elaboration function for `termFooC` has not been implemented
+  fooC
+rc=1

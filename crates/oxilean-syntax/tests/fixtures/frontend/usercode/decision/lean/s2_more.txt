@@ -1,0 +1,9 @@
+s2_more.lean:12:12: error: unexpected identifier; expected character literal
+AtkD.f 1 : Nat
+s2_more.lean:15:7: error: elaboration function for `termAtkd2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+s2_more.lean:19:7: error: elaboration function for `termAtkd3_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+s2_more.lean:29:6: error: unexpected token 'tkHook'; expected term
+s2_more.lean:38:6: error: unexpected token 'tkEv'; expected term
+rc=1

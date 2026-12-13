@@ -1,0 +1,4 @@
+Nat : Type
+e_quoted_attr.lean:7:7: error: elaboration function for `termW11qa2` has not been implemented
+  w11qa2
+rc=1

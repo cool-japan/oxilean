@@ -76,7 +76,7 @@ pub use context::{
 };
 pub use env::{
     parse_time_open, parse_time_open_ids, resolve_namespace, EmptyEnv, EnvRef, ParserConst,
-    ParserConstError, ParserEnv, ParserResolution,
+    ParserConstError, ParserConstType, ParserEnv, ParserResolution,
 };
 pub use error::ParserError;
 pub use info::{CollectKinds, CollectTokens, FirstTokens, KindSet, ParserInfo};

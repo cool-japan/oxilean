@@ -1,0 +1,3 @@
+u_opt_err.lean:4:67: error: do not set the `deprecation?` field directly; it is an internal implementation detail. Deprecate the option with a `@[deprecated "..." (since := "...")]` attribute instead
+u_opt_err.lean:8:0: error: elaboration function for `impRErr.commandZzerr` has not been implemented
+rc=1

@@ -1,0 +1,5 @@
+r4_reimport.lean:4:29: error: unexpected token ')'; expected identifier
+r4_reimport.lean:8:40: error: type class instance expected
+  OfNat Nat 0
+r4_reimport.lean:9:8: error(lean.unknownIdentifier): Unknown identifier `register_parser_alias`
+rc=1

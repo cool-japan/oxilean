@@ -1,0 +1,5 @@
+t2_io.lean:11:7: error: elaboration function for `termUcq_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+t2_io.lean:21:7: error: elaboration function for `termUcm_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

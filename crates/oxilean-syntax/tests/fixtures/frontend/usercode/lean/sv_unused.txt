@@ -1,0 +1,3 @@
+sv_unused.lean:10:7: error: elaboration function for `termFooUnused_` has not been implemented
+  fooUnused abc
+rc=1

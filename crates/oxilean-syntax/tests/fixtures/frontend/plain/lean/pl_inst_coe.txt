@@ -1,0 +1,4 @@
+pl_inst_coe.lean:8:7: error: elaboration function for `termFooB_` has not been implemented
+  fooB kwq abc
+pl_inst_coe.lean:9:11: error: unexpected identifier; expected 'kwq'
+rc=1

@@ -1,0 +1,11 @@
+mp_redundant.lean:4:2: error: redundant alternative #2
+arm1
+mp_redundant.lean:8:19: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+arm1
+mp_redundant.lean:11:0: error: elaboration function for `pe` has not been implemented
+rc=1

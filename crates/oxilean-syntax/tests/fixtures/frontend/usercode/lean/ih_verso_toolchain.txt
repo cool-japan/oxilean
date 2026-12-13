@@ -1,0 +1,3 @@
+ih_verso_toolchain.lean:11:11: warning: tgt5 already has a doc string
+tgt5 : Nat
+rc=0

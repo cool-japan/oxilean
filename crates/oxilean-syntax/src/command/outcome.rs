@@ -116,6 +116,11 @@ pub enum ConstValue {
     /// mapping type, `GD.Walk.isMappingType`): an argument of this type is written as a
     /// `mapping` leaf.
     MappingType,
+    /// Mode N: a definition whose value is a character mapping built by a mapping constructor
+    /// the crate ports by hand (`def m := mkMapping "…" "…"`,
+    /// [`crate::native::script::mapping_constructor`]): the record an argument naming the
+    /// constant reads (the grammar dump's `mapping` record of the constant).
+    Mapping(Arc<crate::grammar::MappingRecord>),
 }
 
 /// The class of a parser-typed constant (`GD.Walk.classify` of the grammar dump): a primitive of

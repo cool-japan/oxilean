@@ -23,6 +23,34 @@ pub struct ParserConst {
     pub parser: Parser,
 }
 
+/// The type of a parser constant: `Parser`, `TrailingParser`, `ParserDescr` or
+/// `TrailingParserDescr` (what `mkParserOfConstantAux` dispatches on,
+/// `Lean/Parser/Extension.lean`).
+///
+/// ```
+/// use oxilean_syntax::frontend::{FileConfig, Frontend};
+/// use oxilean_syntax::name::Name;
+/// use oxilean_syntax::parser::{ParserConstType, ParserEnv};
+/// use std::sync::atomic::AtomicU64;
+/// use std::sync::Arc;
+/// let frontend = Frontend::toolchain().expect("shipped data");
+/// let out = frontend.parse_file("import Lean\n", &FileConfig::plain("A.lean"));
+/// let env = out.header.after.env(Arc::new(AtomicU64::new(0)));
+/// // `Lean.Parser.Term.app : TrailingParser`.
+/// assert_eq!(
+///     env.parser_const_type(&Name::dotted("Lean.Parser.Term.app")),
+///     Some(ParserConstType { is_descr: false, leading: false })
+/// );
+/// assert_eq!(env.parser_const_type(&Name::dotted("Nat.add")), None);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ParserConstType {
+    /// `true` for `ParserDescr` / `TrailingParserDescr`.
+    pub is_descr: bool,
+    /// `true` for a leading parser (`Parser`, `ParserDescr`).
+    pub leading: bool,
+}
+
 /// Why a constant could not be turned into a parser.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ParserConstError {
@@ -127,6 +155,13 @@ pub trait ParserEnv: Send + Sync {
     /// `evalInsideQuot`.
     fn contains_parser_const(&self, decl_name: &Name) -> bool;
 
+    /// The type of the parser constant `decl_name`, when the environment has it among its
+    /// parser-typed constants (the `ty` of the dump's `const` records). The default: not known.
+    fn parser_const_type(&self, decl_name: &Name) -> Option<ParserConstType> {
+        let _ = decl_name;
+        None
+    }
+
     /// `evalParserConst`/`mkParserOfConstantCore`: the parser a constant denotes.
     ///
     /// The implementation decides how the constant is evaluated: from its tree in the grammar
@@ -166,6 +201,32 @@ pub trait ParserEnv: Send + Sync {
         open_decls: &[OpenDecl],
         ident: &Syntax,
     ) -> Vec<ParserResolution>;
+
+    /// Called by `parserOfStackFn` ([`crate::engine::stack_parser`]) when the identifier of a
+    /// dynamic quotation resolved to exactly one parser constant, just before
+    /// `evalParserConst` evaluates it (`Lean/Parser/Extension.lean:846-853`): Lean evaluates
+    /// that constant **while it parses the command**. The default does nothing; the
+    /// environment of the mode-N driver records the constant there (the door table's
+    /// condition `quot-parser-decl`, step S4k).
+    fn note_parser_of_stack_eval(&self, decl_name: &Name) {
+        let _ = decl_name;
+    }
+
+    /// Called by `parserOfStackFn` ([`crate::engine::stack_parser`]) for every identifier it
+    /// resolves, whatever the resolution gave (step S4l, entry 2; finding A2 of the review of
+    /// S4i to S4k): Lean's `isParser` (`Lean/Parser/Extension.lean:803-808`) asks the
+    /// environment for the ELABORATED type of every candidate of the resolution, which the
+    /// port's constant table does not hold for every constant. The default does nothing; the
+    /// environment of the mode-N driver records the candidates whose class it cannot decide
+    /// ([`crate::env::StateEnv::with_stack_evals`]).
+    fn note_parser_of_stack_candidates(
+        &self,
+        curr_namespace: &Name,
+        open_decls: &[OpenDecl],
+        ident: &Syntax,
+    ) {
+        let _ = (curr_namespace, open_decls, ident);
+    }
 
     /// `env.isNamespace ns` (`Lean/Namespace.lean`): `ns` is a registered namespace.
     fn is_namespace(&self, ns: &Name) -> bool;

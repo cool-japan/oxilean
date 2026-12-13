@@ -1,0 +1,4 @@
+u_meta_mod.lean:7:0: error: (interpreter) unknown declaration 'termX3_'
+u_meta_mod.lean:7:0: error(lean.dependsOnNoncomputable): failed to compile definition, consider marking it as 'noncomputable' because it depends on 'metaR', which is 'noncomputable'
+u_meta_mod.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `x3`
+rc=1

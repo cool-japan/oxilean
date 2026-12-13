@@ -1,0 +1,28 @@
+mp_fun.lean:4:19: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_fun.lean:5:19: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+arm1
+arm2
+mp_fun.lean:10:0: error: elaboration function for `pzK` has not been implemented
+mp_fun.lean:16:9: error: don't know how to synthesize implicit argument `α`
+  @Macro.throwUnsupported (?m.148 x✝¹ __discr✝² __discr✝¹ __discr✝ x✝)
+context:
+x✝¹ : Syntax
+x✝ : ?m.147 x✝¹ __discr✝² __discr✝¹ __discr✝
+⊢ Type
+mp_fun.lean:12:18: error: failed to infer `let` declaration type
+mp_fun.lean:12:18: error(lean.inferBinderTypeFailed): Failed to infer binder type
+mp_fun.lean:18:0: error: elaboration function for `pyK` has not been implemented
+mp_fun.lean:19:0: error: elaboration function for `pyK` has not been implemented
+mp_fun.lean:20:0: error: elaboration function for `pyK` has not been implemented
+mp_fun.lean:21:0: error: elaboration function for `pyK` has not been implemented
+rc=1

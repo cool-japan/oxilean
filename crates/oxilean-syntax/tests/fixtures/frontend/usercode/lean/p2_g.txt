@@ -1,0 +1,3 @@
+p2_g.lean:18:7: error: elaboration function for `termQ6_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

@@ -25,8 +25,8 @@ use crate::env::{CategoryDecl, Declarations, EntrySpec, EntryTier};
 use crate::grammar::{CompileError, GrammarCompiler};
 use crate::name::Name;
 use crate::parser::{
-    AliasValue, LeadingIdentBehavior, OpenDecl, Options, Parser, ParserConstError, ParserEnv,
-    ParserInfo, ParserModuleContext, ParserResolution,
+    AliasValue, LeadingIdentBehavior, OpenDecl, Options, Parser, ParserConstError, ParserConstType,
+    ParserEnv, ParserInfo, ParserModuleContext, ParserResolution,
 };
 use crate::syntax::Syntax;
 use std::collections::BTreeSet;
@@ -113,6 +113,14 @@ pub trait CommandEnv {
         self.resolve_parser_name_in(self.curr_namespace(), &self.open_decls(), ident)
     }
 
+    /// The type of the parser constant `name` (`Parser`, `TrailingParser`, `ParserDescr`,
+    /// `TrailingParserDescr`), when the environment has it among its parser-typed constants;
+    /// `None` for any other constant or when the environment does not know.
+    fn parser_const_type(&self, name: &Name) -> Option<ParserConstType> {
+        let _ = name;
+        None
+    }
+
     /// The scope `C₂` of `C₁ in … in C₂` is elaborated in, from this environment's scope:
     /// `section`, then `C₁` elaborated, for each prefix `C₁` in order (the scope commands are
     /// those of the context tracker, [`crate::env::context`]). An environment that cannot
@@ -197,6 +205,16 @@ pub trait CommandEnv {
         false
     }
 
+    /// Whether the environment holds the module `module` (the file itself or one of its
+    /// imports); `None` when the environment does not say. A hand port of a function of a
+    /// module outside the toolchain (Mathlib's `mkMapping`) applies only to the constant of that
+    /// module (finding A-F5 of the S4b review): a constant of the same name in an environment
+    /// without the module is another function.
+    fn has_module(&self, module: &Name) -> Option<bool> {
+        let _ = module;
+        None
+    }
+
     /// The planted fault of the handlers (fault tests only).
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<super::CommandFault> {
@@ -232,6 +250,9 @@ pub struct ModuleContextEnv<'a> {
     /// Whether a parser constant's IR phases are run time only
     /// ([`CommandEnv::parser_runtime_only`]); `None`: the environment does not know.
     pub runtime_only: Option<&'a dyn Fn(&Name) -> bool>,
+    /// Whether the environment holds a module ([`CommandEnv::has_module`]); `None`: the
+    /// environment does not know.
+    pub modules: Option<&'a dyn Fn(&Name) -> bool>,
     /// The planted fault.
     #[cfg(feature = "instrument-faults")]
     fault: Option<super::CommandFault>,
@@ -255,6 +276,7 @@ impl<'a> ModuleContextEnv<'a> {
             exporting: None,
             module_scope_public: None,
             runtime_only: None,
+            modules: None,
             #[cfg(feature = "instrument-faults")]
             fault: None,
         }
@@ -307,6 +329,28 @@ impl<'a> ModuleContextEnv<'a> {
         runtime_only: &'a dyn Fn(&Name) -> bool,
     ) -> ModuleContextEnv<'a> {
         self.runtime_only = Some(runtime_only);
+        self
+    }
+
+    /// The environment that knows which modules it holds ([`CommandEnv::has_module`]).
+    ///
+    /// ```
+    /// use oxilean_syntax::command::{CommandEnv, ModuleContextEnv};
+    /// use oxilean_syntax::frontend::{FileConfig, Frontend};
+    /// use oxilean_syntax::name::Name;
+    /// let frontend = Frontend::toolchain().expect("shipped data");
+    /// let out = frontend.parse_file("import Lean\n", &FileConfig::plain("A.lean"));
+    /// let context = out.header.after.module_context();
+    /// let contains = |_: &Name| false;
+    /// let env = ModuleContextEnv::new(&context, Name::mk_simple("A"), &contains);
+    /// assert_eq!(env.has_module(&Name::mk_simple("Lean")), None);
+    /// let modules = |m: &Name| m.to_string() == "Lean";
+    /// let env = env.with_modules(&modules);
+    /// assert_eq!(env.has_module(&Name::mk_simple("Lean")), Some(true));
+    /// assert_eq!(env.has_module(&Name::dotted("Mathlib.Util.Superscript")), Some(false));
+    /// ```
+    pub fn with_modules(mut self, modules: &'a dyn Fn(&Name) -> bool) -> ModuleContextEnv<'a> {
+        self.modules = Some(modules);
         self
     }
 
@@ -397,6 +441,10 @@ impl CommandEnv for ModuleContextEnv<'_> {
             .resolve_parser_name(curr_namespace, open_decls, ident)
     }
 
+    fn parser_const_type(&self, name: &Name) -> Option<ParserConstType> {
+        self.context.env.parser_const_type(name)
+    }
+
     fn scope_after_steps(&self, steps: &[ScopeStep]) -> HandlerResult<InScope> {
         match self.in_scope {
             Some(f) => Ok(f(steps)),
@@ -444,6 +492,10 @@ impl CommandEnv for ModuleContextEnv<'_> {
 
     fn parser_runtime_only(&self, parser: &Name) -> bool {
         self.runtime_only.is_some_and(|f| f(parser))
+    }
+
+    fn has_module(&self, module: &Name) -> Option<bool> {
+        self.modules.map(|f| f(module))
     }
 
     fn infers_public(&self, visibility: Visibility) -> bool {

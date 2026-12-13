@@ -1,0 +1,10 @@
+c_use.lean:5:12: error: unexpected identifier; expected character literal
+c_use.lean:8:12: error: unexpected identifier; expected string literal
+c_use.lean:13:12: error: unexpected identifier; expected Name literal
+c_use.lean:16:7: error: elaboration function for `termAtkn2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+c_use.lean:23:12: error: unexpected identifier; expected numeral
+Nat.zero : Nat
+c_use.lean:26:7: error: elaboration function for `termAtkm2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

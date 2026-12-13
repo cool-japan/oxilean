@@ -1,0 +1,22 @@
+arm1
+arm2
+arm1
+mp_splice.lean:8:0: error: elaboration function for `pq` has not been implemented
+mp_splice.lean:9:0: error: elaboration function for `pq` has not been implemented
+mp_splice.lean:12:19: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+mp_splice.lean:12:23: warning: Variable name `ys` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ys
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+arm1
+arm2
+mp_splice.lean:16:0: error: elaboration function for `ps` has not been implemented
+arm1
+rc=1

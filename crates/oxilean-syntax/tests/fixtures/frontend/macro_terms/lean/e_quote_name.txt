@@ -1,0 +1,3 @@
+e_quote_name.lean:7:7: error: elaboration function for `termW11after` has not been implemented
+  w11after
+rc=1

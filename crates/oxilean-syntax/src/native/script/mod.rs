@@ -38,7 +38,7 @@ pub static FAMILY: Family = Family {
 /// The helpers of the family: Lean functions that an oracle case names and that are no constant
 /// of the grammar data.
 static HELPERS: &[HelperDef] = &[HelperDef {
-    name: "Mathlib.Tactic.Superscript.mkMapping",
+    name: MK_MAPPING,
     lean: "Mathlib/Util/Superscript.lean:50-58",
     build: mk_mapping_helper,
 }];
@@ -131,6 +131,30 @@ pub const MK_MAPPING_PANIC_SPECIAL: &str = "PANIC at Mathlib.Tactic.Superscript.
 /// `sc-port-mkmapping-dup-normal`).
 pub const MK_MAPPING_PANIC_NORMAL: &str = "PANIC at Mathlib.Tactic.Superscript.mkMapping \
      Mathlib.Util.Superscript:56:4: assertion violation: !toSpecial.contains nm\n    ";
+
+/// The Lean name of `mkMapping` (`Mathlib/Util/Superscript.lean:50`).
+const MK_MAPPING: &str = "Mathlib.Tactic.Superscript.mkMapping";
+
+/// The module that declares `mkMapping`: the hand port applies to its constant only.
+pub const MK_MAPPING_MODULE: &str = "Mathlib.Util.Superscript";
+
+/// **The hand port of a mapping constructor**: the function the constant `name` is ported as,
+/// when `name` is Mathlib's `mkMapping` (`Mathlib/Util/Superscript.lean:50-58`, ported as
+/// [`mk_mapping`], the helper of this family). The command side evaluates a definition `def m :=
+/// mkMapping "…" "…"` with it (mode N: the character mapping a module defines, which the
+/// grammar dump records as a `mapping` record).
+///
+/// ```
+/// use oxilean_syntax::name::Name;
+/// use oxilean_syntax::native::script::mapping_constructor;
+/// let mk = mapping_constructor(&Name::dotted("Mathlib.Tactic.Superscript.mkMapping"))
+///     .expect("ported");
+/// assert_eq!(mk("ᵃ", "a").mapping.to_normal, vec![['ᵃ', 'a']]);
+/// assert!(mapping_constructor(&Name::dotted("My.mkMapping")).is_none());
+/// ```
+pub fn mapping_constructor(name: &Name) -> Option<fn(&str, &str) -> MkMapping> {
+    (name.to_string() == MK_MAPPING).then_some(mk_mapping as fn(&str, &str) -> MkMapping)
+}
 
 /// The value of `mkMapping s₁ s₂` and what Lean prints while computing it.
 pub struct MkMapping {

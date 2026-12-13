@@ -192,6 +192,19 @@ pub enum EngineGap {
         /// The Lean sub-function not ported yet.
         part: Name,
     },
+    /// Not set by the engine: the mode-N driver ([`crate::frontend`], step S4k) marks a command
+    /// whose parse made Lean evaluate a parser constant outside the toolchain (a dynamic
+    /// quotation `` `(p| …) `` whose identifier resolves to exactly one such constant,
+    /// `parserOfStackFn`, `Lean/Parser/Extension.lean:846-853`; the door table's condition
+    /// `quot-parser-decl`). Lean runs compiled user code during the parse; the port evaluated
+    /// the constant's text, so the command's tree is not claimed. Counted as
+    /// `user code at parse`.
+    UserCodeAtParse {
+        /// The syntax kind whose parser evaluated it (`Lean.Parser.Term.dynamicQuot`).
+        kind: Name,
+        /// The constant (the identifier as it resolved).
+        decl: Name,
+    },
 }
 
 impl EngineGap {
@@ -202,6 +215,7 @@ impl EngineGap {
             EngineGap::NotImplemented(name) => name.to_string(),
             EngineGap::NotImplementedPart { native, .. } => native.to_string(),
             EngineGap::DepthLimit(_) => "depth limit".to_owned(),
+            EngineGap::UserCodeAtParse { .. } => "user code at parse".to_owned(),
         }
     }
 
@@ -210,7 +224,9 @@ impl EngineGap {
     pub fn part(&self) -> Option<String> {
         match self {
             EngineGap::NotImplementedPart { part, .. } => Some(part.to_string()),
-            EngineGap::NotImplemented(_) | EngineGap::DepthLimit(_) => None,
+            EngineGap::NotImplemented(_)
+            | EngineGap::DepthLimit(_)
+            | EngineGap::UserCodeAtParse { .. } => None,
         }
     }
 }
@@ -246,6 +262,9 @@ impl ParserState {
                 format!("not implemented: {native} ({part})")
             }
             EngineGap::DepthLimit(depth) => format!("nesting depth limit {depth} reached"),
+            EngineGap::UserCodeAtParse { kind, decl } => {
+                format!("user code evaluated at parse: {decl} ({kind})")
+            }
         };
         if self.gap.is_none() {
             self.gap = Some(gap);

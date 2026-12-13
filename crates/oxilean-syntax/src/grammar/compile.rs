@@ -278,7 +278,7 @@ pub enum CompileError {
     /// form `missing` or `not-a-parser`).
     Unavailable(Name),
     /// A `const`, `unary` or `binary` node names an alias that is not registered (Lean:
-    /// "parser '…' was not found").
+    /// "parser `…` was not found", `Lean/Parser/Extension.lean:201`).
     UnknownAlias(Name),
     /// The alias has no value (an [`crate::grammar::AliasRecord`] of a v1 file): what Lean's
     /// alias table holds is not known.
@@ -354,7 +354,7 @@ impl fmt::Display for CompileError {
         match self {
             CompileError::UnknownConstant(name) => write!(f, "unknown constant '{name}'"),
             CompileError::Unavailable(name) => write!(f, "no usable definition of '{name}'"),
-            CompileError::UnknownAlias(alias) => write!(f, "parser '{alias}' was not found"),
+            CompileError::UnknownAlias(alias) => write!(f, "parser `{alias}` was not found"),
             CompileError::AliasWithoutValue(alias) => {
                 write!(f, "the alias '{alias}' has no value (a format-1 dump)")
             }

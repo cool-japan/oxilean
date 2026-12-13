@@ -1,0 +1,4 @@
+dq7_unknown.lean:6:34: error: unknown parser `pNope
+dq7_unknown.lean:7:33: error: unknown parser `pNat
+1 : Nat
+rc=1

@@ -1,0 +1,7 @@
+pl_deriv_clause.lean:5:11: error(lean.invalidField): Invalid field `repr`: The environment does not contain `Repr.repr`, so it is not possible to project the field `repr` from an expression
+  instReprFoo
+of type `Repr Foo`
+pl_deriv_clause.lean:6:7: error: elaboration function for `termTokDerivC` has not been implemented
+  tokDerivC
+1 : Nat
+rc=1

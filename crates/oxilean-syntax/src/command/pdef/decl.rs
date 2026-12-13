@@ -128,7 +128,7 @@ fn opt(stx: &Syntax) -> Option<&Syntax> {
 /// (`applyVisibility`, `Lean/Elab/DeclModifiers.lean`, line 247: not
 /// `Visibility.isInferredPublic`, which in a `module` file outside a `public section` holds only
 /// for `public`; [`CommandEnv::infers_public`]).
-fn is_private_decl(env: &dyn CommandEnv, vis: &Syntax) -> bool {
+pub(crate) fn is_private_decl(env: &dyn CommandEnv, vis: &Syntax) -> bool {
     let k = kinds();
     let visibility = match opt(vis) {
         Some(v) if v.is_of_kind(&k.private) => Visibility::Private,
@@ -319,6 +319,7 @@ fn read_binders(elab: &mut Elab<'_>, binders: &[Syntax]) -> HandlerResult<Vec<Bi
 }
 
 /// What a definition is, as far as the parser is concerned.
+#[non_exhaustive]
 pub enum Classified {
     /// A parser-typed definition, evaluated (shared: it becomes the constant of the effect).
     Parser(Arc<ParserDef>),
@@ -332,6 +333,9 @@ pub enum Classified {
         /// Its value.
         tree: Arc<DescrTree>,
     },
+    /// Mode N: a definition whose value a hand-ported mapping constructor builds
+    /// (`def m := mkMapping "…" "…"`): the character mapping.
+    Mapping(Arc<crate::grammar::MappingRecord>),
     /// None of these.
     Other,
 }
@@ -427,7 +431,21 @@ fn resym(leaf: ExprTree, sym: Option<Name>) -> Option<ExprTree> {
 
 /// **Classifies and evaluates the definition** `stx` (a `declaration` with a `def` or `abbrev`):
 /// its full name and what it is.
+///
+/// The `unsafe` modifier does not stop the evaluation (step S4h, S-U0): the evaluator reads
+/// only a closed set of forms (literals, constructor applications, the toolchain's combinators
+/// and constants with values), none of which an `unsafe` body can compile to anything but the
+/// value the text denotes; a body with anything else (`unsafeCast`, `ptrAddrUnsafe`, an
+/// `implemented_by` function, …) is "not implemented" for any definition, and a constant under
+/// a hatch is the driver's gap `TextEvaluationDiffers`.
 pub fn classify_definition(
+    env: &dyn CommandEnv,
+    stx: &Syntax,
+) -> HandlerResult<(Name, Classified)> {
+    classify_definition_text(env, stx)
+}
+
+fn classify_definition_text(
     env: &dyn CommandEnv,
     stx: &Syntax,
 ) -> HandlerResult<(Name, Classified)> {
@@ -483,6 +501,43 @@ pub fn classify_definition(
                     tree: Arc::new(tree),
                 },
             ));
+        }
+    }
+    // A character mapping: a definition without binders of a mapping type (a structure whose
+    // fields are `toNormal` and `toSpecial`, `GD.Walk.isMappingType`) or without a type, whose
+    // value is a hand-ported mapping constructor applied to string literals (Mathlib's
+    // `mkMapping`, `Mathlib/Util/Superscript.lean:50-58`). Any other value of a mapping type
+    // needs Lean's evaluator: a named gap.
+    if view.binders.is_empty() {
+        let mapping_ty = matches!(
+            &written_ty,
+            Some((TypeShape::Other(_), Some(p))) if elab.is_mapping_type(p)
+        );
+        #[cfg(feature = "instrument-faults")]
+        let skip =
+            super::super::has_fault(env, super::super::CommandFault::PdefMappingNotEvaluated);
+        #[cfg(not(feature = "instrument-faults"))]
+        let skip = false;
+        if (mapping_ty || written_ty.is_none()) && !skip {
+            let value = match view.body {
+                Some((body, false)) if !view.partial => elab.mapping_value(body)?,
+                _ => None,
+            };
+            match value {
+                Some(made) => {
+                    let mut record = made.mapping;
+                    record.name = full.clone();
+                    record.module = env.main_module().clone();
+                    return Ok((full, Classified::Mapping(Arc::new(record))));
+                }
+                None if mapping_ty => {
+                    return not_implemented(
+                        "a definition of a character mapping type whose value is not a ported \
+                         mapping constructor (`mkMapping`) applied to two string literals",
+                    );
+                }
+                None => {}
+            }
         }
     }
     if let Some((shape, _)) = &written_ty {
@@ -753,7 +808,7 @@ fn declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
         let parser = match &classified {
             Classified::Parser(def) => ParserOfConstant::Parser(def),
             // A scalar type is a constant other than the four `mkParserOfConstant` accepts.
-            Classified::Scalar(_) => ParserOfConstant::Rejected,
+            Classified::Scalar(_) | Classified::Mapping(_) => ParserOfConstant::Rejected,
             // `mkParserOfConstant` of a description constant compiles it (`compileParserDescr`);
             // the registration of an evaluated description is not ported here.
             Classified::Descr { .. } => ParserOfConstant::Undecided(
@@ -776,6 +831,15 @@ fn declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
             constants: vec![DeclaredConst {
                 name: full,
                 value: ConstValue::Scalar(leaf),
+            }],
+            errors,
+            ..CommandEffect::default()
+        })),
+        Classified::Mapping(record) => Ok(Outcome::NoParserEffect(CommandEffect {
+            namespaces: namespaces_of(&full),
+            constants: vec![DeclaredConst {
+                name: full,
+                value: ConstValue::Mapping(record),
             }],
             errors,
             ..CommandEffect::default()

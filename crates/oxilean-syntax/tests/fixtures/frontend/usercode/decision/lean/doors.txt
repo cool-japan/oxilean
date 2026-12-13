@@ -1,0 +1,28 @@
+doors.lean:26:10: error: unexpected identifier; expected numeral
+doors.lean:27:10: error: unexpected identifier; expected string literal
+doors.lean:28:10: error: unexpected identifier; expected character literal
+doors.lean:29:10: error: unexpected identifier; expected scientific number
+doors.lean:30:10: error: unexpected identifier; expected Name literal
+doors.lean:31:10: error: unexpected identifier; expected '_'
+doors.lean:34:0: warning: Definition `d1` is a proposition; use `theorem` instead of `def`
+
+Note: This linter can be disabled with `set_option linter.defProp false`
+doors.lean:36:9: error: unexpected identifier; expected numeral
+true
+doors.lean:41:9: error: unexpected identifier; expected string literal
+doors.lean:47:0: warning: Definition `d3'` is a proposition; use `theorem` instead of `def`
+
+Note: This linter can be disabled with `set_option linter.defProp false`
+doors.lean:49:9: error: unexpected identifier; expected character literal
+doors.lean:52:0: warning: Definition `d4` is a proposition; use `theorem` instead of `def`
+
+Note: This linter can be disabled with `set_option linter.defProp false`
+doors.lean:54:9: error: unexpected identifier; expected scientific number
+doors.lean:57:0: warning: Definition `d5` is a proposition; use `theorem` instead of `def`
+
+Note: This linter can be disabled with `set_option linter.defProp false`
+doors.lean:59:7: error: elaboration function for `termP5_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+doors.lean:62:31: error(lean.unknownIdentifier): Unknown identifier `Lean.ofReduceBool`
+doors.lean:64:9: error: unexpected identifier; expected '_'
+rc=1

@@ -1,0 +1,2 @@
+u_seal.lean:14:0: error: elaboration function for `commandZzseal` has not been implemented
+rc=1

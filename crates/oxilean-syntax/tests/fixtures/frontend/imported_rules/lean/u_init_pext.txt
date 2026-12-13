@@ -1,0 +1,3 @@
+USER CODE: ImpR.InitPExt addImportedFn ran
+1 : Nat
+rc=0

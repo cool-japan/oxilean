@@ -72,7 +72,10 @@ impl<'a> LayerEnv<'a> {
             let parser = match c.value {
                 ConstValue::Descr { .. } => Some(true),
                 ConstValue::Parser(_) => Some(false),
-                ConstValue::Category | ConstValue::Scalar(_) | ConstValue::MappingType => None,
+                ConstValue::Category
+                | ConstValue::Scalar(_)
+                | ConstValue::MappingType
+                | ConstValue::Mapping(_) => None,
             };
             self.constants.insert(c.name.clone(), parser);
         }

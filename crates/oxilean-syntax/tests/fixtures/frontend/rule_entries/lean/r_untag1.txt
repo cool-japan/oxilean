@@ -1,0 +1,6 @@
+r_untag1.lean:12:26: error: Cannot erase attribute `command_elab`: `other` does not have this attribute
+r_untag1.lean:14:7: error(lean.unknownIdentifier): Unknown identifier `fooTok`
+r_untag1.lean:15:0: error: Invalid `end`: There is no current scope to end
+
+Note: Scopes are introduced using `namespace` and `section`
+rc=1

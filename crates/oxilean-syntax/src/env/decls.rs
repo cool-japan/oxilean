@@ -106,6 +106,11 @@ impl ModuleDecls {
     pub fn alias_count(&self) -> usize {
         self.aliases.len()
     }
+
+    /// Whether a module of the index declares `name`.
+    pub fn contains_const(&self, name: &Name) -> bool {
+        self.consts.contains_key(name)
+    }
 }
 
 /// How a file sees the constants of one module.
@@ -150,6 +155,22 @@ impl ImportedDecls {
                 _ => None,
             })
         })
+    }
+
+    /// The modules that declare `name` and whose declarations this view sees (step S4l, entry
+    /// 2: the module of a candidate of a dynamic quotation's resolution).
+    pub fn declaring_modules(&self, name: &Name) -> Vec<Name> {
+        let Some(list) = self.index.consts.get(name) else {
+            return Vec::new();
+        };
+        list.iter()
+            .filter(|(m, f)| match self.view(*m) {
+                ModuleView::All => true,
+                ModuleView::Exported => f.exported,
+                _ => false,
+            })
+            .filter_map(|(m, _)| self.index.modules.get(*m as usize).cloned())
+            .collect()
     }
 
     /// `env.contains name` for the imported part.
@@ -258,6 +279,13 @@ impl OwnDecls {
     pub fn names(&self) -> impl Iterator<Item = &Name> {
         self.consts.keys()
     }
+
+    /// The `export` aliases of the file as `(alias, target)` pairs, in no particular order.
+    pub fn alias_pairs(&self) -> impl Iterator<Item = (&Name, &Name)> {
+        self.aliases
+            .iter()
+            .flat_map(|(a, ts)| ts.iter().map(move |t| (a, t)))
+    }
 }
 
 /// The declarations a command of a file sees: the imported ones and the file's own so far.
@@ -275,6 +303,19 @@ pub struct FileDecls {
     /// The file is a `module` (`env.header.isModule`): only then are the private names of the
     /// `import all` modules tried.
     pub is_module: bool,
+}
+
+impl FileDecls {
+    /// Where `name` is declared (step S4l, entry 2): `None` for the file's own declaration,
+    /// `Some(m)` for every imported module that declares it and is seen.
+    pub fn declaring_modules(&self, name: &Name) -> Vec<Option<Name>> {
+        let mut out: Vec<Option<Name>> = Vec::new();
+        if self.own.consts.contains_key(name) {
+            out.push(None);
+        }
+        out.extend(self.imported.declaring_modules(name).into_iter().map(Some));
+        out
+    }
 }
 
 impl Declarations for FileDecls {

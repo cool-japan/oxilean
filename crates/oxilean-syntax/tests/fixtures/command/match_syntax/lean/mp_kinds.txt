@@ -1,0 +1,9 @@
+arm1
+arm3
+arm2
+arm4
+arm5
+arm6
+mp_kinds.lean:15:0: error: elaboration function for `pa` has not been implemented
+mp_kinds.lean:16:0: error: elaboration function for `pa` has not been implemented
+rc=1

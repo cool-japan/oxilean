@@ -23,7 +23,8 @@
 //! A summary says whether its producer followed the whole module ([`SummaryStatus`]). Two
 //! producers exist: the shipped toolchain records ([`super::toolchain::Toolchain`], every
 //! toolchain module) and, in the tests, the grammar dump's records of Mathlib grouped by module.
-//! Summaries computed from a module's source are step S4 of the design.
+//! A third producer is the driver's run over the module's own source
+//! ([`ModuleSummary::of_run`], step S4 of the design).
 //!
 //! The serialized form is JSON ([`ModuleSummary::to_json`], [`ModuleSummary::from_json`]); a
 //! reader refuses a summary of another format version.
@@ -41,13 +42,22 @@
 
 use crate::grammar::{AliasRecord, DefRecord, MappingRecord, Scope, Tree};
 use crate::module::Import;
-use crate::name::Name;
+use crate::name::{Name, NameComponent};
 use crate::parser::{LeadingIdentBehavior, Prec, Prio};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// The format version of [`ModuleSummary`]; changed with any change of the summary types.
-pub const SUMMARY_FORMAT: u32 = 1;
+/// Format 11 (step S4l): the types are those of format 10, but `user_code` holds entries a
+/// writer of format 10 did not record (the stored functions of `reg` rows outside the closed
+/// set, the rules with an in-force marker or a code right side of `binder_predicate`), so a
+/// summary of format 10 is refused: read as format 11 it would leave importers known.
+/// Format 13 (step S4o): the types are those of format 12, but `foreign_instances` follows the
+/// class-head rule of [`crate::frontend::plain`]'s entry 4 (an instance from outside the
+/// toolchain is harmless only when its class is declared outside the toolchain); a writer of
+/// format 12 left out instances of toolchain classes at user types, so a summary of format 12
+/// is refused: read as format 13 it would leave importers known.
+pub const SUMMARY_FORMAT: u32 = 13;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -124,6 +134,76 @@ pub enum SummaryScope {
     Scoped(Name),
 }
 
+/// A definition `def c : Macro := …` of the module (step S4e, entry 1 (b)): its body compiled
+/// in the scope of the definition ([`crate::command::macro_code::MacroCode`]), which an entry
+/// of `macroAttribute` naming the constant runs wherever the entry is added (`attribute
+/// [macro k] c` in an importer: `KeyedDeclsAttribute` evaluates the constant,
+/// `Lean/KeyedDeclsAttribute.lean`, `mkStateOfTable` / `addBuiltin`'s `evalKey`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SummaryMacroCode {
+    /// The constant (private names in their `_private.<module>.0` form).
+    pub constant: Name,
+    /// Its compiled body, or why it is outside the closed set.
+    pub code: crate::command::macro_code::MacroCode,
+}
+
+/// A macro or command elaborator entry the module adds (an exported entry of `macroAttribute`
+/// or `commandElabAttribute`, `Lean/KeyedDeclsAttribute.lean`: global and scoped entries, never
+/// the local ones), in the order the module adds them. `elabCommand` tries an importer's macros
+/// and elaborators of a kind before the ones of the modules it imports (the table lists the
+/// newest first).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SummaryCommandRule {
+    /// The kind; `None` when the producer could not name it (an unresolved `(kind := k)` or
+    /// attribute argument): any kind may then have the rule.
+    pub kind: Option<Name>,
+    /// An elaborator (`elab`, `elab_rules`, `@[command_elab]`), not a macro (`macro`,
+    /// `macro_rules`, `notation`, the mixfix commands, `@[macro]`).
+    pub elab: bool,
+    /// Where the entry is in force.
+    pub scope: SummaryScope,
+    /// A macro written as Lean code (`@[macro k] def f : Macro := …`): its body compiled from
+    /// the closed set of [`crate::command::macro_code`], or why it is outside the set (format
+    /// 4). `None` for an elaborator and for every other macro (a `macro` command's template
+    /// is [`SummaryCommandRule::template`]; `macro_rules`, `notation` and the mixfix commands
+    /// are not recorded).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<crate::command::macro_code::MacroCode>,
+    /// The template of a `macro` command's rule (format 5): what the importers instantiate on
+    /// their commands of the kind ([`crate::command::cmd_macro::CommandMacro::record`]). `None`
+    /// for every other rule (`macro_rules`, `notation`, the mixfix commands, Lean code).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<crate::command::cmd_macro::TemplateRecord>,
+}
+
+impl SummaryCommandRule {
+    /// A rule without macro code or template (an elaborator, or a macro the summary does not
+    /// record).
+    ///
+    /// ```
+    /// use oxilean_syntax::frontend::summary::{SummaryCommandRule, SummaryScope};
+    /// use oxilean_syntax::name::Name;
+    /// let r = SummaryCommandRule::new(Some(Name::dotted("a.b")), true, SummaryScope::Global);
+    /// assert!(r.elab && r.code.is_none() && r.template.is_none());
+    /// ```
+    pub fn new(kind: Option<Name>, elab: bool, scope: SummaryScope) -> SummaryCommandRule {
+        SummaryCommandRule {
+            kind,
+            elab,
+            scope,
+            code: None,
+            template: None,
+        }
+    }
+
+    /// The same rule without its template.
+    pub fn without_template(mut self) -> SummaryCommandRule {
+        self.template = None;
+        self
+    }
+}
+
 /// A parser registration of the module (an exported entry of the parser extension): the
 /// registration and the tree the importer compiles.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -178,6 +258,12 @@ pub struct SummaryConst {
     pub name: Name,
     /// The head of its type.
     pub ty: Name,
+    /// `isMarkedMeta`: declared `meta` (or in a `meta section`, or generated by a syntax
+    /// command); `None` when the producer does not know (the grammar dump's records). In a
+    /// `module` importer an unmarked constant is usable as a parser only when its module's IR
+    /// phases are not `.runtime` (`getIRPhases`, `Lean/Compiler/MetaAttr.lean`, lines 79-96).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<bool>,
 }
 
 /// A parser alias the module's initializers register (`register_parser_alias`).
@@ -191,6 +277,251 @@ pub struct SummaryAlias {
     /// not say). Step S4 decides with it whether the alias is in force in an importer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meta_initializer: Option<bool>,
+}
+
+/// When Lean runs a function a registration stored (step S4h; the run times of the fields of
+/// the toolchain's registrations, `frontend::initializers`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum CodeRunTime {
+    /// When a file imports the module (`addImportedFn`, `addImportedEntry`, `finalizeImport`).
+    Import,
+    /// At `open` / `namespace` of a namespace with scoped entries (`activateScoped`,
+    /// `Lean/ScopedEnvExtension.lean`, lines 305-315).
+    OpenNamespace,
+    /// Where the attribute is applied or an entry is added (`add`, `getParam`, `addEntryFn`).
+    Apply,
+    /// At `attribute [-a]` (`erase`, `Lean/Attributes.lean`, lines 555-557).
+    Erase,
+    /// When the module's entries are exported at the end of a file (`exportEntriesFn`).
+    Export,
+    /// At a time not tied to one command, or not classified.
+    Any,
+}
+
+/// **An entry of user code in force** (step S4h; design W11 user-code decision, D3.2 and
+/// D3.5): code written outside the toolchain that Lean runs in a file importing the module,
+/// where the port only reads text. An importer in which it is in force is the gap
+/// [`super::StateGapCause::UserCodeInForce`].
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "entry")]
+#[non_exhaustive]
+pub enum UserCodeEntry {
+    /// An `[init]` declaration (`initialize`, `@[init]`) that runs code at the import other
+    /// than `register_parser_alias` items and calls of the closed set of registrations whose
+    /// arguments run no code (`frontend::initializers`). No caller's answer
+    /// lifts it (step S4m: a probe of real Lean cannot see what an initializer left running,
+    /// such as a task it started).
+    Initializer {
+        /// The module.
+        module: Name,
+        /// What it is, in words.
+        why: String,
+    },
+    /// A function an initializer's closed-set registration stores, which Lean runs later
+    /// (`runs`). Nothing lifts it (no caller's answer lifts any entry since step S4m).
+    StoredFunction {
+        /// The module.
+        module: Name,
+        /// The registration function (`Lean.registerBuiltinAttribute`, ...).
+        registration: Name,
+        /// The parameter or field the function is given for (`add`, `addImportedFn`, ...).
+        field: Name,
+        /// When Lean runs it.
+        runs: Vec<CodeRunTime>,
+    },
+    /// A constant tagged with an attribute whose `add`, `erase` or import evaluates it (step
+    /// S4i, case 2 of rule E): an attribute that is no toolchain attribute (a user attribute,
+    /// or a name that resolves to nothing), an `R` row of the door table (`undecided`
+    /// included), or an `R-if-simproc` row on a simproc declaration (or a constant the port
+    /// cannot tell); by `@[…]`, `attribute […]`, their `local` / `scoped` forms, or
+    /// `attribute [-a]`.
+    Attribute {
+        /// The attribute, as `elabAttr` names it.
+        attr: Name,
+        /// The tagged constant as written (anonymous when the port cannot name it).
+        decl: Name,
+        /// The module.
+        module: Name,
+    },
+    /// A rule whose expansion or elaboration is Lean code (step S4i, case 3): `elab`,
+    /// `elab_rules`, a `macro` / `macro_rules` whose right side is not a template, a simproc
+    /// declaration, `deprecated_syntax` with replacement code; or a template rule whose right
+    /// side holds a door (finding K1/K2 of the door rounds).
+    Rule {
+        /// The command kind that declares it.
+        kind: Name,
+        /// Why it is code: the door kind on its right side, or the form.
+        why: String,
+        /// The module.
+        module: Name,
+    },
+    /// A `deriving` whose class has no toolchain handler (step S4i, case 5).
+    Deriving {
+        /// The class as written.
+        class: Name,
+        /// The module.
+        module: Name,
+    },
+    /// A declaration form that feeds an evaluation site of the door table (step S4i, `site`
+    /// rows `decl:<form>`): an explicit `autoParam T c` binder.
+    DeclarationForm {
+        /// The form (`autoParam`).
+        form: String,
+        /// The module.
+        module: Name,
+    },
+}
+
+impl UserCodeEntry {
+    /// The module whose summary records the entry.
+    pub fn module(&self) -> &Name {
+        match self {
+            UserCodeEntry::Initializer { module, .. }
+            | UserCodeEntry::StoredFunction { module, .. }
+            | UserCodeEntry::Attribute { module, .. }
+            | UserCodeEntry::Rule { module, .. }
+            | UserCodeEntry::Deriving { module, .. }
+            | UserCodeEntry::DeclarationForm { module, .. } => module,
+        }
+    }
+
+    /// Whether the entry is an initializer's (it runs in an importer only where Lean runs the
+    /// module's initializers: [`super::alias::alias_in_force`]); the entries of step S4i are
+    /// in force in every importer.
+    pub fn is_initializer_entry(&self) -> bool {
+        matches!(
+            self,
+            UserCodeEntry::Initializer { .. } | UserCodeEntry::StoredFunction { .. }
+        )
+    }
+}
+
+/// An attribute a module's initializer registers (format 9; decision D4.1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SummaryAttributeDef {
+    /// The attribute's name (the `name` field or argument of the registration).
+    pub attr: Name,
+    /// The registering declaration (anonymous for an `initialize` without a name).
+    pub decl: Name,
+}
+
+/// An entry of user code of the module ([`UserCodeEntry`], format 8): Lean runs it (or the
+/// initializer that stores it) in an importer where [`super::alias::alias_in_force`] says the
+/// initializer runs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SummaryUserCode {
+    /// Whether the declaration is `meta` (`meta initialize`, or inside a `meta section`).
+    pub meta: bool,
+    /// The entry.
+    #[serde(flatten)]
+    pub entry: UserCodeEntry,
+}
+
+/// **A hatch through which Lean's compiled code of a constant differs from its text** (step
+/// S4h, S-U0 of the W11 user-code decision, finding A11). Where the port evaluates a user's
+/// definition from its text (a `ParserDescr`, `Parser` or scalar constant a `syntax` rule names
+/// or a parser attribute registers), Lean evaluates the compiled constant
+/// (`mkParserOfConstantUnsafe`, `Lean/Parser/Extension.lean`, lines 268-290, reached from
+/// `compileParserDescr` at line 312 and, in every importer, from `mkLazyImportedParser`, lines
+/// 371 and 398). The two agree under the premise that the compiled code of a definition
+/// computes the value its text denotes, except where Lean lets the compiled code differ from
+/// the text: these attributes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum TextEvalHatch {
+    /// `@[implemented_by f]` (`Lean/Compiler/ImplementedByAttr.lean`, lines 46-67: a
+    /// parametric attribute; `attribute [implemented_by f] c` after the definition is accepted
+    /// in the same module and refused for a declaration of an imported module,
+    /// `Lean/Attributes.lean`, line 327).
+    ImplementedBy,
+    /// `@[extern …]` (`Lean/Compiler/ExternAttr.lean`, lines 61-72: a parametric attribute,
+    /// the same rules as `implemented_by`).
+    Extern,
+    /// `@[csimp]` on a lemma `@f = @g` (`Lean/Compiler/CSimpAttr.lean`, lines 55-60, 83-88
+    /// and 104-113): code compiled after it calls `g` for `f`; given in any module, also by
+    /// `attribute [csimp]`, for any constant `f`, the toolchain's included.
+    Csimp,
+}
+
+impl TextEvalHatch {
+    /// The attribute's name as written.
+    pub fn attribute(self) -> &'static str {
+        match self {
+            TextEvalHatch::ImplementedBy => "implemented_by",
+            TextEvalHatch::Extern => "extern",
+            TextEvalHatch::Csimp => "csimp",
+        }
+    }
+}
+
+/// A hatch the module declares ([`TextEvalHatch`], format 8): the constant whose compiled code
+/// differs from its text, as written (the name a constant must end with), or `None` when the
+/// port cannot say which constant (a `csimp` lemma whose left side it does not read): then
+/// every constant.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SummaryTextHatch {
+    /// The constant (`None`: any constant).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Name>,
+    /// The attribute.
+    pub hatch: TextEvalHatch,
+}
+
+impl SummaryTextHatch {
+    /// Whether the hatch may apply to `constant`: the written name's components are the last
+    /// components of `constant` (`_root_` removed). Resolution of the written name gives the
+    /// current namespace or an opened one before it, or a private prefix: a superset of what
+    /// Lean resolves to.
+    ///
+    /// ```
+    /// use oxilean_syntax::frontend::summary::{SummaryTextHatch, TextEvalHatch};
+    /// use oxilean_syntax::name::Name;
+    /// let h = SummaryTextHatch { target: Some(Name::dotted("B.c")), hatch: TextEvalHatch::Csimp };
+    /// assert!(h.applies_to(&Name::dotted("A.B.c")));
+    /// assert!(!h.applies_to(&Name::dotted("A.c")));
+    /// ```
+    pub fn applies_to(&self, constant: &Name) -> bool {
+        let Some(target) = &self.target else {
+            return true;
+        };
+        let target = target.erase_macro_scopes();
+        let constant = constant.erase_macro_scopes();
+        let mut written = target.components();
+        if matches!(written.first(), Some(NameComponent::Str("_root_"))) {
+            written.remove(0);
+        }
+        let full = constant.components();
+        !written.is_empty()
+            && written.len() <= full.len()
+            && full[full.len() - written.len()..] == written[..]
+    }
+}
+
+/// The constants a text-evaluated constant of the module read ([`TextEvalHatch`], format 8):
+/// every constant the command that declared it looked up while computing it, and theirs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SummaryTextDeps {
+    /// The constant.
+    pub constant: Name,
+    /// What its value read, sorted.
+    pub deps: Vec<Name>,
+}
+
+/// The first text-evaluated constant of a module whose compiled code differs from its text
+/// under the hatches in force at the end of the module (format 8): its importers evaluate
+/// the compiled constant (`mkLazyImportedParser`), so their state is the gap
+/// [`super::StateGapCause::TextEvaluationDiffers`].
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TextEvalDiff {
+    /// The constant whose value the port computed from text.
+    pub constant: Name,
+    /// The constant under the hatch it reads (itself or one it read).
+    pub through: Name,
+    /// The hatch.
+    pub hatch: SummaryTextHatch,
 }
 
 /// A declaration of the module.
@@ -215,8 +546,11 @@ pub struct SummaryExport {
 }
 
 /// Whether the producer followed the whole module.
+///
+/// `#[non_exhaustive]` since format 10 (step S4j): a match needs a wildcard arm.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase", tag = "status")]
+#[non_exhaustive]
 pub enum SummaryStatus {
     /// Everything the module exports is in the summary.
     #[default]
@@ -224,15 +558,29 @@ pub enum SummaryStatus {
     /// The producer reached a command whose effect it cannot know: what follows it is missing
     /// or not known to be Lean's.
     Partial {
-        /// The index of that command (0-based, header excluded).
-        command_index: usize,
+        /// The index of that command (0-based, header excluded); `None` for the header.
+        command_index: Option<usize>,
         /// Why, in words (the named cause of [`super::StateGapCause`]).
         cause: String,
+    },
+    /// **Assumed** (format 10; step S4j, D3.5): the run was made under
+    /// [`super::Frontend::assume_user_code`] and every gap it met was user code
+    /// ([`super::StateGapCause::UserCodeAssumed`]); the summary is complete under the
+    /// assumption that this code left the parser state alone. An importer reads it as
+    /// [`super::StateGapCause::UserCodeAssumed`] under the opt-in and as
+    /// [`super::StateGapCause::ImportedSummaryPartial`] without it.
+    Assumed {
+        /// The command where the first user-code cause was passed over (0-based, header
+        /// excluded); `None` for the header.
+        first_command: Option<usize>,
+        /// The first user-code cause, in words ([`super::AssumedUserCode::summary_text`]).
+        entry: String,
     },
 }
 
 /// **What a module gives its importers** (see the [module documentation](self)).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ModuleSummary {
     /// [`SUMMARY_FORMAT`].
     pub format: u32,
@@ -271,9 +619,83 @@ pub struct ModuleSummary {
     /// Its `export` aliases.
     #[serde(default)]
     pub exports: Vec<SummaryExport>,
-    /// Whether the producer followed the whole module.
+    /// The macro and command elaborator entries it adds ([`SummaryCommandRule`]); `None` when
+    /// the producer does not record them (the grammar dump's records, the toolchain's summaries:
+    /// the toolchain's entries are `data/core.cmdkinds.jsonl`). An importer of a module whose
+    /// summary does not say cannot know what a command of a kind registered there does.
+    #[serde(default)]
+    pub command_rules: Option<Vec<SummaryCommandRule>>,
+    /// The definitions of type `Macro` the module declares, compiled where they are defined
+    /// ([`SummaryMacroCode`], format 6): an importer's `attribute [macro k] f` names one of
+    /// them. `None` when the producer does not record them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub macro_codes: Option<Vec<SummaryMacroCode>>,
+    /// Its entries of user code in force in importers ([`SummaryUserCode`], format 8; step S4h,
+    /// replacing format 7's `initializers`): the `[init]` declarations whose code the port does
+    /// not follow and the functions its initializers' registrations store. `None` when the
+    /// producer does not record them: the grammar dump's records and the toolchain's summaries
+    /// were taken after Lean ran the initializers, so what they registered is in the records
+    /// themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_code: Option<Vec<SummaryUserCode>>,
+    /// The hatches of text evaluation the module declares ([`SummaryTextHatch`], format 8;
+    /// step S4h). `None` when the producer does not record them (the grammar dump's records
+    /// and the toolchain's summaries: the toolchain's values are taken from Lean's dump and
+    /// native ports, never evaluated from text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_eval_hatches: Option<Vec<SummaryTextHatch>>,
+    /// What the module's text-evaluated constants read ([`SummaryTextDeps`], format 8), sorted
+    /// by constant; `None` when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_eval_deps: Option<Vec<SummaryTextDeps>>,
+    /// The first text-evaluated constant whose compiled code differs from its text at the end
+    /// of the module ([`TextEvalDiff`], format 8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_eval_differs: Option<TextEvalDiff>,
+    /// The tactic kinds of the `by` default values (`binderTactic`) of the module's binders and
+    /// structure fields (format 9; step S4i, RunAt of rule E): Lean runs that tactic at every
+    /// use site, whose tree does not show it. Sorted; `None` when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_tactic_kinds: Option<Vec<Name>>,
+    /// The simproc declarations of the module (`simproc`, `simproc_decl`, `dsimproc`,
+    /// `dsimproc_decl`; format 9): an `attribute [simp] c` in an importer on one of them makes
+    /// Lean evaluate it (the `R-if-simproc` rows). Sorted; `None` when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simprocs: Option<Vec<Name>>,
+    /// The attributes the module's initializers register, with the declaration that registers
+    /// each (format 9; decision D4.1). An attribute that is no toolchain attribute is a
+    /// registration of user code wherever it is applied; this names where it comes from.
+    /// `None` when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attributes_defined: Option<Vec<SummaryAttributeDef>>,
+    /// The structures, inductive types and classes the module declares, by full name (format
+    /// 12; step S4n, entry 4): a rigid head no goal of the toolchain's terms names, so an
+    /// instance whose class or argument has one cannot match such a goal. `None` when not
+    /// recorded (then none counts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_types: Option<Vec<Name>>,
+    /// The instances the module makes whose conclusion the port cannot show harmless (format
+    /// 12; step S4n, entry 4; [`super::plain::PlainCondition::ForeignInstance`]), described.
+    /// `None` when not recorded: an importer outside the toolchain counts one in force.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreign_instances: Option<Vec<String>>,
+    /// Whether the producer followed the whole module. A JSON summary without the key reads
+    /// [`SummaryStatus::Complete`], and one without `text_eval_differs` reads "no difference"
+    /// (finding R2A-N1 of the second review of S4i to S4k): the driver trusts these two keys
+    /// to come from the port's own writer ([`crate::frontend::export`] always writes the
+    /// status and writes `text_eval_differs` whenever it found a difference); the other facts of rule E (`user_code`, `auto_tactic_kinds`,
+    /// `text_eval_hatches`) read `None` when absent and give a gap outside the toolchain.
     #[serde(default)]
     pub status: SummaryStatus,
+    /// Whether the run that made the summary passed over user code
+    /// ([`super::Frontend::assume_user_code`], format 10): the status of such a run is
+    /// [`SummaryStatus::Assumed`] where only user code stood in the way, and its
+    /// [`SummaryStatus::Partial`] names the first gap that is not user code; without the opt-in
+    /// a [`SummaryStatus::Partial`] names the first gap of any kind (a later real gap can hide
+    /// behind a user-code cause). The contents besides the status are the same either way: the
+    /// driver computes the same state with and without the opt-in.
+    #[serde(default)]
+    pub assumed_user_code: bool,
 }
 
 /// Why a serialized summary does not read.
@@ -326,7 +748,19 @@ impl ModuleSummary {
             namespaces: Vec::new(),
             decls: Vec::new(),
             exports: Vec::new(),
+            command_rules: None,
+            macro_codes: None,
+            user_code: None,
+            text_eval_hatches: None,
+            text_eval_deps: None,
+            text_eval_differs: None,
+            auto_tactic_kinds: None,
+            simprocs: None,
+            attributes_defined: None,
+            user_types: None,
+            foreign_instances: None,
             status: SummaryStatus::Complete,
+            assumed_user_code: false,
         }
     }
 
@@ -481,6 +915,7 @@ mod tests {
         s.consts.push(SummaryConst {
             name: Name::dotted("My.termW11tok"),
             ty: Name::dotted("Lean.ParserDescr"),
+            meta: Some(true),
         });
         s.decls.push(SummaryDecl {
             name: Name::dotted("My.termW11tok"),
@@ -492,7 +927,7 @@ mod tests {
             target: Name::dotted("My.termW11tok"),
         });
         s.status = SummaryStatus::Partial {
-            command_index: 3,
+            command_index: Some(3),
             cause: "a cause".to_owned(),
         };
         s

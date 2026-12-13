@@ -1,0 +1,3 @@
+elaboration function for `termZzinit_` has not been implemented
+  zzinit 1
+rc=0

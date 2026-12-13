@@ -1,0 +1,3 @@
+tkRen : Nat
+r1_renaming.lean:9:6: error: unexpected token 'tkRen'; expected term
+rc=1

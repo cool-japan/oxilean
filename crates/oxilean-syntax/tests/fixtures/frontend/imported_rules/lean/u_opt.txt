@@ -1,0 +1,3 @@
+u_opt.lean:2:0: error: elaboration function for `impROpt.commandZzopt_1` has not been implemented
+u_opt.lean:6:0: error: elaboration function for `impROpt.commandZzopt3` has not been implemented
+rc=1

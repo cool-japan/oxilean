@@ -1,0 +1,10 @@
+pl_ambig.lean:12:18: error: Ambiguous term
+  p
+Possible interpretations:
+  symbol B.p : Parser
+  
+  A.p : Parser
+pl_ambig.lean:13:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_ambig.lean:14:7: error(lean.unknownIdentifier): Unknown identifier `fooQ2`
+pl_ambig.lean:15:7: error(lean.unknownIdentifier): Unknown identifier `fooQ2`
+rc=1

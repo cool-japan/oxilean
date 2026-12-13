@@ -1,0 +1,4 @@
+use_simple.lean:6:12: error: unexpected token; expected identifier
+0 : Nat
+true
+rc=1

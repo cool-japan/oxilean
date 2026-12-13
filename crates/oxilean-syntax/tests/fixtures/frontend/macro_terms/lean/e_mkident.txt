@@ -1,0 +1,4 @@
+e_mkident.lean:1:62: error(lean.unknownIdentifier): Unknown identifier `mkIdent`
+e_mkident.lean:2:0: error: elaboration function for `commandW11mk__` has not been implemented
+e_mkident.lean:3:7: error(lean.unknownIdentifier): Unknown identifier `w11foo`
+rc=1

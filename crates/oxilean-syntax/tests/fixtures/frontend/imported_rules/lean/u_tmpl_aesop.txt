@@ -1,0 +1,4 @@
+ImpT.fooExc : Exception
+ImpT.isFooExc : Exception → Bool
+barExc : Exception
+rc=0

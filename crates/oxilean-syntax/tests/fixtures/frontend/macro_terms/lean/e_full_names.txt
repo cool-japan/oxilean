@@ -1,0 +1,3 @@
+e_full_names.lean:6:7: error: elaboration function for `W11F.termW11f_1` has not been implemented
+  w11f
+rc=1

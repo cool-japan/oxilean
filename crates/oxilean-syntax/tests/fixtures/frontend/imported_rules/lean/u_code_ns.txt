@@ -1,0 +1,9 @@
+u_code_ns.lean:3:0: error: elaboration function for `ImpR.Sc.commandZzsc` has not been implemented
+u_code_ns.lean:4:0: error: unexpected syntax
+  end ImpR.Sc
+u_code_ns.lean:5:0: error: elaboration function for `ImpR.Sc.commandZzsc` has not been implemented
+u_code_ns.lean:7:0: error: Missing name after `end`: Expected the current scope name `Sc`
+
+Hint: To end the current scope `Sc`, specify its name:
+  m̵y̵_̵end ̲S̲c̲
+rc=1

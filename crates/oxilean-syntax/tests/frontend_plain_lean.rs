@@ -1,0 +1,917 @@
+//! **The plain elaboration context** (wave W11, step S4n; [`oxilean_syntax::frontend::plain`]),
+//! checked against real Lean.
+//!
+//! A decision of the port that depends on what Lean's elaboration does (E1 a parser constant,
+//! E2 what a syntax-defining command registers, E3 a template, entry 1 an "unknown parser"
+//! answer) is certain only where the port shows the context is plain; else the gap
+//! `ContextNotPlain` names the first condition not shown.
+//!
+//! The fixtures (`tests/fixtures/frontend/plain/`; `use/` and `src/` with Lean's output in
+//! `lean/`, goldparse records of `gold-tools-v2` in `gold/` and `gold-src/`; generator
+//! `handover/w11-s4n-work/gen.sh` of the corpus directory, `KIND=plain`), taken from the probes
+//! of the narrow check of S4m (`handover/w11-s4m-check/probes/`) where one exists:
+//! - `pl_class` (finding C1, `SvClass.lean`): `variable (i : AndThen Parser)` and `{j : …}`:
+//!   Lean makes them local instances, `pExplCls (i : AndThen Parser) : Parser`, the `syntax`
+//!   naming it fails; the gap at that `syntax` (channel I, then the consumer rule);
+//! - `pl_syntax_inst` (C8, `SvSyntaxInst.lean`): under `variable [OfNat Nat 1024]` every
+//!   `syntax` fails in Lean ("unexpected parser type"); the gap at the first (E2);
+//! - `pl_macro` (C2, `SvMacro.lean`): `variable (mkIdent : Name → Ident)` and a `macro` whose
+//!   antiquotation names `mkIdent`: Lean's `[macro]` attribute fails, no category `catV`; the
+//!   gap at the `macro` (E3, channel N);
+//! - `pl_undec` (C3, `UndecClasses.lean`): a `syntax` naming an own undecided constant
+//!   (`opaque pOpq : Parser`): Lean registers it; the gap at that `syntax` (entry 1);
+//! - `src/PlM.lean` + `pl_use` (C4, `SvM.lean` + `SvUse.lean`): the importer's `syntax`
+//!   naming the imported doubted `pInstU`: Lean registers it; the gap there (entry 1 over the
+//!   imported declaration set: no new summary field is needed);
+//! - `pl_inst_syntax` (C5): an instance-implicit variable that `>>` uses, and a `syntax`
+//!   naming the constant: Lean "unknown parser"; the gap at that `syntax`;
+//! - `pl_by` (C5): a `by` block (in a `where` declaration) under variables of universe and
+//!   variable-headed types: Lean keeps `pBy : Parser` and registers the `syntax`; the port's
+//!   evaluator refuses the body (`where`, and `by` in a body: "parser term of kind
+//!   byTactic") before the hidden-use branch of the predicate could decide: the gap at the
+//!   definition. The hidden-use branch has therefore no input of its own and no planted fault
+//!   (a fault no fixture can catch would prove nothing); it stays in the predicate for the
+//!   definitions a later evaluator accepts;
+//! - `pl_sorts`: variables whose types are universes, a variable-headed arrow and an arrow
+//!   ending in `Prop`: no local instance, the definition does not name them: known, with
+//!   Lean's trees (the narrowing the text shows);
+//! - entry 3 (probes `handover/w11-s4n-work/probes/Rule3a.lean`, `Rule3b.lean`):
+//!   `pl_rule_term` (a template rule on the toolchain kind of `>>`: Lean's later `pR` reads
+//!   `ident "zz" ident`; the port enters no constant, the gap at the `syntax` naming it),
+//!   `pl_rule_decl` (a rule on `declaration` reaches the definition `syntax` generates: Lean
+//!   "maximum recursion depth", no syntax; the gap at the `syntax`, E2), `pl_deriv_cmd`
+//!   (finding C7, `DerivHijack2.lean`: a rule on `mutual` rewrites what the `deriving` handler
+//!   generates; the gap at `deriving instance`, E4), `pl_deriv_clause` (the same through a
+//!   `deriving` clause of `inductive`), `pl_rule_tactic` (a rule on a toolchain tactic kind:
+//!   Lean registers the later `syntax`; known, the categories `tactic` and `conv` do not
+//!   count for E1 to E3).
+//! - entry 4 (probes `handover/w11-s4n-work/probes/Inst4.lean`, `Coe4.lean`, `OfNat4.lean`,
+//!   each with a control): `pl_inst_andthen` (an `AndThen Parser` instance of the file: Lean's
+//!   later `pA` reads `ident "zz" ident`; the definition is in doubt, the gap at the `syntax`
+//!   naming it), `pl_inst_coe` and `pl_inst_attr` (a `Coe String Parser` instance, by
+//!   `instance` and by `attribute [instance]`: Lean's `"kw" >> ident` reads `kwq`),
+//!   `pl_inst_ofnat` (an `OfNat Nat 1024` instance: the later plain `syntax` gets precedence 5
+//!   in Lean; the gap at that `syntax`, E2), `src/PlI.lean` + `pl_inst_imp` (the instance of an
+//!   import, through the summary's `foreign_instances`), `pl_inst_safe` (since step S4o:
+//!   instances whose CLASS is a class of the file, and the `SizeOf` instances Lean makes for
+//!   the file's types: known), `pl_inst_wide` (the wide side: since S4o the first foreign
+//!   instance is the `deriving BEq, Repr` clause of the file's structure; Lean registers the
+//!   later `syntax`, the port gaps it).
+//! - step S4o (the class-head rule, finding N1 of the narrow check of S4n):
+//!   `pl_inst_outparam` (the check's `OutParam.lean`: `instance : HAndThen Parser Parser T`,
+//!   a user type at the out-parameter only; Lean's later `def pB1 : Parser := ident >> ident`
+//!   is a type mismatch and the `syntax` naming it fails; with `Coe T Parser` beside it the
+//!   parser `pB2` is the user's; the control `pC` before is known; the port enters no `pB1`,
+//!   the gap at the `syntax` naming it), `pl_inst_tcuser` (`instance : Inhabited S`: an
+//!   instance of a toolchain class at a user type, foreign; Lean registers, the wide side),
+//!   `pl_inst_parent` (the parent `Monad m` of a class), `pl_inst_abbrev` (the parents of a
+//!   `class abbrev`: the port does not expand the toolchain macro, `MacroNotExpanded` at the
+//!   command), `pl_inst_default` (`@[default_instance]` on an `OfNat T n` instance:
+//!   Lean gives a later `def nD := 65` the type `T`; foreign always). Planted
+//!   `FrontendFault::ArgumentHeadsHarmless` (S4n's argument rule) is caught by
+//!   `pl_inst_outparam`, `pl_inst_tcuser` and `pl_inst_wide`.
+//! - instance 3 of step S4n: `pl_inst_attrp` (a `@[term_parser]` definition after an instance
+//!   `Inhabited Nat` of the file: Lean registers `fooP`; the port's gap at the definition, E1,
+//!   and under the opt-in the assumed state holds the registration: every tree is Lean's, the
+//!   check `assumed_inert_differences`), `pl_var_attrp` (a `@[term_parser]` definition naming
+//!   the section variable `p : Parser`: Lean refuses the parser type, the port's evaluation
+//!   rejects the body; the gap at the definition, E1, the wide side).
+//! - entry 5 (a) (probes `handover/w11-s4n-work/probes5/`): `pl_noncomp` (`noncomputable`:
+//!   Lean's `syntax` naming it fails "(interpreter) unknown declaration"; the definition is in
+//!   doubt, `WhatRuns`, then the consumer rule's gap at that `syntax`), `pl_implby`
+//!   (`@[implemented_by]`: the same in Lean; step S4h's hatch of text evaluation, the gap
+//!   `TextEvaluationDiffers` at that `syntax`), `pl_nc_scalar` (a `noncomputable` scalar read
+//!   as a later parser's precedence: Lean "failed to compile"; the gap at that definition); `pl_partial` (`partial`, off the allow-list: Lean
+//!   registers; the port's handler already refuses a `partial` parser definition, the gap
+//!   `CommandNotImplemented` at it: the wide side); `pl_unsafe` (the allow-list's controls: a doc
+//!   comment, `protected unsafe`, `@[inline, term_parser]`: known with Lean's trees).
+//! - entry 5 (c) (`probes5/Ambig2.lean`): `pl_ambig` (a parser body names `p`, which resolves
+//!   to `A.p : Parser` and `B.p : String`: Lean "Ambiguous term"; the port's evaluation is
+//!   undecided unless exactly one candidate exists: the gap at the definition).
+//! - entry 5 (b): `pl_option` (`linter.unusedVariables` and `maxRecDepth`, on the allow-list:
+//!   the `syntax` after them known; `backward.synthInstance.canonInstances`, off the list: the
+//!   gap at the next `syntax`, E2, Lean registers it: the wide side), `pl_hyg`
+//!   (`probes5/Hyg.lean`: `set_option hygiene false in macro …` whose expansion is a `syntax`;
+//!   Lean registers `termFooH`; the driver does not expand a template defined without hygiene:
+//!   the gap `MacroNotExpanded` at its use).
+//! - entry 4, erasure (`handover/w11-s4n-work/probes6/Erase.lean` with its control
+//!   `EraseCtl.lean`): `pl_inst_erase` (`attribute [-instance] Lean.Parser.instAndThenParser`:
+//!   Lean's later `ident >> ident` fails to synthesize `HAndThen Parser Parser`; the
+//!   definition is in doubt, the gap at the `syntax` naming it).
+
+#[path = "common/mod.rs"]
+mod common;
+
+use oxilean_syntax::canon::print;
+use oxilean_syntax::frontend::layered::{Layered, ModuleSource};
+use oxilean_syntax::frontend::summary::ModuleSummary;
+use oxilean_syntax::frontend::toolchain::Toolchain;
+use oxilean_syntax::frontend::{FileConfig, FileOutput, Frontend, StateGap};
+use oxilean_syntax::name::Name;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frontend/plain")
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The port's expected status of a fixture.
+#[derive(Clone, Copy)]
+enum Expected {
+    /// Every state known.
+    Known,
+    /// The first gap at the command whose source starts with the text, its cause naming every
+    /// word.
+    GapAt(&'static str, &'static [&'static str]),
+}
+
+const NOT_PLAIN: &str = "ContextNotPlain";
+
+/// The modules, in import order: (path below `src/`, module name, expected status).
+const MODULES: &[(&str, &str, Expected)] = &[
+    ("PlM", "PlM", Expected::Known),
+    ("PlI", "PlI", Expected::Known),
+];
+
+/// The files of `use/`.
+const FILES: &[(&str, Expected)] = &[
+    (
+        "pl_class",
+        Expected::GapAt(
+            "syntax \"fooExplCls \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pExplCls"],
+        ),
+    ),
+    (
+        "pl_syntax_inst",
+        Expected::GapAt("syntax \"fooO\"", &[NOT_PLAIN, "LocalInstance", "E2"]),
+    ),
+    (
+        "pl_macro",
+        Expected::GapAt(
+            "macro \"mkcatV\"",
+            &[NOT_PLAIN, "VariableNamed", "mkIdent", "E3"],
+        ),
+    ),
+    (
+        "pl_undec",
+        Expected::GapAt(
+            "syntax \"fooOpq \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pOpq"],
+        ),
+    ),
+    (
+        "pl_use",
+        Expected::GapAt(
+            "syntax \"fooU \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pInstU"],
+        ),
+    ),
+    (
+        "pl_inst_syntax",
+        Expected::GapAt(
+            "syntax \"fooInst2 \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pInst2"],
+        ),
+    ),
+    // The evaluator refuses a parser body with `where` (or `by`) itself: the gap at the
+    // definition. No input was found where the hidden-use branch decides (see the module doc).
+    (
+        "pl_by",
+        Expected::GapAt("def pBy", &["CommandNotImplemented", "where"]),
+    ),
+    ("pl_sorts", Expected::Known),
+    // Entry 3: rules from outside the toolchain on toolchain kinds.
+    (
+        "pl_rule_term",
+        Expected::GapAt(
+            "syntax \"fooR \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pR"],
+        ),
+    ),
+    (
+        "pl_rule_decl",
+        Expected::GapAt("syntax \"fooD\"", &[NOT_PLAIN, "ForeignRule", "E2"]),
+    ),
+    (
+        "pl_deriv_cmd",
+        Expected::GapAt("deriving instance", &[NOT_PLAIN, "ForeignRule", "E4"]),
+    ),
+    (
+        "pl_deriv_clause",
+        Expected::GapAt("inductive Foo", &[NOT_PLAIN, "ForeignRule", "E4"]),
+    ),
+    ("pl_rule_tactic", Expected::Known),
+    // Entry 4: instances from outside the toolchain.
+    // The definition after the instance is in doubt (E1: no constant), so the `syntax` naming
+    // it is the consumer rule's gap; `pl_inst_ofnat`'s `syntax` is E2 itself.
+    (
+        "pl_inst_andthen",
+        Expected::GapAt(
+            "syntax \"fooA \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pA"],
+        ),
+    ),
+    (
+        "pl_inst_coe",
+        Expected::GapAt(
+            "syntax \"fooB \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pB"],
+        ),
+    ),
+    (
+        "pl_inst_ofnat",
+        Expected::GapAt(
+            "syntax \"fooC\"",
+            &[NOT_PLAIN, "ForeignInstance", "myOfNat", "E2"],
+        ),
+    ),
+    (
+        "pl_inst_attr",
+        Expected::GapAt(
+            "syntax \"fooB2 \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pB2"],
+        ),
+    ),
+    ("pl_inst_safe", Expected::Known),
+    // The wide side: since step S4o the `deriving BEq, Repr` clause of the file's structure is
+    // the first foreign instance (instances of toolchain classes at the declared type); Lean
+    // registers the later `syntax`. (S4n: the parent `Monad m`; that form is `pl_inst_parent`.)
+    (
+        "pl_inst_wide",
+        Expected::GapAt(
+            "syntax \"fooW\"",
+            &[
+                NOT_PLAIN,
+                "ForeignInstance",
+                "deriving` clause of a type",
+                "BEq",
+            ],
+        ),
+    ),
+    // Step S4o, the class-head rule. A user type at the out-parameter of `HAndThen`: the
+    // definition after the instance is in doubt (E1), so the `syntax` naming it is the
+    // consumer rule's gap; the control before the instance is known.
+    (
+        "pl_inst_outparam",
+        Expected::GapAt(
+            "syntax \"fooB1 \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pB1"],
+        ),
+    ),
+    (
+        "pl_inst_tcuser",
+        Expected::GapAt(
+            "syntax \"fooT\"",
+            &[NOT_PLAIN, "ForeignInstance", "Inhabited", "E2"],
+        ),
+    ),
+    (
+        "pl_inst_parent",
+        Expected::GapAt(
+            "syntax \"fooW\"",
+            &[
+                NOT_PLAIN,
+                "ForeignInstance",
+                "parent `Monad` of a class",
+                "E2",
+            ],
+        ),
+    ),
+    (
+        "pl_inst_abbrev",
+        // The port does not expand the toolchain macro `classAbbrev` (an earlier gap at the
+        // command itself; the parents are read by `frontend::instances` for the day it does).
+        Expected::GapAt("class abbrev", &["MacroNotExpanded", "classAbbrev"]),
+    ),
+    (
+        "pl_inst_default",
+        Expected::GapAt(
+            "syntax \"fooD\"",
+            &[NOT_PLAIN, "ForeignInstance", "default_instance", "E2"],
+        ),
+    ),
+    (
+        "pl_inst_imp",
+        Expected::GapAt(
+            "syntax \"fooI \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pI"],
+        ),
+    ),
+    // Instance 3: a definition in doubt that registers a parser (`@[term_parser]`): the gap at
+    // the definition (E1); `pl_var_attrp`: the port's evaluation rejects the definition in
+    // doubt and it carries a parser attribute (the wide side: Lean refuses the parser type).
+    (
+        "pl_inst_attrp",
+        Expected::GapAt(
+            "@[term_parser] def fooP",
+            &[NOT_PLAIN, "ForeignInstance", "myInhabitedNat", "E1"],
+        ),
+    ),
+    (
+        "pl_var_attrp",
+        Expected::GapAt("@[term_parser] def fooV", &[NOT_PLAIN, "E1"]),
+    ),
+    // Entry 5 (a): a modifier or attribute off the allow-list keeps the definition in doubt
+    // (no constant); the `syntax` naming it is the consumer rule's gap. `pl_partial` is the
+    // wide side (Lean registers; the handler refuses `partial` before the predicate).
+    (
+        "pl_noncomp",
+        Expected::GapAt(
+            "syntax \"fooN \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pNc"],
+        ),
+    ),
+    // `implemented_by` is step S4h's hatch of text evaluation: the gap at the consumer.
+    (
+        "pl_implby",
+        Expected::GapAt(
+            "syntax \"fooM \"",
+            &["TextEvaluationDiffers", "pImpl", "ImplementedBy"],
+        ),
+    ),
+    (
+        "pl_partial",
+        Expected::GapAt("partial def pP", &["CommandNotImplemented", "partial"]),
+    ),
+    ("pl_unsafe", Expected::Known),
+    // A `noncomputable` scalar that a later parser definition reads: the scalar is in doubt
+    // (not entered), the parser definition is undecided (Lean: "failed to compile").
+    (
+        "pl_nc_scalar",
+        Expected::GapAt("def p", &["CommandNotImplemented", "data identifier 'n'"]),
+    ),
+    // Entry 5 (c): a name of the parser body resolves to a parser and to a `String` (Lean:
+    // "Ambiguous term"); the gap at the definition.
+    (
+        "pl_ambig",
+        Expected::GapAt("def q", &["CommandNotImplemented", "several globals"]),
+    ),
+    // Entry 5 (b): an allow-listed option (known) and one off the list before a `syntax`
+    // (the gap there, E2; Lean registers: the wide side); `hygiene false` before a template
+    // whose expansion declares a syntax (Lean registers `termFooH`; the driver does not
+    // expand a template defined under `hygiene false`, the gap at its use: the wide side).
+    (
+        "pl_option",
+        Expected::GapAt(
+            "syntax \"fooOpt\"",
+            &[
+                NOT_PLAIN,
+                "OptionSet",
+                "backward.synthInstance.canonInstances",
+                "E2",
+            ],
+        ),
+    ),
+    // Step S4o, entry 2 (finding N2): a limit is allowed only at a value not below Lean's
+    // default (heartbeats: or 0). Before a parser definition the definition is in doubt (E1,
+    // `OptionSet`: no constant entered), so the `syntax` naming it is the consumer rule's gap.
+    (
+        "pl_lim_def",
+        Expected::GapAt(
+            "syntax \"foo1 \"",
+            &[NOT_PLAIN, "UndecidedParserName", "p1"],
+        ),
+    ),
+    (
+        "pl_lim_hb",
+        Expected::GapAt(
+            "syntax \"foo3 \"",
+            &[NOT_PLAIN, "UndecidedParserName", "p3"],
+        ),
+    ),
+    (
+        "pl_lim_syntax",
+        Expected::GapAt(
+            "set_option maxHeartbeats 1 in",
+            &[NOT_PLAIN, "OptionSet", "maxHeartbeats", "E2"],
+        ),
+    ),
+    (
+        "pl_lim_cat",
+        Expected::GapAt(
+            "set_option maxRecDepth 4 in",
+            &[NOT_PLAIN, "OptionSet", "maxRecDepth", "E2"],
+        ),
+    ),
+    (
+        "pl_lim_global",
+        Expected::GapAt(
+            "syntax \"foo1 \"",
+            &[NOT_PLAIN, "UndecidedParserName", "p1"],
+        ),
+    ),
+    // The wide side: Lean registers `foo1` at `maxUniverseOffset 0`.
+    (
+        "pl_lim_univ",
+        Expected::GapAt(
+            "set_option maxUniverseOffset 0 in\nsyntax",
+            &[NOT_PLAIN, "UndecidedParserName", "p1"],
+        ),
+    ),
+    ("pl_lim_zero", Expected::Known),
+    ("pl_autoimp", Expected::Known),
+    // The raised side: a chain of 600 command macros under `maxRecDepth 4000`; Lean expands it
+    // and registers `fooZ` (at the default depth it fails: `w11-s4o-work/probes/DepthCtl.lean`);
+    // the port stops at its own bound (`MAX_EXPANSION_DEPTH` 512) with a named gap.
+    (
+        "pl_depth_raised",
+        Expected::GapAt("c0", &["MacroNotExpanded"]),
+    ),
+    (
+        "pl_hyg",
+        Expected::GapAt("mkS", &["MacroNotExpanded", "commandMkS"]),
+    ),
+    // Entry 4, instance 3: `attribute [-instance]` of the toolchain's `AndThen Parser` instance
+    // (Lean: the later `ident >> ident` fails to synthesize); the definition is in doubt, the
+    // gap at the `syntax` naming it.
+    (
+        "pl_inst_erase",
+        Expected::GapAt(
+            "syntax \"fooE \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pE"],
+        ),
+    ),
+    // Instance 4: without the measured kind answer the `deriving` command's effect is unknown
+    // (its E4 decision is checked with the answer by `deriving_is_plain_after_definition_conditions`).
+    (
+        "pl_deriv_inst",
+        Expected::GapAt("deriving instance", &["ElabCommandEffectUnknown"]),
+    ),
+    // Instance 4: `set_option Elab.async false` is on the option allow-list (real Lean registers
+    // every syntax at the same commands with `true`, `false` and without the option).
+    ("pl_async", Expected::Known),
+];
+
+/// The measured kind answer for the toolchain's `deriving` command (as the corpus driver's
+/// command-kind list gives it).
+fn deriving_answered(frontend: Frontend) -> Frontend {
+    let kinds: std::collections::HashSet<Name> = [Name::dotted("Lean.Parser.Command.deriving")]
+        .into_iter()
+        .collect();
+    frontend.with_measured_no_effect(Arc::new(kinds))
+}
+
+/// The differences of `pl_deriv_inst` with the measured kind answer: every state known, every
+/// tree Lean's (an instance from outside the toolchain and an option off the list come before
+/// the `deriving` command and clauses; the toolchain's handlers generate declarations only).
+fn deriving_differences(frontend: &Frontend) -> Vec<String> {
+    let mut out = Vec::new();
+    let id = "pl_deriv_inst";
+    let text = read(&dir().join("use").join(format!("{id}.lean")));
+    let mut config = FileConfig::plain(&format!("{id}.lean"));
+    config.main_module = Name::mk_simple(id);
+    let run = frontend.parse_file(&text, &config);
+    let upto = check_status(id, &run, &text, Expected::Known, &mut out);
+    compare_trees(
+        id,
+        &run,
+        &dir().join("gold").join(format!("{id}.jsonl")),
+        upto,
+        &mut out,
+    );
+    out
+}
+
+/// **E4 takes only the conditions that change which commands Lean elaborates** (instance 4):
+/// with the measured kind answer, `deriving` after a foreign instance and an option off the
+/// list is known, in the plain run and under the opt-in.
+#[test]
+fn deriving_is_plain_after_definition_conditions() {
+    for assume in [false, true] {
+        let frontend =
+            deriving_answered(Frontend::new(layered(Vec::new())).assume_user_code(assume));
+        let d = deriving_differences(&frontend);
+        assert!(
+            d.is_empty(),
+            "assume={assume}: differences:\n{}",
+            d.join("\n")
+        );
+    }
+}
+
+fn layered(summaries: Vec<ModuleSummary>) -> Arc<dyn ModuleSource> {
+    let toolchain = Toolchain::shipped().expect("the shipped toolchain builds");
+    Arc::new(Layered::new(toolchain, summaries).expect("the summaries layer"))
+}
+
+fn gap_of(run: &FileOutput) -> Option<StateGap> {
+    run.commands
+        .last()
+        .map_or(&run.header.after, |c| &c.after)
+        .unknown
+        .clone()
+}
+
+fn index_of(run: &FileOutput, text: &str, prefix: &str) -> Option<usize> {
+    run.commands.iter().position(|c| {
+        c.range.is_some_and(|(start, _)| {
+            text.get(run.clamped_byte_offset(start)..)
+                .is_some_and(|t| t.starts_with(prefix))
+        })
+    })
+}
+
+/// The status of one run against the expectation; the index of the expected gap.
+fn check_status(
+    id: &str,
+    run: &FileOutput,
+    text: &str,
+    exp: Expected,
+    out: &mut Vec<String>,
+) -> Option<usize> {
+    let gap = gap_of(run);
+    match exp {
+        Expected::Known => {
+            if let Some(g) = gap {
+                out.push(format!("{id}: expected known, ours {g:?}"));
+            }
+            None
+        }
+        Expected::GapAt(prefix, words) => {
+            let Some(at) = index_of(run, text, prefix) else {
+                out.push(format!("{id}: no command starts with {prefix:?}"));
+                return None;
+            };
+            let ok = gap.as_ref().is_some_and(|g| {
+                let cause = format!("{:?}", g.cause);
+                g.command_index == Some(at) && words.iter().all(|w| cause.contains(w))
+            });
+            if !ok {
+                out.push(format!(
+                    "{id}: expected the gap at {prefix:?} (c{at}) with {words:?}, ours {gap:?}"
+                ));
+            }
+            Some(at)
+        }
+    }
+}
+
+/// The trees against Lean's up to the gap (inclusive).
+fn compare_trees(
+    id: &str,
+    run: &FileOutput,
+    gold: &Path,
+    upto: Option<usize>,
+    out: &mut Vec<String>,
+) {
+    let records: Vec<serde_json::Value> = read(gold)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("a gold record"))
+        .collect();
+    let commands = records.get(1..).unwrap_or_default();
+    let ran: Vec<_> = run
+        .commands
+        .iter()
+        .filter(|c| !c.output.syntax.is_of_kind(oxilean_syntax::api::eoi_kind()))
+        .collect();
+    if upto.is_none() && commands.len() != ran.len() {
+        out.push(format!(
+            "{id}: commands: lean {}, ours {}",
+            commands.len(),
+            ran.len()
+        ));
+    }
+    for (i, (c, step)) in commands.iter().zip(ran.iter()).enumerate() {
+        if upto.is_some_and(|u| i > u) {
+            break;
+        }
+        let tree = c["tree"].as_str().unwrap_or_default();
+        let printed = print(&step.output.syntax);
+        if printed != tree {
+            out.push(format!("{id}: c{i}: tree\nours {printed}\nlean {tree}"));
+        }
+    }
+}
+
+/// The runs of the modules and of the files; the differences, each line starting with the
+/// fixture's name.
+fn runs(frontend_of: &dyn Fn(Vec<ModuleSummary>) -> Frontend) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut summaries = Vec::new();
+    for (path, module, exp) in MODULES {
+        let frontend = frontend_of(summaries.clone());
+        let text = read(&dir().join("src").join(format!("{path}.lean")));
+        let mut config = FileConfig::plain(&format!("{path}.lean"));
+        config.main_module = Name::dotted(module);
+        let run = frontend.parse_file(&text, &config);
+        let upto = check_status(module, &run, &text, *exp, &mut out);
+        compare_trees(
+            module,
+            &run,
+            &dir().join("gold-src").join(format!("{path}.jsonl")),
+            upto,
+            &mut out,
+        );
+        summaries.push(ModuleSummary::of_run(&run));
+    }
+    let frontend = frontend_of(summaries);
+    for (id, exp) in FILES {
+        let text = read(&dir().join("use").join(format!("{id}.lean")));
+        let mut config = FileConfig::plain(&format!("{id}.lean"));
+        config.main_module = Name::mk_simple(id);
+        let run = frontend.parse_file(&text, &config);
+        let upto = check_status(id, &run, &text, *exp, &mut out);
+        compare_trees(
+            id,
+            &run,
+            &dir().join("gold").join(format!("{id}.jsonl")),
+            upto,
+            &mut out,
+        );
+    }
+    out
+}
+
+/// **The gate**: every fixture is known exactly where the port can show the context plain,
+/// with Lean's trees, and the first gap names the condition.
+#[test]
+fn plain_context_follows_lean() {
+    let d = runs(&|s| Frontend::new(layered(s)));
+    assert!(d.is_empty(), "differences:\n{}", d.join("\n"));
+}
+
+/// The fixtures of entries 3 and 4 whose first undecided decision is a gap the opt-in may turn
+/// into an assumed row: E2 to E4, and a definition in doubt that registers a parser (E1,
+/// `pl_inst_attrp`; the registration applied). The fixtures whose first undecided decision is
+/// a definition without a registration (E1: `pl_rule_term`, `pl_inst_andthen`, `pl_inst_coe`,
+/// `pl_inst_attr`, `pl_inst_imp`, `pl_inst_erase`) keep the definition in doubt under the
+/// opt-in too, so they end at the same real gap as without it (the consumer rule at the
+/// `syntax` naming the constant).
+const ENTRY3: &[(&str, &str)] = &[
+    ("pl_rule_decl", "ForeignRule"),
+    ("pl_deriv_cmd", "ForeignRule"),
+    ("pl_deriv_clause", "ForeignRule"),
+    ("pl_inst_ofnat", "ForeignInstance"),
+    ("pl_inst_wide", "ForeignInstance"),
+    ("pl_inst_tcuser", "ForeignInstance"),
+    ("pl_inst_parent", "ForeignInstance"),
+    ("pl_inst_default", "ForeignInstance"),
+    ("pl_inst_attrp", "ForeignInstance"),
+];
+
+/// The fixtures whose assumed code is inert in Lean (the instance changes nothing the port
+/// reads): under the opt-in every tree, after the assumed decision too, is Lean's (an assumed
+/// row that differs from Lean is a fault; instance 3 of step S4n found 4 in the corpus: the
+/// registration of a definition in doubt was dropped after its gap).
+const ASSUMED_INERT: &[&str] = &["pl_inst_attrp"];
+
+/// The differences of the [`ASSUMED_INERT`] fixtures under the opt-in, every tree compared.
+fn assumed_inert_differences(frontend: &Frontend) -> Vec<String> {
+    let mut out = Vec::new();
+    for id in ASSUMED_INERT {
+        let text = read(&dir().join("use").join(format!("{id}.lean")));
+        let mut config = FileConfig::plain(&format!("{id}.lean"));
+        config.main_module = Name::mk_simple(id);
+        let run = frontend.parse_file(&text, &config);
+        compare_trees(
+            id,
+            &run,
+            &dir().join("gold").join(format!("{id}.jsonl")),
+            None,
+            &mut out,
+        );
+    }
+    out
+}
+
+/// The same under the opt-in Assumed: the conditions of the section variables and the
+/// consumer rule are no user-code cause, so they are not passed over (a registration Lean
+/// refuses never becomes an assumed row); a foreign rule (entry 3) or instance (entry 4) is,
+/// at E2 to E4: those fixtures are Assumed from the first decision it reaches (`pl_deriv_cmd`
+/// keeps the real gap of the `deriving` command without the kind answer); at E1 it is not
+/// (the definition stays in doubt, the same state as without the opt-in).
+#[test]
+fn plain_context_is_not_assumed() {
+    let d = runs(&|s| Frontend::new(layered(s)).assume_user_code(true));
+    let other: Vec<&String> = d
+        .iter()
+        .filter(|l| !ENTRY3.iter().any(|(f, _)| l.starts_with(&format!("{f}:"))))
+        .collect();
+    assert!(other.is_empty(), "differences:\n{other:#?}");
+    for (f, condition) in ENTRY3 {
+        let line = d
+            .iter()
+            .find(|l| l.starts_with(&format!("{f}: expected the gap")))
+            .unwrap_or_else(|| panic!("{f}: no status line under the opt-in: {d:#?}"));
+        assert!(
+            line.contains(&format!("UserCodeAssumed {{ first: {condition}"))
+                || (*f == "pl_deriv_cmd" && line.contains("ElabCommandEffectUnknown")),
+            "{line}"
+        );
+    }
+    let inert =
+        assumed_inert_differences(&Frontend::new(layered(Vec::new())).assume_user_code(true));
+    assert!(
+        inert.is_empty(),
+        "assumed rows differ:\n{}",
+        inert.join("\n")
+    );
+}
+
+/// The planted faults of the step: each is caught by the fixtures named.
+#[cfg(feature = "instrument-faults")]
+#[test]
+fn planted_plain_faults_are_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    for (fault, files) in [
+        (
+            FrontendFault::LocalInstancesIgnored,
+            &["pl_class", "pl_syntax_inst", "pl_inst_syntax"][..],
+        ),
+        (
+            FrontendFault::GeneratingUnchecked,
+            &["pl_syntax_inst", "pl_macro"][..],
+        ),
+        (
+            FrontendFault::ConsumerRuleIgnored,
+            &["pl_undec", "pl_use"][..],
+        ),
+        (
+            FrontendFault::ForeignRulesIgnored,
+            &[
+                "pl_rule_term",
+                "pl_rule_decl",
+                "pl_deriv_cmd",
+                "pl_deriv_clause",
+            ][..],
+        ),
+        (
+            FrontendFault::ForeignInstancesIgnored,
+            &[
+                "pl_inst_andthen",
+                "pl_inst_coe",
+                "pl_inst_ofnat",
+                "pl_inst_attr",
+                "pl_inst_imp",
+            ][..],
+        ),
+        (
+            FrontendFault::WhatRunsIgnored,
+            &["pl_noncomp", "pl_nc_scalar"][..],
+        ),
+        (FrontendFault::AmbiguousNamesResolved, &["pl_ambig"][..]),
+        (FrontendFault::OptionsIgnored, &["pl_option"][..]),
+        (
+            FrontendFault::InstanceErasureIgnored,
+            &["pl_inst_erase"][..],
+        ),
+        (
+            FrontendFault::E1RegistrationSkipped,
+            &["pl_inst_attrp", "pl_var_attrp"][..],
+        ),
+        (FrontendFault::E4AllConditions, &["pl_deriv_inst"][..]),
+        (
+            FrontendFault::ArgumentHeadsHarmless,
+            &["pl_inst_outparam", "pl_inst_tcuser", "pl_inst_wide"][..],
+        ),
+        (
+            FrontendFault::LimitsByName,
+            &[
+                "pl_lim_def",
+                "pl_lim_hb",
+                "pl_lim_syntax",
+                "pl_lim_cat",
+                "pl_lim_global",
+            ][..],
+        ),
+    ] {
+        let mut d = runs(&|s| Frontend::new(layered(s)).with_fault(fault));
+        d.extend(deriving_differences(&deriving_answered(
+            Frontend::new(layered(Vec::new())).with_fault(fault),
+        )));
+        d.extend(assumed_inert_differences(
+            &Frontend::new(layered(Vec::new()))
+                .assume_user_code(true)
+                .with_fault(fault),
+        ));
+        let caught: std::collections::BTreeSet<String> = d
+            .iter()
+            .filter_map(|l| l.split_once(':').map(|(f, _)| f.to_owned()))
+            .collect();
+        for f in files {
+            assert!(
+                caught.contains(*f),
+                "{fault:?} not caught by {f}: {caught:?}"
+            );
+        }
+    }
+}
+
+/// The regeneration: real Lean builds `PlM` (below `std::env::temp_dir()`) and answers every
+/// file of `use/` with the recorded output.
+#[test]
+fn plain_fixtures_regenerate() {
+    let Some(lean) = std::env::var_os(common::ENV_LEAN_BIN).filter(|l| !l.is_empty()) else {
+        eprintln!("skipped: {} is not set", common::ENV_LEAN_BIN);
+        return;
+    };
+    let build = std::env::temp_dir().join(format!("oxilean-w11-plain-{}", std::process::id()));
+    std::fs::create_dir_all(&build).expect("the build directory");
+    let lean_path = match std::env::var("LEAN_PATH") {
+        Ok(path) if !path.is_empty() => format!("{path}:{}", build.display()),
+        _ => build.display().to_string(),
+    };
+    for (path, _, _) in MODULES {
+        let status = std::process::Command::new(&lean)
+            .arg("-o")
+            .arg(build.join(format!("{path}.olean")))
+            .arg("-i")
+            .arg(build.join(format!("{path}.ilean")))
+            .arg(format!("{path}.lean"))
+            .env("LEAN_PATH", &lean_path)
+            .current_dir(dir().join("src"))
+            .status()
+            .expect("the Lean binary can be started");
+        assert!(status.success(), "{path}: lean -o failed");
+    }
+    for (id, _) in FILES {
+        let output = std::process::Command::new(&lean)
+            .arg(format!("{id}.lean"))
+            .env("LEAN_PATH", &lean_path)
+            .current_dir(dir().join("use"))
+            .output()
+            .expect("the Lean binary can be started");
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        let recorded = read(&dir().join("lean").join(format!("{id}.txt")));
+        let recorded = recorded
+            .lines()
+            .filter(|l| !l.starts_with("rc="))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(
+            text.trim_end(),
+            recorded.trim_end(),
+            "{id}: lean's answer changed"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&build);
+}
+
+/// Step S4o, entry 2: the INITIAL options a caller gives (`FileConfig::options`, what a lake
+/// file sets) follow the same rule as `set_option`: a limit below Lean's default makes the
+/// first decision a gap, a raised one leaves the file known (`pl_inst_safe`: known plain).
+#[test]
+fn initial_limit_options_follow_the_value_rule() {
+    use oxilean_syntax::parser::DataValue;
+    let frontend = Frontend::new(layered(Vec::new()));
+    let text = read(&dir().join("use").join("pl_inst_safe.lean"));
+    for (value, known) in [(4u64, false), (2000u64, true)] {
+        let mut config = FileConfig::plain("pl_inst_safe.lean");
+        config.main_module = Name::mk_simple("pl_inst_safe");
+        config.options = config.options.set(
+            Name::mk_simple("maxRecDepth"),
+            DataValue::OfNat(value.into()),
+        );
+        let run = frontend.parse_file(&text, &config);
+        let gap = format!("{:?}", gap_of(&run));
+        if known {
+            assert_eq!(gap, "None", "maxRecDepth {value}");
+        } else {
+            assert!(
+                gap.contains("OptionSet") && gap.contains("maxRecDepth"),
+                "maxRecDepth {value}: {gap}"
+            );
+        }
+    }
+}
+
+/// Step S4o, entry 2: the defaults of [`oxilean_syntax::frontend::plain::LIMIT_OPTION_DEFAULTS`]
+/// are real Lean's (`getOptionDecls` of the pinned toolchain, through `OXILEAN_LEAN_BIN`; the
+/// probe file is written below `std::env::temp_dir()`).
+#[test]
+fn limit_defaults_are_leans() {
+    let Some(lean) = std::env::var_os(common::ENV_LEAN_BIN).filter(|l| !l.is_empty()) else {
+        eprintln!("skipped: {} is not set", common::ENV_LEAN_BIN);
+        return;
+    };
+    use oxilean_syntax::frontend::plain::LIMIT_OPTION_DEFAULTS;
+    let work = std::env::temp_dir().join(format!("oxilean-w11-limits-{}", std::process::id()));
+    std::fs::create_dir_all(&work).expect("the work directory");
+    let names: Vec<String> = LIMIT_OPTION_DEFAULTS
+        .iter()
+        .map(|l| format!("`{}", l.name))
+        .collect();
+    let probe = format!(
+        "import Lean\nopen Lean in\n#eval show IO Unit from do\n  let decls ← getOptionDecls\n  for n in [{}] do\n    match decls.find? n with\n    | some d => IO.println s!\"{{n}} {{d.defValue}}\"\n    | none => IO.println s!\"{{n}} none\"\n",
+        names.join(", ")
+    );
+    std::fs::write(work.join("Defaults.lean"), probe).expect("the probe file");
+    let output = std::process::Command::new(&lean)
+        .arg("Defaults.lean")
+        .current_dir(&work)
+        .output()
+        .expect("the Lean binary can be started");
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let expected: Vec<String> = LIMIT_OPTION_DEFAULTS
+        .iter()
+        .map(|l| format!("{} {}", l.name, l.default))
+        .collect();
+    let got: Vec<String> = text.lines().map(str::to_owned).collect();
+    assert_eq!(got, expected, "lean's defaults: {text}");
+    let _ = std::fs::remove_dir_all(&work);
+}

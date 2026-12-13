@@ -262,7 +262,7 @@ impl FileConsts {
                 ConstValue::MappingType => {
                     self.map.insert(c.name.clone(), ConstInfo::MappingType);
                 }
-                ConstValue::Descr { .. } | ConstValue::Category => {}
+                ConstValue::Descr { .. } | ConstValue::Category | ConstValue::Mapping(_) => {}
             }
         }
     }

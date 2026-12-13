@@ -14,10 +14,11 @@
 //!
 //! # Not here
 //!
-//! The parser constants of modules outside the toolchain (module summaries,
-//! [`crate::frontend::summary`]) carry no `meta` mark yet: [`toolchain_ir_phases`] does not know
-//! them, and the driver does not refuse them. The file's own declarations are the driver's
-//! (`runtime_own`, the `none` case of `getIRPhases`).
+//! The parser constants of modules outside the toolchain are not here: a summary made from
+//! source carries their mark (`SummaryConst::meta`, read by the driver through
+//! [`crate::frontend::layered::ModuleSource::summary_const_mark`]); one made from the grammar
+//! dump does not, and the driver never refuses such a constant. The file's own declarations are
+//! the driver's (`runtime_own`, the `none` case of `getIRPhases`).
 
 use crate::grammar::embedded::{CORE_CONSTS, CORE_META_UNMARKED};
 use crate::module::order::{IrPhases, ModuleOrder};

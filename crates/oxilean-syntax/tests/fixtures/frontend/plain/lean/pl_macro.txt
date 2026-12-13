@@ -1,0 +1,6 @@
+pl_macro.lean:9:0: error: unexpected type at '_aux_pl_macro___macroRules_commandMkcatV_1', `Lean.Macro` expected
+pl_macro.lean:11:0: error: elaboration function for `commandMkcatV` has not been implemented
+pl_macro.lean:12:16: error: unknown category `catV`
+1 : Nat
+2 : Nat
+rc=1

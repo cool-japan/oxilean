@@ -1,0 +1,11 @@
+mp_float.lean:5:30: error: typeclass instance problem is stuck
+  Bind (?m.210 x✝ __discr✝² __discr✝¹ __discr✝ z zs)
+
+Note: Lean will not try to resolve this typeclass instance problem because the type argument to `Bind` contains metavariables. This argument must be fully determined before Lean will try to resolve the typeclass.
+
+Hint: Adding type annotations and supplying implicit arguments to functions can give Lean more information for typeclass resolution. For example, if you have a variable `x` that you intend to be a `Nat`, but Lean reports it as having an unresolved type like `?m`, replacing `x` with `(x : Nat)` can get typeclass resolution un-stuck.
+mp_float.lean:6:0: error: elaboration function for `pu` has not been implemented
+mp_float.lean:7:0: error: elaboration function for `pu` has not been implemented
+mp_float.lean:8:0: error: elaboration function for `pu` has not been implemented
+mp_float.lean:9:0: error: elaboration function for `pu` has not been implemented
+rc=1

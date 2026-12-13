@@ -1,0 +1,4 @@
+pInst2 [inst : AndThen Parser] : Parser
+pl_inst_syntax.lean:10:19: error: unknown parser declaration/category/alias `pInst2`
+pl_inst_syntax.lean:11:7: error(lean.unknownIdentifier): Unknown identifier `fooInst2`
+rc=1

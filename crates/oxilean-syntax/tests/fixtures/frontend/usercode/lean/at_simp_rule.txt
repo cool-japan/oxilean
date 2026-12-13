@@ -1,0 +1,4 @@
+user elaborator ran
+at_simp_rule.lean:15:7: error: elaboration function for `termZzqq` has not been implemented
+  zzqq
+rc=1

@@ -1,0 +1,3 @@
+u_code_outside.lean:2:0: error: elaboration function for `myThrow` has not been implemented
+1 : Nat
+rc=1

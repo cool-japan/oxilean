@@ -1,0 +1,5 @@
+e_unknown_quote.lean:1:82: error(lean.unknownIdentifier): Unknown identifier `quote`
+e_unknown_quote.lean:2:0: error: elaboration function for `commandW11u_` has not been implemented
+e_unknown_quote.lean:4:7: error: elaboration function for `termW11u` has not been implemented
+  w11u
+rc=1

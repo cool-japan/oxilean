@@ -1,0 +1,6 @@
+5 : Nat
+u_fun_a.lean:4:7: error(lean.unknownIdentifier): Unknown identifier `zzf2`
+Nat.zero : Nat
+u_fun_a.lean:7:0: error: elaboration function for `fnA` has not been implemented
+u_fun_a.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `zzd`
+rc=1

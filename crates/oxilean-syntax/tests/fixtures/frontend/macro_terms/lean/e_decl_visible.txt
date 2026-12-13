@@ -1,0 +1,3 @@
+e_decl_visible.lean:5:7: error: elaboration function for `termW11d_1` has not been implemented
+  w11d
+rc=1

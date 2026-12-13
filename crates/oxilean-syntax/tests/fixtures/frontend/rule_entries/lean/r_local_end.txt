@@ -1,0 +1,11 @@
+r_local_end.lean:5:29: warning: Variable name `stx` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _stx
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+r_local_end.lean:17:7: error: elaboration function for `Foo.termFooTok` has not been implemented
+  fooTok
+r_local_end.lean:20:7: error: elaboration function for `Foo.termFooTok` has not been implemented
+  fooTok
+rc=1

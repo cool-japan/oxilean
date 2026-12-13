@@ -96,7 +96,7 @@ pub mod view;
 pub use context::TrackerFault;
 pub use context::{
     resolve_namespace, Activated, CommandEffects, CommandExpander, ContextTracker,
-    DeclRegistration, EffectSet, ElabIssue, LeanRegistration, NoObserver, ScopeObserver,
+    DeclRegistration, EffectSet, ElabIssue, ElabStep, LeanRegistration, NoObserver, ScopeObserver,
 };
 pub use decls::{FileDecls, ImportedDecls, ModuleDecls, ModuleView, OwnDecls};
 pub use names::{resolve_global_name, ConstTable, Declarations, ModuleNamespaces, NamespaceSet};
@@ -106,7 +106,7 @@ pub use scoped::{
 #[cfg(feature = "instrument-faults")]
 pub use state::StateFault;
 pub use state::{ActiveParser, CategoryDecl, EntryKey, OrderedState, RetierError, StateError};
-pub use view::{mk_private_name, ParserBuilder, StateEnv};
+pub use view::{mk_private_name, ParserBuilder, StackEval, StateEnv};
 
 use crate::name::Name;
 use crate::parser::{OpenDecl, Options};

@@ -1,0 +1,6 @@
+r_erase_other.lean:11:19: error: Cannot erase attribute `macro`: `skipElab` does not have this attribute
+Unknown identifier `fooTok`
+r_erase_other.lean:14:0: error: Invalid `end`: There is no current scope to end
+
+Note: Scopes are introduced using `namespace` and `section`
+rc=1

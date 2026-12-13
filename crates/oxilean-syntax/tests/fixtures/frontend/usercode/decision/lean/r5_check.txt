@@ -1,0 +1,5 @@
+r5_check.lean:8:12: error: unexpected identifier; expected numeral
+Nat.zero : Nat
+r5_check.lean:11:7: error: elaboration function for `termAtkm2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+rc=1

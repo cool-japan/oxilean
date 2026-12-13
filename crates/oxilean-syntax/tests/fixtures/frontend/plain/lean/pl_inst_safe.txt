@@ -1,0 +1,5 @@
+pl_inst_safe.lean:19:7: error: elaboration function for `termFooS` has not been implemented
+  fooS
+pl_inst_safe.lean:20:7: error: elaboration function for `termFooS2_` has not been implemented
+  fooS2 a b
+rc=1

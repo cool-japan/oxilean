@@ -1,0 +1,3 @@
+pl_inst_tcuser.lean:8:7: error: elaboration function for `termFooT` has not been implemented
+  fooT
+rc=1
