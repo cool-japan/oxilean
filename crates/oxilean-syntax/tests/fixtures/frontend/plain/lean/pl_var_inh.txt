@@ -1,0 +1,3 @@
+pl_var_inh.lean:11:7: error: elaboration function for `termFooVarInh_` has not been implemented
+  fooVarInh abc xyz
+rc=1

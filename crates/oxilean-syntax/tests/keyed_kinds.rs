@@ -344,6 +344,7 @@ const KEYED: &[(&str, Is)] = &[
         "Lean.Parser.Attr",
         Other("the namespace of the attribute parsers `register_grind_attr` declares (Lean/Meta/Tactic/Grind/RegisterCommand.lean:16)"),
     ),
+    ("Lean.Parser.Attr.class", Kind),
     ("Lean.Parser.Attr.default_instance", Kind),
     ("Lean.Parser.Attr.extern", Kind),
     ("Lean.Parser.Attr.grindMod", Const),
@@ -674,6 +675,10 @@ const KEYED: &[(&str, Is)] = &[
     ),
     ("Pure.pure", Other(INIT_CONST)),
     (
+        "SizeOf",
+        Other("the toolchain class `SizeOf` (`Init/SizeOf.lean:30`) of the instance Lean makes for every inductive type, structure and class (`Lean/Meta/SizeOf.lean:528`), which `src/frontend/instances.rs` counts as foreign unless the class table narrows the class (step S4p): a declaration name, not a node kind"),
+    ),
+    (
         "Unit.unit",
         Other("the constructor `onFirstUse` applies its argument to (Lean/DocString/Syntax.lean:62 `p ()`; `native::verso_quot::metadata`): a value, not a node kind"),
     ),
@@ -955,8 +960,11 @@ const KEYED: &[(&str, Is)] = &[
 /// an erased instance) (526); step S4o: the kinds `Lean.Parser.Attr.default_instance`
 /// (`Lean/Parser/Attr.lean:48`) and `Lean.Parser.Command.optDeriving`
 /// (`Lean/Parser/Command.lean:242`) that `src/frontend/instances.rs` reads (the default-instance
-/// attribute, the `deriving` clause of a type declaration) (528).
-const KEYED_COUNT: usize = 528;
+/// attribute, the `deriving` clause of a type declaration) (528); step S4p: the class `SizeOf`
+/// (`src/frontend/instances.rs`, the instance Lean makes for every type) (529); instance 3 of
+/// step S4p: the kind `Lean.Parser.Attr.class` (`Lean/Parser/Attr.lean:46`) that
+/// `src/frontend/instances.rs` reads (`attribute [class]` given by hand, entry 2) (530).
+const KEYED_COUNT: usize = 530;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

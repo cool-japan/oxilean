@@ -136,6 +136,7 @@
 
 pub mod alias;
 pub mod cache;
+mod classes;
 mod cmdkinds;
 mod decisions;
 pub mod decls;

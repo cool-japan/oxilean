@@ -1,0 +1,4 @@
+pl_inst_abbrevtc.lean:8:7: error: elaboration function for `termFooAB_` has not been implemented
+  fooAB a zz b
+pl_inst_abbrevtc.lean:9:14: error: unexpected identifier; expected 'zz'
+rc=1

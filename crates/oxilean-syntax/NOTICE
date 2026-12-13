@@ -62,6 +62,11 @@ released under the Apache License, Version 2.0:
     cites the Lean 4 sources `Init/System/ST.lean` (lines 190-199), `Init/Prelude.lean`
     (line 3494) and `Init/Data/Array/Basic.lean` (lines 192, 249).
 
+  * `data/core.classes.jsonl` is computed from the environment of the Lean 4 toolchain
+    v4.37.0-rc1 after `import Lean, Lake` (Lean, Lake; Apache License, Version 2.0) by
+    `tools/lean-grammar-dump` (`GD/Classes.lean`): the type classes, instances, default
+    instances Lean records there and the definitions `isClass?` may unfold, as raw facts.
+
   * The files under `tests/fixtures/` whose names end in `.out` are output of
     the real Lean 4 binary for the `.lean` inputs stored next to them. Under
     `tests/fixtures/study/`, `messages.jsonl`, `gold.jsonl`, `grammar.jsonl` and

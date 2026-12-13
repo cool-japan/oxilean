@@ -35,6 +35,11 @@ pub(super) struct Effects<'a> {
     /// leaf command's scope that is off the allow-list ([`crate::frontend::plain::option_off_list`]),
     /// set at each leaf.
     pub(super) option_off_list: Option<String>,
+    /// Channel I of the plain elaboration context at the leaf command (step S4p, entry 2):
+    /// the section variables in scope with `local_instance` decided in the leaf's scope
+    /// ([`Effects::classified_vars`]), set at each leaf; `None` before the first leaf (the
+    /// text's answer then, the wide side).
+    pub(super) leaf_vars: Option<crate::command::pdef::vars::ScopeVars>,
 }
 
 impl Effects<'_> {
@@ -880,6 +885,7 @@ impl ScopeObserver for Effects<'_> {
 
     fn leaf(&mut self, stx: &Syntax, scope: &CommandScope) {
         self.option_off_list = crate::frontend::plain::option_off_list(&scope.options);
+        self.leaf_vars = Some(self.classified_vars(scope));
         // The planted fault `LimitsByName` (step S4o): the limits allowed at any value again.
         #[cfg(feature = "instrument-faults")]
         if self.frontend.fault == Some(FrontendFault::LimitsByName) {

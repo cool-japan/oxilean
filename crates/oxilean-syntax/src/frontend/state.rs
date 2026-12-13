@@ -758,6 +758,11 @@ pub struct FrontendState {
     /// The first instance of the file whose conclusion is not shown harmless (step S4n, entry
     /// 4), in force from its command on (`scoped` and `local` ones too: the wide side).
     pub(crate) own_foreign_instance: Option<String>,
+    /// The first `attribute [class]` command of the file (step S4p, entry 2), in force from its
+    /// command on: `addClass` (`Lean/Class.lean:167-178`) makes any inductive type or axiom a
+    /// class, a toolchain one too (Mathlib's `attribute [class] WellFounded`), so after it the
+    /// class table no longer shows a toolchain head no class.
+    pub(crate) class_attribute_by_hand: Option<String>,
     /// What the commands so far export to the file's importers ([`super::export`]).
     pub(crate) exports: Arc<super::export::ExportLog>,
     /// The hatches of text evaluation the import closure declared (step S4h,

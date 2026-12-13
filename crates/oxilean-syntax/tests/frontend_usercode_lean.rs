@@ -337,16 +337,11 @@ const IMPORTERS: &[(&str, Expected)] = &[
         "sv_ctl",
         Expected::GapAt("def qc", &[RUN_AT, "dynamicQuot"]),
     ),
-    // Step S4n (channel I of the plain elaboration context): `k : Nat` is not shown to be no
-    // class (a constant head needs `isClass` of the environment), so the definition is
-    // undecided and the `syntax` naming it is the gap (Lean registers it: the wide side).
-    (
-        "sv_unused",
-        Expected::GapAt(
-            "syntax \"fooUnused \"",
-            &["ContextNotPlain", "UndecidedParserName"],
-        ),
-    ),
+    // Step S4n made `k : Nat` channel I's gap (a constant head needed `isClass` of the
+    // environment); since entry 2 of step S4p the class table shows `Nat` no class, so the
+    // expectation of step S4m is back: known, Lean registers `fooUnused` (its output beside
+    // the fixture).
+    ("sv_unused", Expected::Known),
     // Step S4l, entry 1 (findings A1, B-F1; probes `w11-s4k-review/a/probes/p1_attr_hijack`,
     // `p1_control`, `w11-s4k-review/b/probes/attr_macro2`): `elabAttr` expands an attribute's
     // macros before it names it (`Lean/Elab/Attributes.lean:56`). A node whose kind has a macro
@@ -472,20 +467,13 @@ const DECISION: &[(&str, Expected)] = &[
         "r2_simproc",
         Expected::GapAt("simproc ↓ atkSp", &[IN_FORCE, "simproc"]),
     ),
-    // Since step S4o the `instance : Lean.Widget.ToModule AtkW` (a toolchain class at a user
-    // type) is foreign under the class-head rule, so the `syntax` before the attribute is the
-    // plain context's gap (E2); rule E's gap at `@[widget_module]` comes after it.
+    // Step S4o made `instance : Lean.Widget.ToModule AtkW` foreign (a toolchain class at a
+    // user type); since step S4p the class table narrows `ToModule` (one parameter, its two
+    // toolchain instances rigid), so the instance is harmless again and rule E's gap at
+    // `@[widget_module]` is the first, as before S4o.
     (
         "r3_widget",
-        Expected::GapAt(
-            "syntax \"atksc1 \"",
-            &[
-                "ContextNotPlain",
-                "ForeignInstance",
-                "Lean.Widget.ToModule",
-                "E2",
-            ],
-        ),
+        Expected::GapAt("@[widget_module]", &[IN_FORCE, "widget_module"]),
     ),
     (
         "r4_reimport",
@@ -895,10 +883,11 @@ fn planted_rule_e_faults_are_caught() {
     for (fault, files) in [
         (
             FrontendFault::UserCodeInForceIgnored,
-            // Since step S4o `r3_widget` no longer catches it: its first gap is the plain
-            // context's (a foreign instance) before the attribute.
+            // `r3_widget` catches it again since step S4p (S4o had moved its first gap to the
+            // plain context's foreign instance before the attribute).
             &[
                 "r2_simproc",
+                "r3_widget",
                 "r7_variable",
                 "t2_io",
                 "p2_g",
@@ -959,8 +948,8 @@ fn planted_rule_e_faults_are_caught() {
         // user parser or for an undecided candidate). Since step S4n `sv_type` does not
         // either: the plain context's other checks give its `syntax` the same gap whether or
         // not the declaration was doubted. `sv_shadow` and `sv_in` catch it (asserted below);
-        // `sv_unused` is the channel-I gap since step S4n and is not asserted (step S4o,
-        // finding N6 of the narrow check of S4n: the comment named it as the catcher).
+        // `sv_unused` was the channel-I gap from step S4n to entry 2 of step S4p and is not
+        // asserted (it names no variable: the fault changes nothing there).
         (
             FrontendFault::SectionVarsIgnored,
             &["sv_shadow", "sv_in"][..],

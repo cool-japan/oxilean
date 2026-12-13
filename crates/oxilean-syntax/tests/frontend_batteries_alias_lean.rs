@@ -141,7 +141,9 @@ const FOREIGN_DERIVING: &str = "deriving Inhabited\n";
 /// definition of an importer would be in doubt (the wide side; pinned by
 /// `the_alias_module_records_its_derived_instance`). The rules under test here (the alias rule,
 /// the `meta` marks, the importers' use of aliases) are run over the module without it; the
-/// module itself is compared with Lean's answers on its real text.
+/// module itself is compared with Lean's answers on its real text. It stays after step S4p's
+/// class table: `Inhabited` is not narrowed (toolchain instances with a variable head at its
+/// top priority, the argument in the crate-private module `frontend::instances`).
 fn alias_plain_summary(frontend: &Frontend, text: &str, config: &FileConfig) -> ModuleSummary {
     assert!(
         text.contains(FOREIGN_DERIVING),

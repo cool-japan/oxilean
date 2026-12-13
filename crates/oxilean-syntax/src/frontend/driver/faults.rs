@@ -260,4 +260,20 @@ pub enum FrontendFault {
     /// options are allowed by name at any value (`pl_lim_def`, `pl_lim_syntax`, `pl_lim_cat`,
     /// `pl_lim_global`).
     LimitsByName,
+    /// The narrowing of step S4p without its class table: an instance of any toolchain class
+    /// with a user type as the head of any argument is harmless (`pl_inst_outparam`:
+    /// `HAndThen Parser Parser T` at the out-parameter; `pl_inst_tcuser`: `Inhabited`, whose
+    /// toolchain instances at the top priority include variable-headed ones; `pl_inst_coe2`:
+    /// `Coe`, whose positions are open).
+    ClassTableIgnored,
+    /// The `SizeOf` guard of step S4p without the table's answer: the `SizeOf` instance Lean
+    /// makes for every inductive type, structure and class counts as foreign, as if the table
+    /// did not narrow `SizeOf` (`pl_inst_repr`, `pl_inst_safe`: their type declarations then
+    /// stand before the `syntax`).
+    SizeOfNarrowingDropped,
+    /// Entry 2 of step S4p without its guards: every section variable whose written type has a
+    /// constant head is no local instance, whatever the head names (`pl_var_cls`: a toolchain
+    /// class; `pl_var_outp`: `outParam` around one; `pl_var_attr`: `attribute [class]` given by
+    /// hand on a toolchain inductive).
+    VarHeadsNoClass,
 }

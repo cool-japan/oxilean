@@ -1,0 +1,3 @@
+pl_inst_ofnat2.lean:8:7: error: elaboration function for `termFooO2` has not been implemented
+  fooO2
+rc=1

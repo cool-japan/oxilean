@@ -162,6 +162,10 @@ pub(crate) struct ImportedRules {
     /// The first instance of a module outside the toolchain whose conclusion is not shown
     /// harmless, or a summary that does not record them (step S4n, entry 4).
     foreign_instance: Option<String>,
+    /// The first module of the closure outside the toolchain (step S4p, entry 2: its
+    /// `attribute [class]` commands are not recorded, so the class table shows no toolchain
+    /// head no class in its importers).
+    outside_toolchain: Option<Name>,
 }
 
 /// What the imports say about a command of a kind no handler takes.
@@ -209,6 +213,7 @@ impl ImportedRules {
                 // header gap `data_not_shipped` covers it.
                 continue;
             }
+            out.outside_toolchain.get_or_insert_with(|| module.clone());
             if !m.has_data {
                 continue;
             }
@@ -315,6 +320,13 @@ impl ImportedRules {
     /// namespace is open: the wide side), or a summary that does not record them.
     pub(crate) fn foreign_instance(&self) -> Option<&str> {
         self.foreign_instance.as_deref()
+    }
+
+    /// The first module of the closure outside the toolchain (step S4p, entry 2): its
+    /// `attribute [class]` commands are not recorded by the summaries, so a toolchain head of
+    /// a section variable's type is not shown no class in its importers (the wide side).
+    pub(crate) fn outside_toolchain(&self) -> Option<&Name> {
+        self.outside_toolchain.as_ref()
     }
 
     /// Whether `kind` is a kind a module of the imports outside the toolchain registers (any

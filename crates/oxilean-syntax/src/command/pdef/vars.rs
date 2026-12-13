@@ -75,8 +75,79 @@ pub struct ScopeVars {
     /// [`crate::frontend::plain`]): Lean makes every local whose type `isClass?` answers a
     /// local instance, whatever its binder (`withNewFVar`, `Lean/Meta/Basic.lean:2037-2041`).
     /// `None` only when every variable's written type is shown to be no class
-    /// ([`type_is_no_class`]); an instance-implicit binder always is one.
+    /// ([`type_is_no_class`]); an instance-implicit binder always is one. This is the answer
+    /// of the text alone; [`ScopeVars::classified`] narrows it at the consuming command with
+    /// the class table (step S4p, entry 2).
     pub local_instance: Option<String>,
+    /// Per variable binder in order (step S4p, entry 2): its name (as `local_instance` names
+    /// it) and what its written type shows about `isClass?`.
+    pub classes: Vec<(String, VarClass)>,
+}
+
+/// What the written type of a section variable shows about `isClass?` (step S4p, entry 2).
+///
+/// Lean makes a local a local instance when `isClass?` answers (`withNewFVar`,
+/// `Lean/Meta/Basic.lean:2037-2041`), and elaborates the scope's variables again at every
+/// command (`runTermElabM`, `Lean/Elab/Command.lean:1065-1092`), in that command's scope and
+/// environment: the answer for a constant head belongs to the consuming command
+/// ([`ScopeVars::classified`]), not to the `variable` command (real Lean on
+/// `handover/w11-s4p-work/probes/entry2/SvLocal.lean`, section I: `attribute [class]` given
+/// after the `variable` command makes the variable a local instance at the later commands).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum VarClass {
+    /// Shown to be no class by the text alone ([`type_is_no_class`]; a binder update without
+    /// a type keeps the type of the variable it updates).
+    NoClass,
+    /// An instance-implicit binder: a local instance whatever its type.
+    Instance,
+    /// The written type's head (after binders and parentheses, the function of an
+    /// application) is this global identifier, macro scopes erased: decided at the consuming
+    /// command by what the identifier resolves to.
+    Head(Name),
+    /// Not shown (no written type for a new variable, another form at the head).
+    Unknown,
+}
+
+/// The global identifier at the head of a written type, as `isClassQuick?`
+/// (`Lean/Meta/Basic.lean:1610-1632`) reaches it: the body of a function type (`.forallE`),
+/// through parentheses, the function of an application (`.app`); `None` for an earlier
+/// variable (`.fvar`: `type_is_no_class` answers that) and for every other form (the wide
+/// side: notation, `@c`, a universe-instantiated constant, a type ascription).
+///
+/// ```
+/// use oxilean_syntax::command::pdef::vars::type_head;
+/// use oxilean_syntax::name::Name;
+/// use oxilean_syntax::syntax::Syntax;
+/// let nat = Syntax::mk_ident(Name::dotted("Nat"));
+/// assert_eq!(type_head(&nat, &[]), Some(Name::dotted("Nat")));
+/// // An earlier variable of that name is a local, not the global constant.
+/// assert_eq!(type_head(&nat, &[Name::dotted("Nat")]), None);
+/// ```
+pub fn type_head(ty: &Syntax, earlier: &[Name]) -> Option<Name> {
+    let kind = ty.get_kind().to_string();
+    match kind.as_str() {
+        "Lean.Parser.Term.arrow" => type_head(ty.get_arg(2), earlier),
+        "Lean.Parser.Term.depArrow" | "Lean.Parser.Term.forall" => {
+            let n = ty.get_num_args();
+            type_head(ty.get_arg(n.saturating_sub(1)), earlier)
+        }
+        "Lean.Parser.Term.paren" => type_head(ty.get_arg(1), earlier),
+        "Lean.Parser.Term.app" => type_head(ty.get_arg(0), earlier),
+        _ => {
+            if !ty.is_ident() {
+                return None;
+            }
+            let id = ty.get_id().erase_macro_scopes();
+            // A local wins over a global, also as the head of a dotted identifier (`x.T` is a
+            // projection of the variable `x`).
+            let first = id.components().first().cloned();
+            let local = earlier
+                .iter()
+                .any(|l| l.components().len() == 1 && l.components().first() == first.as_ref());
+            (!local).then_some(id)
+        }
+    }
 }
 
 /// Whether the written type `ty` is certainly no class, by `isClassQuick?`
@@ -134,30 +205,39 @@ impl ScopeVars {
                             id.is_ident() && self.names.contains(&id.get_id().erase_macro_scopes())
                         })
                     };
+                    let shown = ids
+                        .first()
+                        .filter(|id| id.is_ident())
+                        .map_or_else(|| "_".to_owned(), |id| id.get_id().to_string());
                     if !no_class && self.local_instance.is_none() {
-                        self.local_instance = Some(
-                            ids.first()
-                                .filter(|id| id.is_ident())
-                                .map_or_else(|| "_".to_owned(), |id| id.get_id().to_string()),
-                        );
+                        self.local_instance = Some(shown.clone());
                     }
+                    let class = if no_class {
+                        VarClass::NoClass
+                    } else if ty.get_num_args() == 2 {
+                        type_head(ty.get_arg(1), &self.names)
+                            .map_or(VarClass::Unknown, VarClass::Head)
+                    } else {
+                        VarClass::Unknown
+                    };
+                    self.classes.push((shown, class));
                     ids
                 }
                 "Lean.Parser.Term.instBinder" => {
                     self.inst_implicit = true;
-                    if self.local_instance.is_none() {
-                        self.local_instance = Some(
-                            binder
-                                .get_arg(1)
-                                .get_args()
-                                .first()
-                                .filter(|id| id.is_ident())
-                                .map_or_else(
-                                    || "[anonymous instance]".to_owned(),
-                                    |id| id.get_id().to_string(),
-                                ),
+                    let shown = binder
+                        .get_arg(1)
+                        .get_args()
+                        .first()
+                        .filter(|id| id.is_ident())
+                        .map_or_else(
+                            || "[anonymous instance]".to_owned(),
+                            |id| id.get_id().to_string(),
                         );
+                    if self.local_instance.is_none() {
+                        self.local_instance = Some(shown.clone());
                     }
+                    self.classes.push((shown, VarClass::Instance));
                     // `optIdent := (ident " : ")?`: an anonymous instance has no name to read,
                     // and is used through synthesis only (`inst_implicit` covers it).
                     binder.get_arg(1).get_args().first().into_iter().collect()
@@ -178,6 +258,41 @@ impl ScopeVars {
                 }
             }
         }
+    }
+
+    /// The variables with `local_instance` decided at the consuming command (step S4p, entry
+    /// 2): the first variable, in binder order, that is an instance-implicit binder, whose type
+    /// the text does not show ([`VarClass::Unknown`]), or whose head identifier `no_class` does
+    /// not show to be no class at this command ([`VarClass::Head`]). `no_class` answers for the
+    /// identifier as written, in the consuming command's scope; `false` keeps the wide side.
+    ///
+    /// ```
+    /// use oxilean_syntax::command::pdef::vars::{ScopeVars, VarClass};
+    /// use oxilean_syntax::name::Name;
+    /// // `variable (n : Nat)`: the text alone does not show `Nat` no class.
+    /// let vars = ScopeVars {
+    ///     any: true,
+    ///     names: vec![Name::dotted("n")],
+    ///     local_instance: Some("n".to_owned()),
+    ///     classes: vec![("n".to_owned(), VarClass::Head(Name::dotted("Nat")))],
+    ///     ..ScopeVars::default()
+    /// };
+    /// let nat_no_class = |h: &Name| *h == Name::dotted("Nat");
+    /// assert_eq!(vars.classified(&nat_no_class).local_instance, None);
+    /// assert_eq!(vars.classified(&|_| false).local_instance.as_deref(), Some("n"));
+    /// ```
+    pub fn classified(&self, no_class: &dyn Fn(&Name) -> bool) -> ScopeVars {
+        let mut out = self.clone();
+        out.local_instance = self
+            .classes
+            .iter()
+            .find(|(_, c)| match c {
+                VarClass::NoClass => false,
+                VarClass::Head(h) => !no_class(h),
+                VarClass::Instance | VarClass::Unknown => true,
+            })
+            .map(|(name, _)| name.clone());
+        out
     }
 }
 
@@ -342,6 +457,62 @@ mod tests {
         let at = SectionVars::new().at_innermost(&in_cmd);
         assert!(at.any && at.inst_implicit && at.names.is_empty());
         assert!(!SectionVars::new().in_scope(), "the prefix does not stay");
+    }
+
+    /// Entry 2 of step S4p: the head a binder's type shows, and `local_instance` decided at
+    /// the consuming command.
+    #[test]
+    fn variable_heads_are_classified_later() {
+        let ident = |s: &str| Syntax::mk_ident(Name::dotted(s));
+        let binder = |id: &str, ty: Syntax| {
+            node(
+                "Lean.Parser.Term.explicitBinder",
+                vec![
+                    Syntax::mk_atom("("),
+                    Syntax::mk_null_node(vec![ident(id)]),
+                    Syntax::mk_null_node(vec![Syntax::mk_atom(":"), ty]),
+                ],
+            )
+        };
+        let app = |f: &str, a: &str| {
+            node(
+                "Lean.Parser.Term.app",
+                vec![ident(f), Syntax::mk_null_node(vec![ident(a)])],
+            )
+        };
+        let variable = |binders: Vec<Syntax>| {
+            node(
+                "Lean.Parser.Command.variable",
+                vec![
+                    Syntax::mk_null_node(Vec::new()),
+                    Syntax::mk_atom("variable"),
+                    Syntax::mk_null_node(binders),
+                ],
+            )
+        };
+        let mut v = SectionVars::new();
+        v.apply(&variable(vec![
+            binder("n", ident("Nat")),
+            binder("c", app("AndThen", "Parser")),
+            binder("x", app("n.T", "Nat")),
+        ]));
+        let top = v.innermost();
+        assert_eq!(top.local_instance.as_deref(), Some("n"), "the text alone");
+        assert_eq!(
+            top.classes,
+            vec![
+                ("n".to_owned(), VarClass::Head(Name::dotted("Nat"))),
+                ("c".to_owned(), VarClass::Head(Name::dotted("AndThen"))),
+                // A dotted name headed by an earlier variable is a projection of it.
+                ("x".to_owned(), VarClass::Unknown),
+            ]
+        );
+        let nat_only = |h: &Name| *h == Name::dotted("Nat");
+        assert_eq!(
+            top.classified(&nat_only).local_instance.as_deref(),
+            Some("c")
+        );
+        assert_eq!(top.classified(&|_| false), top, "no answer: the text's");
     }
 
     #[test]

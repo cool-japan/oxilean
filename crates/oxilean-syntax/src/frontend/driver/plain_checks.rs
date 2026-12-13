@@ -85,7 +85,7 @@ impl Effects<'_> {
         what_runs: Option<String>,
     ) -> Result<(), PlainCondition> {
         let mut context = PlainContext {
-            vars: self.state.section_vars.at_innermost(self.top),
+            vars: self.vars_here(),
             foreign_rule: self.foreign_rule(decision == ElabDecision::Generated),
             foreign_instance: self.foreign_instance(),
             what_runs,
@@ -108,6 +108,70 @@ impl Effects<'_> {
         }
     }
 
+    /// The section variables in scope at the innermost command of the top-level one, with
+    /// channel I decided at the leaf ([`Effects::leaf_vars`]); before a leaf the text's answer.
+    pub(super) fn vars_here(&self) -> crate::command::pdef::vars::ScopeVars {
+        self.leaf_vars
+            .clone()
+            .unwrap_or_else(|| self.state.section_vars.at_innermost(self.top))
+    }
+
+    /// **Channel I with the class table** (step S4p, entry 2): the section variables in scope at
+    /// the leaf, whose `local_instance` is decided in the leaf's scope `scope` by `isClass?` as
+    /// Lean answers it when it elaborates the variables again at this command
+    /// (`runTermElabM`, `Lean/Elab/Command.lean:1065-1092`; `withNewFVar`,
+    /// `Lean/Meta/Basic.lean:2037-2041`): a variable whose written type's head identifier
+    /// resolves, every candidate, to the same kind of thing: a constant declared only by
+    /// toolchain modules that the class table shows no class whatever its arguments
+    /// ([`crate::frontend::classes::ClassTable::application_is_no_class`]) is no local instance.
+    /// The wide side stays for the rest: a head of the file or of a module outside the
+    /// toolchain (user heads: their class declarations are not read yet), an identifier that
+    /// resolves to nothing (Lean's auto-bound implicit), a dotted name with fields, every
+    /// form without an identifier head; and for every head after an `attribute [class]` of
+    /// the file or in an importer of a module outside the toolchain (`addClass` makes any
+    /// inductive type or axiom a class, a toolchain one too, and the summaries do not record
+    /// it). Real Lean: `handover/w11-s4p-work/probes/entry2/SvLocal.lean` (the local instances
+    /// Lean makes) and the fixtures `pl_var_*`.
+    pub(super) fn classified_vars(
+        &self,
+        scope: &CommandScope,
+    ) -> crate::command::pdef::vars::ScopeVars {
+        let vars = self.state.section_vars.at_innermost(self.top);
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::VarHeadsNoClass) {
+            return vars.classified(&|_| true);
+        }
+        if self.state.class_attribute_by_hand.is_some()
+            || self.state.imported_rules.outside_toolchain().is_some()
+        {
+            return vars;
+        }
+        let Some(table) = crate::frontend::classes::toolchain() else {
+            return vars;
+        };
+        let decls = self.state.scopes.declarations();
+        let graph = self.frontend.source.toolchain().graph();
+        let no_class = |id: &Name| -> bool {
+            let found = crate::env::resolve_global_name(
+                decls,
+                &scope.curr_namespace,
+                &scope.open_decls,
+                id,
+            );
+            !found.is_empty()
+                && found.iter().all(|(c, fields)| {
+                    let modules = decls.declaring_modules(c);
+                    fields.is_empty()
+                        && !modules.is_empty()
+                        && modules
+                            .iter()
+                            .all(|m| m.as_ref().is_some_and(|m| graph.get(m).is_some()))
+                        && table.application_is_no_class(c)
+                })
+        };
+        vars.classified(&no_class)
+    }
+
     /// **Entry 4**: the first instance from outside the toolchain in force whose conclusion is
     /// not shown harmless ([`crate::frontend::instances`]): the file's own (from its command
     /// on), else the import closure's
@@ -126,6 +190,10 @@ impl Effects<'_> {
     /// first instance it makes whose conclusion is not shown harmless
     /// ([`FrontendState::own_foreign_instance`], exported).
     pub(super) fn note_instances(&mut self, stx: &Syntax, scope: &CommandScope) {
+        if self.state.class_attribute_by_hand.is_none() {
+            self.state.class_attribute_by_hand =
+                crate::frontend::instances::class_attribute_by_hand(stx);
+        }
         let innermost = self.frontend.registry.innermost(stx);
         let mut types: Vec<Name> = Vec::new();
         for d in crate::env::context::declared_names(innermost) {
@@ -158,11 +226,32 @@ impl Effects<'_> {
                         fields.is_empty() && (own.contains(c) || imported.is_user_type(c))
                     })
             };
-            let var_names = self.state.section_vars.at_innermost(self.top).names;
+            // S4p: the toolchain class an identifier names (every candidate the same constant,
+            // a class of the shipped table).
+            let toolchain_class = |id: &Name| -> Option<Name> {
+                let found = crate::env::resolve_global_name(
+                    decls,
+                    &scope.curr_namespace,
+                    &scope.open_decls,
+                    id,
+                );
+                let (first, _) = found.first()?;
+                let same = found
+                    .iter()
+                    .all(|(c, fields)| fields.is_empty() && c == first);
+                let table = crate::frontend::classes::toolchain()?;
+                (same
+                    && !own.contains(first)
+                    && !imported.is_user_type(first)
+                    && table.is_class(first))
+                .then(|| first.clone())
+            };
+            let var_names = self.vars_here().names;
             crate::frontend::instances::instances_not_shown_harmless(
                 stx,
                 &crate::frontend::instances::InstanceScope {
                     user_type: &user_type,
+                    toolchain_class: &toolchain_class,
                     var_names: &var_names,
                     #[cfg(feature = "instrument-faults")]
                     erasures_ignored: self.frontend.fault
@@ -170,6 +259,12 @@ impl Effects<'_> {
                     #[cfg(feature = "instrument-faults")]
                     argument_heads: self.frontend.fault
                         == Some(FrontendFault::ArgumentHeadsHarmless),
+                    #[cfg(feature = "instrument-faults")]
+                    class_table_ignored: self.frontend.fault
+                        == Some(FrontendFault::ClassTableIgnored),
+                    #[cfg(feature = "instrument-faults")]
+                    size_of_dropped: self.frontend.fault
+                        == Some(FrontendFault::SizeOfNarrowingDropped),
                 },
             )
         };
@@ -307,7 +402,7 @@ impl Effects<'_> {
             return None;
         }
         let context = PlainContext {
-            vars: self.state.section_vars.at_innermost(self.top),
+            vars: self.vars_here(),
             foreign_rule: self.foreign_rule(false),
             foreign_instance: self.foreign_instance(),
             what_runs: None,

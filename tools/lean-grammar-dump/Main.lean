@@ -82,6 +82,13 @@ never freed, so a process that loops over files grows by a few GB per file):
       entries of `macroAttribute` and `commandElabAttribute`, newest first, with their modules;
       `GD/CmdKinds.lean`); `--import Lean,Lake` is shipped as `data/core.cmdkinds.jsonl`.
 
+  grammardump classes --import M1,M2 --out FILE.jsonl
+      every type class with its out- and semi-out-parameters, every instance (global and scoped)
+      with its priority, the heads of its conclusion's arguments and the premises of its stored
+      synthesis order, the default instances, and the reducible type formers that may unfold to a
+      class (`GD/Classes.lean`, the format); `--import Lean,Lake` is shipped as
+      `data/core.classes.jsonl`. Exit code 4 when an instance's type could not be read.
+
   grammardump doors --import Lean,Lake --seeds doors/doors.seeds.tsv --sites doors/doors.sites.tsv
                     --regs doors/doors.reg.tsv --out FILE.tsv --report REPORT.tsv
                     [--reg-search bounded|fixpoint] [--value-edges off|on] [--why C1,C2] [--why-file F]
@@ -119,6 +126,7 @@ import GD.PTyped
 import GD.Signatures
 import GD.Imports
 import GD.CmdKinds
+import GD.Classes
 import GD.DoorsProbe
 import GD.Doors
 open Lean GD
@@ -222,6 +230,8 @@ def main (argv : List String) : IO UInt32 := do
   | "cmdkinds" =>
     dumpCmdKinds { imports := a.imports, out := a.out, excludeModules := a.exclMods.map (·),
                    command := " ".intercalate argv }
+  | "classes" =>
+    dumpClasses { imports := a.imports, out := a.out, command := " ".intercalate argv }
   | "doorsprobe" => doorsProbe a.imports (a.files.map fun f => if f.startsWith "~" then Name.mkSimple f else f.toName)
   | "doors" =>
     GD.Doors.run { imports := a.imports, out := a.out, seeds := a.seeds, sites := a.sites,

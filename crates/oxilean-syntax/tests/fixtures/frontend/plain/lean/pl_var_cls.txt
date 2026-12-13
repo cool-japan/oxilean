@@ -1,0 +1,3 @@
+pl_var_cls.lean:10:20: error: unknown parser declaration/category/alias `pVarCls`
+pl_var_cls.lean:11:7: error(lean.unknownIdentifier): Unknown identifier `fooVarCls`
+rc=1

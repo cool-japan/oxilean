@@ -983,6 +983,7 @@ impl Frontend {
             section_var_doubts: Arc::new(std::collections::HashSet::new()),
             own_user_types: Arc::new(std::collections::HashSet::new()),
             own_foreign_instance: None,
+            class_attribute_by_hand: None,
             exports: Arc::new(super::export::ExportLog::default()),
             imported_hatches: Arc::new(imported_hatches),
             assumes_user_code: assumes,
@@ -1180,6 +1181,7 @@ impl Frontend {
                 assumed: Vec::new(),
                 texts: Vec::new(),
                 option_off_list: None,
+                leaf_vars: None,
             };
             // `withInitQuotContext` of `elabCommandTopLevel`: the command's own macro scope
             // context, its scopes starting again.

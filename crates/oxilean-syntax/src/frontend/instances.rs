@@ -12,27 +12,115 @@
 //! the precedence in the description a later `syntax` generates; the port, which reads the
 //! text, neither sees nor runs it.
 //!
-//! **The rule (step S4o, finding N1 of the narrow check of S4n)**: an instance from outside
-//! the toolchain is harmless ONLY when the CLASS of its conclusion (the head after the
-//! premises: `→`, `∀`, dependent arrows are skipped, their binders become locals) is a
-//! constant the port knows as a `structure`, `inductive`, `class`, `class inductive` or
-//! `class abbrev` declared outside the toolchain (the file's own and the import closure's,
-//! [`super::summary::ModuleSummary::user_types`]). Every instance of a TOOLCHAIN class is
-//! foreign, whatever its arguments. The argument, per position and form:
-//! - A goal the decisions E1 to E4 elaborate has a toolchain class (the toolchain's terms, and
-//!   the user's parser terms, which the port evaluates only through toolchain combinators) or
-//!   is a subgoal of a toolchain instance's premises (toolchain classes again). An instance is
-//!   tried for a goal only when the discrimination-tree keys of its conclusion match the goal
-//!   (`Lean/Meta/Instances.lean:388`, `getInstances` in `Lean/Meta/SynthInstance.lean`); a
-//!   rigid user head as CLASS never matches a toolchain class. A user head is rigid: an
-//!   `abbrev` or reducible definition is never in `user_types` (it unfolds in the keys).
-//! - A user head as an ARGUMENT protects nothing: at an out-parameter the goal holds a fresh
-//!   metavariable during the lookup (`HAndThen`'s third parameter, `Init/Prelude.lean:1599`;
-//!   real Lean on `handover/w11-s4n-check/probes/OutParam.lean`, fixture `pl_inst_outparam`:
-//!   `instance : HAndThen Parser Parser T` is picked for `>>` in a later parser definition),
-//!   and once one instance yields a user type, an instance from that type (`Coe T Parser`)
-//!   becomes reachable. Telling out-parameters from other positions needs the classes'
-//!   parameter data from Lean's environment (the next step); until then the wide side.
+//! **The rule (step S4o, finding N1 of the narrow check of S4n; narrowed by step S4p)**: an
+//! instance from outside the toolchain is harmless when
+//! - (S4o) the CLASS of its conclusion (the head after the premises: `→`, `∀`, dependent arrows
+//!   are skipped, their binders become locals) is a constant the port knows as a `structure`,
+//!   `inductive`, `class`, `class inductive` or `class abbrev` declared outside the toolchain
+//!   (the file's own and the import closure's, [`super::summary::ModuleSummary::user_types`]);
+//!   or
+//! - (S4p) the class is a toolchain class the class table narrows
+//!   ([`super::classes::ClassTable::user_head_harmless`]: one parameter, that position not
+//!   top-open, and every toolchain instance of the class at its highest priority rigid there)
+//!   and the conclusion's one argument has such a user type as its head (`instance : Repr T`,
+//!   `deriving Repr` on a structure `T`, `deriving instance Repr for T`, and the `SizeOf`
+//!   instance Lean makes for every type, below).
+//!
+//! Every other instance of a toolchain class is foreign, whatever its arguments.
+//!
+//! **The argument of step S4p** (written, and attacked, before its code). Facts of Lean's
+//! source:
+//! - (L1) Candidates: `getInstancesLazy` (`Lean/Meta/SynthInstance.lean:223-262`) takes the
+//!   discrimination-tree candidates of the goal (`getUnify`), sorts them by priority (stable,
+//!   ascending) and appends the local instances; the generator tries them from the end
+//!   (`:278`, `:620-649`): local instances first, then the highest priority.
+//! - (L2) The search runs at a new metavariable-context depth (`:1297`, `withNewMCtxDepth`) with
+//!   `isDefEqStuckEx := true` at instances transparency (`:1260-1262`). A metavariable the
+//!   elaborator made is read-only there: the discrimination tree keys it as a star
+//!   (`Lean/Meta/DiscrTree/Main.lean:392-416`), so every instance is a candidate, and unifying it
+//!   with a term whose head is not assignable throws `isDefEqStuck`
+//!   (`Lean/Meta/ExprDefEq.lean:2092-2150`; `:2187-2210` for a reduction stuck on it), which
+//!   `synthInstance?`'s callers turn into "not yet" (`Lean/Meta/SynthInstance.lean:1413-1421`):
+//!   the problem is postponed, to be retried when the metavariable is assigned or to get a
+//!   default instance (`Lean/Elab/SyntheticMVars.lean:136-202`).
+//! - (L3) Assignable metavariables appear at an argument of a goal in two ways only: the
+//!   out-parameters of the query (`preprocessOutParam`, `Lean/Meta/SynthInstance.lean:804-846`;
+//!   semi-out-parameters are not replaced) and the arguments of a premise's subgoal that hold a
+//!   binder of the instance not assigned yet (`computeSynthOrder`,
+//!   `Lean/Meta/Instances.lean:230-312`). The table's top-open and deep-open sets
+//!   ([`super::classes`]) are these positions, from Lean's records of every toolchain instance.
+//! - (L4) Unification at instances transparency unfolds `reducible` and `instanceReducible`
+//!   constants only (`canUnfoldDefault`, `Lean/Meta/GetUnfoldableConst.lean:17-32`); a
+//!   structure, inductive type or class never unfolds. So a user type head `T` unifies only
+//!   with `T`, with a metavariable, or with a head that reduces to one of these; an `abbrev`
+//!   or reducible definition of the user is never in `user_types` (it unfolds).
+//!
+//! Premise (P0, the port's side): the terms the port takes as plain for E1 to E4 consist of
+//! toolchain constants, literals and the user's parser, scalar and mapping constants, whose
+//! types are toolchain types (the evaluators of `command::pdef` and the text evaluation refuse
+//! every other identifier). So no goal they raise names a user type.
+//!
+//! Claim: with the instance `I : C U…` (U a user type at the one position of `C`, `C` narrowed)
+//! added, every resolution the decisions E1 to E4 run ends as without it. Invariant, by
+//! induction over the steps of a resolution: no user type constant occurs in a goal or a
+//! metavariable assignment. Base: P0. Step: a toolchain instance brings toolchain constants
+//! only. `I` is tried on a goal `C g`: by the invariant `g`'s head is not `U`; by (L3) and
+//! "not top-open" it is no assignable metavariable and reduces to none; so either it is rigid
+//! and different (`I` fails, as if absent), or it is read-only (L2): `I` throws, the query is
+//! postponed. In the read-only case without `I` the first candidate tried is a toolchain
+//! instance of `C` at its highest priority (L1; `I`'s own priority does not matter: above, `I`
+//! is tried first and throws; at or below, a top-priority toolchain instance is tried first),
+//! which is rigid there and throws too (a class with no toolchain instance is never narrowed).
+//! So the query is postponed either way, the same problems reach the default instances, and
+//! `I` is never chosen: the invariant holds.
+//!
+//! Where the orchestrator's sketch broke (each point settled as stated):
+//! - "A metavariable the synthesis may not assign" does not make a user head harmless: it makes
+//!   the query throw (L2, by source). Harmless only where the toolchain-only search throws as
+//!   well, which needs a rigid head at the top priority: `Inhabited` (variable-headed
+//!   `instInhabitedOfMonad`-like instances at priority 1000), `Nonempty` and `CoeOut` are not
+//!   narrowed (by the table).
+//! - "A variable not determined by the conclusion": a binder assigned by an earlier premise in
+//!   the stored synthesis order is determined (Lean solves `Coe β γ` before `CoeTC α β`,
+//!   `Init/Coe.lean:147`), and a binder of the conclusion is determined only at a position
+//!   that is not deep-open; the open sets are least fixpoints over every instance (by source,
+//!   computed from the table).
+//! - Several parameters: the discrimination tree filters candidates on every argument key, so
+//!   a goal `C ?r 7` may have no toolchain candidate (the query answers "none", and an optional
+//!   query such as coercion insertion takes another path) while `C U 7` passes the filter and
+//!   throws ("not yet"): the outcome differs. Not narrowed (the wide side): `OfNat T 5`,
+//!   `HAndThen`, every coercion class (by source; not probed).
+//! - Coercions: every coercion class has two or three parameters (`Init/Coe.lean:131-287`) and
+//!   is never narrowed; both positions of `Coe` are top-open (semi-out-parameter, and
+//!   `instCoeTCOfCoe`). Positive control (real Lean,
+//!   `handover/w11-s4p-work/probes/CoeChainPos.lean`): without user instances `((5 : Nat) :
+//!   Parser)` is a type mismatch; with `Coe Nat T` and `Coe T Parser` it elaborates through
+//!   `T` and the `syntax` naming it registers. `instance : Coe String T` stays foreign.
+//! - Heads: only the top head of the one argument (after parentheses and `@`) counts. A user
+//!   type under a toolchain type constructor (`Repr (List T)`, `Repr (T → Nat)`) is foreign: at
+//!   a position that is not top-open a goal may still hold an assignable metavariable below a
+//!   rigid head (`List ?x`), which `List T` would assign to `T`. A one-parameter class has no
+//!   dependent position; universe levels are no positions.
+//! - The `SizeOf` instance Lean makes for every inductive type, structure and class
+//!   (`Lean/Meta/SizeOf.lean:528`, `T._sizeOf_inst : SizeOf (T params)`, default priority) is a
+//!   case of the rule: `SizeOf` has one parameter, it is not top-open, and its 2,767 toolchain
+//!   instances at priority 1000 are rigid; the only variable-headed one is `instSizeOfDefault`
+//!   at priority `low` (`Init/SizeOf.lean:53`). If the table stopped showing it, every type
+//!   declaration would count (`declaration` below).
+//! - Unification hints change what unifies (`isDefEqOnFailure` tries them,
+//!   `Lean/Meta/ExprDefEq.lean:2217-2220`): the `unification_hint` attribute is a door of the
+//!   user-code rule (`data/doors.tsv`, `attr unification_hint R undecided`), so a file with one
+//!   is not known (a condition today). Reducibility given later by the user: Lean refuses a
+//!   global change of an imported constant and `local reducible`
+//!   (`Lean/ReducibilityAttrs.lean:146-147,172`), and accepts `local irreducible`,
+//!   `local semireducible` and `local instance_reducible` on a toolchain constant (`:175-184`),
+//!   which the door table marks `N` and the plain predicate does not read: neither a door nor a
+//!   condition (a finding of step S4p, not probed; it concerns every decision, not only this
+//!   rule). On a user type it changes nothing (an inductive type has no value).
+//! - Default instances of the user: always foreign (below). Local instances are tried first
+//!   (L1): section variables that may be local instances make a context non-plain (channel I
+//!   of [`super::plain`]).
+//!
 //! - Priorities (`instance (priority := p)`) change the ORDER in which matching instances are
 //!   tried (`Lean/Meta/SynthInstance.lean:237`, `insertionSort` by priority), never which
 //!   instances match: the rule is the same at every priority.
@@ -40,15 +128,8 @@
 //!   `Lean/Meta/Instances.lean:500-518`): Lean applies a default instance to a problem stuck
 //!   on a metavariable (`Lean/Elab/SyntheticMVars.lean:136-202`, `synthesizeUsingDefault`),
 //!   also on a toolchain instance; always foreign, whatever the class (the wide side).
-//! - The instances Lean makes unasked: the `SizeOf` instance of every inductive type, structure
-//!   and class (`Lean/Meta/SizeOf.lean:528`, `registerInstance` of `T._sizeOf_inst : ∀ params
-//!   [SizeOf params], SizeOf (T params)`, called from `Lean/Elab/MutualInductive.lean:1580`)
-//!   is NOT counted: `SizeOf (α : Sort u)` has no out-parameter or semi-out-parameter
-//!   (`Init/SizeOf.lean:30`), and synthesis runs under `withNewMCtxDepth`
-//!   (`Lean/Meta/SynthInstance.lean:1297`), so a metavariable of the goal is never assigned to
-//!   `T`: the instance matches only a goal that names `T` already, which no toolchain term
-//!   forms and which a user term forms with the same answer at every input (Lean generates the
-//!   instance from the type alone). The parent projections of a class
+//! - The instances Lean makes unasked: the `SizeOf` instance of every type (above). The parent
+//!   projections of a class
 //!   (`Lean/Elab/Structure.lean:1509-1517`, `addParentInstances`, only for a `class` keyword
 //!   and a parent that is a class) and the delta deriving (`Lean/Elab/Deriving/Basic.lean:267`)
 //!   are read below. These three are every `registerInstance` / `addInstance` call on the
@@ -66,13 +147,53 @@
 //! the parents of a `class` (`toParent` projections are instances), the parents of a
 //! `class abbrev` (`Init/NotationExtra.lean:302`: it expands to `class C extends D₁, …, Dₙ`
 //! and `attribute [instance] C.mk`), `deriving instance C for T` (harmless when `C` has a user
-//! head), the `deriving` clause of `structure`, `inductive`, `class` and `def`
-//! (`optDeriving` / `optDefDeriving`, `Lean/Parser/Command.lean:220-243`: an instance of each
-//! class for the declared type; harmless when the class has a user head),
+//! head, or `C` is narrowed and `T` has a user head), the `deriving` clause of `structure`,
+//! `inductive`, `class` and `def` (`optDeriving` / `optDefDeriving`,
+//! `Lean/Parser/Command.lean:220-243`: an instance of each class for the declared type;
+//! harmless when the class has a user head or, for a type declaration, is narrowed),
 //! `attribute [-instance]` (an erased instance the toolchain's terms may need; always) and the
 //! `default_instance` attribute (always). `@[class] structure S extends D` makes no parent
 //! instance (`view.isClass` is the `class` keyword only, `Lean/Elab/Structure.lean:416,1415`).
 //! A head that names a binder of the instance or a section variable is a local, not the global.
+//!
+//! **Entry 2 of step S4p: section variables with the table** (channel I of [`super::plain`];
+//! the code is `command::pdef::vars::ScopeVars::classified` and `Effects::classified_vars` of
+//! the driver). Points settled, each by Lean's source and by real Lean
+//! (`handover/w11-s4p-work/probes/entry2/SvLocal.lean` reads `Meta.getLocalInstances` inside
+//! `runTermElabM`; `SvTable.lean` shows whether `>>` takes the variable):
+//! - WHICH locals: every local whose type `isClass?` answers, whatever its binder
+//!   (`withNewFVar`, `Lean/Meta/Basic.lean:2037-2041`). `isClassQuick?` (`:1610-1632`): a
+//!   function type is its body's answer, a sort, a literal, a local or an application headed
+//!   by a local are `none`; a constant head goes to `isClassQuickConst?` (`:1602-1608`): a
+//!   class is `some`, a constant that is no definition (inductive type, structure,
+//!   constructor, axiom, opaque, recursor, theorem) is `none`, a definition is `undef`
+//!   (`getDefInfoTemp`, `:1580-1588`, at the default transparency of the elaborator), and then
+//!   `isClassExpensive?` (`:1772-1774`) opens the function type and takes `whnf` under
+//!   `withReducible`: only reducible definitions unfold, matchers reduce too
+//!   (`whnfMatcher`, `Lean/Meta/WHNF.lean:532-545`), projections and recursors once their
+//!   major argument is a constructor. So the class table lists every definition that is not
+//!   rigid there, with the head of its unfolding over fresh variables (`GD/Classes.lean`,
+//!   `reducibleTypeRecord`: `class`, `var`, `stuck`); every other toolchain constant head
+//!   gives no class whatever its arguments (probe: `Nat`, `String`, `List Nat`, `n = 1`,
+//!   `TSyntax k`, `Lean.PrefixTree …` give none; `Inhabited Nat`, `outParam (Inhabited Nat)`,
+//!   a user `abbrev` of it, `Nat → Inhabited Nat`, `DecidableEq Nat` give one; a user `def`
+//!   that is not reducible gives none). A value that is no type gets a coercion to a sort:
+//!   the toolchain's only `CoeSort` instance is `boolToSort` (`b = true`, no class), a user one
+//!   is a foreign instance (entry 4), checked first.
+//! - WHEN: Lean elaborates the scope's variables again at every command (`runTermElabM`,
+//!   `Lean/Elab/Command.lean:1065-1092`), in that command's scope and environment (probe,
+//!   section I: a structure made a class by `attribute [class]` after the `variable` command
+//!   makes the variable a local instance at the later commands). So the head is resolved in
+//!   the consuming command's scope.
+//! - User data that changes the answer: `attribute [class] c` (`addClass`,
+//!   `Lean/Class.lean:167-178`: any inductive type or axiom, an imported one too; Mathlib does
+//!   it for `WellFounded`): after one in the file, or in an importer of any module outside the
+//!   toolchain (the summaries do not record it), no toolchain head is shown no class
+//!   (`pl_var_attr`: `attribute [class] Nat`, accepted by real Lean). `attribute [local
+//!   irreducible]` on a toolchain definition only shrinks what unfolds (a global change or
+//!   `local reducible` of an imported constant is refused, `Lean/ReducibilityAttrs.lean:
+//!   146-147,172`): no route for this rule. A user head (a type, `abbrev` or `def` of the file
+//!   or of a module outside the toolchain) is not decided: the wide side (`pl_var_user`).
 
 use crate::name::Name;
 use crate::syntax::Syntax;
@@ -86,6 +207,10 @@ pub(crate) struct InstanceScope<'a> {
     /// Whether an identifier resolves (in the command's scope) to at least one constant and
     /// every candidate is a type declared outside the toolchain.
     pub(crate) user_type: &'a dyn Fn(&Name) -> bool,
+    /// The toolchain class an identifier resolves to (in the command's scope): `Some` only when
+    /// every candidate is the same constant and it is a class of the toolchain's table
+    /// ([`super::classes`]).
+    pub(crate) toolchain_class: &'a dyn Fn(&Name) -> Option<Name>,
     /// The names of the section variables in scope (locals: they win over globals).
     pub(crate) var_names: &'a [Name],
     /// The planted fault `InstanceErasureIgnored` (feature `instrument-faults`).
@@ -95,9 +220,55 @@ pub(crate) struct InstanceScope<'a> {
     /// rule.
     #[cfg(feature = "instrument-faults")]
     pub(crate) argument_heads: bool,
+    /// The planted fault `ClassTableIgnored` (feature `instrument-faults`): the narrowing of
+    /// step S4p without its table (a user head at any argument of any toolchain class).
+    #[cfg(feature = "instrument-faults")]
+    pub(crate) class_table_ignored: bool,
+    /// The planted fault `SizeOfNarrowingDropped` (feature `instrument-faults`): the `SizeOf`
+    /// guard as if the table did not narrow `SizeOf`.
+    #[cfg(feature = "instrument-faults")]
+    pub(crate) size_of_dropped: bool,
 }
 
 impl InstanceScope<'_> {
+    /// Whether the planted fault `ClassTableIgnored` is on (never without the feature).
+    fn class_table_ignored(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.class_table_ignored
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
+    /// Whether the class term `class` (an identifier, possibly applied, parenthesized or under
+    /// `@`) names a toolchain class at which an instance with a user type as the head of its
+    /// argument is harmless (the narrowing of step S4p, module doc; the planted fault
+    /// `ClassTableIgnored` takes every toolchain class).
+    fn class_narrowed(&self, class: &Syntax, locals: &[Name]) -> bool {
+        let Some(c) = head_ident(class, locals).and_then(|id| (self.toolchain_class)(&id)) else {
+            return false;
+        };
+        if self.class_table_ignored() {
+            return true;
+        }
+        super::classes::toolchain().is_some_and(|t| t.user_head_harmless(&c))
+    }
+
+    /// Whether the planted fault `SizeOfNarrowingDropped` is on (never without the feature).
+    fn size_of_dropped(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.size_of_dropped
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
     /// Whether S4n's argument rule is planted (never without the feature).
     fn argument_heads(&self) -> bool {
         #[cfg(feature = "instrument-faults")]
@@ -173,7 +344,10 @@ pub(crate) fn instances_not_shown_harmless(stx: &Syntax, scope: &InstanceScope<'
                 for ty in t.get_arg(5).get_args().iter().filter(|a| !a.is_atom()) {
                     let locals = Vec::new();
                     let argument = scope.argument_heads() && head_is_user_type(ty, scope, &locals);
-                    if !head_is_user_type(c, scope, &locals) && !argument {
+                    // S4p: a narrowed toolchain class for a type with a user head.
+                    let narrowed =
+                        scope.class_narrowed(c, &locals) && head_is_user_type(ty, scope, &locals);
+                    if !head_is_user_type(c, scope, &locals) && !argument && !narrowed {
                         out.push(format!("`deriving instance` of `{}`", head_text(c)));
                     }
                 }
@@ -267,6 +441,21 @@ fn declaration(stx: &Syntax, scope: &InstanceScope<'_>, out: &mut Vec<String>) {
     let derives_for_declared = dk == k("Lean.Parser.Command.structure")
         || dk == k("Lean.Parser.Command.inductive")
         || dk == k("Lean.Parser.Command.classInductive");
+    // The `SizeOf` instance Lean makes for every inductive type, structure and class
+    // (`Lean/Meta/SizeOf.lean:528`): harmless while the class table narrows `SizeOf` (module
+    // doc); counted otherwise.
+    let size_of_narrowed = !scope.size_of_dropped()
+        && super::classes::toolchain()
+            .is_some_and(|t| t.user_head_harmless(&Name::mk_simple("SizeOf")));
+    if derives_for_declared && !size_of_narrowed {
+        out.push(format!(
+            "the `SizeOf` instance Lean makes for {}",
+            crate::env::context::declared_names(stx)
+                .first()
+                .map(|n| format!("`{}`", n.name))
+                .unwrap_or_else(|| "a type".to_owned())
+        ));
+    }
     if derives_for_declared && !scope.argument_heads() {
         // `optDeriving` (`Lean/Parser/Command.lean:242-243`, at the end of `inductive`,
         // `classInductive` and `structure`): an instance of each class for the declared type,
@@ -282,7 +471,8 @@ fn declaration(stx: &Syntax, scope: &InstanceScope<'_>, out: &mut Vec<String>) {
                     .cloned()
                     .unwrap_or(Syntax::Missing);
                 for c in derived_classes(&classes) {
-                    if !head_is_user_type(&c, scope, &[]) {
+                    // S4p: the instance is of `c` at the declared type, a user type.
+                    if !head_is_user_type(&c, scope, &[]) && !scope.class_narrowed(&c, &[]) {
                         out.push(format!(
                             "a `deriving` clause of a type declaration with `{}`",
                             head_text(&c)
@@ -377,6 +567,19 @@ fn conclusion_harmless(ty: &Syntax, scope: &InstanceScope<'_>, locals: &[Name]) 
     if head_is_user_type(t, scope, &locals) {
         return true;
     }
+    // S4p: a toolchain class the table narrows, applied to exactly one argument whose head is a
+    // user type (only the top head: `Repr (List T)` stays foreign; under the planted fault any
+    // argument of any toolchain class counts).
+    if t.is_of_kind(&k("Lean.Parser.Term.app")) && scope.class_narrowed(t.get_arg(0), &locals) {
+        let args: Vec<&Syntax> = t.get_arg(1).get_args().iter().collect();
+        let user = |a: &Syntax| head_is_user_type(a, scope, &locals);
+        if args.len() == 1 && args.iter().all(|a| user(a)) {
+            return true;
+        }
+        if scope.class_table_ignored() && args.iter().any(|a| user(a)) {
+            return true;
+        }
+    }
     if scope.argument_heads() && t.is_of_kind(&k("Lean.Parser.Term.app")) {
         return t
             .get_arg(1)
@@ -412,6 +615,57 @@ fn head_is_user_type(term: &Syntax, scope: &InstanceScope<'_>, locals: &[Name]) 
         .iter()
         .any(|l| l.components().len() == 1 && l.components().first() == first.as_ref());
     !local && (scope.user_type)(&id)
+}
+
+/// The global identifier at the head of a term (an identifier, an application, `@c`,
+/// parentheses, a `derivingClass`), macro scopes erased; `None` for a local or another form.
+fn head_ident(term: &Syntax, locals: &[Name]) -> Option<Name> {
+    let mut t = term;
+    loop {
+        if t.is_of_kind(&k("Lean.Parser.Term.app")) {
+            t = t.get_arg(0);
+        } else if t.is_of_kind(&k("Lean.Parser.Term.paren"))
+            || t.is_of_kind(&k("Lean.Parser.Term.explicit"))
+            || t.is_of_kind(&k("Lean.Parser.Command.derivingClass"))
+        {
+            t = t.get_arg(1);
+        } else {
+            break;
+        }
+    }
+    if !t.is_ident() {
+        return None;
+    }
+    let id = t.get_id().erase_macro_scopes();
+    let first = id.components().first().cloned();
+    let local = locals
+        .iter()
+        .any(|l| l.components().len() == 1 && l.components().first() == first.as_ref());
+    (!local).then_some(id)
+}
+
+/// **Step S4p, entry 2**: the first `attribute [class] c …` command in `stx` (the attribute
+/// `Lean.Parser.Attr.class`, `Lean/Parser/Attr.lean:46`), described; `None`: none. `addClass`
+/// (`Lean/Class.lean:167-178`) makes any inductive type or axiom a class, an imported one too.
+pub(crate) fn class_attribute_by_hand(stx: &Syntax) -> Option<String> {
+    let mut stack = vec![stx];
+    while let Some(t) = stack.pop() {
+        if t.is_of_kind(&k("Lean.Parser.Command.attribute")) {
+            let adds = t.get_arg(2).get_args().iter().any(|a| {
+                a.is_of_kind(&k("Lean.Parser.Term.attrInstance"))
+                    && a.get_arg(1).is_of_kind(&k("Lean.Parser.Attr.class"))
+            });
+            if adds {
+                return Some(format!(
+                    "`attribute [class]` on {}",
+                    idents(t.get_arg(4)).join(", ")
+                ));
+            }
+            continue;
+        }
+        stack.extend(t.get_args().iter());
+    }
+    None
 }
 
 /// The text of a term's head for a message.

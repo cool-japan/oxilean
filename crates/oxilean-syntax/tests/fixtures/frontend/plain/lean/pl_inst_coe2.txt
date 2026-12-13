@@ -1,0 +1,3 @@
+pl_inst_coe2.lean:8:7: error: elaboration function for `termFooC2` has not been implemented
+  fooC2
+rc=1

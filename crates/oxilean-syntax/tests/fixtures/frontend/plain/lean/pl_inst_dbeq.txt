@@ -1,0 +1,3 @@
+pl_inst_dbeq.lean:9:7: error: elaboration function for `termFooDB` has not been implemented
+  fooDB
+rc=1

@@ -57,7 +57,12 @@ use std::fmt;
 /// toolchain is harmless only when its class is declared outside the toolchain); a writer of
 /// format 12 left out instances of toolchain classes at user types, so a summary of format 12
 /// is refused: read as format 13 it would leave importers known.
-pub const SUMMARY_FORMAT: u32 = 13;
+/// Format 14 (step S4p): the types are those of format 13, but `foreign_instances` leaves out
+/// the instances the class table narrows (an instance of a one-parameter toolchain class at a
+/// user type, [`crate::frontend::plain`]'s entry 4). A summary of format 13 lists more
+/// instances (the wide side), so reading it would not make a wrong known state; it is refused
+/// all the same, so that every figure is computed by one rule and a cached summary is rebuilt.
+pub const SUMMARY_FORMAT: u32 = 14;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

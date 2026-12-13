@@ -53,6 +53,8 @@ const FOREIGN_INSTANCE: &str = "instance : Hashable Char := ⟨fun c => hash c.v
 /// The `deriving Inhabited` clause of the module's `structure Mapping`: since step S4o an
 /// instance of a toolchain class at a user type is foreign whatever its arguments (the class-head
 /// rule, finding N1 of the narrow check of S4n), so it is blanked like [`FOREIGN_INSTANCE`].
+/// Both stay blanked after step S4p's class table: `Hashable Char` has no user type at all, and
+/// `Inhabited` is not narrowed (toolchain instances with a variable head at its top priority).
 const FOREIGN_DERIVING: &str = "  deriving Inhabited\n";
 
 /// The run of the module and its summary.

@@ -850,7 +850,7 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     modes.
   - entry 4, `ForeignInstance` (instance 2 of step S4n; crate-private `frontend::instances`):
     no instance from outside the toolchain (of the file, from the command after it; of an
-    import, through the summary's `foreign_instances`, `SUMMARY_FORMAT` 13 since step S4o) may be in force
+    import, through the summary's `foreign_instances`, `SUMMARY_FORMAT` 13 since step S4o, 14 since S4p) may be in force
     whose CONCLUSION could unify with a goal of what E1 to E4 elaborate. Instance synthesis
     finds the file's or an import's instance before the toolchain's own (real Lean, each with
     a control: `pl_inst_andthen`, an `AndThen Parser` instance changes a later parser
@@ -872,11 +872,26 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     parser a later `syntax` registers is the user's; planted fault `ArgumentHeadsHarmless`).
     Instance priorities change the order in which matching instances are tried
     (`Lean/Meta/SynthInstance.lean:237`), not which match: the rule holds at every priority.
-    The `SizeOf` instance Lean makes for every inductive type, structure and class
-    (`Lean/Meta/SizeOf.lean:528`) does not count: `SizeOf` has no out-parameter
-    (`Init/SizeOf.lean:30`) and synthesis runs under `withNewMCtxDepth`
-    (`Lean/Meta/SynthInstance.lean:1297`), so it matches only a goal that already names the
-    type. Every way of making an instance counts: `instance` (also `scoped` / `local`), the
+    Since step S4p a toolchain class the class table narrows (`data/core.classes.jsonl`, from
+    Lean's environment by `grammardump classes`; crate-private `frontend::classes`: one
+    parameter, that position not top-open, every toolchain instance at the class's highest
+    priority rigid there; `Repr`, `ToString`, `AndThen`, `SizeOf`, `Lean.ToJson`,
+    `Lean.Widget.ToModule`, …) is harmless with a user type as the head of its one argument:
+    `instance : Repr S`, `deriving Repr` on a type declaration, `deriving instance Repr for U`
+    (`pl_inst_repr`, `pl_inst_drepr`: known). The argument, by induction over a resolution (no
+    user type ever enters a goal or an assignment), with the points where the step's sketch
+    broke, is the module doc of `frontend::instances`. Not narrowed (WIDE, Lean registers):
+    classes with several parameters (`Coe String S`, `pl_inst_coe2`; `OfNat S 5`,
+    `pl_inst_ofnat2`: the discrimination tree filters on every argument, so a user type can
+    turn "no instance" into "not yet"), a user type below a toolchain type constructor
+    (`Repr (List S)`, `pl_inst_nested`), classes with variable-headed toolchain instances at
+    their top priority (`Inhabited`, `Nonempty`) and classes with an open position (`BEq`,
+    `Hashable`, `Ord`); an `abbrev` of a toolchain type is no user type (`pl_inst_abbrevtc`:
+    `AndThen P` for `abbrev P := Parser`, Lean picks it for `>>`). The `SizeOf` instance Lean
+    makes for every inductive type, structure and class (`Lean/Meta/SizeOf.lean:528`) is a case
+    of the rule (2,767 rigid toolchain instances at priority 1000, the variable-headed
+    `instSizeOfDefault` at `low`); were the table to stop narrowing `SizeOf`, every type
+    declaration would count. Every way of making an instance counts: `instance` (also `scoped` / `local`), the
     `instance` attribute on a declaration, `attribute [instance]` (always: the port does not read
     the constant's type there), the parents of a `class` (`pl_inst_parent`), the parents of a
     `class abbrev` (the port does not expand that toolchain macro, so the command itself is the
@@ -888,9 +903,8 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     `Lean/Elab/SyntheticMVars.lean:136-202`; real Lean on `pl_inst_default`: `@[default_instance
     high]` on an `OfNat T n` instance gives a later `def nD := 65` the type `T`). WIDE: every
     instance of a toolchain class at a user type (`pl_inst_tcuser`: `instance : Inhabited S`,
-    Lean registers the later `syntax`), also the instances a `deriving` clause makes for the
-    declared type (narrowing them needs the classes' out-parameters from Lean's environment:
-    step S4p); a scoped or local
+    Lean registers the later `syntax`) of a class the table does not narrow, also the instances a
+    `deriving` clause makes for the declared type of such a class; a scoped or local
     instance counts from its command on whatever its scope; a private type of the file counts
     as no such head (the declaration set holds its private form); an abbreviation of a type
     counts as none; a summary outside the toolchain that does not record instances counts as
@@ -974,9 +988,29 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     `pl_syntax_inst`: under `variable [OfNat Nat 1024]` every `syntax` fails in Lean). The port
     shows a variable is none only where `isClassQuick?` answers from the written type alone: a
     universe, a type headed by an earlier variable, a function type ending in one (`pl_sorts`:
-    known). WIDE: any other type, `variable (k : Nat)` included (`sv_unused`, known until S4n,
-    is now the gap at its `syntax`; Lean registers it): a class list computed from Lean's
-    environment by the dump tool is the later step that narrows it.
+    known). Since entry 2 of step S4p the class table decides a constant head too, at the
+    consuming command (Lean elaborates the scope's variables again at every command,
+    `runTermElabM`, `Lean/Elab/Command.lean:1065-1092`): a variable whose written type's head
+    identifier (after function types, parentheses, the function of an application) resolves,
+    every candidate, to a toolchain constant that `isClass?` answers no class for whatever its
+    arguments is no local instance: no class of the table and no definition that
+    `isClassExpensive?` may unfold or reduce to a class, a variable or a head that may still
+    reduce (`Nat`, `String`, `List Nat`, `TSyntax k`, `Parser`, a definition that is not
+    reducible such as `Lean.PrefixTree`, `Nat → String`: `pl_var_tc`, and `sv_unused` known
+    again; real Lean on `handover/w11-s4p-work/probes/entry2/SvLocal.lean`, which reads Lean's
+    local instances). The gap stays for a class, `outParam` around one, a user `abbrev` of
+    one (`pl_var_cls`, `pl_var_outp`, `pl_var_user`: Lean's `>>` uses the local instance).
+    WIDE: a head of the file or of a module outside the toolchain (user heads: their class
+    declarations are not read yet; `pl_var_user`), an identifier that resolves to nothing
+    (Lean's auto-bound implicit), every form without an identifier head (notation such as
+    `n = 1`, `@c`, `c.{u}`), a class whose local instance the definition does not use
+    (`pl_var_inh`: `Inhabited Nat`, `Nat → AndThen Parser`; Lean registers), every head after
+    an `attribute [class]` of the file (`addClass`, `Lean/Class.lean:167-178`, makes any
+    inductive type or axiom a class, a toolchain one too: Mathlib's `attribute [class]
+    WellFounded`; `pl_var_attr`) and every head in a file that imports a module outside the
+    toolchain (the summaries do not record `attribute [class]`). Planted
+    `FrontendFault::VarHeadsNoClass` (`pl_var_cls`, `pl_var_outp`, `pl_var_user`, `pl_var_inh`,
+    `pl_var_attr`).
   - `HiddenUse`: `by`, `‹t›` or an anonymous constructor in a definition under variables.
     WIDE. Today the port's evaluator refuses such parser bodies itself (`pl_by`), so no input
     reaches this branch and it has no planted fault.
@@ -1001,7 +1035,11 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   `E1RegistrationSkipped` (`pl_inst_attrp` under the opt-in, `pl_var_attrp`), and since
   instance 4 `E4AllConditions` (`pl_deriv_inst` with the measured kind answer), and since step
   S4o `ArgumentHeadsHarmless` (`pl_inst_outparam`, `pl_inst_tcuser`, `pl_inst_wide`) and
-  `LimitsByName` (`pl_lim_def`, `pl_lim_hb`, `pl_lim_syntax`, `pl_lim_cat`, `pl_lim_global`).
+  `LimitsByName` (`pl_lim_def`, `pl_lim_hb`, `pl_lim_syntax`, `pl_lim_cat`, `pl_lim_global`),
+  and since step S4p `ClassTableIgnored` (the narrowing without the table: `pl_inst_outparam`,
+  `pl_inst_tcuser`, `pl_inst_coe2`, `pl_inst_ofnat2`, `pl_inst_wide`, `pl_inst_dbeq`),
+  `SizeOfNarrowingDropped` (`pl_inst_repr`, `pl_inst_safe`) and `VarHeadsNoClass`
+  (`pl_var_cls`, `pl_var_outp`, `pl_var_user`, `pl_var_inh`, `pl_var_attr`).
   The older fault
   `NoDescrEvaluation` is now defused by the consumer rule (a gap where the fixture has none,
   instead of known rows that differ). After a decision that is not plain the state is the gap
@@ -1084,7 +1122,7 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   leave out parsers and constants Lean registers, because a definition in doubt (E1) is not
   entered; each is a partial summary, so its importers are the gap `ImportedSummaryPartial`
   from their header on (`frontend/driver/mod.rs`, also under the opt-in). On step S4o's final
-  runs: 9,144 equal, 15 different (the 14 and `LeanSearchClient.LoogleSyntax`, whose definitions
+  runs (and on S4p's): 9,144 equal, 15 different (the 14 and `LeanSearchClient.LoogleSyntax`, whose definitions
   after a `deriving` clause of a toolchain class are now in doubt), all partial.
 
   Step S4o (the plain side made sound; findings N1 to N6 of the narrow check of S4n): the
@@ -1113,6 +1151,45 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   `instance : Hashable Char`; the wide side is pinned by
   `the_alias_module_records_its_derived_instance`).
 
+  Step S4p (the class table; entries 1 and 2 of three): `data/core.classes.jsonl` (447 classes,
+  11,468 instances of which 78 scoped, 47 default instances, the 45,667 definitions
+  `isClassExpensive?` may unfold or reduce to a class, a variable or a head that may still
+  reduce; 7.76 MB, 0.46 MB compressed; regenerated byte for byte by `tests/classes_table.rs`,
+  ignored), the narrowing of entry 4 above, `SUMMARY_FORMAT` 14, and channel I with the table
+  (entry 2, above; instance 3: the table's last record kind was widened first, a reducible
+  definition whose type ends in a variable or whose unfolding is stuck on a matcher,
+  recursor or projection was missing; the class, instance and default-instance records are
+  byte-identical to entry 1's). The `SizeOf` guard has its planted fault
+  `SizeOfNarrowingDropped` (`pl_inst_repr`, `pl_inst_safe`). The test expectations that moved:
+  `tests/frontend_usercode_lean.rs` (`r3_widget` back at `@[widget_module]`, as before S4o, and
+  again a catcher of `UserCodeInForceIgnored`); the stand-ins of
+  `tests/frontend_mapping_lean.rs` and `tests/frontend_batteries_alias_lean.rs` keep their
+  blanked lines (`Hashable Char` has no user type; `Inhabited` is not narrowed), as do
+  `u_simp_instance`, `pl_inst_tcuser` and `pl_inst_wide` (`Inhabited`; `BEq`). The catcher of
+  the `deriving instance C for T` narrowing is `pl_inst_dbeq` (`deriving instance BEq for U`:
+  `BEq` is not narrowed; with the measured kind answer the gap is the later `syntax`, which Lean
+  registers). Full runs of the library with entry 1 (expectations written before the runs;
+  tables `handover/w11-s4p-work/cmp/`): no row came back. The one row expected back,
+  `LeanSearchClient/Syntax.lean` c37, is the `@[command_elab]` definition at line 297, after
+  `instance : Inhabited SearchServer` (line 207): with the `deriving Repr` clause narrowed, its
+  14 rows (c37 to c50) now name that instance. Against S4o: 0 rows up, 0 down, 14 gap causes
+  changed; against S4m: 0 rows entered the known set; 0 known and 0 assumed rows differ from
+  Lean. Plain: known 3,414 with the kind list / 3,129 without; opt-in: known the same, assumed
+  262 + 5,066 / 192 + 2,090, gap 434,496 / 437,827 (S4o's figures, row for row). The wide sides that remain, by the class of the first foreign instance (rows with the
+  kind list / without): `Inhabited` 220 / 25 (the `deriving Inhabited` clause of
+  `ImportGraph.Shake.Core` through the partial summaries of its importers, the clauses of
+  `Batteries.CodeAction.Attr` and `Batteries.Tactic.DoCommand`, the instance of
+  `LeanSearchClient.Syntax`: not narrowed, its toolchain instances at the top priority include
+  variable-headed ones: `Lake.inhabitedOfMonadCycle`, `ShareCommon.instInhabitedState`, …), `Decidable` 122 / 122 (`instance : Decidable (∀ s : Sign, p s)` of
+  `Batteries.Data.Float.Lemmas.Basic`: a binder heads its argument, and `Decidable` is not narrowed,
+  249 of its 612 toolchain instances have a variable head), `Union` 72 / 72 (`instance : Union (List α)` of
+  `Batteries.Data.List.Basic`, a toolchain head, and its importers), `DecidableEq` 3 / 3
+  (`Batteries.Tactic.OpenPrivate`). Entry 2 (the section-variable rule with the table) is in
+  the library. Its plain full runs: known 3,414 with the command-kind list / 3,129 without,
+  0 different, row for row the runs of entry 1 (no row of them has `LocalInstance` as its
+  first cause, as expected), 0 rows entered against S4m; its opt-in runs: assumed 262 + 5,066
+  / 192 + 2,090, gap 434,496 / 437,827, 0 assumed rows different, row for row entry 1's.
+
 ### Known routes to a wrong known state (open)
 
 At the end of step S4o, each with its smallest input. The routes of the narrow check of S4n,
@@ -1125,6 +1202,15 @@ naming its user registers; the port: every state known, every tree Lean's).
 Entry 5 (a), (b), (c) and the erasure of a toolchain instance were repaired in instance 3 of
 step S4n (above). Still open:
 
+- `attribute [local irreducible]`, `[local semireducible]` or `[local instance_reducible]` on a
+  toolchain constant (step S4p, from Lean's source, not probed): Lean accepts them
+  (`Lean/ReducibilityAttrs.lean:175-184`; a global change of an imported constant and `local
+  reducible` are refused, `:146-147`, `:172`), they can change what unifies at instances
+  transparency or what `whnf` unfolds for every elaboration-dependent decision, and
+  `data/doors.tsv` marks them `N`: neither a door nor a condition of the plain predicate (for
+  the section-variable rule of step S4p, entry 2, they open no route: a user cannot make an
+  imported definition reducible, so the definitions `isClassExpensive?` unfolds only shrink,
+  and a head the table shows no class stays no class);
 - the instances that a toolchain elaborator or a macro EXPANSION makes (an expansion that
   produces an `instance` or `attribute [instance]` is read by `frontend::instances` only when
   the driver sees the expanded command as a leaf; not verified for every expansion path):
@@ -1221,6 +1307,8 @@ step S4n (above). Still open:
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4p, entry 1: the class table) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
+  | no measured answers (S4p, entry 1) | 3,129 / 0 | 192 / 0 | 2,090 / 0 | 437,827 |
   | kind answers (S4o) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
   | no measured answers (S4o) | 3,129 / 0 | 192 / 0 | 2,090 / 0 | 437,827 |
   | kind answers (S4n, final library) | 3,419 / 0 | 274 / 0 | 5,064 / 0 | 434,481 |

@@ -1,0 +1,6 @@
+pVarTc : Parser
+pl_var_tc.lean:14:7: error: elaboration function for `termFooVarTc_` has not been implemented
+  fooVarTc abc xyz
+pl_var_tc.lean:15:7: error: elaboration function for `termFooVarIn` has not been implemented
+  fooVarIn
+rc=1

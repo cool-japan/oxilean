@@ -1,0 +1,3 @@
+pl_inst_repr.lean:9:7: error: elaboration function for `termFooR_` has not been implemented
+  fooR a b
+rc=1

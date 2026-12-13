@@ -70,6 +70,35 @@
 //!   Lean gives a later `def nD := 65` the type `T`; foreign always). Planted
 //!   `FrontendFault::ArgumentHeadsHarmless` (S4n's argument rule) is caught by
 //!   `pl_inst_outparam`, `pl_inst_tcuser` and `pl_inst_wide`.
+//! - step S4p (the class table, `data/core.classes.jsonl`; the argument in the crate-private
+//!   module `frontend::instances`): `pl_inst_repr` (`instance : Repr S`) and `pl_inst_drepr`
+//!   (`deriving Repr` on a structure, `deriving instance Repr for U` on an inductive type):
+//!   harmless, known, every tree Lean's (`pl_inst_drepr` with the measured kind answer of the
+//!   `deriving` command, `deriving_differences`); the wide side, Lean registers and the port
+//!   gaps:
+//!   `pl_inst_coe2` (`Coe String S`: two parameters, both open), `pl_inst_ofnat2`
+//!   (`OfNat S 5`: two parameters), `pl_inst_nested` (`Repr (List S)`: a user type below a
+//!   toolchain type constructor); foreign with a different Lean answer: `pl_inst_abbrevtc`
+//!   (`AndThen P` for `abbrev P := Parser`: Lean picks it for `>>`, `fooAB a zz b` parses).
+//!   Planted `FrontendFault::ClassTableIgnored` (the narrowing without the table: a user head
+//!   at any argument of any toolchain class) is caught by `pl_inst_outparam`, `pl_inst_tcuser`,
+//!   `pl_inst_coe2`, `pl_inst_ofnat2`, for the `deriving` clause `pl_inst_wide`, and for
+//!   `deriving instance C for T` `pl_inst_dbeq` (`deriving instance BEq for U`: `BEq` is not
+//!   narrowed, the gap at the later `syntax` with the measured kind answer; Lean registers it).
+//! - step S4p, entry 2 (channel I with the class table; probes
+//!   `handover/w11-s4p-work/probes/entry2/SvTable.lean` and `SvLocal.lean`, the latter reading
+//!   Lean's local instances): `pl_var_tc` (variables of `Nat`, `String`, `List Nat`,
+//!   `TSyntax` of a quoted kind, `Lean.PrefixTree …` (a definition that is not reducible), `Nat → String`:
+//!   no local instances, known, the definition a parser constant and a `syntax` in the section
+//!   registered); `pl_var_cls` (`AndThen Parser`), `pl_var_outp` (`outParam (AndThen
+//!   Parser)`: the reducible `outParam` unfolds), `pl_var_user` (a user `abbrev` of the class):
+//!   Lean's `>>` uses the local instance, the `syntax` naming the definition fails, the gap;
+//!   the wide side, Lean registers: `pl_var_inh` (`Inhabited Nat`, `Nat → AndThen Parser`:
+//!   local instances `>>` does not use), `pl_var_attr` (`attribute [class] Nat` of the file:
+//!   every toolchain head undecided after it). Planted `FrontendFault::VarHeadsNoClass` (every
+//!   constant head no class) is caught by all five; `FrontendFault::SizeOfNarrowingDropped`
+//!   (the `SizeOf` guard as if the table did not narrow `SizeOf`) by `pl_inst_repr` and
+//!   `pl_inst_safe`.
 //! - instance 3 of step S4n: `pl_inst_attrp` (a `@[term_parser]` definition after an instance
 //!   `Inhabited Nat` of the file: Lean registers `fooP`; the port's gap at the definition, E1,
 //!   and under the opt-in the assumed state holds the registration: every tree is Lean's, the
@@ -295,6 +324,101 @@ const FILES: &[(&str, Expected)] = &[
             &[NOT_PLAIN, "ForeignInstance", "default_instance", "E2"],
         ),
     ),
+    // Step S4p, the class table: an instance of a narrowed toolchain class (`Repr`) at a user
+    // type, a `deriving Repr` clause and `deriving instance Repr for U` (and the `SizeOf`
+    // instances Lean makes for both types) are harmless: known, every tree Lean's.
+    ("pl_inst_repr", Expected::Known),
+    // Without the measured kind answer the `deriving instance` command's effect is unknown (as
+    // in `pl_deriv_inst`); with it the file is known, every tree Lean's
+    // (`deriving_differences`).
+    (
+        "pl_inst_drepr",
+        Expected::GapAt("deriving instance", &["ElabCommandEffectUnknown"]),
+    ),
+    // The same command form with a class the table does not narrow (`BEq`); with the kind
+    // answer the foreign instance is the gap (`deriving_differences`).
+    (
+        "pl_inst_dbeq",
+        Expected::GapAt("deriving instance", &["ElabCommandEffectUnknown"]),
+    ),
+    // The wide side of the narrowing: classes with two parameters (`Coe`, `OfNat`) and a user
+    // type below a toolchain type constructor (`Repr (List S)`); Lean registers the syntax.
+    (
+        "pl_inst_coe2",
+        Expected::GapAt(
+            "syntax \"fooC2\"",
+            &[NOT_PLAIN, "ForeignInstance", "Coe", "E2"],
+        ),
+    ),
+    (
+        "pl_inst_ofnat2",
+        Expected::GapAt(
+            "syntax \"fooO2\"",
+            &[NOT_PLAIN, "ForeignInstance", "OfNat", "E2"],
+        ),
+    ),
+    (
+        "pl_inst_nested",
+        Expected::GapAt(
+            "syntax \"fooN2\"",
+            &[NOT_PLAIN, "ForeignInstance", "Repr", "E2"],
+        ),
+    ),
+    // Foreign: `AndThen` is narrowed, but `P` is an `abbrev` of a toolchain type; real Lean
+    // picks the instance for `>>` (`fooAB a zz b` parses, `fooAB a b` fails): the definition
+    // is in doubt, the `syntax` naming it the consumer rule's gap.
+    (
+        "pl_inst_abbrevtc",
+        Expected::GapAt(
+            "syntax \"fooAB \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pB"],
+        ),
+    ),
+    // Step S4p, entry 2 (channel I with the class table): toolchain heads that are no class
+    // (an inductive type, a structure, a definition that is not reducible): known, the
+    // definition a parser constant and the `syntax` in the section registered.
+    ("pl_var_tc", Expected::Known),
+    // A toolchain class, `outParam` around one, a user `abbrev` of one: Lean makes the
+    // variable a local instance that `>>` uses (the later `syntax` fails); the definition is
+    // in doubt, the `syntax` naming it the consumer rule's gap.
+    (
+        "pl_var_cls",
+        Expected::GapAt(
+            "syntax \"fooVarCls \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pVarCls"],
+        ),
+    ),
+    (
+        "pl_var_outp",
+        Expected::GapAt(
+            "syntax \"fooVarOutp \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pVarOutp"],
+        ),
+    ),
+    (
+        "pl_var_user",
+        Expected::GapAt(
+            "syntax \"fooVarUser \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pVarUser"],
+        ),
+    ),
+    // The wide side: local instances `>>` does not use (`Inhabited Nat`, a function type
+    // ending in `AndThen Parser`), and every head after `attribute [class]` of the file (here
+    // on `Nat` itself); Lean registers the `syntax`.
+    (
+        "pl_var_inh",
+        Expected::GapAt(
+            "syntax \"fooVarInh \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pVarInh"],
+        ),
+    ),
+    (
+        "pl_var_attr",
+        Expected::GapAt(
+            "syntax \"fooVarAttr \"",
+            &[NOT_PLAIN, "UndecidedParserName", "pVarAttr"],
+        ),
+    ),
     (
         "pl_inst_imp",
         Expected::GapAt(
@@ -456,36 +580,64 @@ fn deriving_answered(frontend: Frontend) -> Frontend {
     frontend.with_measured_no_effect(Arc::new(kinds))
 }
 
-/// The differences of `pl_deriv_inst` with the measured kind answer: every state known, every
-/// tree Lean's (an instance from outside the toolchain and an option off the list come before
-/// the `deriving` command and clauses; the toolchain's handlers generate declarations only).
-fn deriving_differences(frontend: &Frontend) -> Vec<String> {
+/// The files run with the measured kind answer: (file, expected status in the plain run,
+/// expected status under the opt-in Assumed). `pl_deriv_inst`: an instance from outside the
+/// toolchain and an option off the list come before the `deriving` command and clauses; the
+/// toolchain's handlers generate declarations only. `pl_inst_drepr` (step S4p): the `Repr`
+/// instances of a `deriving` clause and of `deriving instance Repr for U` at the file's types
+/// are harmless by the class table. `pl_inst_dbeq` (step S4p, the catcher of the `deriving
+/// instance C for T` narrowing): `BEq` is not narrowed (its one position is top-open), so the
+/// instance stays foreign, the wide side (real Lean registers the syntax); under the opt-in the
+/// row is assumed, its tree Lean's.
+const DERIVING_ANSWERED: &[(&str, Expected, Expected)] = &[
+    ("pl_deriv_inst", Expected::Known, Expected::Known),
+    ("pl_inst_drepr", Expected::Known, Expected::Known),
+    (
+        "pl_inst_dbeq",
+        Expected::GapAt(
+            "syntax \"fooDB\"",
+            &[NOT_PLAIN, "ForeignInstance", "BEq", "E2"],
+        ),
+        Expected::GapAt(
+            "syntax \"fooDB\"",
+            &["UserCodeAssumed", "ForeignInstance", "BEq"],
+        ),
+    ),
+];
+
+/// The differences of the [`DERIVING_ANSWERED`] files with the measured kind answer (`assume`:
+/// the frontend runs under the opt-in Assumed): each status as expected, every tree Lean's up to
+/// the gap.
+fn deriving_differences(frontend: &Frontend, assume: bool) -> Vec<String> {
     let mut out = Vec::new();
-    let id = "pl_deriv_inst";
-    let text = read(&dir().join("use").join(format!("{id}.lean")));
-    let mut config = FileConfig::plain(&format!("{id}.lean"));
-    config.main_module = Name::mk_simple(id);
-    let run = frontend.parse_file(&text, &config);
-    let upto = check_status(id, &run, &text, Expected::Known, &mut out);
-    compare_trees(
-        id,
-        &run,
-        &dir().join("gold").join(format!("{id}.jsonl")),
-        upto,
-        &mut out,
-    );
+    for &(id, plain, assumed) in DERIVING_ANSWERED {
+        let text = read(&dir().join("use").join(format!("{id}.lean")));
+        let mut config = FileConfig::plain(&format!("{id}.lean"));
+        config.main_module = Name::mk_simple(id);
+        let run = frontend.parse_file(&text, &config);
+        let exp = if assume { assumed } else { plain };
+        let upto = check_status(id, &run, &text, exp, &mut out);
+        compare_trees(
+            id,
+            &run,
+            &dir().join("gold").join(format!("{id}.jsonl")),
+            upto,
+            &mut out,
+        );
+    }
     out
 }
 
 /// **E4 takes only the conditions that change which commands Lean elaborates** (instance 4):
 /// with the measured kind answer, `deriving` after a foreign instance and an option off the
-/// list is known, in the plain run and under the opt-in.
+/// list is known, in the plain run and under the opt-in (and `pl_inst_dbeq` keeps its foreign
+/// instance, step S4p).
 #[test]
 fn deriving_is_plain_after_definition_conditions() {
     for assume in [false, true] {
         let frontend =
             deriving_answered(Frontend::new(layered(Vec::new())).assume_user_code(assume));
-        let d = deriving_differences(&frontend);
+        let d = deriving_differences(&frontend, assume);
         assert!(
             d.is_empty(),
             "assume={assume}: differences:\n{}",
@@ -652,13 +804,21 @@ const ENTRY3: &[(&str, &str)] = &[
     ("pl_inst_parent", "ForeignInstance"),
     ("pl_inst_default", "ForeignInstance"),
     ("pl_inst_attrp", "ForeignInstance"),
+    ("pl_inst_coe2", "ForeignInstance"),
+    ("pl_inst_ofnat2", "ForeignInstance"),
+    ("pl_inst_nested", "ForeignInstance"),
 ];
 
 /// The fixtures whose assumed code is inert in Lean (the instance changes nothing the port
 /// reads): under the opt-in every tree, after the assumed decision too, is Lean's (an assumed
 /// row that differs from Lean is a fault; instance 3 of step S4n found 4 in the corpus: the
 /// registration of a definition in doubt was dropped after its gap).
-const ASSUMED_INERT: &[&str] = &["pl_inst_attrp"];
+const ASSUMED_INERT: &[&str] = &[
+    "pl_inst_attrp",
+    "pl_inst_coe2",
+    "pl_inst_ofnat2",
+    "pl_inst_nested",
+];
 
 /// The differences of the [`ASSUMED_INERT`] fixtures under the opt-in, every tree compared.
 fn assumed_inert_differences(frontend: &Frontend) -> Vec<String> {
@@ -770,6 +930,38 @@ fn planted_plain_faults_are_caught() {
             &["pl_inst_outparam", "pl_inst_tcuser", "pl_inst_wide"][..],
         ),
         (
+            FrontendFault::ClassTableIgnored,
+            &[
+                "pl_inst_outparam",
+                "pl_inst_tcuser",
+                "pl_inst_coe2",
+                "pl_inst_ofnat2",
+                // The `deriving` clause of a type declaration (`BEq` is not narrowed).
+                "pl_inst_wide",
+                // `deriving instance BEq for U`, with the measured kind answer.
+                "pl_inst_dbeq",
+            ][..],
+        ),
+        // Step S4p: the `SizeOf` guard without the table's answer (the type declarations of
+        // these files then stand as foreign instances before their `syntax`).
+        // Step S4p, entry 2: every constant head no class (`pl_var_cls`, `pl_var_outp`,
+        // `pl_var_user`: Lean's `syntax` fails where the port would call the state known;
+        // `pl_var_inh`, `pl_var_attr`: the wide side's expectation).
+        (
+            FrontendFault::VarHeadsNoClass,
+            &[
+                "pl_var_cls",
+                "pl_var_outp",
+                "pl_var_user",
+                "pl_var_inh",
+                "pl_var_attr",
+            ][..],
+        ),
+        (
+            FrontendFault::SizeOfNarrowingDropped,
+            &["pl_inst_repr", "pl_inst_safe"][..],
+        ),
+        (
             FrontendFault::LimitsByName,
             &[
                 "pl_lim_def",
@@ -781,9 +973,10 @@ fn planted_plain_faults_are_caught() {
         ),
     ] {
         let mut d = runs(&|s| Frontend::new(layered(s)).with_fault(fault));
-        d.extend(deriving_differences(&deriving_answered(
-            Frontend::new(layered(Vec::new())).with_fault(fault),
-        )));
+        d.extend(deriving_differences(
+            &deriving_answered(Frontend::new(layered(Vec::new())).with_fault(fault)),
+            false,
+        ));
         d.extend(assumed_inert_differences(
             &Frontend::new(layered(Vec::new()))
                 .assume_user_code(true)

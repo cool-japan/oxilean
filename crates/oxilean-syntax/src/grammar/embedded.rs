@@ -83,6 +83,14 @@ pub const CORE_META_UNMARKED: &str = include_str!("../../data/core.meta-unmarked
 /// no-handler rule).
 pub const CORE_CMDKINDS: &str = include_str!("../../data/core.cmdkinds.jsonl");
 
+/// `data/core.classes.jsonl`: every type class of the toolchain with its out- and
+/// semi-out-parameters, every instance (global and scoped) with its priority, the heads of its
+/// conclusion's arguments and the premises of its stored synthesis order, the default instances,
+/// and the reducible type formers that may unfold to a class, from `tools/lean-grammar-dump`
+/// (`grammardump classes`, the format in `GD/Classes.lean`). Read by the crate-private module
+/// `frontend::classes` (step S4p: the harmless-instance rule of the plain elaboration context).
+pub const CORE_CLASSES: &str = include_str!("../../data/core.classes.jsonl");
+
 /// `data/doors.tsv`: the door table of the user-code rule (W11 user-code decision D1.3, step
 /// S4i): the toolchain syntax kinds whose elaborator or macro evaluates code taken from the
 /// command (`kind K C site`, one with the test `optconfig-native`), one row per toolchain
@@ -97,9 +105,10 @@ pub const DOORS: &str = include_str!("../../data/doors.tsv");
 
 /// Every shipped file: (name in `data/`, text), in the order of the checksums of
 /// [`MANIFEST`].
-pub const FILES: [(&str, &str); 16] = [
+pub const FILES: [(&str, &str); 17] = [
     ("core.aliases.jsonl", CORE_ALIASES),
     ("core.builtin-tokens.txt", CORE_BUILTIN_TOKENS),
+    ("core.classes.jsonl", CORE_CLASSES),
     ("core.cmdkinds.jsonl", CORE_CMDKINDS),
     ("core.consts.jsonl", CORE_CONSTS),
     ("core.decls.txt", CORE_DECLS),
