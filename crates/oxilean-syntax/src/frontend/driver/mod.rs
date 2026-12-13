@@ -958,6 +958,10 @@ impl Frontend {
             &*self.source,
             &state.order,
         ));
+        let narrowing_modules = Arc::new(super::classes::exported_closure(
+            &state.imports,
+            self.source.import_graph(),
+        ));
         let after = FrontendState {
             parser_state: output.state,
             scopes,
@@ -984,6 +988,7 @@ impl Frontend {
             own_user_types: Arc::new(std::collections::HashSet::new()),
             own_foreign_instance: None,
             class_attribute_by_hand: None,
+            narrowing_modules,
             exports: Arc::new(super::export::ExportLog::default()),
             imported_hatches: Arc::new(imported_hatches),
             assumes_user_code: assumes,

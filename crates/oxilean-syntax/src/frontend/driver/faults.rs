@@ -276,4 +276,8 @@ pub enum FrontendFault {
     /// class; `pl_var_outp`: `outParam` around one; `pl_var_attr`: `attribute [class]` given by
     /// hand on a toolchain inductive).
     VarHeadsNoClass,
+    /// The narrowing of step S4p decided over the whole class table (`import Lean, Lake`), not
+    /// over the file's set of modules (step S4q, finding C1): `pl_inst_closure` (`AndThen` in a
+    /// file that imports only `Init`, where no toolchain instance of `AndThen` exists).
+    NarrowingClosureIgnored,
 }

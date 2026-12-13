@@ -1,0 +1,5 @@
+pl_lit_proj.lean:8:8: error: elaboration function for `termZzqp1_` has not been implemented
+  zzqp1 foo
+pl_lit_proj.lean:12:8: error: elaboration function for `termZzqp_` has not been implemented
+  zzqp foo
+rc=1

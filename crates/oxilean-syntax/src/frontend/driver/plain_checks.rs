@@ -246,6 +246,23 @@ impl Effects<'_> {
                     && table.is_class(first))
                 .then(|| first.clone())
             };
+            // S4q (finding C1): a toolchain instance counts for the narrowing when a module of
+            // the file's set declares it ([`crate::frontend::classes::exported_closure`]).
+            let modules = &self.state.narrowing_modules;
+            #[cfg(feature = "instrument-faults")]
+            let closure_ignored =
+                self.frontend.fault == Some(FrontendFault::NarrowingClosureIgnored);
+            #[cfg(not(feature = "instrument-faults"))]
+            let closure_ignored = false;
+            let instance_in_force = |inst: &str| -> bool {
+                closure_ignored
+                    || Name::from_lean_string(inst).is_ok_and(|n| {
+                        decls
+                            .declaring_modules(&n)
+                            .iter()
+                            .any(|m| m.as_ref().is_some_and(|m| modules.contains(m)))
+                    })
+            };
             let var_names = self.vars_here().names;
             crate::frontend::instances::instances_not_shown_harmless(
                 stx,
@@ -253,6 +270,8 @@ impl Effects<'_> {
                     user_type: &user_type,
                     toolchain_class: &toolchain_class,
                     var_names: &var_names,
+                    instance_in_force: &instance_in_force,
+                    size_of_in_env: decls.contains(&Name::mk_simple("SizeOf")),
                     #[cfg(feature = "instrument-faults")]
                     erasures_ignored: self.frontend.fault
                         == Some(FrontendFault::InstanceErasureIgnored),

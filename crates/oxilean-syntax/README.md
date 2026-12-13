@@ -874,8 +874,10 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     (`Lean/Meta/SynthInstance.lean:237`), not which match: the rule holds at every priority.
     Since step S4p a toolchain class the class table narrows (`data/core.classes.jsonl`, from
     Lean's environment by `grammardump classes`; crate-private `frontend::classes`: one
-    parameter, that position not top-open, every toolchain instance at the class's highest
-    priority rigid there; `Repr`, `ToString`, `AndThen`, `SizeOf`, `Lean.ToJson`,
+    parameter, that position not top-open, and since step S4q a WITNESS in the file's import
+    closure: an unscoped toolchain instance of the class above every variable-headed one,
+    declared by a module the file reaches through exported imports only, so that every
+    importer loads it too; `Repr`, `ToString`, `AndThen`, `SizeOf`, `Lean.ToJson`,
     `Lean.Widget.ToModule`, …) is harmless with a user type as the head of its one argument:
     `instance : Repr S`, `deriving Repr` on a type declaration, `deriving instance Repr for U`
     (`pl_inst_repr`, `pl_inst_drepr`: known). The argument, by induction over a resolution (no
@@ -1039,7 +1041,9 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   and since step S4p `ClassTableIgnored` (the narrowing without the table: `pl_inst_outparam`,
   `pl_inst_tcuser`, `pl_inst_coe2`, `pl_inst_ofnat2`, `pl_inst_wide`, `pl_inst_dbeq`),
   `SizeOfNarrowingDropped` (`pl_inst_repr`, `pl_inst_safe`) and `VarHeadsNoClass`
-  (`pl_var_cls`, `pl_var_outp`, `pl_var_user`, `pl_var_inh`, `pl_var_attr`).
+  (`pl_var_cls`, `pl_var_outp`, `pl_var_user`, `pl_var_inh`, `pl_var_attr`), and since step
+  S4q `NarrowingClosureIgnored` (the narrowing over the whole table, not the file's closure:
+  `pl_inst_closure`).
   The older fault
   `NoDescrEvaluation` is now defused by the consumer rule (a gap where the fixture has none,
   instead of known rows that differ). After a decision that is not plain the state is the gap
@@ -1190,6 +1194,81 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   first cause, as expected), 0 rows entered against S4m; its opt-in runs: assumed 262 + 5,066
   / 192 + 2,090, gap 434,496 / 437,827, 0 assumed rows different, row for row entry 1's.
 
+  Step S4q (what the read-only check of S4o and S4p found; `handover/w11-s4p-check/`):
+  - C1, the narrowing in the file's import closure: S4p decided it over every instance of
+    `import Lean, Lake`, but the argument needs a toolchain instance in force in the file. In
+    `closure(Init)` no module declares an instance of `AndThen`, `Union`, `TypeName` and 56
+    more narrowed classes; Lean answers a goal of such a class with no candidate `.none` at
+    once and, with a user instance, stuck (`Lean/Meta/SynthInstance.lean:1413-1416`). The
+    narrowing now needs a witness (above) in `frontend::classes::exported_closure` of the file:
+    the modules reached from the header through exported imports only, which the file and
+    every importer that loads the file's instances load too (the port of `importModulesCore`),
+    so the summaries' `foreign_instances`, written with the writer's set, stay true at every
+    reader (the witness test is monotone in the set; `SUMMARY_FORMAT` stays 14). The open
+    positions stay computed over the whole table (least fixpoints that only grow with the
+    instances). A scoped instance is no witness any more (in force only where its namespace is
+    open). Which data maps an instance to its module: `data/core.decls.txt` through the file's
+    declaration view. The number of narrowed classes now depends on the file. 105 is the count
+    over the whole table, every module of `import Lean, Lake` in the set (pinned by the unit
+    test `witnesses_decide_in_the_files_set`; the set of S4p); it is not what a file that writes
+    `import Lean, Lake` gets. The per-file figures are the independent model's
+    (`handover/w11-s4q-work/model/closure_rule.py`, exported edges only; no Rust test pins
+    them): 46 for a file that imports only `Init`, 58 with `Lean.Parser`, 80 with `Lean`, 94
+    with `Lean` and `Lake` (the 11 classes between 94 and 105 are `Std.Http.*`,
+    `Lean.Internal.ErrorUtils.*` and one private class, whose witnesses are reached from `Lean`
+    and `Lake` only through private imports of the toolchain). Lean makes the `SizeOf` instance
+    of a type only when its environment contains `SizeOf` (`Lean/Meta/SizeOf.lean:496`), so a
+    `prelude` file without `Init.SizeOf` makes none (the fault suite showed the need:
+    `w9c_h03_prelude`). Real Lean: `pl_inst_closure` (a file that imports only `Init`,
+    `instance : AndThen U`, a `syntax`: the gap, Lean registers, the wide side) and
+    `pl_inst_clp` (the same after `import Lean.Parser`: known). Planted fault
+    `NarrowingClosureIgnored`, caught by `pl_inst_closure`.
+  - C2, premise P0 of the argument now names the parameters of the definition of any type,
+    and says why the parser state cannot change through them: the evaluator reads no value
+    of a user type (a literal is passed on unread; an anonymous constructor or a projection
+    of a parameter is refused, the gap), and Lean's success and failure at a literal register
+    the same parser. Fixtures `pl_lit_user` (the check's probe `LitUserParam`, its positive
+    control moved last) and `pl_lit_proj` (`checkPrec w.n`), both answered by real Lean. One
+    exception, measured: a user-typed parameter passed on to a toolchain data position
+    (`checkPrec w`, `w : W`) makes Lean fail the definition, and the `syntax` naming its user
+    registers nothing, while the port registers it in a state it calls known (the first open
+    route below); the step's own argument ("no user value reaches a toolchain data parameter
+    without a user coercion; success and failure register the same parser") does not hold
+    there.
+  - C3: the module doc of `frontend::plain` describes channel I as the code has it since S4p.
+  - C5: the independent prototype of S4p (`handover/w11-s4p-work/proto2.py`) gives 108
+    narrowed classes, not 105 as S4p's result said: it also admits `HasSSubset`,
+    `Lean.Grind.ToInt` and `Std.Internal.ComputableSmall`, which have no toolchain instance at
+    all; the Rust rule excludes them (no candidate gives `.none`, a user instance makes the
+    query stuck). This README did not repeat the count.
+  - C4, long `>>` chains: real Lean registers a parser definition with 40, 80, 150, 300 and
+    800 operands and the `syntax` naming it, at the default limits (`handover/w11-s4q-work/c4/`:
+    300 operands in 2.2 s for the whole file; 800: elaboration 0.17 s, compilation 2.1 s, the
+    `syntax` 2.2 s). Lean only gets slower; nothing changed in the evaluator. The check's
+    16 minutes were not spent at the chain: its output ends in the middle of a line (Lean's
+    standard output to a file is block-buffered, and the rest is lost when the process is
+    killed), so the last message it shows says nothing about where Lean was. Its probe ends
+    with a `syntax` whose item nests 20 single-item parentheses and one that nests 300; that
+    part alone, in one file, gave no answer in 240 s (`handover/w11-s4q-work/c4/c4nest.*`). By
+    Lean's source (`Lean/Elab/Syntax.lean:368-377`) `isAtomLikeSyntax`, a pure function without
+    a heartbeat check, visits the first and the last item of a sequence, the same item when
+    there is one, so nested single-item parentheses cost `2^depth` calls: `2^300` at the second.
+    The port does the same, not a route: `command::names::is_atom_like_syntax` is the port of
+    that function (measured in a debug build through `robust_mutation`'s `repro_timing`,
+    `handover/w11-s4q-work/c4port/`: depth 22 2.7 s, 24 6.0 s, 150 no answer within 20 s), as
+    for the `$(` runs of finding H1. From depth 160 on, by the code, the engine's category
+    guard stops the parse with its named gap `depth limit` (`src/engine/gaps.rs:44-48`), the
+    command's output carries it (`src/engine/frontend.rs:314-321`) and its state is the gap
+    `Engine(depth limit)` (`src/frontend/driver/mod.rs:1174`), before the command is elaborated
+    and whatever precedence the `syntax` names; depth 170 and the probe's 300 returned in under
+    2 s.
+  Full runs of the library of step S4q (binary built before the `SizeOf` environment guard,
+  which changes only files without `SizeOf` in their environment; the corpus has no `prelude`
+  file: 0 of the 10,116 `.lean` files of Mathlib and its packages): known 3,414 with the kind list / 3,129 without, 0 different; opt-in assumed 262 +
+  5,066 / 192 + 2,090, 0 different; gap 434,496 / 437,827; row for row the rows of S4p (no row
+  entered or left a state, no gap changed its cause): every Mathlib file imports a closure
+  that holds the witnesses its known and assumed rows need.
+
 ### Known routes to a wrong known state (open)
 
 At the end of step S4o, each with its smallest input. The routes of the narrow check of S4n,
@@ -1202,6 +1281,15 @@ naming its user registers; the port: every state known, every tree Lean's).
 Entry 5 (a), (b), (c) and the erasure of a toolchain instance were repaired in instance 3 of
 step S4n (above). Still open:
 
+- (found by step S4q, older than S4o; not repaired, outside that step) a parameter of a user
+  type passed on to a toolchain data position of a user parser function: `def h (w : W) :
+  Parser := checkPrec w >> ident`, `def q : Parser := h 5`, `syntax "zzpu" q : term`. Lean
+  fails `h` (type mismatch) and the `syntax` ("cannot evaluate code because 'h._redArg' uses
+  'sorry'"); the port registers it, every state known, and the trees of the two `#check`
+  commands after it differ from Lean's (`handover/w11-s4q-work/c2probe/ParamUserType.lean`
+  with Lean's output; the port's answer from a temporary fixture, `c2probe/zz_tmp_pu.*`): the
+  evaluator's `data_ident` (`command::pdef::elab`) takes a parameter at a data position
+  without comparing its type with the position's;
 - `attribute [local irreducible]`, `[local semireducible]` or `[local instance_reducible]` on a
   toolchain constant (step S4p, from Lean's source, not probed): Lean accepts them
   (`Lean/ReducibilityAttrs.lean:175-184`; a global change of an imported constant and `local
@@ -1307,6 +1395,8 @@ step S4n (above). Still open:
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4q: the narrowing in the file's closure) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
+  | no measured answers (S4q) | 3,129 / 0 | 192 / 0 | 2,090 / 0 | 437,827 |
   | kind answers (S4p, entry 1: the class table) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
   | no measured answers (S4p, entry 1) | 3,129 / 0 | 192 / 0 | 2,090 / 0 | 437,827 |
   | kind answers (S4o) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |

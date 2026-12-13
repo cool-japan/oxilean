@@ -1,0 +1,3 @@
+pl_inst_closure.lean:6:7: error: elaboration function for `termZzcl` has not been implemented
+  zzcl
+rc=1

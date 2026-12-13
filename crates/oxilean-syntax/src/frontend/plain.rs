@@ -46,13 +46,24 @@
 //!   (real Lean on `pl_class`: `pExplCls (i : AndThen Parser) : Parser`). The definitions E2
 //!   generates are elaborated under them too (`pl_syntax_inst`: under `variable [OfNat Nat
 //!   1024]` every `syntax` fails with "unexpected parser type"). The port shows that a
-//!   variable is no local instance only where `isClassQuick?` (`Lean/Meta/Basic.lean:1610-1632`)
+//!   variable is no local instance where `isClassQuick?` (`Lean/Meta/Basic.lean:1610-1632`)
 //!   answers `.none` from the written type alone: a universe (`.sort`), a type headed by an
 //!   earlier variable (`.fvar`, also applied), a function type ending in one of these
-//!   (`.forallE`: the body). A constant head needs `isClass` of the environment, which the
-//!   grammar data does not hold (a class list computed from Lean's environment by the dump
-//!   tool is a later step): undecided, the WIDE side (a `syntax` after `variable (n : Nat)` is
-//!   a gap although Lean registers it).
+//!   (`.forallE`: the body). A constant head is decided by the class table
+//!   (`data/core.classes.jsonl`, the crate-private module `frontend::classes`; step S4p, entry
+//!   2) at the CONSUMING command, in its scope, because Lean elaborates the scope's variables
+//!   again at every command (`runTermElabM`, `Lean/Elab/Command.lean:1065-1092`): when every
+//!   candidate of the head's resolution is a constant declared only by toolchain modules that
+//!   the table shows no class whatever its arguments (no class, and no definition
+//!   `isClassExpensive?` may unfold or reduce to a class, a variable or a head that may still
+//!   reduce), the variable is no local instance (`pl_var_tc`, `sv_unused`: a `syntax` after
+//!   `variable (n : Nat)` is known, as Lean registers it). The WIDE side stays for the rest: a
+//!   user head (a type, `abbrev` or `def` of the file or of a module outside the toolchain:
+//!   their class declarations are not read yet, `pl_var_user`), a head that resolves to
+//!   nothing or to a dotted name with fields, every form without an identifier head, every
+//!   head after an `attribute [class]` of the file (`addClass` makes any inductive type or
+//!   axiom a class, a toolchain one too: `pl_var_attr`), and every head in a file that imports
+//!   a module outside the toolchain (the summaries do not record `attribute [class]`).
 //! - **channel N, names**: a section variable is a local and wins over a global for an atomic
 //!   identifier and for the head of a dotted one. A definition (E1) or a right side the port
 //!   evaluates (E3) that names a variable is undecided (`pl_macro`: with `variable (mkIdent :
@@ -98,7 +109,14 @@
 //!   - the rule that shows a section variable's type is no class: `isClassQuick?`
 //!     (`Lean/Meta/Basic.lean:1610-1632`) answers `.none` for a sort, a type headed by a
 //!     local (applied or not) and a function type ending in one, at every value of those
-//!     forms; every other form is undecided;
+//!     forms; a constant head (also as the body of a function type) is decided by the class
+//!     table at the consuming command, in its scope (`isClassQuickConst?` and
+//!     `isClassExpensive?`, `:1602-1608`, `:1762-1794`: no class when every candidate of the
+//!     resolution is a toolchain constant that is no class and no definition the table
+//!     records as unfolding or reducing to a class, a variable or a stuck head; the argument
+//!     in the module doc of `frontend::instances`); a user head, a file with `attribute
+//!     [class]` and an importer of a module outside the toolchain stay undecided, as every
+//!     other form does;
 //!   - the exemption of `tactic` / `conv` kinds from the foreign-rule condition for E1 to E3:
 //!     the quotations of `Lean/Elab/Syntax.lean`, `Notation.lean`, `Macro.lean`,
 //!     `MacroRules.lean` and `Mixfix.lean` hold no tactic block, the port's evaluator refuses

@@ -1,0 +1,34 @@
+pl_lit_user.lean:5:8: warning: Variable name `w` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _w
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+pl_lit_user.lean:7:22: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  OfNat W 5
+numerals are polymorphic in Lean, but the numeral `5` cannot be used in a context where the expected type is
+  W
+due to the absence of the instance above
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+pl_lit_user.lean:8:0: warning: declaration uses `sorry`
+pl_lit_user.lean:8:0: warning: declaration uses `sorry`
+pl_lit_user.lean:9:8: error: elaboration function for `termZzqw_` has not been implemented
+  zzqw foo
+pl_lit_user.lean:11:23: error: Application type mismatch: The argument
+  "abc"
+has type
+  String
+but is expected to have type
+  W
+in the application
+  fW "abc"
+pl_lit_user.lean:12:0: warning: declaration uses `sorry`
+pl_lit_user.lean:12:0: warning: declaration uses `sorry`
+pl_lit_user.lean:13:8: error: elaboration function for `termZzqws_` has not been implemented
+  zzqws foo
+pl_lit_user.lean:19:8: error: elaboration function for `termZzqw0_` has not been implemented
+  zzqw0 foo
+pl_lit_user.lean:23:8: error: elaboration function for `termZzqw2_` has not been implemented
+  zzqw2 foo
+rc=1

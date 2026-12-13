@@ -99,6 +99,22 @@
 //!   constant head no class) is caught by all five; `FrontendFault::SizeOfNarrowingDropped`
 //!   (the `SizeOf` guard as if the table did not narrow `SizeOf`) by `pl_inst_repr` and
 //!   `pl_inst_safe`.
+//! - step S4q (finding C1 of the check of S4o and S4p: the narrowing decided over the toolchain
+//!   instances of the file's import closure, `frontend::classes::exported_closure`):
+//!   `pl_inst_closure` (a file that imports only `Init`, `instance : AndThen U`, then a
+//!   `syntax`: no module of `closure(Init)` declares an instance of `AndThen`, so the instance
+//!   is foreign, the gap at the `syntax`; Lean registers it: the wide side) and its positive
+//!   control `pl_inst_clp` (the same after `import Lean.Parser`: known, every tree Lean's).
+//!   Planted `FrontendFault::NarrowingClosureIgnored` (the whole table) is caught by
+//!   `pl_inst_closure`.
+//! - step S4q (finding C2: premise P0 names the definition's parameters of any type):
+//!   `pl_lit_user` (the check's probe `LitUserParam`: a numeral and a string at a parameter
+//!   of a user type `W`, Lean fails each definition and registers the same parser; `fW 0`
+//!   after the narrowed `instance : Zero W`, Lean elaborates through `Zero.toOfNat0`; known,
+//!   every tree Lean's; the probe's positive control `fW ⟨5⟩` moved last: the evaluator does not
+//!   take an anonymous constructor at a data parameter, the gap there, the wide side) and
+//!   `pl_lit_proj` (`checkPrec w.n`: a projection of a user-typed parameter reaches toolchain
+//!   data; the evaluator refuses it, the gap at the first use of the function, the wide side).
 //! - instance 3 of step S4n: `pl_inst_attrp` (a `@[term_parser]` definition after an instance
 //!   `Inhabited Nat` of the file: Lean registers `fooP`; the port's gap at the definition, E1,
 //!   and under the opt-in the assumed state holds the registration: every tree is Lean's, the
@@ -372,6 +388,40 @@ const FILES: &[(&str, Expected)] = &[
         Expected::GapAt(
             "syntax \"fooAB \"",
             &[NOT_PLAIN, "UndecidedParserName", "pB"],
+        ),
+    ),
+    // Step S4q (finding C1): the narrowing in the file's import closure. `AndThen` has no
+    // toolchain instance in `closure(Init)`: the instance stays foreign (the wide side; Lean
+    // registers the syntax); with `import Lean.Parser` it is harmless and the file known.
+    (
+        "pl_inst_closure",
+        Expected::GapAt(
+            "syntax \"zzcl\"",
+            &[NOT_PLAIN, "ForeignInstance", "AndThen", "E2"],
+        ),
+    ),
+    ("pl_inst_clp", Expected::Known),
+    // Step S4q (finding C2): literals at a parameter of a user type of a user parser function
+    // (`fW 5`, `fW "abc"`: Lean fails and registers the same parser; `fW 0` after the narrowed
+    // `instance : Zero W`: Lean elaborates through `Zero.toOfNat0`): the parser does not depend
+    // on the argument, known, every tree Lean's up to the probe's positive control `fW ⟨5⟩`,
+    // whose anonymous constructor the evaluator does not take at a data parameter (the gap,
+    // Lean registers: the wide side).
+    (
+        "pl_lit_user",
+        Expected::GapAt(
+            "def qW2",
+            &["CommandNotImplemented", "anonymousCtor", "type W"],
+        ),
+    ),
+    // A value of a user type that reaches toolchain data through a projection (`checkPrec
+    // w.n`): the evaluator has no projection of a parameter, so `fP` is no parser function
+    // with a known signature and its first use is the gap (Lean registers: the wide side).
+    (
+        "pl_lit_proj",
+        Expected::GapAt(
+            "def qP1",
+            &["CommandNotImplemented", "fP", "not a parser constant"],
         ),
     ),
     // Step S4p, entry 2 (channel I with the class table): toolchain heads that are no class
@@ -807,6 +857,7 @@ const ENTRY3: &[(&str, &str)] = &[
     ("pl_inst_coe2", "ForeignInstance"),
     ("pl_inst_ofnat2", "ForeignInstance"),
     ("pl_inst_nested", "ForeignInstance"),
+    ("pl_inst_closure", "ForeignInstance"),
 ];
 
 /// The fixtures whose assumed code is inert in Lean (the instance changes nothing the port
@@ -818,6 +869,7 @@ const ASSUMED_INERT: &[&str] = &[
     "pl_inst_coe2",
     "pl_inst_ofnat2",
     "pl_inst_nested",
+    "pl_inst_closure",
 ];
 
 /// The differences of the [`ASSUMED_INERT`] fixtures under the opt-in, every tree compared.
@@ -960,6 +1012,11 @@ fn planted_plain_faults_are_caught() {
         (
             FrontendFault::SizeOfNarrowingDropped,
             &["pl_inst_repr", "pl_inst_safe"][..],
+        ),
+        // Step S4q (finding C1): the narrowing over the whole table, not the file's closure.
+        (
+            FrontendFault::NarrowingClosureIgnored,
+            &["pl_inst_closure"][..],
         ),
         (
             FrontendFault::LimitsByName,

@@ -27,11 +27,32 @@
 //!   whose head is such a binder or may still reduce to one (`h` = `v`, or `d` with binders):
 //!   a goal's argument at any other position never has an assignable metavariable as head.
 //!
-//! **Harmless classes** ([`ClassTable::user_head_harmless`]): the classes at which an instance
-//! with a user type as the head of its argument never changes the outcome of a search (the
-//! argument is in [`super::instances`]): one parameter, that position not top-open, at least
-//! one toolchain instance, and every toolchain instance at the class's highest priority with a
-//! rigid head there (no binder, no head that may still reduce).
+//! **Harmless classes** ([`ClassTable::user_head_harmless_in`]): the classes at which an
+//! instance with a user type as the head of its argument never changes the outcome of a search
+//! (the argument is in [`super::instances`]), decided for the set `S` of toolchain modules whose
+//! instances are certainly in force in the deciding file (step S4q, finding C1 of the check of
+//! S4o and S4p: [`exported_closure`]): one parameter, that position not top-open, and a
+//! **witness** in `S`: an unscoped toolchain instance of the class whose module is in `S` and
+//! whose priority is above that of every toolchain instance of the class whose head there is a
+//! binder or may still reduce (over the whole table, scoped ones too). With a witness in force,
+//! the toolchain instances in force are not empty, and every one of them at their highest
+//! priority is rigid there (that priority is at least the witness's, above every
+//! variable-headed instance of the table): the two tests the argument needs, in the file's own
+//! environment, whatever scoped instances are open. A file can erase a toolchain instance or
+//! give one another priority only by an `attribute` command (`attribute [-instance]`,
+//! `attribute [instance p]`, global, `local` or `scoped`), and [`super::instances`] shows
+//! neither harmless: the wide side. Without a witness in force the class is not narrowed: in
+//! `closure(Init)` no toolchain module declares an instance of `AndThen`, `Union`, `TypeName`
+//! and 56 more classes narrowed over the whole table, so Lean answers a goal of them with no
+//! candidate `.none` at once, while a user instance makes the read-only goal stuck (`.undef`,
+//! `Lean/Meta/SynthInstance.lean:1413-1416`: postponed): a different outcome (fixture
+//! `pl_inst_closure`). The open sets may stay computed over the whole table: both are least
+//! fixpoints of operators that only grow with the instances (an instance adds premises; more
+//! open positions assign fewer binders, which opens more), so a position open in some
+//! file's environment is open over the whole table, and "not top-open over the whole table"
+//! holds in every file. The witness test is monotone in `S` too: a larger set keeps every
+//! witness, so a decision made with a module's set holds in every importer whose set contains
+//! it ([`exported_closure`] says why every importer's does).
 
 use crate::grammar::embedded::CORE_CLASSES;
 use crate::name::Name;
@@ -114,13 +135,11 @@ struct ClassInfo {
 /// An instance of the table.
 #[derive(Debug)]
 struct InstanceInfo {
-    /// Read by the unit tests (the instances a class's rule names).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// The instance's name as the table writes it (the witnesses name them).
     name: String,
     class: String,
     prio: u64,
-    /// Read by the unit tests (the counts of the table).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// The namespace of a scoped instance (in force only where it is open).
     scoped: Option<String>,
     binders: Vec<Vec<usize>>,
     concl: Vec<Arg>,
@@ -158,7 +177,10 @@ pub(crate) struct ClassTable {
     /// Read by the unit tests (the harmless classes are derived from it).
     #[cfg_attr(not(test), allow(dead_code))]
     top_open: HashSet<(String, usize)>,
-    harmless: HashSet<String>,
+    /// The witnesses of every class with one parameter that is not top-open (module doc): the
+    /// unscoped toolchain instances above every variable-headed one. A class without a
+    /// witness has no entry.
+    witnesses: HashMap<String, Vec<String>>,
 }
 
 /// The binders assigned after `seed`: `assignMVarsIn` follows the binders of each binder's type
@@ -302,7 +324,7 @@ impl ClassTable {
         for inst in &instances {
             by_class.entry(inst.class.as_str()).or_default().push(inst);
         }
-        let mut harmless = HashSet::new();
+        let mut witnesses: HashMap<String, Vec<String>> = HashMap::new();
         for (c, info) in &classes {
             if info.params != 1 || top.contains(&(c.clone(), 0)) {
                 continue;
@@ -310,15 +332,21 @@ impl ClassTable {
             let Some(insts) = by_class.get(c.as_str()) else {
                 continue;
             };
-            let Some(top_prio) = insts.iter().map(|i| i.prio).max() else {
-                continue;
-            };
-            let rigid = insts
+            // The highest priority of a variable-headed instance (scoped ones too: one may be
+            // open); a witness must be above it.
+            let variable_top = insts
                 .iter()
-                .filter(|i| i.prio == top_prio)
-                .all(|i| i.concl.first().is_some_and(|a| !a.variable_headed()));
-            if rigid {
-                harmless.insert(c.clone());
+                .filter(|i| i.concl.first().is_none_or(Arg::variable_headed))
+                .map(|i| i.prio)
+                .max();
+            let found: Vec<String> = insts
+                .iter()
+                .filter(|i| i.scoped.is_none())
+                .filter(|i| variable_top.is_none_or(|v| i.prio > v))
+                .map(|i| i.name.clone())
+                .collect();
+            if !found.is_empty() {
+                witnesses.insert(c.clone(), found);
             }
         }
         Ok(ClassTable {
@@ -328,7 +356,7 @@ impl ClassTable {
             reducible_types,
             deep_open: deep,
             top_open: top,
-            harmless,
+            witnesses,
         })
     }
 
@@ -372,9 +400,30 @@ impl ClassTable {
     }
 
     /// Whether an instance of the toolchain class `class` whose argument has a user type as head
-    /// is harmless (module doc; the argument in [`super::instances`]).
+    /// is harmless in a file where `in_force` holds for the toolchain instances (by name, as the
+    /// table writes them) whose module is in the file's set (module doc; the argument in
+    /// [`super::instances`]): a witness of the class is in force.
+    pub(crate) fn user_head_harmless_in(
+        &self,
+        class: &Name,
+        in_force: &dyn Fn(&str) -> bool,
+    ) -> bool {
+        self.witnesses
+            .get(&class.to_string())
+            .is_some_and(|w| w.iter().any(|i| in_force(i)))
+    }
+
+    /// [`ClassTable::user_head_harmless_in`] with every module of the table in the set (the
+    /// rule of step S4p before the closure; the unit tests and the counts).
+    #[cfg(test)]
     pub(crate) fn user_head_harmless(&self, class: &Name) -> bool {
-        self.harmless.contains(&class.to_string())
+        self.user_head_harmless_in(class, &|_| true)
+    }
+
+    /// The witnesses of a class (module doc), by name.
+    #[cfg(test)]
+    pub(crate) fn witnesses(&self, class: &str) -> &[String] {
+        self.witnesses.get(class).map(Vec::as_slice).unwrap_or(&[])
     }
 
     /// The number of parameters of a toolchain class.
@@ -397,7 +446,7 @@ impl ClassTable {
             self.classes.len(),
             self.instances.len(),
             scoped,
-            self.harmless.len(),
+            self.witnesses.len(),
         )
     }
 
@@ -412,6 +461,49 @@ impl ClassTable {
             .map(|x| (x.name.as_str(), x.prio))
             .collect()
     }
+}
+
+/// **The modules whose instances are certainly in force** (step S4q, finding C1): the modules
+/// reached from the header's imports `imports` through exported imports only (an import of a
+/// file that is not a `module`, or a `public import`; `Init` is one), along the edges of
+/// `graph` that are exported.
+///
+/// Why this set is contained in the modules whose data Lean loads, in the file itself and in
+/// every importer in which the file's instances are in force (the port of `importModulesCore`,
+/// [`crate::module::order`], `Lean/Environment.lean`): the top call passes `needsData` (and
+/// `importAll`), so every import of the header has data; below it an import keeps `needsData`
+/// when it is exported (or `import all`). In an importer `F`, the file `M`'s instances are in
+/// force only when `M` has data there, and then every exported import of `M` has data too, and
+/// so on along exported edges. Left out (the wide side): the file's own private imports and
+/// what `import all` adds, which an importer that is a `module` does not load. So a narrowing
+/// decided with this set holds in the file and in every importer
+/// ([`ClassTable::user_head_harmless_in`] is monotone in the set): the summary's
+/// `foreign_instances`, written with the writer's set, stays true at every reader, and no
+/// record of the summaries changes.
+pub(crate) fn exported_closure(
+    imports: &[crate::module::Import],
+    graph: &dyn crate::module::ImportGraph,
+) -> HashSet<Name> {
+    let mut seen: HashSet<Name> = HashSet::new();
+    let mut todo: Vec<Name> = imports
+        .iter()
+        .filter(|i| i.is_exported)
+        .map(|i| i.module.clone())
+        .collect();
+    while let Some(m) = todo.pop() {
+        if seen.contains(&m) {
+            continue;
+        }
+        if let Some(next) = graph.imports_of(&m) {
+            todo.extend(
+                next.iter()
+                    .filter(|i| i.is_exported && !seen.contains(&i.module))
+                    .map(|i| i.module.clone()),
+            );
+        }
+        seen.insert(m);
+    }
+    seen
 }
 
 /// The toolchain's table, parsed once; `None` when the shipped data does not parse (a defect
@@ -500,6 +592,50 @@ mod tests {
             vec![("instSizeOfDefault", 100)]
         );
         assert_eq!(t.params(&Name::dotted("SizeOf")), Some(1));
+    }
+
+    /// Step S4q, finding C1: the narrowing is decided in the file's set of modules. Expected
+    /// figures from the independent model `handover/w11-s4q-work/model/closure_rule.py`
+    /// (105 classes with a witness over the whole table, the set step S4p narrowed).
+    #[test]
+    fn witnesses_decide_in_the_files_set() {
+        let t = table();
+        assert_eq!(t.counts().3, 105);
+        // `AndThen` (`Init/Prelude.lean`): its toolchain instances are all outside `Init`
+        // (`Lean.Parser.instAndThenParser`, ...): nothing narrows it in `closure(Init)`.
+        assert!(t
+            .witnesses("AndThen")
+            .contains(&"Lean.Parser.instAndThenParser".to_owned()));
+        assert!(t.user_head_harmless(&Name::dotted("AndThen")));
+        assert!(!t.user_head_harmless_in(&Name::dotted("AndThen"), &|_| false));
+        assert!(t.user_head_harmless_in(&Name::dotted("AndThen"), &|i| {
+            i == "Lean.Parser.instAndThenParser"
+        }));
+        // `SizeOf`: the variable-headed `instSizeOfDefault` (priority `low`) is no witness.
+        assert!(!t.witnesses("SizeOf").is_empty());
+        assert!(!t
+            .witnesses("SizeOf")
+            .contains(&"instSizeOfDefault".to_owned()));
+        // `Lean.Meta.Sym.Arith.MonadRing`: the variable-headed `instMonadRingOfMonadLift` at
+        // 1000 in the class's module; only the rigid instance above it (10000, in
+        // `Lean.Meta.Sym.Arith.Norm`) is a witness.
+        assert_eq!(
+            t.witnesses("Lean.Meta.Sym.Arith.MonadRing"),
+            &["Lean.Meta.Sym.Arith.instMonadRingNormM".to_owned()][..]
+        );
+        // The set follows exported edges only.
+        let imp = |m: &str, e: bool| crate::module::Import {
+            is_exported: e,
+            ..crate::module::Import::plain(Name::dotted(m))
+        };
+        let mut g: HashMap<Name, Vec<crate::module::Import>> = HashMap::new();
+        g.insert(Name::dotted("A"), vec![imp("B", true), imp("C", false)]);
+        g.insert(Name::dotted("B"), vec![imp("D", true)]);
+        g.insert(Name::dotted("C"), vec![imp("E", true)]);
+        let s = exported_closure(&[imp("A", true), imp("P", false)], &g);
+        let mut got: Vec<String> = s.iter().map(|n| n.to_string()).collect();
+        got.sort();
+        assert_eq!(got, vec!["A", "B", "D"]);
     }
 
     /// Entry 2 of step S4p: which toolchain heads the table shows no class whatever their

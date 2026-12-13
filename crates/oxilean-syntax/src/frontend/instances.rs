@@ -19,9 +19,11 @@
 //!   `inductive`, `class`, `class inductive` or `class abbrev` declared outside the toolchain
 //!   (the file's own and the import closure's, [`super::summary::ModuleSummary::user_types`]);
 //!   or
-//! - (S4p) the class is a toolchain class the class table narrows
-//!   ([`super::classes::ClassTable::user_head_harmless`]: one parameter, that position not
-//!   top-open, and every toolchain instance of the class at its highest priority rigid there)
+//! - (S4p, decided in the file's import closure since S4q) the class is a toolchain class the
+//!   class table narrows IN THE FILE ([`super::classes::ClassTable::user_head_harmless_in`]: one
+//!   parameter, that position not top-open, and a witness in force: an unscoped toolchain
+//!   instance of the class, declared by a module of [`super::classes::exported_closure`], whose
+//!   priority is above every variable-headed toolchain instance of the class)
 //!   and the conclusion's one argument has such a user type as its head (`instance : Repr T`,
 //!   `deriving Repr` on a structure `T`, `deriving instance Repr for T`, and the `SizeOf`
 //!   instance Lean makes for every type, below).
@@ -55,24 +57,56 @@
 //!   with `T`, with a metavariable, or with a head that reduces to one of these; an `abbrev`
 //!   or reducible definition of the user is never in `user_types` (it unfolds).
 //!
-//! Premise (P0, the port's side): the terms the port takes as plain for E1 to E4 consist of
-//! toolchain constants, literals and the user's parser, scalar and mapping constants, whose
-//! types are toolchain types (the evaluators of `command::pdef` and the text evaluation refuse
-//! every other identifier). So no goal they raise names a user type.
+//! Premise (P0, the port's side; restated in step S4q, finding C2 of the check of S4o and
+//! S4p): the terms the port takes as plain for E1 to E4 consist of toolchain constants,
+//! literals, the user's parser, scalar and mapping constants, whose types are toolchain types
+//! (the evaluators of `command::pdef` and the text evaluation refuse every other global
+//! identifier), and the PARAMETERS of the definition and of the user parser functions its
+//! body applies, OF ANY TYPE. The goals the toolchain's terms raise name no user type (the
+//! claim below is about them). A parameter of a user type is the exception, and it does raise
+//! such goals: a literal at `fW (w : W) : Parser` raises `OfNat W 5` (Lean fails the definition,
+//! `pl_lit_user`) and, after a narrowed `instance : Zero W`, `fW 0` elaborates through the
+//! toolchain instance `Zero.toOfNat0` (real Lean on the check's probe
+//! `handover/w11-s4p-check/probes/LitUserParam.lean`, the fixture `pl_lit_user`). The
+//! parser state still cannot change through such a goal, by the evaluator: it reads no value of
+//! a user type. A literal or a constant at a user-typed parameter is taken as a value it
+//! never inspects; an anonymous constructor there is refused (`pl_lit_user`'s last
+//! definition: the gap) and so is a projection of a parameter (`checkPrec w.n` with `w : W`:
+//! the function is no parser function with a known signature, `pl_lit_proj`, the gap at its
+//! first use), so a user-typed parameter is ignored or passed on. Lean's success and failure
+//! at the literal register the same parser (error recovery declares the definition with
+//! `sorry`; `pl_lit_user`: every `syntax` registers and parses as in the port). NOT covered by
+//! this premise, and a route to a wrong known state that the port had before step S4o (found
+//! by step S4q, not repaired: outside the step): a user-typed parameter passed on to a
+//! toolchain data position (`def h (w : W) : Parser := checkPrec w >> ident`, then `h 5`):
+//! Lean fails `h` with a type mismatch and the `syntax` naming its user with "cannot evaluate
+//! code because 'h._redArg' uses 'sorry'", the port registers it
+//! (`handover/w11-s4q-work/c2probe/ParamUserType.lean`); the evaluator's `data_ident` takes a
+//! parameter at a data position without comparing its type.
 //!
-//! Claim: with the instance `I : C U…` (U a user type at the one position of `C`, `C` narrowed)
-//! added, every resolution the decisions E1 to E4 run ends as without it. Invariant, by
-//! induction over the steps of a resolution: no user type constant occurs in a goal or a
-//! metavariable assignment. Base: P0. Step: a toolchain instance brings toolchain constants
-//! only. `I` is tried on a goal `C g`: by the invariant `g`'s head is not `U`; by (L3) and
-//! "not top-open" it is no assignable metavariable and reduces to none; so either it is rigid
-//! and different (`I` fails, as if absent), or it is read-only (L2): `I` throws, the query is
-//! postponed. In the read-only case without `I` the first candidate tried is a toolchain
-//! instance of `C` at its highest priority (L1; `I`'s own priority does not matter: above, `I`
-//! is tried first and throws; at or below, a top-priority toolchain instance is tried first),
-//! which is rigid there and throws too (a class with no toolchain instance is never narrowed).
-//! So the query is postponed either way, the same problems reach the default instances, and
-//! `I` is never chosen: the invariant holds.
+//! Claim: with the instance `I : C U…` (U a user type at the one position of `C`, `C` narrowed
+//! in the file) added, every resolution the decisions E1 to E4 run ends as without it.
+//! Invariant, by induction over the steps of a resolution: no user type constant occurs in a
+//! goal or a metavariable assignment. Base: P0. Step: a toolchain instance brings toolchain
+//! constants only. `I` is tried on a goal `C g`: by the invariant `g`'s head is not `U`; by
+//! (L3) and "not top-open" it is no assignable metavariable and reduces to none; so either it
+//! is rigid and different (`I` fails, as if absent), or it is read-only (L2): `I` throws, the
+//! query is postponed. In the read-only case without `I` the first candidate tried is a
+//! toolchain instance of `C` IN FORCE in the file at their highest priority (L1; `I`'s own
+//! priority does not matter: above, `I` is tried first and throws; at or below, a toolchain
+//! instance at that priority is tried first). A witness is in force (step S4q: its module is in
+//! the file's exported closure, every importer loads it too), so that set is not empty and its
+//! highest priority is at least the witness's, above every variable-headed toolchain instance
+//! of `C`, scoped ones included: the first candidate is rigid there and throws too. Without a
+//! witness in force the class is not narrowed: in `closure(Init)` no module declares an
+//! instance of `AndThen` (the 46 classes narrowed there are the independent model's figure,
+//! `handover/w11-s4q-work/model/closure_rule.py`), Lean answers a goal of it with no candidate
+//! `.none` at once (`Lean/Meta/SynthInstance.lean:1413-1416`), and a user instance makes it
+//! stuck: a different outcome (`pl_inst_closure`, the wide side; `pl_inst_clp` with `import
+//! Lean.Parser` is known). So the query is postponed either way, the same problems reach the
+//! default instances, and `I` is never chosen: the invariant holds. Which data maps an instance
+//! to its module: `data/core.decls.txt` through the file's declaration view
+//! (`env::FileDecls::declaring_modules`, read by the driver in `note_instances`).
 //!
 //! Where the orchestrator's sketch broke (each point settled as stated):
 //! - "A metavariable the synthesis may not assign" does not make a user head harmless: it makes
@@ -213,6 +247,15 @@ pub(crate) struct InstanceScope<'a> {
     pub(crate) toolchain_class: &'a dyn Fn(&Name) -> Option<Name>,
     /// The names of the section variables in scope (locals: they win over globals).
     pub(crate) var_names: &'a [Name],
+    /// Whether a toolchain instance (by name, as the class table writes it) is declared by a
+    /// module of the file's set ([`super::classes::exported_closure`], step S4q): the
+    /// narrowing is decided over the instances in force there.
+    pub(crate) instance_in_force: &'a dyn Fn(&str) -> bool,
+    /// Whether the file's environment contains the constant `SizeOf` (`env.contains`, through
+    /// the file's declaration view): Lean makes the `SizeOf` instance of a type declaration
+    /// only then (`mkSizeOfInstances`, `Lean/Meta/SizeOf.lean:496`); a `prelude` file without
+    /// `Init.SizeOf` makes none.
+    pub(crate) size_of_in_env: bool,
     /// The planted fault `InstanceErasureIgnored` (feature `instrument-faults`).
     #[cfg(feature = "instrument-faults")]
     pub(crate) erasures_ignored: bool,
@@ -254,7 +297,8 @@ impl InstanceScope<'_> {
         if self.class_table_ignored() {
             return true;
         }
-        super::classes::toolchain().is_some_and(|t| t.user_head_harmless(&c))
+        super::classes::toolchain()
+            .is_some_and(|t| t.user_head_harmless_in(&c, self.instance_in_force))
     }
 
     /// Whether the planted fault `SizeOfNarrowingDropped` is on (never without the feature).
@@ -442,12 +486,14 @@ fn declaration(stx: &Syntax, scope: &InstanceScope<'_>, out: &mut Vec<String>) {
         || dk == k("Lean.Parser.Command.inductive")
         || dk == k("Lean.Parser.Command.classInductive");
     // The `SizeOf` instance Lean makes for every inductive type, structure and class
-    // (`Lean/Meta/SizeOf.lean:528`): harmless while the class table narrows `SizeOf` (module
-    // doc); counted otherwise.
+    // (`Lean/Meta/SizeOf.lean:528`) when its environment contains `SizeOf` (`:496`): harmless
+    // while the class table narrows `SizeOf` in the file (module doc; step S4q: a witness in
+    // the file's exported closure); counted otherwise.
     let size_of_narrowed = !scope.size_of_dropped()
-        && super::classes::toolchain()
-            .is_some_and(|t| t.user_head_harmless(&Name::mk_simple("SizeOf")));
-    if derives_for_declared && !size_of_narrowed {
+        && super::classes::toolchain().is_some_and(|t| {
+            t.user_head_harmless_in(&Name::mk_simple("SizeOf"), scope.instance_in_force)
+        });
+    if derives_for_declared && scope.size_of_in_env && !size_of_narrowed {
         out.push(format!(
             "the `SizeOf` instance Lean makes for {}",
             crate::env::context::declared_names(stx)
