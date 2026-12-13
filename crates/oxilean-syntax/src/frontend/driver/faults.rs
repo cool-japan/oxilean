@@ -238,6 +238,17 @@ pub enum FrontendFault {
     /// several globals is taken for its one parser candidate (the command fault
     /// `AmbiguousNameFirstOfKind`; `pl_ambig`).
     AmbiguousNamesResolved,
+    /// Step S4r: every argument of the parser evaluator is taken at its position without the
+    /// type test (the command fault `PdefValueTypeUnchecked`; `pl_val_*`: a parameter of a
+    /// user type or of `Bool` at `checkPrec`, literals of the wrong type, directly and
+    /// through a user parser function, are registered in a known state where Lean registers
+    /// nothing).
+    ValueTypesUnchecked,
+    /// Step S4r, instance 2: a definition whose evaluation the port rejects (an elaboration
+    /// error it can show, such as an unknown identifier) leaves the state known, as before: Lean
+    /// adds it with `sorry`, and where its compiler drops the `sorry` a parser attribute, an
+    /// `attribute` command or a later definition registers (`pl_val_err`).
+    ElabErrorDeclKnown,
     /// Entry 5 (b) (step S4n, instance 3): the options set in a scope are not looked at
     /// (`pl_option`).
     OptionsIgnored,

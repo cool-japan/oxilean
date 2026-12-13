@@ -89,7 +89,9 @@
 //!     `handover/w11-s4o-work/probes/AutoImp.lean` with its control: at `false` the definition
 //!     with an unbound `α` is declared with `sorry` and a later `syntax` naming its user still
 //!     registers; the port's answer on that input, fixture `pl_autoimp`: every state known
-//!     and every tree Lean's);
+//!     and every tree Lean's until step S4r, since then the gap at the user `qA := pA 5`,
+//!     where a numeral at the parameter of the unbound type is not shown accepted,
+//!     [`crate::command::pdef::accept`]);
 //!     `quotPrecheck` (real Lean on `probes/Precheck.lean`: a failed precheck keeps the
 //!     `notation`'s syntax and drops only its macro rule, a term elaboration rule that no
 //!     parser state reads); the limits ONLY by value ([`LIMIT_OPTION_DEFAULTS`], finding N2);

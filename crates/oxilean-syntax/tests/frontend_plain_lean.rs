@@ -115,6 +115,21 @@
 //!   take an anonymous constructor at a data parameter, the gap there, the wide side) and
 //!   `pl_lit_proj` (`checkPrec w.n`: a projection of a user-typed parameter reaches toolchain
 //!   data; the evaluator refuses it, the gap at the first use of the function, the wide side).
+//!   Step S4r moved both gaps: `pl_lit_user` to `def qW` (a numeral is not shown accepted at
+//!   `W`), `pl_lit_proj` to `def fP` (a projection of a local is not decided).
+//! - step S4r (every value position of the evaluator shown accepted by Lean's elaborator,
+//!   `command::pdef::accept`): `pl_val_pu` (the route S4q measured: `checkPrec w` with
+//!   `w : W`), `pl_val_bool` (`checkPrec b` with `b : Bool`), `pl_val_strnat` (`checkPrec
+//!   "a"`), `pl_val_natstr` (`symbol 5`), `pl_val_fnstr` (`g 5` at a `String` parameter of a
+//!   user function that passes it to `symbol`), `pl_val_fnnat` (`g "a"` at a `Nat` parameter
+//!   passed to `checkPrec`); each with a positive control first that stays known; real Lean
+//!   fails each mismatch and registers nothing for the syntax naming it; the port's gap at the
+//!   definition. Planted `FrontendFault::ValueTypesUnchecked` (the type test skipped).
+//!   Instance 2: `pl_val_err` (a definition with an error the evaluation can show, an unknown
+//!   identifier at an unused parameter of a user type: Lean adds it with `sorry` and the
+//!   parser attribute on it, a `syntax`, a later attributed definition and an `attribute`
+//!   command register; the port's gap at the first such definition). Planted
+//!   `FrontendFault::ElabErrorDeclKnown` (the state left known).
 //! - instance 3 of step S4n: `pl_inst_attrp` (a `@[term_parser]` definition after an instance
 //!   `Inhabited Nat` of the file: Lean registers `fooP`; the port's gap at the definition, E1,
 //!   and under the opt-in the assumed state holds the registration: every tree is Lean's, the
@@ -407,21 +422,114 @@ const FILES: &[(&str, Expected)] = &[
     // on the argument, known, every tree Lean's up to the probe's positive control `fW ⟨5⟩`,
     // whose anonymous constructor the evaluator does not take at a data parameter (the gap,
     // Lean registers: the wide side).
+    //
+    // Step S4r: the numeral at the `W`-typed parameter is not shown accepted (Lean: `OfNat W
+    // 5` fails; it registers only because the compiler drops the unused argument with its
+    // `sorry`, which the port does not model): the gap moves from `def qW2` to `def qW`, the
+    // wide side.
     (
         "pl_lit_user",
         Expected::GapAt(
-            "def qW2",
-            &["CommandNotImplemented", "anonymousCtor", "type W"],
+            "def qW :",
+            &["CommandNotImplemented", "a numeral", "position of type `W`"],
         ),
     ),
     // A value of a user type that reaches toolchain data through a projection (`checkPrec
     // w.n`): the evaluator has no projection of a parameter, so `fP` is no parser function
     // with a known signature and its first use is the gap (Lean registers: the wide side).
+    //
+    // Step S4r: `w.n` with `w` a parameter is a projection of the local, not an unknown
+    // identifier (a claimed rejection the port no longer makes): the gap moves from `def qP1`
+    // to `def fP`, the wide side.
     (
         "pl_lit_proj",
         Expected::GapAt(
-            "def qP1",
-            &["CommandNotImplemented", "fP", "not a parser constant"],
+            "def fP",
+            &["CommandNotImplemented", "projection of the local 'w'"],
+        ),
+    ),
+    // Step S4r (the route S4q measured; README's open route): every value position of the
+    // evaluator shown accepted by Lean's elaborator, else a gap at the definition. Each file
+    // starts with a positive control that stays known (a `Nat` at `checkPrec`, a `String` at
+    // `symbol`), then one mismatch, where real Lean fails the definition and the syntax
+    // naming it registers nothing ("cannot evaluate code because ... uses 'sorry'").
+    (
+        "pl_val_pu",
+        Expected::GapAt(
+            "def h ",
+            &[
+                "CommandNotImplemented",
+                "the parameter 'w'",
+                "position of type `Nat`",
+            ],
+        ),
+    ),
+    (
+        "pl_val_bool",
+        Expected::GapAt(
+            "def hb ",
+            &[
+                "CommandNotImplemented",
+                "the parameter 'b' of type `Bool`",
+                "position of type `Nat`",
+            ],
+        ),
+    ),
+    (
+        "pl_val_strnat",
+        Expected::GapAt(
+            "def qs ",
+            &[
+                "CommandNotImplemented",
+                "a string literal",
+                "position of type `Nat`",
+            ],
+        ),
+    ),
+    (
+        "pl_val_natstr",
+        Expected::GapAt(
+            "def qn ",
+            &[
+                "CommandNotImplemented",
+                "a numeral",
+                "position of type `String`",
+            ],
+        ),
+    ),
+    (
+        "pl_val_fnstr",
+        Expected::GapAt(
+            "def q5 ",
+            &[
+                "CommandNotImplemented",
+                "a numeral",
+                "position of type `String`",
+            ],
+        ),
+    ),
+    (
+        "pl_val_fnnat",
+        Expected::GapAt(
+            "def qs ",
+            &[
+                "CommandNotImplemented",
+                "a string literal",
+                "position of type `Nat`",
+            ],
+        ),
+    ),
+    // Step S4r, instance 2: a definition with an elaboration error the port can show (an
+    // unknown identifier at an unused parameter of a user type): Lean adds it with `sorry`, its
+    // compiler drops the `sorry` and the parser attribute, the `syntax`, the later attributed
+    // definition and the `attribute` command all register; the port's gap at the first such
+    // definition (before: known, `zzqa x` parsed without Lean's parser). The positive control
+    // `qOk` stays known.
+    (
+        "pl_val_err",
+        Expected::GapAt(
+            "@[term_parser] def qA",
+            &["CommandNotImplemented", "evaluation rejects", "step S4r"],
         ),
     ),
     // Step S4p, entry 2 (channel I with the class table): toolchain heads that are no class
@@ -588,7 +696,17 @@ const FILES: &[(&str, Expected)] = &[
         ),
     ),
     ("pl_lim_zero", Expected::Known),
-    ("pl_autoimp", Expected::Known),
+    // Step S4r: `pA 5` at a parameter whose type `α` is unbound (no type the port can print):
+    // the numeral is not shown accepted; Lean declares `pA` and `qA` with `sorry` and still
+    // registers (the argument is dropped with its `sorry`): known before S4r, now the gap at
+    // `def qA`, the wide side.
+    (
+        "pl_autoimp",
+        Expected::GapAt(
+            "def qA ",
+            &["CommandNotImplemented", "a numeral", "position of type ``"],
+        ),
+    ),
     // The raised side: a chain of 600 command macros under `maxRecDepth 4000`; Lean expands it
     // and registers `fooZ` (at the default depth it fails: `w11-s4o-work/probes/DepthCtl.lean`);
     // the port stops at its own bound (`MAX_EXPANSION_DEPTH` 512) with a named gap.
@@ -1018,6 +1136,20 @@ fn planted_plain_faults_are_caught() {
             FrontendFault::NarrowingClosureIgnored,
             &["pl_inst_closure"][..],
         ),
+        // Step S4r: the value positions without the type test.
+        (
+            FrontendFault::ValueTypesUnchecked,
+            &[
+                "pl_val_pu",
+                "pl_val_bool",
+                "pl_val_strnat",
+                "pl_val_natstr",
+                "pl_val_fnstr",
+                "pl_val_fnnat",
+            ][..],
+        ),
+        // Step S4r, instance 2: a definition the evaluation rejects leaves the state known.
+        (FrontendFault::ElabErrorDeclKnown, &["pl_val_err"][..]),
         (
             FrontendFault::LimitsByName,
             &[

@@ -1,0 +1,13 @@
+pl_val_natstr.lean:6:8: error: elaboration function for `termZznb_` has not been implemented
+  zznb zzna foo
+pl_val_natstr.lean:7:26: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  OfNat String 5
+numerals are polymorphic in Lean, but the numeral `5` cannot be used in a context where the expected type is
+  String
+due to the absence of the instance above
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+pl_val_natstr.lean:8:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_val_natstr.lean:9:8: error(lean.unknownIdentifier): Unknown identifier `zznc`
+pl_val_natstr.lean:10:8: error(lean.unknownIdentifier): Unknown identifier `zznc`
+rc=1

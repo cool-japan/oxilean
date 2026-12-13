@@ -1,0 +1,27 @@
+pl_val_err.lean:5:8: warning: Variable name `w` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _w
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+pl_val_err.lean:7:8: error: elaboration function for `qOk` has not been implemented
+  zzok x
+pl_val_err.lean:8:63: error(lean.unknownIdentifier): Unknown identifier `foo`
+pl_val_err.lean:9:8: error: elaboration function for `qA` has not been implemented
+  zzqa x
+pl_val_err.lean:10:22: error(lean.unknownIdentifier): Unknown identifier `foo`
+pl_val_err.lean:11:0: warning: declaration uses `sorry`
+pl_val_err.lean:11:0: warning: declaration uses `sorry`
+pl_val_err.lean:12:8: error: elaboration function for `termZzqu_` has not been implemented
+  zzqu x
+pl_val_err.lean:14:8: error: elaboration function for `qB` has not been implemented
+  zzqb x
+pl_val_err.lean:15:60: error(lean.unknownIdentifier): Unknown identifier `foo`
+pl_val_err.lean:15:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_val_err.lean:16:8: error(lean.unknownIdentifier): Unknown identifier `zzqc`
+pl_val_err.lean:17:48: error(lean.unknownIdentifier): Unknown identifier `foo`
+pl_val_err.lean:18:11: warning: declaration uses `sorry`
+pl_val_err.lean:18:11: warning: declaration uses `sorry`
+pl_val_err.lean:19:8: error: elaboration function for `qD` has not been implemented
+  zzqd x
+rc=1

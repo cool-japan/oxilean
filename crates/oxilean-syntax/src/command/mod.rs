@@ -204,6 +204,9 @@ pub enum CommandFault {
     /// when more than one types (a `String` reading types at `Parser` through `Coe String
     /// Parser`).
     AmbiguousNameFirstOfKind,
+    /// FAULT (step S4r): every argument of the parser evaluator is taken at its position
+    /// without the type test of [`pdef::accept`], as before the step (`pl_val_*`).
+    PdefValueTypeUnchecked,
 }
 
 /// Whether the environment carries the planted fault `f`.

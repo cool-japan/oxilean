@@ -594,6 +594,16 @@ impl<'a> Elab<'a> {
 
     /// The global candidates of an identifier with what the environment knows about them.
     fn globals(&self, id: &Name) -> R<Vec<(Name, Option<ConstInfo>)>> {
+        // Step S4r: `x.f` whose first component is a local is a projection or a field access
+        // of the local (`elabAppFn`, `Lean/Elab/App.lean`), not a global: the evaluator reads
+        // no value of a local, so it does not decide (a claimed "unknown identifier" would be
+        // a decision Lean contradicts: `pl_lit_proj`).
+        if id.components().len() > 1 && self.local(&id.get_root()).is_some() {
+            return ni(format!(
+                "'{id}': a projection of the local '{}'",
+                id.get_root()
+            ));
+        }
         let found = resolve_global_in(self.env, &self.ns, id);
         let mut out = Vec::new();
         for (n, projs) in found {
@@ -944,19 +954,24 @@ impl<'a> Elab<'a> {
                 Bound::Param(i) | Bound::ParamAs(_, i) => {
                     let p = self.params[i].clone();
                     if !p.parser {
-                        return elab_err(format!("'{id}' is not a parser"));
+                        // Step S4r: a claimed rejection is a decision too; a `String` local
+                        // would type through `Coe String Parser`, so the port does not decide.
+                        return ni(format!(
+                            "the parameter '{id}' of type `{}` at a parser position",
+                            p.ty
+                        ));
                     }
                     let leaf = ExprTree::Param {
                         i: u32::try_from(i).unwrap_or(u32::MAX),
                         name: p.name.to_string(),
                     };
-                    self.apply_local(leaf, args)
+                    self.apply_local(leaf, args, Some(&p.shape), &p.ty)
                 }
-                Bound::Var(name, _) => {
+                Bound::Var(name, shape) => {
                     let leaf = ExprTree::Var {
                         name: name.to_string(),
                     };
-                    self.apply_local(leaf, args)
+                    self.apply_local(leaf, args, shape.as_ref(), "")
                 }
                 Bound::Let { value, .. } if args.is_empty() => {
                     self.in_let(depth, |s| s.parser(&value))
@@ -968,9 +983,53 @@ impl<'a> Elab<'a> {
         self.apply(&sig, args)
     }
 
-    fn apply_local(&mut self, leaf: ExprTree, args: &[Syntax]) -> R<ExprTree> {
+    /// A parameter or variable of `fun` at a parser position, applied to `args` (step S4r,
+    /// [`super::accept`]): its type must be shown to be a parser type after exactly as many
+    /// binders as arguments (`shape`, and for arguments the printed type `ty`, whose domains
+    /// must all be parser types: the walk writes the arguments of an applied local by their
+    /// types, `GD.Walk.walkArgs`, and a data domain is not walked here). A variable of `fun`
+    /// without a written type, at a parser position and not applied, takes the position's type
+    /// by unification.
+    fn apply_local(
+        &mut self,
+        leaf: ExprTree,
+        args: &[Syntax],
+        shape: Option<&TypeShape>,
+        ty: &str,
+    ) -> R<ExprTree> {
+        #[cfg(feature = "instrument-faults")]
+        let unchecked = crate::command::has_fault(
+            self.env,
+            crate::command::CommandFault::PdefValueTypeUnchecked,
+        );
+        #[cfg(not(feature = "instrument-faults"))]
+        let unchecked = false;
+        if !unchecked {
+            match shape {
+                None if args.is_empty() => {}
+                Some(TypeShape::Parser { arity, .. }) if *arity == args.len() => {}
+                _ => {
+                    return ni(format!(
+                        "a local of type `{ty}` applied to {} arguments at a parser position: not shown to be a parser (step S4r)",
+                        args.len()
+                    ))
+                }
+            }
+        }
         if args.is_empty() {
             return Ok(leaf);
+        }
+        if !unchecked {
+            let domains = super::accept::arrow_domains(ty)
+                .filter(|(d, r)| super::accept::is_parser_type(r) && d.len() == args.len());
+            let all_parsers = domains
+                .as_ref()
+                .is_some_and(|(d, _)| d.iter().all(|x| super::accept::is_parser_type(x)));
+            if !all_parsers {
+                return ni(format!(
+                    "an argument of a local of type `{ty}`: its domain is not shown to be a parser type (step S4r)"
+                ));
+            }
         }
         let mut out = Vec::new();
         for a in args {
@@ -980,6 +1039,44 @@ impl<'a> Elab<'a> {
             func: Box::new(leaf),
             args: out,
         })
+    }
+
+    /// **Step S4r** ([`super::accept`]): an argument of the printed type `arg` (`None`: not
+    /// known to the evaluator) at a position of the printed type `position` is shown accepted
+    /// by Lean's elaborator, else "not implemented" (a named gap, never a claimed rejection).
+    fn check_value(&self, position: &str, arg: Option<&str>, what: &str) -> R<()> {
+        #[cfg(feature = "instrument-faults")]
+        if crate::command::has_fault(
+            self.env,
+            crate::command::CommandFault::PdefValueTypeUnchecked,
+        ) {
+            return Ok(());
+        }
+        match arg {
+            Some(a) if super::accept::accepts(position, a) => Ok(()),
+            _ => ni(format!(
+                "{what} of type `{}` at a position of type `{position}`: not shown accepted by Lean's elaborator (step S4r)",
+                arg.unwrap_or("?")
+            )),
+        }
+    }
+
+    /// The printed type of a variable of `fun` (`None` without a written type, or one the
+    /// evaluator cannot print).
+    fn var_type(shape: Option<&TypeShape>) -> Option<String> {
+        match shape {
+            Some(TypeShape::Scalar(s)) => Some(super::ty::scalar_name(*s).to_owned()),
+            Some(TypeShape::Other(Some(p))) => Some(p.clone()),
+            Some(TypeShape::Parser {
+                trailing: false,
+                arity: 0,
+            }) => Some("Lean.Parser.Parser".to_owned()),
+            Some(TypeShape::Parser {
+                trailing: true,
+                arity: 0,
+            }) => Some("Lean.Parser.TrailingParser".to_owned()),
+            _ => None,
+        }
     }
 
     /// **`elabAppArgs`** for a parser-typed constant, walked: the arguments by position and by
@@ -1114,6 +1211,10 @@ impl<'a> Elab<'a> {
             }
             let cands = self.globals(&id)?;
             return match cands.as_slice() {
+                // Step S4r: the compiler's lookup of the mapping record by name
+                // (`CompileError::UnknownMapping`) rejects a constant that is no mapping value;
+                // the mapping TYPE of the value is not compared with the position's (no record
+                // of it; the open point of README).
                 [(n, _)] => Ok(ExprTree::Mapping { name: n.clone() }),
                 [] => elab_err(format!("unknown identifier '{id}'")),
                 _ => ni(format!(
@@ -1144,9 +1245,12 @@ impl<'a> Elab<'a> {
             return self.mapping_arg(stx, ty);
         }
         if let Some(s) = is_str_lit(stx) {
+            self.check_value(ty, Some("String"), "a string literal")?;
             return Ok(ExprTree::Str { v: s, sym: None });
         }
         if let Some(n) = is_nat_lit(stx) {
+            // A numeral is `OfNat.ofNat T n`: only `Nat` is shown (step S4r).
+            self.check_value(ty, Some("Nat"), "a numeral")?;
             let Some(v) = n.to_u64() else {
                 return ni("a numeral beyond 64 bits");
             };
@@ -1159,6 +1263,7 @@ impl<'a> Elab<'a> {
         match kind.as_str() {
             "Lean.Parser.Term.quotedName" => self.data(stx.get_arg(0), ty),
             "name" => {
+                self.check_value(ty, Some("Lean.Name"), "a name literal")?;
                 let text = stx.get_arg(0).get_atom_val();
                 match decode_name_lit(text) {
                     Some(v) => Ok(ExprTree::Name { v, sym: None }),
@@ -1167,6 +1272,7 @@ impl<'a> Elab<'a> {
             }
             "Lean.Parser.Term.doubleQuotedName" => {
                 // ``` ``x ```: the resolved constant.
+                self.check_value(ty, Some("Lean.Name"), "a name literal")?;
                 let id = stx.get_arg(2);
                 let found =
                     resolve_global_in(self.env, &self.ns, &id.get_id().erase_macro_scopes());
@@ -1179,21 +1285,25 @@ impl<'a> Elab<'a> {
                     _ => elab_err(format!("ambiguous identifier '{}'", id.get_id())),
                 }
             }
-            "Lean.Parser.Term.declName" => Ok(ExprTree::Name {
-                v: self.decl_name.clone(),
-                sym: None,
-            }),
+            "Lean.Parser.Term.declName" => {
+                self.check_value(ty, Some("Lean.Name"), "`decl_name%`")?;
+                Ok(ExprTree::Name {
+                    v: self.decl_name.clone(),
+                    sym: None,
+                })
+            }
             "Lean.Parser.Term.paren" => self.data(stx.get_arg(1), ty),
-            "Lean.Parser.Term.trueVal" => self.data_const(consts::bool_true()),
-            "Lean.Parser.Term.falseVal" => self.data_const(consts::bool_false()),
+            "Lean.Parser.Term.trueVal" => self.data_const(consts::bool_true(), ty),
+            "Lean.Parser.Term.falseVal" => self.data_const(consts::bool_false(), ty),
             "Lean.Parser.Term.dotIdent" => {
                 let Ok(ty_name) = Name::from_display(ty) else {
                     return ni(format!("`.c` at type {ty}"));
                 };
                 let full = ty_name.append(&stx.get_arg(1).get_id().erase_macro_scopes());
-                self.data_const(&full)
+                self.data_const(&full, ty)
             }
             "«term[_]»" => {
+                self.check_value(ty, Some("List String"), "a list literal")?;
                 let mut v = Vec::new();
                 for (j, e) in stx.get_arg(1).get_args().iter().enumerate() {
                     if j % 2 == 1 {
@@ -1214,13 +1324,27 @@ impl<'a> Elab<'a> {
         let id = id.erase_macro_scopes();
         if let Some((depth, bound)) = self.local(&id) {
             return match bound {
-                Bound::Param(i) | Bound::ParamAs(_, i) => Ok(ExprTree::Param {
-                    i: u32::try_from(i).unwrap_or(u32::MAX),
-                    name: self.params[i].name.to_string(),
-                }),
-                Bound::Var(name, _) => Ok(ExprTree::Var {
-                    name: name.to_string(),
-                }),
+                Bound::Param(i) | Bound::ParamAs(_, i) => {
+                    // Step S4r (the route S4q measured: `checkPrec w`, `w : W`): the
+                    // parameter's written type against the position's.
+                    let p = &self.params[i];
+                    self.check_value(ty, Some(&p.ty), &format!("the parameter '{id}'"))?;
+                    Ok(ExprTree::Param {
+                        i: u32::try_from(i).unwrap_or(u32::MAX),
+                        name: p.name.to_string(),
+                    })
+                }
+                Bound::Var(name, shape) => {
+                    let var_ty = Self::var_type(shape.as_ref());
+                    self.check_value(
+                        ty,
+                        var_ty.as_deref(),
+                        &format!("the variable '{id}' of `fun`"),
+                    )?;
+                    Ok(ExprTree::Var {
+                        name: name.to_string(),
+                    })
+                }
                 Bound::Let { value, .. } => self.in_let(depth, |s| s.data(&value, ty)),
             };
         }
@@ -1229,7 +1353,7 @@ impl<'a> Elab<'a> {
         // The constructors of `Bool` (`closedScalar` of the constant: its value, `sym` itself).
         for (n, _) in &cands {
             if n == consts::bool_true() || n == consts::bool_false() {
-                return self.data_const(n);
+                return self.data_const(n, ty);
             }
         }
         let known: Vec<&(Name, Option<ConstInfo>)> = cands
@@ -1242,7 +1366,7 @@ impl<'a> Elab<'a> {
             })
             .collect();
         match known.as_slice() {
-            [(n, _)] => self.data_const(n),
+            [(n, _)] => self.data_const(n, ty),
             [] if cands.is_empty() => elab_err(format!("unknown identifier '{id}'")),
             [] => ni(format!(
                 "data identifier '{id}' ({}) without a known value",
@@ -1256,7 +1380,16 @@ impl<'a> Elab<'a> {
         }
     }
 
-    fn data_const(&mut self, n: &Name) -> R<ExprTree> {
+    /// The value of the constant `n` at a data position of type `ty`: its leaf, whose type
+    /// must be the position's (step S4r).
+    fn data_const(&mut self, n: &Name, ty: &str) -> R<ExprTree> {
+        let leaf = self.const_leaf(n)?;
+        let leaf_ty = super::accept::leaf_type(&leaf);
+        self.check_value(ty, leaf_ty, &format!("the constant {n}"))?;
+        Ok(leaf)
+    }
+
+    fn const_leaf(&mut self, n: &Name) -> R<ExprTree> {
         if n == consts::bool_true() || n == consts::bool_false() {
             return Ok(ExprTree::Bool {
                 v: n == consts::bool_true(),

@@ -1043,7 +1043,10 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   `SizeOfNarrowingDropped` (`pl_inst_repr`, `pl_inst_safe`) and `VarHeadsNoClass`
   (`pl_var_cls`, `pl_var_outp`, `pl_var_user`, `pl_var_inh`, `pl_var_attr`), and since step
   S4q `NarrowingClosureIgnored` (the narrowing over the whole table, not the file's closure:
-  `pl_inst_closure`).
+  `pl_inst_closure`), and since step S4r `ValueTypesUnchecked` (the value positions of the
+  evaluator without the type test: `pl_val_pu`, `pl_val_bool`, `pl_val_strnat`,
+  `pl_val_natstr`, `pl_val_fnstr`, `pl_val_fnnat`) and `ElabErrorDeclKnown` (a definition the
+  evaluation rejects leaves the state known: `pl_val_err`).
   The older fault
   `NoDescrEvaluation` is now defused by the consumer rule (a gap where the fixture has none,
   instead of known rows that differ). After a decision that is not plain the state is the gap
@@ -1269,6 +1272,70 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   entered or left a state, no gap changed its cause): every Mathlib file imports a closure
   that holds the witnesses its known and assumed rows need.
 
+- Step S4r (every value position of the parser evaluator shown accepted by Lean's
+  elaborator, else a named gap; `command::pdef::accept`). Closes the route step S4q measured:
+  `def h (w : W) : Parser := checkPrec w >> ident`, `def q : Parser := h 5`, a `syntax`
+  naming `q`: Lean fails `h` (type mismatch), adds it with `sorry`, and the `syntax` registers
+  nothing ("cannot evaluate code because 'h._redArg' uses 'sorry'"); the port registered it in
+  a known state. From Lean's source: an elaboration error leaves a synthetic `sorry` in the
+  value (`exceptionToSorry`, `Lean/Elab/Term/TermElabM.lean:1392`), the compiler marks every
+  IR declaration that reaches `sorryAx` (`Lean/Compiler/IR/Sorry.lean:22-81`) and the
+  interpreter refuses to run it, and a `syntax` evaluates the parser constants it names
+  (`mkParserOfConstantUnsafe`, `Lean/Parser/Extension.lean:268-290`). Whether a later use
+  registers therefore depends on whether the `sorry` survives the compiler's passes: an
+  argument the callee does not use is dropped with it (`f._redArg`,
+  `Lean/Compiler/LCNF/ReduceArity.lean:172`; `pl_lit_user` registers, `pl_val_pu` does
+  not). The port runs no compiler, so after an error neither side is certain: the evaluator
+  now takes an argument only where it shows Lean accepts it (its type the position's, up to the
+  reducible abbreviations `Lean.SyntaxNodeKind`, `Lean.Parser.Token`,
+  `Lean.Parser.TrailingParser`; no coercion modelled at a data position; an empty type never
+  equal), else "not implemented": the gap `CommandNotImplemented` at the definition, carried to
+  every later command and, through the summary status `Partial`, to every importer. The
+  positions: every data parameter of a toolchain, Mathlib or file parser function, the
+  precedences of `leading_parser` / `trailing_parser`, the written default of a parameter; the
+  arguments: literals (a numeral only at `Nat`), parameters and typed `fun` variables (their
+  written types; an untyped `fun` variable at a data position is a gap), `let`, scalar
+  constants and `.c` (the type of the value); a parameter or variable at a parser position only
+  with a parser type of exactly as many binders as arguments, its arguments only at parser
+  domains of its written type. Two claimed rejections became gaps: a non-parser parameter at a
+  parser position (a `String` would type through `Coe String Parser`) and `x.f` with `x` a local
+  (a projection, not an unknown identifier). Real Lean: `pl_val_pu` (the route), `pl_val_bool`
+  (`checkPrec b`, `b : Bool`), `pl_val_strnat` (`checkPrec "a"`), `pl_val_natstr`
+  (`symbol 5`), `pl_val_fnstr` (`g 5` at a `String` parameter of a user function),
+  `pl_val_fnnat` (`g "a"` at a `Nat` parameter), each with a positive control that stays
+  known; planted `FrontendFault::ValueTypesUnchecked`. Changed expectations (the wide side,
+  Lean registers there through a dropped `sorry`): `pl_lit_user` (gap `def qW2` -> `def qW`),
+  `pl_lit_proj` (`def qP1` -> `def fP`), `pl_autoimp` (known -> gap at `def qA`). Not covered:
+  the mapping type of a mapping value at a mapping position is not compared (the compiler's
+  lookup by name rejects a constant that is no mapping value; one mapping type in the corpus).
+  Full runs of the library of instance 1 of step S4r: known 3,414 with the kind list / 3,129
+  without, 0 different; opt-in assumed 262 + 5,066 / 192 + 2,090, 0 different; gap 434,496 /
+  437,827; row for row the rows of S4q (no row entered or left a state, no gap changed its
+  cause): no known or assumed row of the corpus rests on an argument the evaluator cannot show
+  accepted.
+  Instance 2 of the step closed the same class on the other side: a definition whose
+  evaluation the port REJECTS with an error it can show (an unknown identifier, an unknown or
+  ambiguous constant) is still added by Lean, with `sorry`, so whatever evaluates it may
+  register (real Lean, `pl_val_err`: with `fW (w : W) : Parser := ident`, a parser attribute
+  on `leading_parser "zzqa " >> fW foo`, a `syntax` naming `qU := fW foo`, a later attributed
+  definition using `qU` and an `attribute [term_parser]` command all register; `>> foo` at a
+  used position registers nothing). The port had kept the state known and registered nothing
+  (a wrong known state at the next use of `zzqa`). Since then a `declaration` command whose
+  outcome is `ElabError` (no section variable in doubt) is the gap `CommandNotImplemented`
+  ("a definition the port's evaluation rejects ... step S4r") from that command on; the
+  handler's outcome stays (mode G and the handler tests pin it), and since instance 3 the
+  frontend reports the evaluator's error for the command, where Lean logs one too
+  (`exceptionToSorry` calls `logException`, `Lean/Elab/Term/TermElabM.lean:1392-1394`); the
+  text is the evaluator's own wording, not Lean's (open point: `pl_val_err`, `def qA`, the
+  port "unknown identifier 'foo'", Lean "Unknown identifier \`foo\`"; no test compares the
+  messages of a gap command). Planted
+  `FrontendFault::ElabErrorDeclKnown`. Full runs of the final library (this rule and the
+  value positions, instance 3): known 3,414 with the kind list / 3,129 without, 0 different;
+  opt-in assumed 262 + 5,066 / 192 + 2,090, 0 different; gap 434,496 / 437,827 (439,824 /
+  440,109 without the opt-in); row for row the rows of S4q and of instance 1 (no row entered or
+  left a state, no gap changed its cause), and no row of the corpus carries a cause of step S4r:
+  every definition of the corpus the new rules could stop sits behind an earlier gap.
+
 ### Known routes to a wrong known state (open)
 
 At the end of step S4o, each with its smallest input. The routes of the narrow check of S4n,
@@ -1276,20 +1343,14 @@ N1 (a user type at an out-parameter of an instance of a toolchain class, `pl_ins
 and N2 (a limit option lowered below its default, `pl_lim_*`), are closed by step S4o. The
 list audit of S4o measured one more input: `pl_autoimp` (`set_option autoImplicit false` and a
 parser definition with an unbound `α`: Lean declares it with `sorry`, and a later `syntax`
-naming its user registers; the port: every state known, every tree Lean's).
+naming its user registers; the port: every state known, every tree Lean's until step S4r,
+since then the gap at the user `qA := pA 5`, the wide side). The route step S4q found (a
+parameter of a user type passed on to a toolchain data position) is closed by step S4r
+(above).
 
 Entry 5 (a), (b), (c) and the erasure of a toolchain instance were repaired in instance 3 of
 step S4n (above). Still open:
 
-- (found by step S4q, older than S4o; not repaired, outside that step) a parameter of a user
-  type passed on to a toolchain data position of a user parser function: `def h (w : W) :
-  Parser := checkPrec w >> ident`, `def q : Parser := h 5`, `syntax "zzpu" q : term`. Lean
-  fails `h` (type mismatch) and the `syntax` ("cannot evaluate code because 'h._redArg' uses
-  'sorry'"); the port registers it, every state known, and the trees of the two `#check`
-  commands after it differ from Lean's (`handover/w11-s4q-work/c2probe/ParamUserType.lean`
-  with Lean's output; the port's answer from a temporary fixture, `c2probe/zz_tmp_pu.*`): the
-  evaluator's `data_ident` (`command::pdef::elab`) takes a parameter at a data position
-  without comparing its type with the position's;
 - `attribute [local irreducible]`, `[local semireducible]` or `[local instance_reducible]` on a
   toolchain constant (step S4p, from Lean's source, not probed): Lean accepts them
   (`Lean/ReducibilityAttrs.lean:175-184`; a global change of an imported constant and `local
@@ -1395,6 +1456,10 @@ step S4n (above). Still open:
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4r, final library: value positions and the `ElabError` rule) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
+  | no measured answers (S4r, final library) | 3,129 / 0 | 192 / 0 | 2,090 / 0 | 437,827 |
+  | kind answers (S4r, instance 1: every value position shown accepted) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
+  | no measured answers (S4r, instance 1) | 3,129 / 0 | 192 / 0 | 2,090 / 0 | 437,827 |
   | kind answers (S4q: the narrowing in the file's closure) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
   | no measured answers (S4q) | 3,129 / 0 | 192 / 0 | 2,090 / 0 | 437,827 |
   | kind answers (S4p, entry 1: the class table) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |

@@ -1149,6 +1149,11 @@ impl Effects<'_> {
                     .with_fault(Some(crate::command::CommandFault::AmbiguousNameFirstOfKind));
             }
             #[cfg(feature = "instrument-faults")]
+            if self.frontend.fault == Some(FrontendFault::ValueTypesUnchecked) {
+                handler_env = handler_env
+                    .with_fault(Some(crate::command::CommandFault::PdefValueTypeUnchecked));
+            }
+            #[cfg(feature = "instrument-faults")]
             if self.frontend.fault == Some(FrontendFault::AliasOfDescrDropped) {
                 handler_env =
                     handler_env.with_fault(Some(crate::command::CommandFault::AliasOfDescrDropped));
@@ -1351,6 +1356,34 @@ impl Effects<'_> {
                             );
                             return;
                         }
+                    }
+                    // Step S4r, instance 2 (`command::pdef::accept`, "Where the gap goes"): a
+                    // definition whose evaluation the port rejects is still added by Lean, with
+                    // `sorry` (`exceptionToSorry`); whether a parser attribute on it, an
+                    // `attribute` command, a `syntax` or a later definition that evaluates it
+                    // registers depends on Lean's compiler dropping the `sorry` with an unused
+                    // argument (`_redArg`), which the port does not run (`pl_val_err`): the
+                    // gap from here on, never a claimed "registers nothing". Lean logs an
+                    // error at the definition itself (`logException` of `exceptionToSorry`,
+                    // `Lean/Elab/Term/TermElabM.lean:1392`), so the evaluator's error stays
+                    // among the command's messages, in its own wording (step S4r, instance 3).
+                    #[cfg(feature = "instrument-faults")]
+                    let skipped = self.frontend.fault == Some(FrontendFault::ElabErrorDeclKnown);
+                    #[cfg(not(feature = "instrument-faults"))]
+                    let skipped = false;
+                    if !skipped
+                        && registry
+                            .innermost(stx)
+                            .is_of_kind(&Name::dotted("Lean.Parser.Command.declaration"))
+                    {
+                        let cause = StateGapCause::CommandNotImplemented(
+                            crate::command::outcome::NotImplemented(format!(
+                                "a definition the port's evaluation rejects ({m}): Lean adds it with `sorry`, and whether what evaluates it registers depends on Lean's compiler (step S4r)"
+                            )),
+                        );
+                        self.texts.push(m);
+                        self.set_gap(cause);
+                        return;
                     }
                     self.texts.push(m)
                 }

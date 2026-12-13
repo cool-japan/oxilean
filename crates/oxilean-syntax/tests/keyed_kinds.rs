@@ -541,6 +541,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.type", Kind),
     ("Lean.Parser.Term.typeAscription", Kind),
     ("Lean.Parser.Term.typeSpec", Kind),
+    ("Lean.Parser.Token", Other(TYPE_CONST)),
     ("Lean.Parser.TokenTable", Other(LOW_LEVEL)),
     ("Lean.Parser.TrailingParser", Other(TYPE_CONST)),
     ("Lean.Parser.andthen", Other(DECL_NAME)),
@@ -963,8 +964,10 @@ const KEYED: &[(&str, Is)] = &[
 /// attribute, the `deriving` clause of a type declaration) (528); step S4p: the class `SizeOf`
 /// (`src/frontend/instances.rs`, the instance Lean makes for every type) (529); instance 3 of
 /// step S4p: the kind `Lean.Parser.Attr.class` (`Lean/Parser/Attr.lean:46`) that
-/// `src/frontend/instances.rs` reads (`attribute [class]` given by hand, entry 2) (530).
-const KEYED_COUNT: usize = 530;
+/// `src/frontend/instances.rs` reads (`attribute [class]` given by hand, entry 2) (530);
+/// step S4r: the type constant `Lean.Parser.Token` (`Lean/Parser/Types.lean:37`, `abbrev
+/// Token := String`) that `src/command/pdef/accept.rs` unfolds (531).
+const KEYED_COUNT: usize = 531;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

@@ -1,0 +1,14 @@
+pl_val_strnat.lean:6:8: error: elaboration function for `termZzsn_` has not been implemented
+  zzsn foo
+pl_val_strnat.lean:7:29: error: Application type mismatch: The argument
+  "a"
+has type
+  String
+but is expected to have type
+  Nat
+in the application
+  checkPrec "a"
+pl_val_strnat.lean:8:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_val_strnat.lean:9:8: error(lean.unknownIdentifier): Unknown identifier `zzss`
+pl_val_strnat.lean:10:8: error(lean.unknownIdentifier): Unknown identifier `zzss`
+rc=1

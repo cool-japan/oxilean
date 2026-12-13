@@ -67,22 +67,19 @@
 //! such goals: a literal at `fW (w : W) : Parser` raises `OfNat W 5` (Lean fails the definition,
 //! `pl_lit_user`) and, after a narrowed `instance : Zero W`, `fW 0` elaborates through the
 //! toolchain instance `Zero.toOfNat0` (real Lean on the check's probe
-//! `handover/w11-s4p-check/probes/LitUserParam.lean`, the fixture `pl_lit_user`). The
-//! parser state still cannot change through such a goal, by the evaluator: it reads no value of
-//! a user type. A literal or a constant at a user-typed parameter is taken as a value it
-//! never inspects; an anonymous constructor there is refused (`pl_lit_user`'s last
-//! definition: the gap) and so is a projection of a parameter (`checkPrec w.n` with `w : W`:
-//! the function is no parser function with a known signature, `pl_lit_proj`, the gap at its
-//! first use), so a user-typed parameter is ignored or passed on. Lean's success and failure
-//! at the literal register the same parser (error recovery declares the definition with
-//! `sorry`; `pl_lit_user`: every `syntax` registers and parses as in the port). NOT covered by
-//! this premise, and a route to a wrong known state that the port had before step S4o (found
-//! by step S4q, not repaired: outside the step): a user-typed parameter passed on to a
-//! toolchain data position (`def h (w : W) : Parser := checkPrec w >> ident`, then `h 5`):
-//! Lean fails `h` with a type mismatch and the `syntax` naming its user with "cannot evaluate
-//! code because 'h._redArg' uses 'sorry'", the port registers it
-//! (`handover/w11-s4q-work/c2probe/ParamUserType.lean`); the evaluator's `data_ident` takes a
-//! parameter at a data position without comparing its type.
+//! `handover/w11-s4p-check/probes/LitUserParam.lean`, the fixture `pl_lit_user`). Since step S4r
+//! the evaluator takes no argument whose acceptance it cannot show
+//! ([`crate::command::pdef::accept`]): a literal only at a position of its own type (a numeral
+//! only at `Nat`), a parameter or variable only at a position of its written type, a constant
+//! only at the type of its value; an anonymous constructor or a projection of a parameter is
+//! refused. So a value of a user type reaches only a position of that same user type (a
+//! parameter of a user parser function), where the evaluator reads no value of it, and the
+//! goals above are never raised by a term the port takes: `fW 5` and the route S4q measured
+//! (`def h (w : W) : Parser := checkPrec w >> ident`, where Lean fails `h` and the `syntax`
+//! naming its user with "cannot evaluate code because 'h._redArg' uses 'sorry'") are gaps at
+//! the definition (`pl_lit_user`, `pl_val_pu`). Whether Lean registers after such an error
+//! depends on whether its compiler drops the `sorry` with an unused argument (`pl_lit_user`:
+//! registers; `pl_val_pu`: registers nothing), which the port does not decide.
 //!
 //! Claim: with the instance `I : C U…` (U a user type at the one position of `C`, `C` narrowed
 //! in the file) added, every resolution the decisions E1 to E4 run ends as without it.

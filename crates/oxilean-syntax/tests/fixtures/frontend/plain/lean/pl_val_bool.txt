@@ -1,0 +1,14 @@
+pl_val_bool.lean:7:8: error: elaboration function for `termZzbn_` has not been implemented
+  zzbn foo
+pl_val_bool.lean:8:40: error: Application type mismatch: The argument
+  b
+has type
+  Bool
+but is expected to have type
+  Nat
+in the application
+  checkPrec b
+pl_val_bool.lean:10:0: error: cannot evaluate code because 'hb._redArg' uses 'sorry' and/or contains errors
+pl_val_bool.lean:11:8: error(lean.unknownIdentifier): Unknown identifier `zzbb`
+pl_val_bool.lean:12:8: error(lean.unknownIdentifier): Unknown identifier `zzbb`
+rc=1

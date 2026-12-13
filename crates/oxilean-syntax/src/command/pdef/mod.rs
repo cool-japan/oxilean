@@ -20,6 +20,8 @@
 //!   their defaults, scalar values, character mappings), layered: toolchain
 //!   (`data/core.signatures.jsonl`), the file's own constants, other modules.
 //! * [`elab`]: the evaluator, from a term to the walked expression (`touchesFn` and `walk`).
+//! * [`accept`]: every value position of the evaluator shown accepted by Lean's elaborator,
+//!   else a named gap (step S4r: why a definition with an elaboration error decides nothing).
 //! * [`decl`]: the handler of `Lean.Parser.Command.declaration` (`def`, `abbrev`, `instance`):
 //!   which declarations are parser-typed (with or without a type ascription), their full names,
 //!   parameters and records; scalar definitions.
@@ -33,6 +35,7 @@
 //! * [`decl_alias`]: Batteries' `alias name := target` of a description constant (step S4b).
 //! * [`vars`]: whether the scope has section variables (`withCache` of `leading_parser`).
 
+pub mod accept;
 pub mod alias;
 pub mod attr;
 pub mod decl;

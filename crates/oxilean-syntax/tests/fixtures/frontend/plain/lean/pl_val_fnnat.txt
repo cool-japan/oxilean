@@ -1,0 +1,14 @@
+pl_val_fnnat.lean:7:8: error: elaboration function for `termZzgn_` has not been implemented
+  zzgn foo
+pl_val_fnnat.lean:8:21: error: Application type mismatch: The argument
+  "a"
+has type
+  String
+but is expected to have type
+  Nat
+in the application
+  g "a"
+pl_val_fnnat.lean:9:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+pl_val_fnnat.lean:10:8: error(lean.unknownIdentifier): Unknown identifier `zzgs`
+pl_val_fnnat.lean:11:8: error(lean.unknownIdentifier): Unknown identifier `zzgs`
+rc=1

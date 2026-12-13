@@ -1,0 +1,21 @@
+pl_val_pu.lean:7:8: error: elaboration function for `termZzpn_` has not been implemented
+  zzpn foo
+pl_val_pu.lean:9:36: error: Application type mismatch: The argument
+  w
+has type
+  W
+but is expected to have type
+  Nat
+in the application
+  checkPrec w
+pl_val_pu.lean:10:20: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  OfNat W 5
+numerals are polymorphic in Lean, but the numeral `5` cannot be used in a context where the expected type is
+  W
+due to the absence of the instance above
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+pl_val_pu.lean:11:0: error: cannot evaluate code because 'h._redArg' uses 'sorry' and/or contains errors
+pl_val_pu.lean:12:8: error(lean.unknownIdentifier): Unknown identifier `zzpu`
+pl_val_pu.lean:13:8: error(lean.unknownIdentifier): Unknown identifier `zzpu`
+rc=1
