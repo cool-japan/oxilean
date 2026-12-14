@@ -1,0 +1,6 @@
+pl_msd_pdef3.lean:15:7: error: elaboration function for `pT` has not been implemented
+  zzpt zzft
+pl_msd_pdef3.lean:16:15: error: unknown parser declaration/category/alias `fT`
+pl_msd_pdef3.lean:17:7: error(lean.unknownIdentifier): Unknown identifier `zzst`
+pl_msd_pdef3.lean:17:12: error: unexpected token 'zzft'; expected command
+rc=1

@@ -31,6 +31,57 @@
 //!   `Lean.Parser.Term.dynamicQuot` carries the condition `quot-parser-decl`: it is never a door
 //!   by its kind name; the driver tests it at the parse of the command
 //!   ([`quot_parser_decl_door`], step S4k).
+//!
+//! **The `deriving` command and clause (step S4s, entry 0)** are decided by a rule of the text,
+//! not by a caller's measured kind list nor by a list of the classes the toolchain has handlers
+//! for. Lean's source at the pinned version:
+//! - `registerDerivingHandler` (`Lean/Elab/Deriving/Basic.lean:282-288`) throws unless
+//!   `initializing`: a handler enters `derivingHandlersRef` only while a module's initializers
+//!   run, so a handler of user code comes from an initializer of an import (the `Initializer`
+//!   entry of rule E, in force from the importer's header) or from code that rule E already
+//!   counts where it runs (a door such as `#eval` writing the reference, a user elaborator).
+//!   The initializers of the file itself do not run while it is elaborated.
+//! - `applyDerivingHandlers` (`:290-309`) runs the handlers registered for the class, or throws
+//!   "No deriving handlers have been implemented for class" and runs nothing (real Lean on
+//!   `drv_no_handler`).
+//! - `elabDeriving` (`:358-385`, the command `Lean.Parser.Command.deriving`): when a named
+//!   declaration is a definition, the delta deriving `elabDefDeriving` (`:340-357`) and
+//!   `processDefDeriving` (`:178-268`): the class term is elaborated, the instance is found by
+//!   instance synthesis (`mkInst`), declared (`addDecl` / `addAndCompile`) and registered
+//!   (`registerInstance`, `addInstance` at the default priority); no handler runs. Otherwise
+//!   `DerivingClassView.applyHandlers` (`:327-333`) for each class in order, the first error
+//!   ending the command (the later classes make nothing).
+//! - The clause of a `def` (`Lean/Elab/MutualDef.lean:1456-1472`, `processDeriving`): the delta
+//!   deriving, each class under `withLogging` (real Lean on `drv_def_tostring`, Cli's form
+//!   `def ModuleName := Lean.Name deriving …, ToString`: the instance is found). The clause of
+//!   `inductive`, `structure` and `class` (`Lean/Elab/MutualInductive.lean:1654-1680`,
+//!   `applyDerivingHandlers` at the start of the postprocessing): the handlers, the first error
+//!   ending the postprocessing (the docstrings and the `afterCompilation` attributes after it are
+//!   not applied; on a type declaration the port applies no attribute effect of its own: a
+//!   parser attribute on a `structure` changes nothing in either, on an `inductive` it is the
+//!   gap `CommandNotImplemented`, and a registration of user code is rule E's entry, the wide
+//!   side).
+//!
+//! So in a state the port calls known (no user code in force or run before), every handler
+//! that runs is one the toolchain registers in a `builtin_initialize`, and a deriving runs no
+//! code from outside the toolchain that rule E does not already count: a clause is no entry of
+//! rule E whatever its class, and the command is no door ([`crate::frontend::decisions`], the
+//! `Deriving` decision). Under the opt-in Assumed, a handler of an assumed initializer runs
+//! within the assumption (`use_attr` stays the header gap of `Uc.M` without it). What the
+//! toolchain's handlers and the delta deriving make is declarations only (step S4n read every
+//! handler: `Lean/Elab/Deriving/{BEq,DecEq,FromToJson,Hashable,Inhabited,LawfulBEq,Nonempty,Ord,
+//! ReflBEq,Repr,SizeOf,ToExpr,TypeName}.lean`, `Lean/Server/Rpc/Deriving.lean`): their
+//! commands are elaborated under the rules in force (the E4 check of the plain context: a
+//! foreign rule of any category is the gap), and the instances among them are read by the
+//! crate-private module `frontend::instances` (an instance of each class for each type, the
+//! `RpcEncodable` handler's packet type with its `FromJson` / `ToJson` and `SizeOf` instances;
+//! every instance Lean does not make after an error counts too: the wide side). The NAMES of
+//! what they declare (`mkInstName`, `Lean/Elab/Deriving/Util.lean:103-109`, the auxiliary
+//! functions `instReprS.repr` of `:116-122` and the namespace `instReprS` they register,
+//! `mkInstanceNameOfType` of the delta deriving, `Lean/Elab/DeclNameGen.lean:294-300`) are not
+//! entered, as for every `instance` without a name: an open route the crate README names
+//! (a later declaration of the same name, which Lean refuses as already declared, or an `open`
+//! of such a namespace); the hygienic names (the `RpcEncodable` packet type) cannot be written.
 
 use crate::frontend::summary::UserCodeEntry;
 use crate::name::Name;
@@ -469,32 +520,6 @@ pub(crate) fn quot_kind_in(stx: &Syntax) -> Option<Name> {
         .find(|k| kinds.contains(k))
 }
 
-/// The classes whose deriving handler the toolchain registers (`registerDerivingHandler` in a
-/// `builtin_initialize` of the toolchain): `Lean/Elab/Deriving/BEq.lean:251`,
-/// `DecEq.lean:292`, `Inhabited.lean:161`, `Nonempty.lean:45`, `Ord.lean:203`,
-/// `Repr.lean:135`, `SizeOf.lean:33`, `Hashable.lean:102`, `LawfulBEq.lean:55`,
-/// `ReflBEq.lean:54`, `TypeName.lean:31` (`TypeName` of `Init/Dynamic.lean:39`),
-/// `ToExpr.lean:235`, `FromToJson.lean:252-253`, `Lean/Server/Rpc/Deriving.lean:142`. A
-/// handler of another module for one of these classes is registered by that module's
-/// initializer (case 1 of rule E).
-const TOOLCHAIN_DERIVING: [&str; 15] = [
-    "BEq",
-    "DecidableEq",
-    "Inhabited",
-    "Nonempty",
-    "Ord",
-    "Repr",
-    "SizeOf",
-    "Hashable",
-    "LawfulBEq",
-    "ReflBEq",
-    "TypeName",
-    "Lean.ToExpr",
-    "Lean.ToJson",
-    "Lean.FromJson",
-    "Lean.Server.RpcEncodable",
-];
-
 /// What [`registrations`] needs from the driver.
 pub(crate) struct RegistrationContext<'a> {
     /// The module of the file.
@@ -715,8 +740,8 @@ pub(crate) fn registrations(stx: &Syntax, ctx: &RegistrationContext<'_>) -> Regi
                 break;
             }
             // Step S4l, entry 5 (b) (finding B-F6): an in-force marker the walk knows (an
-            // attribute instance, an `autoParam` head, a `deriving` clause, a registering
-            // command) on the right side, the outermost quotations transparent: the rule puts
+            // attribute instance, an `autoParam` head, a registering command; a `deriving`
+            // clause is none since step S4s) on the right side, the outermost quotations transparent: the rule puts
             // it where it is used, as a door kind.
             if let Some(marker) = rhs_marker(rhs, ctx).filter(|_| !ctx.rhs_markers_ignored) {
                 out.entries
@@ -758,7 +783,6 @@ fn rhs_marker(rhs: &Syntax, ctx: &RegistrationContext<'_>) -> Option<String> {
         if let Some(e) = tmp.entries.first() {
             return Some(match e {
                 UserCodeEntry::Attribute { attr, .. } => format!("attribute {attr}"),
-                UserCodeEntry::Deriving { class, .. } => format!("deriving {class}"),
                 UserCodeEntry::DeclarationForm { form, .. } => form.clone(),
                 other => format!("{other:?}"),
             });
@@ -843,23 +867,8 @@ fn walk(stx: &Syntax, decl: &Name, ctx: &RegistrationContext<'_>, out: &mut Regi
         return;
     }
     if kind_is(stx, &["Lean", "Parser", "Command", "derivingClass"]) {
-        let cls = stx.get_args().last().unwrap_or(stx);
-        let toolchain = cls.is_ident()
-            && (ctx.resolve)(&cls.get_id().erase_macro_scopes()).is_some_and(|c| {
-                TOOLCHAIN_DERIVING
-                    .iter()
-                    .any(|t| Name::from_display(t).is_ok_and(|n| n == c))
-            });
-        if !toolchain {
-            out.entries.push(UserCodeEntry::Deriving {
-                class: if cls.is_ident() {
-                    cls.get_id().clone()
-                } else {
-                    Name::anonymous()
-                },
-                module: ctx.module.clone(),
-            });
-        }
+        // Step S4s, entry 0: a deriving clause registers no user code whatever its class (the
+        // module documentation); its class term is no attribute, `autoParam` or `by` default.
         return;
     }
     if kind_is(stx, &["Lean", "Parser", "Term", "binderTactic"]) {
@@ -1273,6 +1282,9 @@ mod tests {
             "notation \"one\" => (1 : Nat)\nmacro \"two\" : term => `(2)\nmacro_rules | `(tactic| trivial) => `(tactic| decide)\n",
             "example : 1 = 1 := by decide\nexample : 1 = 1 := by simp\n#check 1\n",
             "structure S where\n  x : Nat := 1\n  deriving Repr, BEq, DecidableEq\n",
+            // Step S4s, entry 0: a class without a toolchain handler (Lean: "No deriving
+            // handlers", nothing runs) is no entry of rule E either.
+            "structure S where\n  x : Nat\n  deriving Countable\n",
             // N since door round six (attrnot rows): data only
             "@[pp_nodot] def f : Nat := 1\n@[inherit_doc f] def g : Nat := 1\n@[defeq] theorem t : (1 : Nat) = 1 := rfl\n",
         ] {
@@ -1294,8 +1306,7 @@ mod tests {
         assert_eq!(g.0, Some(0));
         assert!(g.1.contains("nativeDecide"), "{g:?}");
         // InForce: an R attribute, an undecided one, a user attribute, a rule with code, a
-        // template with a door, a deriving handler outside the toolchain, an explicit
-        // `autoParam`.
+        // template with a door, an explicit `autoParam`.
         for (text, what) in [
             ("@[term_elab foo] def f : Nat := 1\n", "term_elab"),
             ("@[unification_hint] def f : Nat := 1\n", "unification_hint"),
@@ -1312,10 +1323,6 @@ mod tests {
             (
                 "elab \"e\" : term => pure (Lean.mkNatLit 1)\n",
                 "elaborator",
-            ),
-            (
-                "structure S where\n  x : Nat\n  deriving Countable\n",
-                "Deriving",
             ),
             (
                 "def f (h : autoParam (1 = 1) myTac) : Nat := 1\n",

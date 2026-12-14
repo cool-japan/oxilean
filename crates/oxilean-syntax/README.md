@@ -496,8 +496,9 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   `without_check_deprecated`) have their carried command elaborated in place, with
   `elabCommandTopLevel`'s own quotation context where Lean uses it (real Lean on
   `tests/fixtures/frontend/toolchain_kinds/`); the code runners (`#eval`, `run_cmd`,
-  `run_elab`, `run_meta`, `deriving instance`, …) are `ElabCommandEffectUnknown` unless the
-  caller's measured list names the kind; Lake's DSL outside the `lake` binary gives Lean's
+  `run_elab`, `run_meta`, …) are `ElabCommandEffectUnknown` unless the caller's measured list
+  names the kind (`deriving instance` was one of them until step S4s; since then it is decided
+  by a rule of the text, see the S4s item below); Lake's DSL outside the `lake` binary gives Lean's
   "elaboration function … has not been implemented". The toolchain's `register_option` is
   expanded by a hand port of its definition (step S4g, entry 2: its checks, Lean's two error
   texts, `declWithDeprecation`, the identifiers of its quotations with Lean's preresolved
@@ -711,12 +712,11 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   request of the language server, outside mode N (D3.3), but an `attr` row names a registry
   without the times its readers run, so the driver cannot tell (of the rows S4k freed, 709
   with the measured answers, plus 208 through partial summaries, are held by it now); a `deriving C`
-  clause whose class has no toolchain handler counts as a registration (246 rows, one file:
-  `Cli/Basic.lean`), although Lean's `elabDefDeriving` derives a definition by unfolding it and
-  `applyDerivingHandlers` runs only handlers registered at initialization
-  (`Lean/Elab/Deriving/Basic.lean:282-309`; two probes in real Lean agree, the class without
-  any handler gives Lean's error "No deriving handlers" and runs nothing: the narrowing is
-  left to a later step, which reruns the full runs); the 45 `R undecided` attributes, the
+  clause whose class has no toolchain handler counted as a registration until step S4s (246
+  rows, one file: `Cli/Basic.lean`; done since S4s: Lean's `elabDefDeriving` derives a
+  definition by unfolding it and `applyDerivingHandlers` runs only handlers registered at
+  initialization, `Lean/Elab/Deriving/Basic.lean:282-309`, the class without any handler gives
+  Lean's error "No deriving handlers" and runs nothing; see the S4s item); the 45 `R undecided` attributes, the
   table's safe default where no hand row decides; and the Verso docstring body row where the
   port cannot tell whether `doc.verso` is set (step S4l, finding B-F7). Added by step S4l
   (finding F4 of its final check): an attribute node whose kind has any macro rule of the file
@@ -789,8 +789,9 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   is removed, every `Initializer` entry of an import stays in force, the probe records are
   evidence for the opt-in only (real Lean: `ImpR.TaskInit` with `u_task_init`, an initializer
   whose task registers a linter after it returned); the remaining caller answer,
-  `Frontend::with_measured_no_effect`, gives Known only for the toolchain `deriving` command
-  (its documentation says why), everywhere else it sits behind user code in force and keeps a
+  `Frontend::with_measured_no_effect`, gave Known only for the toolchain `deriving` command
+  (until step S4s; since then that command is decided by a rule of the text and the answer
+  gives Known for no command), everywhere else it sits behind user code in force and keeps a
   row Assumed under the opt-in. (2) Parser definitions under section variables (finding F2):
   the scope's variables are tracked by name (`command::pdef::vars`), and a declaration that
   names one, or sits in a scope with an instance-implicit variable, or holds `by`, `‹t›` or an
@@ -966,8 +967,10 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     `Lean/Elab/MutualDef.lean:1240`; the command line sets it `true` by default,
     `Lean/Elab/Frontend.lean:292`; real Lean registers a parser definition named by a `syntax`,
     a `@[term_parser]` definition, a category and a `macro` at the same commands with `true`,
-    `false` and without it, `probes7/Async_*.lean`, fixture `pl_async`). `maxSynthPendingDepth`
-    stays off the list (it changes which instance problems succeed). WIDE: any other option (`pl_option`: `backward.synthInstance.canonInstances`
+    `false` and without it, `probes7/Async_*.lean`, fixture `pl_async`). Since step S4s
+    `maxSynthPendingDepth` is a limit of the list, allowed at a value not below Lean's default
+    1 (Mathlib sets 3; the argument in `frontend::plain::option_off_list`, real Lean on every
+    plain fixture at 0, 1 and 3 and on `pl_msd_*`; until S4s it stayed off the list). WIDE: any other option (`pl_option`: `backward.synthInstance.canonInstances`
     before a `syntax`, Lean registers, the port gaps). Every decision E1 to E4 reads it.
   - entry 5 (c), several global readings (`command::pdef::elab`, `single_candidate`): a name of
     an evaluated parser or data term that resolves to more than one global is undecided (the
@@ -1046,7 +1049,12 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   `pl_inst_closure`), and since step S4r `ValueTypesUnchecked` (the value positions of the
   evaluator without the type test: `pl_val_pu`, `pl_val_bool`, `pl_val_strnat`,
   `pl_val_natstr`, `pl_val_fnstr`, `pl_val_fnnat`) and `ElabErrorDeclKnown` (a definition the
-  evaluation rejects leaves the state known: `pl_val_err`).
+  evaluation rejects leaves the state known: `pl_val_err`), and since step S4s
+  `DerivingCountedUnknown` (the `deriving` command and clauses counted as unknown again:
+  `pl_deriv_inst`, `pl_inst_drepr`, and the user-code fixtures `drv_def_tostring`,
+  `drv_no_handler`, `drv_clause_inst`) and `SynthPendingDepthOffList` (`maxSynthPendingDepth`
+  off the option list again: `pl_msd_plain`, `pl_msd_notation3`; `LimitsByName` also catches
+  `pl_msd_zero`).
   The older fault
   `NoDescrEvaluation` is now defused by the consumer rule (a gap where the fixture has none,
   instead of known rows that differ). After a decision that is not plain the state is the gap
@@ -1115,7 +1123,8 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   195 rows moved from known to assumed and 5,749 / 410 from assumed to a gap (`OptionSet`
   5,116 / 102, `UndecidedParserName` 339 / 270, `LocalInstance` 256 / 0, `VariableNamed` 38 /
   38). The options behind `OptionSet` are `maxSynthPendingDepth` (set for every Mathlib file
-  by its lake options; off the list) and `experimental.module` (102 rows, E2).
+  by its lake options; off the list until step S4s, on it by value since) and
+  `experimental.module` (102 rows, E2).
 
 
   Summaries made from source against the grammar dump (finding N4 of the narrow check of S4n):
@@ -1335,6 +1344,43 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   440,109 without the opt-in); row for row the rows of S4q and of instance 1 (no row entered or
   left a state, no gap changed its cause), and no row of the corpus carries a cause of step S4r:
   every definition of the corpus the new rules could stop sits behind an earlier gap.
+- Step S4s (the sound entries of the macro-port survey; `frontend::usercode` module doc,
+  `frontend::decisions`, `frontend::plain::option_off_list`). Entry 0, the `deriving`
+  narrowing: Lean's `registerDerivingHandler` throws outside initialization
+  (`Lean/Elab/Deriving/Basic.lean:282-288`), so every handler that can run in a state the port
+  calls known is the toolchain's (a user handler comes from an import's initializer, which rule
+  E counts at the header: `use_attr` stays that gap); `applyDerivingHandlers` runs the handlers
+  of the class or throws "No deriving handlers" and runs nothing (`:290-309`); `def … deriving
+  C` is the delta deriving (`Lean/Elab/MutualDef.lean:1456-1472`, `processDefDeriving`), no
+  handler. So the toolchain command `deriving instance … for …` is decided by this rule of the
+  text (the decision `Deriving`, no parser effect, whatever the caller's kind list says) and a
+  `deriving` clause is no entry of rule E whatever its class (`UserCodeEntry::Deriving` is gone,
+  `SUMMARY_FORMAT` 15); the instances the toolchain's handlers add are read by
+  `frontend::instances` (one per class and type, and the `RpcEncodable` handler's packet type
+  with its `FromJson` / `ToJson` / `SizeOf` instances, `Lean/Server/Rpc/Deriving.lean:47-60,
+  100-115`). Real Lean: `drv_def_tostring` (Cli's `def ModuleName := Lean.Name deriving …,
+  ToString`), `drv_no_handler` (`ToString` and a user class on structures: Lean's two errors,
+  which the port does not report: a message difference), `drv_clause_inst` (`deriving Repr`
+  harmless by the class table, `deriving BEq` foreign at the later `syntax`, the wide side);
+  `pl_inst_dbeq` is now Assumed under the opt-in without the kind list; G-N0's `w9c_e12_decls`
+  first gap moves from the `deriving instance` (#41) to the `#eval` (#43). Entry D1,
+  `maxSynthPendingDepth`: on the option list by value (at or above Lean's default 1; the
+  argument and the measurements in `frontend::plain::option_off_list`: Lean reads the limit
+  only in `synthPendingImp`, `Lean/Meta/SynthInstance.lean:1442-1443`; the 71 plain fixtures
+  give the same trees, token and kind sets, declarations and errors at 0, 1 and 3, and none
+  calls `synthPending`; `pl_msd_plain`, `pl_msd_notation3` known; `pl_msd_zero` the gap;
+  `pl_msd_pdef1`, `pl_msd_pdef3`, `pl_msd_macro1`, `pl_msd_macro3`, where Lean's registrations
+  differ between 1 and 3, are gaps in the port at both values). Entry E6 (the data of Lake's
+  loader modules) is left, see "Not done". Full runs of the final library, row for row
+  against S4r's: with the kind list known 3,558 (S4r 3,414: +144, the rows `Cli/Cli/Basic.lean`
+  c29 to c172, freed by the `deriving … ToString` clause, up to `set_option
+  experimental.module`), without it 3,558 (S4r 3,129: +429, those 144 and the 285 rows of the
+  `deriving instance` command in `ImportGraph`), 0 different; opt-in with the list: assumed 738
+  + 9,066 (S4r 262 + 5,066: +4,620 rows freed by `maxSynthPendingDepth`, the 144 `Cli` rows
+  now known), without it 297 + 2,776 (S4r 192 + 2,090: +935 freed by the `deriving` answer,
+  first or with `maxSynthPendingDepth` behind it), 0 assumed rows different; gap 439,680 /
+  439,680 plain, 429,876 / 436,607 opt-in; no row left the known or assumed state, and every
+  row that entered had one of the step's causes first.
 
 ### Known routes to a wrong known state (open)
 
@@ -1379,9 +1425,19 @@ step S4n (above). Still open:
   registered is possible;
 - group R3: constants the declaration set does not hold (`where` / `let rec` auxiliaries,
   generated names), which the consumer rule cannot see.
-- the template expansion of attribute macros and the narrowing of `deriving` (earlier steps'
-  wide sides; the port gaps there, so they are no route to a wrong known state, listed for
-  completeness of the next steps).
+- the template expansion of attribute macros (an earlier step's wide side; the port gaps
+  there, so it is no route to a wrong known state, listed for completeness of the next steps;
+  the narrowing of `deriving` is done by step S4s);
+- the NAMES of the declarations a `deriving` makes (step S4s, from Lean's source, not probed):
+  the instance names (`mkInstName`, `Lean/Elab/Deriving/Util.lean:103-109`; the delta deriving's
+  `mkInstanceNameOfType`, `Lean/Elab/DeclNameGen.lean:294-300`), the auxiliary functions such
+  as `instReprS.repr` (`Util.lean:116-122`) and the namespace `instReprS` they register are not
+  entered into the file's declaration set, as for every `instance` without a name. Smallest
+  input: `structure S where x : Nat deriving Repr`, then `open instReprS` or a declaration
+  named `instReprS`: Lean accepts the `open` / refuses the declaration as already declared;
+  what the port does on it is not measured. Since S4s the `deriving instance` command is known without the measured
+  kind list too, so this route is reachable from it as from the clauses (count in the corpus
+  not measured).
 
 - Rule E in the driver (step S4i, entry 2; S-U3 of the W11 user-code decision, D3.2 with the
   narrowing of the fourth door checker): the state before a command is known only if Lean ran
@@ -1394,7 +1450,9 @@ step S4n (above). Still open:
   `R-if-simproc` row on a simproc declaration (the summary's `simprocs`); `attribute [-a]` of a
   user attribute; `elab`, `elab_rules`, the `simproc` / `dsimproc` commands, a `macro` /
   `macro_rules` / `syntax … =>` whose right side is code (a `macro` the port's template check
-  runs itself stays exempt), a `deriving` class outside the toolchain's handlers, an explicit
+  runs itself stays exempt), a `deriving` class outside the toolchain's handlers (until step
+  S4s: since then no `deriving` is an entry, its handlers being the toolchain's or an import
+  initializer's), an explicit
   `autoParam T c` with a user constant, `deprecated_syntax` with alternatives. A template rule
   whose right side holds a door (a `kind … C` node, `decide` with a native configuration) is
   code in force by itself (entry `Rule`): the toolchain builds syntax of extensible kinds that
@@ -1456,6 +1514,8 @@ step S4n (above). Still open:
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4s: the `deriving` rule, `maxSynthPendingDepth` by value) | 3,558 / 0 | 738 / 0 | 9,066 / 0 | 429,876 |
+  | no measured answers (S4s) | 3,558 / 0 | 297 / 0 | 2,776 / 0 | 436,607 |
   | kind answers (S4r, final library: value positions and the `ElabError` rule) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
   | no measured answers (S4r, final library) | 3,129 / 0 | 192 / 0 | 2,090 / 0 | 437,827 |
   | kind answers (S4r, instance 1: every value position shown accepted) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |
@@ -1651,7 +1711,13 @@ step S4n (above). Still open:
   (`unsuppress_compilation … in`) gets a named gap instead of its scope.
 - The data of `Lake.Load.Manifest` is not shipped (it is among the toolchain modules outside
   `import Lean, Lake`): the gold file `importGraph/ImportGraphLake/CurrentModule.lean` carries a
-  named state gap for it.
+  named state gap for it (`HeaderNotKnown`; with `ImportGraphLake/Workspace.lean`, which imports
+  `Lake.Load.Workspace`, at most 8 rows of the corpus). Step S4s left it (its entry E6): every
+  shipped `core.*` file is one dump of the environment `import Lean, Lake`, so shipping these
+  modules means dumping a wider environment, which changes every data file, its checksum and
+  the pinned counts of the grammar tests (parsers, modules, declarations) and mode G's toolchain
+  grammar, a change larger than the 8 rows; the imports of those modules are shipped already
+  (`core.imports.jsonl`, the 37 `.olean` files outside the environment).
 - The language server's import level (`Elab.inServer`, which only the initializer rule of
   aliases reads) is not modelled.
 

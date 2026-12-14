@@ -181,7 +181,11 @@
 //! head, or `C` is narrowed and `T` has a user head), the `deriving` clause of `structure`,
 //! `inductive`, `class` and `def` (`optDeriving` / `optDefDeriving`,
 //! `Lean/Parser/Command.lean:220-243`: an instance of each class for the declared type;
-//! harmless when the class has a user head or, for a type declaration, is narrowed),
+//! harmless when the class has a user head or, for a type declaration, is narrowed; step S4s:
+//! the `RpcEncodable` handler also declares a packet type with `deriving FromJson, ToJson`,
+//! whose two instances and `SizeOf` instance count by the same rule, `Lean/Server/Rpc/
+//! Deriving.lean:47-60,100-115`; the other toolchain handlers make one instance of the class
+//! per type, their auxiliary definitions and local instances are no global instances),
 //! `attribute [-instance]` (an erased instance the toolchain's terms may need; always) and the
 //! `default_instance` attribute (always). `@[class] structure S extends D` makes no parent
 //! instance (`view.isClass` is the `class` keyword only, `Lean/Elab/Structure.lean:416,1415`).
@@ -298,6 +302,27 @@ impl InstanceScope<'_> {
             .is_some_and(|t| t.user_head_harmless_in(&c, self.instance_in_force))
     }
 
+    /// Whether the toolchain class `class` (by name) is one at which an instance with a user
+    /// type as the head of its argument is harmless (as [`Self::class_narrowed`], for a class
+    /// the text does not write: the instances a deriving handler adds besides its own).
+    fn name_narrowed(&self, class: &Name) -> bool {
+        if self.class_table_ignored() {
+            return true;
+        }
+        super::classes::toolchain()
+            .is_some_and(|t| t.user_head_harmless_in(class, self.instance_in_force))
+    }
+
+    /// Whether the `SizeOf` instance Lean makes for a type declared outside the toolchain is
+    /// harmless here (the table narrows `SizeOf` in the file's set; the planted fault
+    /// `SizeOfNarrowingDropped` drops it).
+    fn size_of_narrowed(&self) -> bool {
+        !self.size_of_dropped()
+            && super::classes::toolchain().is_some_and(|t| {
+                t.user_head_harmless_in(&Name::mk_simple("SizeOf"), self.instance_in_force)
+            })
+    }
+
     /// Whether the planted fault `SizeOfNarrowingDropped` is on (never without the feature).
     fn size_of_dropped(&self) -> bool {
         #[cfg(feature = "instrument-faults")]
@@ -382,6 +407,9 @@ pub(crate) fn instances_not_shown_harmless(stx: &Syntax, scope: &InstanceScope<'
             // each class for each type; harmless only when the class has a user head.
             let classes = derived_classes(t.get_arg(3));
             for c in &classes {
+                // The handlers' extra instances (Lean takes the handlers unless a named
+                // declaration is a definition; counted whatever the types are: the wide side).
+                rpc_packet_instances(c, scope, &mut out);
                 for ty in t.get_arg(5).get_args().iter().filter(|a| !a.is_atom()) {
                     let locals = Vec::new();
                     let argument = scope.argument_heads() && head_is_user_type(ty, scope, &locals);
@@ -486,10 +514,7 @@ fn declaration(stx: &Syntax, scope: &InstanceScope<'_>, out: &mut Vec<String>) {
     // (`Lean/Meta/SizeOf.lean:528`) when its environment contains `SizeOf` (`:496`): harmless
     // while the class table narrows `SizeOf` in the file (module doc; step S4q: a witness in
     // the file's exported closure); counted otherwise.
-    let size_of_narrowed = !scope.size_of_dropped()
-        && super::classes::toolchain().is_some_and(|t| {
-            t.user_head_harmless_in(&Name::mk_simple("SizeOf"), scope.instance_in_force)
-        });
+    let size_of_narrowed = scope.size_of_narrowed();
     if derives_for_declared && scope.size_of_in_env && !size_of_narrowed {
         out.push(format!(
             "the `SizeOf` instance Lean makes for {}",
@@ -514,6 +539,7 @@ fn declaration(stx: &Syntax, scope: &InstanceScope<'_>, out: &mut Vec<String>) {
                     .cloned()
                     .unwrap_or(Syntax::Missing);
                 for c in derived_classes(&classes) {
+                    rpc_packet_instances(&c, scope, out);
                     // S4p: the instance is of `c` at the declared type, a user type.
                     if !head_is_user_type(&c, scope, &[]) && !scope.class_narrowed(&c, &[]) {
                         out.push(format!(
@@ -748,6 +774,36 @@ fn idents(stx: &Syntax) -> Vec<String> {
         .filter(|a| a.is_ident())
         .map(|a| format!("`{}`", a.get_id()))
         .collect()
+}
+
+/// The instances the `RpcEncodable` deriving handler makes besides its own
+/// (`Lean/Server/Rpc/Deriving.lean:47-60` for a structure, `:100-115` for an inductive type):
+/// a packet type, a structure or inductive type with a hygienic name (`RpcEncodablePacket` in
+/// the handler's quotation), declared `deriving FromJson, ToJson`, so an instance of each at the
+/// packet, a user type, and the `SizeOf` instance Lean makes for every type declaration
+/// (`Lean/Meta/SizeOf.lean:528`) when the environment holds `SizeOf`. Each counts unless the
+/// class table narrows its class (the rule of a type declaration's clause). Nothing for another
+/// class, and nothing for the delta deriving (no handler runs there).
+fn rpc_packet_instances(class: &Syntax, scope: &InstanceScope<'_>, out: &mut Vec<String>) {
+    let rpc = head_ident(class, &[])
+        .and_then(|id| (scope.toolchain_class)(&id))
+        .is_some_and(|c| c == k("Lean.Server.RpcEncodable"));
+    if !rpc {
+        return;
+    }
+    for c in ["Lean.FromJson", "Lean.ToJson"] {
+        if !scope.name_narrowed(&k(c)) {
+            out.push(format!(
+                "the `{c}` instance of the packet type the `RpcEncodable` handler declares"
+            ));
+        }
+    }
+    if scope.size_of_in_env && !scope.size_of_narrowed() {
+        out.push(
+            "the `SizeOf` instance Lean makes for the packet type of the `RpcEncodable` handler"
+                .to_owned(),
+        );
+    }
 }
 
 /// The classes of a `derivingClasses` list.

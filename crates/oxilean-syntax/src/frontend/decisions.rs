@@ -41,10 +41,15 @@ pub(crate) enum Decision {
         /// `elabCommandTopLevel` instead of `elabCommand`.
         top_level: bool,
     },
-    /// The elaborator runs code the user wrote: the named gap `ElabCommandEffectUnknown`
-    /// unless the caller's measured answers ([`super::Frontend::with_measured_no_effect`])
-    /// cover the kind.
-    CodeRunner(&'static str),
+    /// The toolchain's `deriving instance … for …` command (step S4s, entry 0), decided by the
+    /// rule of the text that the module documentation of `frontend::usercode` argues from
+    /// Lean's source: in a state the port calls known every deriving handler that can run is
+    /// the toolchain's (a handler of user code is registered only during initialization, by an
+    /// import's initializer that rule E counts at the importer's header), and the toolchain's
+    /// handlers and the delta deriving add declarations only; the instances among them enter
+    /// the plain context through `frontend::instances`, a foreign rule is the E4 check of the
+    /// driver. No parser effect, whatever the caller's measured answers say; the Lean source.
+    Deriving(&'static str),
     /// A macro of the toolchain whose expansion registers something and that the port does not
     /// expand: the named gap `MacroNotExpanded`; the Lean definition.
     MacroNotExpanded(&'static str),
@@ -74,7 +79,7 @@ pub(crate) enum Decision {
 }
 
 use Decision::{
-    Carrier, CodeRunner, Door, ElabExpanded, Expanded, Gap, Handler, MacroNotExpanded, NoEffect,
+    Carrier, Deriving, Door, ElabExpanded, Expanded, Gap, Handler, MacroNotExpanded, NoEffect,
     NoElaborator, Tracker,
 };
 
@@ -155,7 +160,7 @@ pub(crate) const TOOLCHAIN_DECISIONS: &[(&str, Decision)] = &[
     ("Lean.Parser.Command.declaration", Tracker("Lean/Elab/Declaration.lean:149-161 expandNamespacedDeclaration, elabDeclaration (env::context; declarations with parser attributes: command::pdef)")),
     ("Lean.Parser.Command.deprecatedSyntax", NoEffect("Lean/Elab/BuiltinCommand.lean:841-855 elabDeprecatedSyntax: the two deprecated-syntax extensions only")),
     ("Lean.Parser.Command.deprecated_module", NoEffect("Lean/Elab/BuiltinCommand.lean:767-780 the deprecated-module extension only")),
-    ("Lean.Parser.Command.deriving", CodeRunner("Lean/Elab/Deriving/Basic.lean:358-385 elabDeriving runs the deriving handlers of the environment (an import's handler is user code) and declares instances")),
+    ("Lean.Parser.Command.deriving", Deriving("Lean/Elab/Deriving/Basic.lean:358-385 elabDeriving: delta deriving (:340-357, processDefDeriving :178-268) or the handlers of derivingHandlersRef (:290-309, registered only while initializing, :282-288); declarations and instances only (step S4s)")),
     ("Lean.Parser.Command.docs_to_verso", Door("door table: any-kind:Lean.Doc.given (Lean/Elab/BuiltinCommand.lean:294-300 elaborates the docstrings as Verso)")),
     ("Lean.Parser.Command.dumpAsyncEnvState", NoEffect("Lean/Elab/BuiltinCommand.lean:760-765 prints")),
     ("Lean.Parser.Command.elab", Handler("Lean/Elab/ElabRules.lean:83 elabElab (command::macro_cmd)")),

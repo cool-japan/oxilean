@@ -1,0 +1,7 @@
+pl_msd_macro1.lean:13:78: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  T 0
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+pl_msd_macro1.lean:14:0: error: elaboration function for `commandZzmk` has not been implemented
+pl_msd_macro1.lean:15:7: error(lean.unknownIdentifier): Unknown identifier `zzm7`
+rc=1

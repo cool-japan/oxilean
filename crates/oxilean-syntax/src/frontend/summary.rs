@@ -62,7 +62,11 @@ use std::fmt;
 /// user type, [`crate::frontend::plain`]'s entry 4). A summary of format 13 lists more
 /// instances (the wide side), so reading it would not make a wrong known state; it is refused
 /// all the same, so that every figure is computed by one rule and a cached summary is rebuilt.
-pub const SUMMARY_FORMAT: u32 = 14;
+/// Format 15 (step S4s, entry 0): `user_code` holds no `deriving` entry any more (the entry kind
+/// is gone: a `deriving` clause registers no user code whatever its class, the module
+/// documentation of `frontend::usercode`), and `foreign_instances` holds the instances of the
+/// `RpcEncodable` handler's packet type; a summary of format 14 may hold the old entry.
+pub const SUMMARY_FORMAT: u32 = 15;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -362,13 +366,6 @@ pub enum UserCodeEntry {
         /// The module.
         module: Name,
     },
-    /// A `deriving` whose class has no toolchain handler (step S4i, case 5).
-    Deriving {
-        /// The class as written.
-        class: Name,
-        /// The module.
-        module: Name,
-    },
     /// A declaration form that feeds an evaluation site of the door table (step S4i, `site`
     /// rows `decl:<form>`): an explicit `autoParam T c` binder.
     DeclarationForm {
@@ -387,7 +384,6 @@ impl UserCodeEntry {
             | UserCodeEntry::StoredFunction { module, .. }
             | UserCodeEntry::Attribute { module, .. }
             | UserCodeEntry::Rule { module, .. }
-            | UserCodeEntry::Deriving { module, .. }
             | UserCodeEntry::DeclarationForm { module, .. } => module,
         }
     }

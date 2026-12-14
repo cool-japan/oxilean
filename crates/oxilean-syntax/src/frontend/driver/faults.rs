@@ -249,6 +249,11 @@ pub enum FrontendFault {
     /// adds it with `sorry`, and where its compiler drops the `sorry` a parser attribute, an
     /// `attribute` command or a later definition registers (`pl_val_err`).
     ElabErrorDeclKnown,
+    /// Step S4s, entry 0: the toolchain `deriving instance … for …` command and every `deriving`
+    /// clause are counted as unknown again (the gap `ElabCommandEffectUnknown` at the command),
+    /// as before the rule of the text (`frontend::usercode`, module doc): `drv_def_tostring`,
+    /// `drv_no_handler` (clauses), `pl_deriv_inst`, `pl_inst_drepr` (the command).
+    DerivingCountedUnknown,
     /// Entry 5 (b) (step S4n, instance 3): the options set in a scope are not looked at
     /// (`pl_option`).
     OptionsIgnored,
@@ -271,6 +276,9 @@ pub enum FrontendFault {
     /// options are allowed by name at any value (`pl_lim_def`, `pl_lim_syntax`, `pl_lim_cat`,
     /// `pl_lim_global`).
     LimitsByName,
+    /// Step S4s, entry D1: `maxSynthPendingDepth` off the option allow-list again, at every
+    /// value (`pl_msd_plain`, `pl_msd_notation3`).
+    SynthPendingDepthOffList,
     /// The narrowing of step S4p without its class table: an instance of any toolchain class
     /// with a user type as the head of any argument is harmless (`pl_inst_outparam`:
     /// `HAndThen Parser Parser T` at the out-parameter; `pl_inst_tcuser`: `Inhabited`, whose

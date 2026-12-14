@@ -1,0 +1,3 @@
+pl_msd_macro3.lean:15:7: error: elaboration function for `termZzm7` has not been implemented
+  zzm7
+rc=1

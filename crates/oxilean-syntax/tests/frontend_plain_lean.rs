@@ -74,7 +74,8 @@
 //!   module `frontend::instances`): `pl_inst_repr` (`instance : Repr S`) and `pl_inst_drepr`
 //!   (`deriving Repr` on a structure, `deriving instance Repr for U` on an inductive type):
 //!   harmless, known, every tree Lean's (`pl_inst_drepr` with the measured kind answer of the
-//!   `deriving` command, `deriving_differences`); the wide side, Lean registers and the port
+//!   `deriving` command, `deriving_differences`, and since step S4s without it too: the
+//!   command is decided by the rule of the text); the wide side, Lean registers and the port
 //!   gaps:
 //!   `pl_inst_coe2` (`Coe String S`: two parameters, both open), `pl_inst_ofnat2`
 //!   (`OfNat S 5`: two parameters), `pl_inst_nested` (`Repr (List S)`: a user type below a
@@ -84,7 +85,10 @@
 //!   at any argument of any toolchain class) is caught by `pl_inst_outparam`, `pl_inst_tcuser`,
 //!   `pl_inst_coe2`, `pl_inst_ofnat2`, for the `deriving` clause `pl_inst_wide`, and for
 //!   `deriving instance C for T` `pl_inst_dbeq` (`deriving instance BEq for U`: `BEq` is not
-//!   narrowed, the gap at the later `syntax` with the measured kind answer; Lean registers it).
+//!   narrowed, the gap at the later `syntax`, with the measured kind answer and since step S4s
+//!   without it; Lean registers it). Step S4s (entry 0): planted
+//!   `FrontendFault::DerivingCountedUnknown` (the `deriving` command and clauses counted as
+//!   unknown again) is caught by `pl_deriv_inst` and `pl_inst_drepr`.
 //! - step S4p, entry 2 (channel I with the class table; probes
 //!   `handover/w11-s4p-work/probes/entry2/SvTable.lean` and `SvLocal.lean`, the latter reading
 //!   Lean's local instances): `pl_var_tc` (variables of `Nat`, `String`, `List Nat`,
@@ -359,18 +363,19 @@ const FILES: &[(&str, Expected)] = &[
     // type, a `deriving Repr` clause and `deriving instance Repr for U` (and the `SizeOf`
     // instances Lean makes for both types) are harmless: known, every tree Lean's.
     ("pl_inst_repr", Expected::Known),
-    // Without the measured kind answer the `deriving instance` command's effect is unknown (as
-    // in `pl_deriv_inst`); with it the file is known, every tree Lean's
-    // (`deriving_differences`).
-    (
-        "pl_inst_drepr",
-        Expected::GapAt("deriving instance", &["ElabCommandEffectUnknown"]),
-    ),
-    // The same command form with a class the table does not narrow (`BEq`); with the kind
-    // answer the foreign instance is the gap (`deriving_differences`).
+    // Since step S4s (entry 0) the `deriving instance` command is decided by the rule of the
+    // text, with or without the measured kind answer: known, every tree Lean's (until S4r the
+    // gap `ElabCommandEffectUnknown` at `deriving instance` without the answer).
+    ("pl_inst_drepr", Expected::Known),
+    // The same command form with a class the table does not narrow (`BEq`): the foreign
+    // instance is the gap at the later `syntax` (the wide side: Lean registers it); until S4r
+    // without the kind answer the gap `ElabCommandEffectUnknown` at `deriving instance`.
     (
         "pl_inst_dbeq",
-        Expected::GapAt("deriving instance", &["ElabCommandEffectUnknown"]),
+        Expected::GapAt(
+            "syntax \"fooDB\"",
+            &[NOT_PLAIN, "ForeignInstance", "BEq", "E2"],
+        ),
     ),
     // The wide side of the narrowing: classes with two parameters (`Coe`, `OfNat`) and a user
     // type below a toolchain type constructor (`Repr (List S)`); Lean registers the syntax.
@@ -728,16 +733,104 @@ const FILES: &[(&str, Expected)] = &[
             &[NOT_PLAIN, "UndecidedParserName", "pE"],
         ),
     ),
-    // Instance 4: without the measured kind answer the `deriving` command's effect is unknown
-    // (its E4 decision is checked with the answer by `deriving_is_plain_after_definition_conditions`).
-    (
-        "pl_deriv_inst",
-        Expected::GapAt("deriving instance", &["ElabCommandEffectUnknown"]),
-    ),
+    // Instance 4 of step S4n: E4 after conditions that change only what a definition
+    // elaborates to. Since step S4s (entry 0) the `deriving` command is decided by the rule of
+    // the text without the measured kind answer too: known, every tree Lean's (until S4r the
+    // gap `ElabCommandEffectUnknown` at `deriving instance`).
+    ("pl_deriv_inst", Expected::Known),
     // Instance 4: `set_option Elab.async false` is on the option allow-list (real Lean registers
     // every syntax at the same commands with `true`, `false` and without the option).
     ("pl_async", Expected::Known),
+    // Step S4s, entry D1: `maxSynthPendingDepth` is a limit allowed at a value not below Lean's
+    // default 1 (`frontend::plain::option_off_list`). Mathlib's value 3 before plain parser
+    // definitions, a `syntax`, a `notation` and a `macro`: known, every tree Lean's.
+    ("pl_msd_plain", Expected::Known),
+    // A `notation` and a `macro_rules` whose right side needs `T 0` (three nested pending
+    // instance problems: Lean fails at 1, finds it at 3): only the elaboration at the use
+    // depends on the value, the registration does not.
+    ("pl_msd_notation3", Expected::Known),
+    // Below the default: the gap at the first decision that elaborates (E1).
+    (
+        "pl_msd_zero",
+        Expected::GapAt(
+            "@[term_parser] def pZ",
+            &[NOT_PLAIN, "OptionSet", "maxSynthPendingDepth", "E1"],
+        ),
+    ),
+    // Where the value decides a registration in Lean (an instance argument of a user parser
+    // function that needs `T 0`: Lean registers `pT` at 3 and not at 1), the port names the gap
+    // at both values, at the parser function with the instance binder (the command macros of
+    // [`MSD_TWO_RUNS`] likewise).
+    (
+        "pl_msd_pdef1",
+        Expected::GapAt(
+            "def fT ",
+            &[
+                "CommandNotImplemented",
+                "an instance binder on a parser-typed definition",
+            ],
+        ),
+    ),
+    (
+        "pl_msd_pdef3",
+        Expected::GapAt(
+            "def fT ",
+            &[
+                "CommandNotImplemented",
+                "an instance binder on a parser-typed definition",
+            ],
+        ),
+    ),
 ];
+
+/// Step S4s, entry D1: the command macros whose antiquotation term needs `T 0` (three nested
+/// pending instance problems): Lean registers `zzm7` at `maxSynthPendingDepth 3` and nothing
+/// at 1 (the macro fails to elaborate). The port: the `macro` is a rule with code (rule E,
+/// `UserCodeInForce`) in the plain run; under the opt-in Assumed it is passed over and the use
+/// `zzmk` is the real gap `MacroNotExpanded` (`T.val 0` is outside the closed set the port
+/// evaluates). (file, plain run, opt-in Assumed.)
+const MSD_TWO_RUNS: &[(&str, Expected, Expected)] = &[
+    (
+        "pl_msd_macro1",
+        Expected::GapAt("macro \"zzmk\"", &["UserCodeInForce"]),
+        Expected::GapAt("zzmk\n", &["MacroNotExpanded", "commandZzmk"]),
+    ),
+    (
+        "pl_msd_macro3",
+        Expected::GapAt("macro \"zzmk\"", &["UserCodeInForce"]),
+        Expected::GapAt("zzmk\n", &["MacroNotExpanded", "commandZzmk"]),
+    ),
+];
+
+/// **Step S4s, entry D1**: the [`MSD_TWO_RUNS`] files in the plain run and under the opt-in,
+/// each status as expected, every tree Lean's up to the gap.
+#[test]
+fn synth_pending_depth_follows_lean() {
+    for assume in [false, true] {
+        let frontend = Frontend::new(layered(Vec::new())).assume_user_code(assume);
+        let mut out = Vec::new();
+        for &(id, plain, assumed) in MSD_TWO_RUNS {
+            let text = read(&dir().join("use").join(format!("{id}.lean")));
+            let mut config = FileConfig::plain(&format!("{id}.lean"));
+            config.main_module = Name::mk_simple(id);
+            let run = frontend.parse_file(&text, &config);
+            let exp = if assume { assumed } else { plain };
+            let upto = check_status(id, &run, &text, exp, &mut out);
+            compare_trees(
+                id,
+                &run,
+                &dir().join("gold").join(format!("{id}.jsonl")),
+                upto,
+                &mut out,
+            );
+        }
+        assert!(
+            out.is_empty(),
+            "assume={assume}: differences:\n{}",
+            out.join("\n")
+        );
+    }
+}
 
 /// The measured kind answer for the toolchain's `deriving` command (as the corpus driver's
 /// command-kind list gives it).
@@ -756,7 +849,9 @@ fn deriving_answered(frontend: Frontend) -> Frontend {
 /// are harmless by the class table. `pl_inst_dbeq` (step S4p, the catcher of the `deriving
 /// instance C for T` narrowing): `BEq` is not narrowed (its one position is top-open), so the
 /// instance stays foreign, the wide side (real Lean registers the syntax); under the opt-in the
-/// row is assumed, its tree Lean's.
+/// row is assumed, its tree Lean's. Since step S4s the answer changes nothing for these files
+/// (the `deriving` command is decided by the rule of the text): the same expectations as the
+/// plain list, kept as the check that the answer adds nothing.
 const DERIVING_ANSWERED: &[(&str, Expected, Expected)] = &[
     ("pl_deriv_inst", Expected::Known, Expected::Known),
     ("pl_inst_drepr", Expected::Known, Expected::Known),
@@ -976,6 +1071,9 @@ const ENTRY3: &[(&str, &str)] = &[
     ("pl_inst_ofnat2", "ForeignInstance"),
     ("pl_inst_nested", "ForeignInstance"),
     ("pl_inst_closure", "ForeignInstance"),
+    // Step S4s, entry 0: the `deriving instance BEq for U` command is decided by the rule of the
+    // text, so its foreign instance reaches the later `syntax` (E2) without the kind answer.
+    ("pl_inst_dbeq", "ForeignInstance"),
 ];
 
 /// The fixtures whose assumed code is inert in Lean (the instance changes nothing the port
@@ -1013,8 +1111,9 @@ fn assumed_inert_differences(frontend: &Frontend) -> Vec<String> {
 /// consumer rule are no user-code cause, so they are not passed over (a registration Lean
 /// refuses never becomes an assumed row); a foreign rule (entry 3) or instance (entry 4) is,
 /// at E2 to E4: those fixtures are Assumed from the first decision it reaches (`pl_deriv_cmd`
-/// keeps the real gap of the `deriving` command without the kind answer); at E1 it is not
-/// (the definition stays in doubt, the same state as without the opt-in).
+/// too since step S4s: until S4r it kept the real gap of the `deriving` command without the
+/// kind answer); at E1 it is not (the definition stays in doubt, the same state as without the
+/// opt-in).
 #[test]
 fn plain_context_is_not_assumed() {
     let d = runs(&|s| Frontend::new(layered(s)).assume_user_code(true));
@@ -1029,8 +1128,7 @@ fn plain_context_is_not_assumed() {
             .find(|l| l.starts_with(&format!("{f}: expected the gap")))
             .unwrap_or_else(|| panic!("{f}: no status line under the opt-in: {d:#?}"));
         assert!(
-            line.contains(&format!("UserCodeAssumed {{ first: {condition}"))
-                || (*f == "pl_deriv_cmd" && line.contains("ElabCommandEffectUnknown")),
+            line.contains(&format!("UserCodeAssumed {{ first: {condition}")),
             "{line}"
         );
     }
@@ -1095,6 +1193,11 @@ fn planted_plain_faults_are_caught() {
             &["pl_inst_attrp", "pl_var_attrp"][..],
         ),
         (FrontendFault::E4AllConditions, &["pl_deriv_inst"][..]),
+        // Step S4s, entry 0: the `deriving` command (and clauses) counted as unknown again.
+        (
+            FrontendFault::DerivingCountedUnknown,
+            &["pl_deriv_inst", "pl_inst_drepr"][..],
+        ),
         (
             FrontendFault::ArgumentHeadsHarmless,
             &["pl_inst_outparam", "pl_inst_tcuser", "pl_inst_wide"][..],
@@ -1158,7 +1261,14 @@ fn planted_plain_faults_are_caught() {
                 "pl_lim_syntax",
                 "pl_lim_cat",
                 "pl_lim_global",
+                // Step S4s, entry D1: `maxSynthPendingDepth 0` allowed by name.
+                "pl_msd_zero",
             ][..],
+        ),
+        // Step S4s, entry D1: `maxSynthPendingDepth` off the allow-list again.
+        (
+            FrontendFault::SynthPendingDepthOffList,
+            &["pl_msd_plain", "pl_msd_notation3"][..],
         ),
     ] {
         let mut d = runs(&|s| Frontend::new(layered(s)).with_fault(fault));
@@ -1211,7 +1321,11 @@ fn plain_fixtures_regenerate() {
             .expect("the Lean binary can be started");
         assert!(status.success(), "{path}: lean -o failed");
     }
-    for (id, _) in FILES {
+    let ids = FILES
+        .iter()
+        .map(|(id, _)| *id)
+        .chain(MSD_TWO_RUNS.iter().map(|(id, _, _)| *id));
+    for id in ids {
         let output = std::process::Command::new(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)

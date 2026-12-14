@@ -1,0 +1,4 @@
+drv_no_handler.lean:7:11: error: No deriving handlers have been implemented for class `ToString`
+drv_no_handler.lean:10:11: error: No deriving handlers have been implemented for class `MyC`
+1 : Nat
+rc=1

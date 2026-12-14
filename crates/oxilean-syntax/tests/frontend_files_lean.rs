@@ -64,21 +64,26 @@ use study::{Class, Fixture};
 /// the condition `quot-parser-decl`, under which no quotation of `w9c_e14_quotcat` is a door (its
 /// categories, the toolchain parsers named in full and the `syntax` abbreviation `w9item`, a
 /// description the port evaluates from the text): the file has no gap, as before step S4i.
+///
+/// Step S4s (entry 0) moves one: the `deriving instance Repr for Color` command (#41) is decided
+/// by the rule of the text (`frontend::usercode`, module doc: the toolchain's handlers add
+/// declarations only), so `w9c_e12_decls`' first gap is the `#eval` (#43, `UserCodeRunAt`);
+/// #41 and #42 are known and identical to Lean.
 const FIRST_GAPS: [(&str, usize); 6] = [
     ("w9c_c03_macro", 22),
     ("w9c_c05_scoped", 27),
     ("w9c_c06_pdef", 26),
-    ("w9c_e12_decls", 41),
+    ("w9c_e12_decls", 43),
     ("w9c_e13_quot", 10),
     ("w9c_e20_attrs", 33),
 ];
 
-/// The command records after those: 121 = 148 − 6 (`w9c_e12_decls` from #41 again) − 21
+/// The command records after those: 119 = 121 − 2 (`w9c_e12_decls` from #43, step S4s); 121 = 148 − 6 (`w9c_e12_decls` from #41 again) − 21
 /// (`w9c_e14_quotcat` without gap again), step S4k; before S4k: 148 = 116 + 5 (`w9c_c03_macro` from #22 instead of #27) + 6
 /// (`w9c_e12_decls` from #35 instead of #41) + 21 (`w9c_e14_quotcat` from #16, no gap before
 /// step S4i); before S4i: 116; before S4f: 43 (55 − 28, 43 − 27); before
 /// S2b: 82 (first gaps c03 #7, c06 #19, c07 #59).
-const CARRIED_ROWS: usize = 121;
+const CARRIED_ROWS: usize = 119;
 
 /// Known-state rows that differ from Lean, each with its established cause. None now: until
 /// step S2b's entry 6, `w9c_c06_pdef` #25 (`def u10 := use10 pd10!`) differed, the `syntax`
@@ -627,7 +632,7 @@ fn planted_no_macro_expansion_is_caught() {
         ("w9c_c03_macro", 7),
         ("w9c_c05_scoped", 27),
         ("w9c_c06_pdef", 26),
-        ("w9c_e12_decls", 41),
+        ("w9c_e12_decls", 43),
         ("w9c_e13_quot", 10),
         ("w9c_e20_attrs", 33),
     ]

@@ -365,23 +365,18 @@ impl Frontend {
     /// (every summary this crate makes from source records it), the answer changes no first
     /// gap.
     ///
-    /// **What it still discharges (step S4m, finding F1's question (c)).** Three code paths
-    /// read the list (`driver/effects.rs`, `Effects::elab_effect` and `toolchain_kind`):
-    /// - a kind elaborated by an `elab` / `elab_rules` / `@[command_elab]` of the file
-    ///   (`OwnElaboration` with a code rule) or of an import (`ImportedClass::Elab`): the
-    ///   elaborator's registration is user code in force from its own command or from the
-    ///   importer's header, so in a run without the opt-in the answer never makes a state
-    ///   known; under [`Frontend::assume_user_code`] it keeps such a command Assumed instead of
-    ///   the real gap `ElabCommandEffectUnknown` (evidence for the opt-in, like every answer
-    ///   since step S4m);
-    /// - the toolchain kind `Lean.Parser.Command.deriving` (`deriving instance … for …`, the one
-    ///   `Decision::CodeRunner` row of `frontend::decisions`): `elabDeriving` runs the deriving
-    ///   handlers of the environment (`Lean/Elab/Deriving/Basic.lean:358-385`). A handler of
-    ///   user code can only come from an import's initializer (`registerDerivingHandler`, a
-    ///   `reg` row) or a command of the file, both user code in force before the command, so
-    ///   in a state that is otherwise known the handlers that run are the toolchain's: there
-    ///   the answer speaks for what toolchain elaborators do, and it is the one route by which
-    ///   a caller's answer still gives the status Known.
+    /// **What it still discharges (step S4m, finding F1's question (c); step S4s).** Only
+    /// `Effects::elab_effect` (`driver/effects.rs`) reads the list, for a kind elaborated by
+    /// an `elab` / `elab_rules` / `@[command_elab]` of the file (`OwnElaboration` with a code
+    /// rule) or of an import (`ImportedClass::Elab`). The elaborator's registration is user
+    /// code in force from its own command or from the importer's header, so in a run without
+    /// the opt-in the answer never makes a state known; under [`Frontend::assume_user_code`]
+    /// it keeps such a command Assumed instead of the real gap `ElabCommandEffectUnknown`
+    /// (evidence for the opt-in, like every answer since step S4m). The toolchain kind
+    /// `Lean.Parser.Command.deriving` was the one route by which an answer still gave the
+    /// status Known until step S4s: since then the command is decided by a rule of the text
+    /// (the `Deriving` decision of `frontend::decisions`, the module documentation of
+    /// `frontend::usercode`), whatever the list says.
     ///
     /// ```
     /// use oxilean_syntax::frontend::{FileConfig, Frontend, StateGapCause};

@@ -102,7 +102,7 @@ const ERASED_ATTR: &str = "the attribute name of `attribute [-instance] c` (`era
 const GAP: &str = "the name of an engine gap (`EngineGap::name`) among the pinned counts of the engine pass (`tests/gold/engine.rs`): the label of a measurement, not a kind the code matches";
 
 /// Every name literal of the scanned code, with what it is (sorted by the literal).
-const USERCODE_DERIVING: &str = "a class whose deriving handler the toolchain registers (`src/frontend/usercode.rs`, step S4i, rule E case 5: `registerDerivingHandler` in `Lean/Elab/Deriving/FromToJson.lean:252-253`, `ToExpr.lean:235`, `Lean/Server/Rpc/Deriving.lean:142`): a declaration name, not a node kind";
+const RPC_DERIVING: &str = "a class of the `RpcEncodable` deriving handler (`src/frontend/instances.rs`, step S4s: the handler class, and the classes `FromJson` / `ToJson` its packet type derives, `Lean/Server/Rpc/Deriving.lean:47-60,100-115`): a declaration name, not a node kind";
 const USERCODE_NAME: &str = "a name rule E reads in a tree (`src/frontend/usercode.rs`, step S4i): the head `autoParam` of an explicit binder type (`decl:autoParam`, `Lean/Elab/App.lean:832`), the configuration item names `native` / `config` and the value `false` of `decide` (`Lean/Elab/ConfigEval/Instances.lean:30-41`), the attribute `macro` whose closed-set code D3.2 exempts; not a node kind";
 const KEYED: &[(&str, Is)] = &[
     ("Batteries.ExtendedBinder.extBinders", MathlibKind),
@@ -319,7 +319,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Elab.Command.expandInCmd", Other(CMD_MACRO)),
     ("Lean.Elab.Command.expandNamespacedDeclaration", Other(CMD_MACRO)),
     ("Lean.EnvExtension.AsyncMode", Other(INIT_SLOT_TYPE)),
-    ("Lean.FromJson", Other(USERCODE_DERIVING)),
+    ("Lean.FromJson", Other(RPC_DERIVING)),
     ("Lean.Html.Syntax.attr", Kind),
     ("Lean.Html.Syntax.attrVal", Kind),
     ("Lean.Html.Syntax.comment", Kind),
@@ -595,7 +595,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.withSetOptionValueFn", Other(PARSER_FN_MAP)),
     ("Lean.ParserDescr", Other(TYPE_CONST)),
     ("Lean.Quote.quote", Other(MACRO_FN)),
-    ("Lean.Server.RpcEncodable", Other(USERCODE_DERIVING)),
+    ("Lean.Server.RpcEncodable", Other(RPC_DERIVING)),
     ("Lean.Syntax", Other("a type `command::macro_code` reads in a macro definition's signature or field notation")),
     (
         "Lean.Syntax.modifyArg",
@@ -606,8 +606,7 @@ const KEYED: &[(&str, Is)] = &[
         Other("a Lean function the closed set of `command::macro_code` evaluates by name"),
     ),
     ("Lean.SyntaxNodeKind", Other(TYPE_CONST)),
-    ("Lean.ToExpr", Other(USERCODE_DERIVING)),
-    ("Lean.ToJson", Other(USERCODE_DERIVING)),
+    ("Lean.ToJson", Other(RPC_DERIVING)),
     ("Lean.TrailingParserDescr", Other(TYPE_CONST)),
     ("Lean._root_.Lean.Parser.Command.registerLabelAttr", Kind),
     ("Lean.deprecated", Kind),
@@ -966,8 +965,11 @@ const KEYED: &[(&str, Is)] = &[
 /// step S4p: the kind `Lean.Parser.Attr.class` (`Lean/Parser/Attr.lean:46`) that
 /// `src/frontend/instances.rs` reads (`attribute [class]` given by hand, entry 2) (530);
 /// step S4r: the type constant `Lean.Parser.Token` (`Lean/Parser/Types.lean:37`, `abbrev
-/// Token := String`) that `src/command/pdef/accept.rs` unfolds (531).
-const KEYED_COUNT: usize = 531;
+/// Token := String`) that `src/command/pdef/accept.rs` unfolds (531); step S4s: the list of the
+/// toolchain's deriving classes left `src/frontend/usercode.rs` (a `deriving` clause registers no
+/// user code whatever its class), so `Lean.ToExpr` is no literal any more, and `Lean.FromJson`,
+/// `Lean.ToJson`, `Lean.Server.RpcEncodable` are read by `src/frontend/instances.rs` (530).
+const KEYED_COUNT: usize = 530;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

@@ -1,0 +1,2 @@
+inferInstance : ToString ModuleName
+rc=0

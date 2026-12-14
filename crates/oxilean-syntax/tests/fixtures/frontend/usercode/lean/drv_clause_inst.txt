@@ -1,0 +1,5 @@
+drv_clause_inst.lean:12:7: error: elaboration function for `termFooDC1` has not been implemented
+  fooDC1
+drv_clause_inst.lean:17:7: error: elaboration function for `termFooDC2` has not been implemented
+  fooDC2
+rc=1

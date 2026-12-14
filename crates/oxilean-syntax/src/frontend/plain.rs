@@ -156,8 +156,8 @@ pub enum ElabDecision {
     /// E3: a template the port expands, with its antiquotation terms (a rule's right side).
     Template,
     /// E4: a toolchain elaborator that elaborates commands it generates, in a state the port
-    /// calls known (the `deriving` command with the measured kind answer, a `deriving` clause
-    /// of `inductive` / `structure` with a toolchain class).
+    /// calls known (the `deriving` command and every `deriving` clause, decided by the rule of
+    /// the text since step S4s: the module documentation of `frontend::usercode`).
     Generated,
 }
 
@@ -581,8 +581,40 @@ pub fn what_runs_not_text(decl: &Syntax, is_parser_attr: &dyn Fn(&Name) -> bool)
 /// is elaborated and when a registration takes effect stay; the command line sets it `true`
 /// by default, `Lean/Elab/Frontend.lean:292`; real Lean on
 /// `handover/w11-s4n-work/probes7/Async_{true,false,none}.lean` and `pl_async`: the same
-/// registrations at the same commands). `maxSynthPendingDepth` stays off the list (it changes
-/// which instance problems succeed). Anything else: undecided (the wide side).
+/// registrations at the same commands). Anything else: undecided (the wide side).
+///
+/// **`maxSynthPendingDepth` (step S4s, entry D1)** is a limit of [`LIMIT_OPTION_DEFAULTS`]
+/// (Lean's default 1, `Lean/Meta/Basic.lean:656-659`; Mathlib's lakefile sets 3), allowed at a
+/// value not below 1. Lean reads it at one place, `synthPendingImp`
+/// (`Lean/Meta/SynthInstance.lean:1442-1443`): a pending instance problem met by `isDefEq` or
+/// `whnf` (`Lean/Meta/ExprDefEq.lean:306,658,2183`, `Lean/Meta/WHNF.lean:784`) at a nesting
+/// depth above the limit is refused (`recordSynthPendingFailure`) instead of solved. (The
+/// synthesis cache key holds the current depth, `:1292`, not the limit.) So an elaboration in
+/// which no pending problem is nested deeper than 1 runs the same steps at every value at or
+/// above 1, and a raised value changes an elaboration only where the default refuses a
+/// problem at depth 2. Such a refusal needs an instance whose conclusion holds a projection of
+/// one of its own instance arguments, nested three times (real Lean on
+/// `handover/w11-s4s-work/msd/probe/msd_chain3.lean`: `T 0` fails at 1, is found at 3); the
+/// decisions the port calls known elaborate no such problem: a parser definition's value is
+/// shown accepted only with each argument at its own type (`command::pdef::accept`), whose
+/// instance problems are the toolchain's at toolchain types (`HAndThen Parser Parser`,
+/// `OfNat Nat`), solved by `synthesizeSyntheticMVars` at depth 0; what `syntax`, `notation`
+/// and `macro` register is their parser description, not the elaboration of a right side;
+/// an antiquotation term the port evaluates is one of its closed set; a user function whose
+/// instance argument needs a user instance is no value the port shows accepted, and a term
+/// with a user class at its head is no template the port expands (`pl_msd_pdef1`,
+/// `pl_msd_pdef3`: Lean registers `pT` at 3 and not at 1, the port names the gap at the parser
+/// function with the instance binder at both values; `pl_msd_macro1`, `pl_msd_macro3`: Lean
+/// registers `zzm7` at 3 and not at 1, the port names the gap at the `macro`, rule E, or under
+/// the opt-in at its use, `MacroNotExpanded`); the instances of a `deriving` count whether or
+/// not Lean makes them. Measured: each of the 71 plain fixtures of step S4r through real Lean
+/// (`goldparse`) at 0, 1 and 3 gives the same trees, token and kind sets, declarations and
+/// errors, and with `trace.Meta.synthPending` no fixture calls `synthPending` at all, at 0 or
+/// at 1 (`handover/w11-s4s-work/msd/`). `0` refuses at depth 1 (`msd_chain3.lean`: `R 0` needs one
+/// level, found at 0; `msd_ctl.lean`: `P 0`, nested once more, refused at 0, found at 1; its
+/// trace, switched on after the header as in the measured copies of the fixtures, shows the
+/// refusals): below the default, the wide
+/// side (`pl_msd_zero`).
 ///
 /// ```
 /// use oxilean_syntax::frontend::plain::option_off_list;
@@ -692,5 +724,13 @@ pub const LIMIT_OPTION_DEFAULTS: &[LimitOption] = &[
         default: 32,
         zero_is_unlimited: false,
         source: "Lean/Elab/Level.lean:48-49",
+    },
+    // Step S4s, entry D1: read only at `Lean/Meta/SynthInstance.lean:1442-1443` (the argument
+    // in the documentation of [`option_off_list`]; real Lean: the `pl_msd_*` fixtures).
+    LimitOption {
+        name: "maxSynthPendingDepth",
+        default: 1,
+        zero_is_unlimited: false,
+        source: "Lean/Meta/Basic.lean:656-659",
     },
 ];

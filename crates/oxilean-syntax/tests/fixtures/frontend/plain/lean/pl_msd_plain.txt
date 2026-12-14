@@ -1,0 +1,5 @@
+pl_msd_plain.lean:6:7: error: elaboration function for `pM` has not been implemented
+  zzpm x 5
+1 : Nat
+2 : Nat
+rc=1

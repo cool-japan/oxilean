@@ -490,7 +490,7 @@ fn own_decl_name(ns: &Name, written: &Name) -> Name {
 
 /// Whether the command is the `deriving instance` command or holds a `deriving` clause (a
 /// `Lean.Parser.Command.derivingClass` node, `optDeriving` of `inductive` and `structure`).
-fn has_deriving(stx: &Syntax) -> bool {
+pub(super) fn has_deriving(stx: &Syntax) -> bool {
     let mut stack = vec![stx];
     while let Some(t) = stack.pop() {
         let kind = t.get_kind().to_string();

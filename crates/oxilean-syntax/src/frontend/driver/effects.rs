@@ -121,8 +121,9 @@ impl Effects<'_> {
     /// command's own, or an expansion the driver follows: the toolchain's macros and the
     /// file's templates) is the gap [`StateGapCause::UserCodeRunAt`]; InForce, a registration
     /// of user code the command makes (an attribute application or erasure, a rule with code
-    /// or with a door on its right side, a deriving handler outside the toolchain, an explicit
-    /// `autoParam`, `deprecated_syntax` with code) is the gap
+    /// or with a door on its right side, an explicit `autoParam`, `deprecated_syntax` with
+    /// code; a `deriving` clause is none since step S4s, the module documentation of
+    /// [`crate::frontend::usercode`]) is the gap
     /// [`StateGapCause::UserCodeInForce`] from this command on, recorded for the summary, where
     /// every importer reads it. A `variable` binder with a door is a door at its `variable`
     /// command (the gap then covers every later command, the section variables' uses among
@@ -901,6 +902,18 @@ impl ScopeObserver for Effects<'_> {
             }
             self.option_off_list = crate::frontend::plain::option_off_list(&kept);
         }
+        // The planted fault `SynthPendingDepthOffList` (step S4s, entry D1): the option off the
+        // allow-list at every value, as before the step.
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::SynthPendingDepthOffList)
+            && self.option_off_list.is_none()
+            && scope
+                .options
+                .iter()
+                .any(|(name, _)| name.to_string() == "maxSynthPendingDepth")
+        {
+            self.option_off_list = Some("maxSynthPendingDepth".to_owned());
+        }
         self.leaf_effect(stx, scope);
         // Entry 4 (step S4n): the instances and types the command declares, in force from the
         // next command on (an instance is not used by its own elaboration's decisions).
@@ -931,6 +944,16 @@ impl Effects<'_> {
         // (`deriving`) under a rule from outside the toolchain.
         if let Some(c) = self.generated_not_plain(stx) {
             self.not_plain_gap(c, "E4");
+        }
+        // The planted fault of step S4s, entry 0: a `deriving` clause counted as unknown again
+        // (the command's half is in `toolchain_kind`).
+        if self.deriving_counted_unknown()
+            && kind != Name::from_parts(&["Lean", "Parser", "Command", "deriving"])
+            && super::plain_checks::has_deriving(stx)
+        {
+            self.set_gap(StateGapCause::ElabCommandEffectUnknown(Name::from_parts(
+                &["Lean", "Parser", "Command", "derivingClass"],
+            )));
         }
         // The file's rules for a kind it did not register (the rules before this command:
         // a command's own rules apply to later commands): `elabCommand` tries the file's macros
@@ -1492,9 +1515,11 @@ impl Effects<'_> {
             // `module` file): its carried command is not followed.
             Some(Decision::Carrier { .. } | Decision::Gap(_) | Decision::ElabExpanded(_))
             | None => self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind.clone())),
-            // Code the user wrote runs: the caller's measured answers may cover the kind.
-            Some(Decision::CodeRunner(_)) => {
-                if !self.frontend.measured_no_effect.contains(kind) {
+            // The `deriving` command (step S4s, entry 0): the rule of the text, no parser
+            // effect (its instances are read by `frontend::instances`, a foreign rule is the
+            // E4 check before this); the planted fault counts it as unknown again.
+            Some(Decision::Deriving(_)) => {
+                if self.deriving_counted_unknown() {
                     self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind.clone()));
                 }
             }
@@ -1507,6 +1532,18 @@ impl Effects<'_> {
             Some(Decision::MacroNotExpanded(_) | Decision::Expanded(_)) => {
                 self.set_gap(StateGapCause::MacroNotExpanded(kind.clone()))
             }
+        }
+    }
+
+    /// The planted fault `DerivingCountedUnknown` (step S4s, entry 0).
+    fn deriving_counted_unknown(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.frontend.fault == Some(FrontendFault::DerivingCountedUnknown)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
         }
     }
 

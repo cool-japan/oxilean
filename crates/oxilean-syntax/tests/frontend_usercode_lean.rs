@@ -4,7 +4,7 @@
 //! The state before a command is known only if Lean ran no code from outside the toolchain up
 //! to there (`frontend::usercode`): a registration of user code (an attribute whose `add`,
 //! `erase` or import evaluates the tagged constant, a rule with code or with a door on its
-//! right side, a deriving handler outside the toolchain, an explicit `autoParam`,
+//! right side, an explicit `autoParam`,
 //! `deprecated_syntax` with code) is the gap `UserCodeInForce` from its command on; a door of
 //! the door table (`data/doors.tsv`) in a command's tree, or in the `by` defaults of the import
 //! closure, is the gap `UserCodeRunAt`.
@@ -23,6 +23,8 @@
 //!   `u_decide_user` (`decide (native := nb)` with a user constant: a door), `u_autoparam` (an
 //!   explicit `autoParam` with a user constant), `u_deprecated_syntax` (`deprecated_syntax` with
 //!   code and a later use), each with Lean's output showing whether the user code ran;
+//!   `drv_def_tostring`, `drv_no_handler`, `drv_clause_inst` (step S4s, entry 0: a `deriving`
+//!   clause or command registers no user code; generator `handover/w11-s4s-work/gen-drv.sh`);
 //!   `src/UcAuto.lean` (a module with
 //!   `(h : p := by native_decide)`: the gap at its declaration, and through its summary's
 //!   `auto_tactic_kinds` at every importer's header). Generator: `handover/w11-s4i-work/gen-uc.sh`
@@ -175,6 +177,8 @@ const IMPORTERS: &[(&str, Expected)] = &[
     // handler adds `uctkDeriv`, the linter replaces the alias `num`): the header gap of the
     // imported user code (its first entry by position, an `Initializer`).
     ("use_import", Expected::GapAt("", &[IN_FORCE, "Uc.M"])),
+    // `use_attr` stays the header gap after step S4s: its `deriving Uc.UcClass` runs the
+    // handler that `Uc.M`'s initializer registered, user code in force from the header.
     ("use_attr", Expected::GapAt("", &[IN_FORCE, "Uc.M"])),
     ("use_lint", Expected::GapAt("", &[IN_FORCE, "Uc.M"])),
     // A Verso docstring (`set_option doc.verso true`, the doors probe `verso.lean`): Lean's parser
@@ -446,6 +450,25 @@ const IMPORTERS: &[(&str, Expected)] = &[
     (
         "as_real_after",
         Expected::GapAt("", &[IN_FORCE, "Uc.Inert"]),
+    ),
+    // Step S4s, entry 0 (S4k's probes of its entry 4a, answered again by real Lean): a
+    // `deriving` clause registers no user code whatever its class (`frontend::usercode`,
+    // module doc). Cli's form `def ModuleName := Lean.Name deriving …, ToString` (the delta
+    // deriving, no handler: Lean finds the instance) and classes without a handler on
+    // structures (Lean: "No deriving handlers", nothing runs): known, every tree Lean's (Lean's
+    // two errors in `drv_no_handler` are not reported by the port: a message difference).
+    ("drv_def_tostring", Expected::Known),
+    ("drv_no_handler", Expected::Known),
+    // Clauses and a `deriving instance` command whose toolchain handlers add instances a later
+    // plain decision sees: `Repr` (narrowed by the class table) harmless, the first `syntax`
+    // known; `BEq` (not narrowed) foreign, the gap at the second `syntax` (the wide side: Lean
+    // registers both).
+    (
+        "drv_clause_inst",
+        Expected::GapAt(
+            "syntax \"fooDC2\"",
+            &["ContextNotPlain", "ForeignInstance", "BEq", "E2"],
+        ),
     ),
 ];
 
@@ -953,6 +976,11 @@ fn planted_rule_e_faults_are_caught() {
         (
             FrontendFault::SectionVarsIgnored,
             &["sv_shadow", "sv_in"][..],
+        ),
+        // Step S4s, entry 0: the `deriving` clause and command counted as unknown again.
+        (
+            FrontendFault::DerivingCountedUnknown,
+            &["drv_def_tostring", "drv_no_handler", "drv_clause_inst"][..],
         ),
     ] {
         let caught = caught_by(fault);
