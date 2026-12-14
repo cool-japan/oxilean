@@ -275,6 +275,13 @@ pub trait Declarations {
         let _ = target;
         Vec::new()
     }
+    /// Step S4t ([`super::generated`]): a site that concludes from the absence of `name` (or,
+    /// with `namespace`, of the namespace) tells the environment, which records it when Lean may
+    /// have generated the name. The default records nothing (an environment that is complete,
+    /// as mode G's recorded one).
+    fn note_absent(&self, name: &Name, namespace: bool) {
+        let _ = (name, namespace);
+    }
 }
 
 /// `Lean.unresolveNameGlobal? n₀` with `fullNames := false`, `allowHorizAliases := false` and

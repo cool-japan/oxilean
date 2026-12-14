@@ -1,0 +1,3 @@
+pl_gen_letrec.lean:8:0: error: `g.Loop` has already been declared
+pl_gen_letrec.lean:9:7: error(lean.unknownIdentifier): Unknown identifier `zzloop`
+rc=1

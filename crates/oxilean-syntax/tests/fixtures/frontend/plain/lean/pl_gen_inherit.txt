@@ -1,0 +1,5 @@
+pl_gen_inherit.lean:9:7: error: elaboration function for `Q.Free` has not been implemented
+  zzqfree
+pl_gen_inherit.lean:14:0: error: invalid declaration name `S.X`, structure `S` has field `X`
+pl_gen_inherit.lean:15:7: error(lean.unknownIdentifier): Unknown identifier `zzx`
+rc=1

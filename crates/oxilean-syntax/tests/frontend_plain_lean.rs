@@ -199,6 +199,8 @@ const NOT_PLAIN: &str = "ContextNotPlain";
 const MODULES: &[(&str, &str, Expected)] = &[
     ("PlM", "PlM", Expected::Known),
     ("PlI", "PlI", Expected::Known),
+    // Step S4t: the generating command of the two-module case (`deriving Repr`).
+    ("PlGenM", "PlGenM", Expected::Known),
 ];
 
 /// The files of `use/`.
@@ -781,6 +783,131 @@ const FILES: &[(&str, Expected)] = &[
             ],
         ),
     ),
+    // Step S4t (group R3, `env::generated`): a conclusion from the absence of a name or a
+    // namespace Lean may have generated is the named gap `GeneratedNameInDoubt`. Lean refuses
+    // each `syntax (name := …)` below ('has already been declared', no token) and accepts
+    // `open instReprS N` (finding A-F1 / A-F2 of the check of S4s, probes P1Names, P2Forms,
+    // P3Import).
+    (
+        "pl_gen_clause",
+        Expected::GapAt(
+            "syntax (name := instReprS)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "instReprS"],
+        ),
+    ),
+    (
+        "pl_gen_cmd",
+        Expected::GapAt(
+            "syntax (name := instReprS)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "instReprS"],
+        ),
+    ),
+    (
+        "pl_gen_anon",
+        Expected::GapAt(
+            "syntax (name := instReprW)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "instReprW"],
+        ),
+    ),
+    // The delta deriving and `DecidableEq` (no class of the table's narrowing) are foreign
+    // instances: the earlier gap at E2 (the S4s review's observation).
+    (
+        "pl_gen_delta",
+        Expected::GapAt(
+            "syntax (name := instReprD)",
+            &[NOT_PLAIN, "ForeignInstance", "E2"],
+        ),
+    ),
+    (
+        "pl_gen_enum",
+        Expected::GapAt(
+            "syntax (name := E.ofNat)",
+            &[NOT_PLAIN, "ForeignInstance", "E2"],
+        ),
+    ),
+    (
+        "pl_gen_open",
+        Expected::GapAt(
+            "open instReprS N",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "instReprS"],
+        ),
+    ),
+    // The control: nothing of the file can have made `NoSuchNs`; Lean drops the whole `open`
+    // as the port does, and the free `syntax (name := freeCtl)` registers.
+    ("pl_gen_open_ctl", Expected::Known),
+    (
+        "pl_gen_import",
+        Expected::GapAt(
+            "syntax (name := instReprS)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "instReprS"],
+        ),
+    ),
+    // Finding B1 of the S4b review: the antiquotation term `instMkNat.f` of the `macro` (the
+    // generated instance's projection; Lean expands `mk_tok foo` and registers `zzz`; the port
+    // without the check reads it as unknown and leaves `zzz` an identifier in a known state).
+    (
+        "pl_gen_b1",
+        Expected::GapAt(
+            "macro \"mk_tok\"",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "instMkNat.f"],
+        ),
+    ),
+    // B1's `where` variant (S4b's probe `p1_where_decl.lean`): the port enters the auxiliary
+    // `helper.go`, so the identifier resolves; the macro's right side calls user code (Lean
+    // expands `mk_tok foo` and registers `zzz`): user code in force at the `macro`, a gap.
+    (
+        "pl_gen_b1where",
+        Expected::GapAt("macro \"mk_tok\"", &["UserCodeInForce"]),
+    ),
+    (
+        "pl_gen_b9",
+        Expected::GapAt(
+            "syntax (name := zzk)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "instReprS"],
+        ),
+    ),
+    (
+        "pl_gen_twomod",
+        Expected::GapAt(
+            "syntax (name := instReprS)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "instReprS"],
+        ),
+    ),
+    // Rule (a)'s narrowing: an uppercase component right below a constant that no written
+    // `where` / `let rec` / parent name gives is free (`syntax (name := S.Free)` registers,
+    // `open Other N` is dropped whole, as Lean does: known until the written `where` name
+    // `S.f.Go`, which Lean declared and refuses); a named parent `S.Hp`; a `let rec` `g.Loop`.
+    (
+        "pl_gen_free",
+        Expected::GapAt(
+            "syntax (name := S.f.Go)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "S.f.Go"],
+        ),
+    ),
+    (
+        "pl_gen_parent",
+        Expected::GapAt(
+            "syntax (name := S.Hp)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "S.Hp"],
+        ),
+    ),
+    (
+        "pl_gen_letrec",
+        Expected::GapAt(
+            "syntax (name := g.Loop)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "g.Loop"],
+        ),
+    ),
+    // An inherited field (`checkIfShadowingStructureField`, flattened fields): Lean refuses
+    // `S.X` with no constant `S.X`; the control `Q.Free` below a structure without parents
+    // registers (known until there).
+    (
+        "pl_gen_inherit",
+        Expected::GapAt(
+            "syntax (name := S.X)",
+            &[NOT_PLAIN, "GeneratedNameInDoubt", "S.X"],
+        ),
+    ),
 ];
 
 /// Step S4s, entry D1: the command macros whose antiquotation term needs `T 0` (three nested
@@ -1107,6 +1234,17 @@ fn assumed_inert_differences(frontend: &Frontend) -> Vec<String> {
     out
 }
 
+/// Step S4t: fixtures whose first gap is a foreign instance or user code that the opt-in passes
+/// over, behind which the conclusion from absence on a possibly generated name is the real gap
+/// (`pl_gen_delta`: `instReprD`; `pl_gen_enum`: `E.ofNat`).
+const GENERATED_BEHIND_USER_CODE: &[&str] = &["pl_gen_delta", "pl_gen_enum"];
+
+/// Step S4t: fixtures whose user code the opt-in passes over, behind which a real gap of
+/// another cause comes (`pl_gen_b1where`: the macro calls the user function `helper.go`, which
+/// the port does not evaluate, so its use `mk_tok foo` is `MacroNotExpanded`; Lean registers
+/// `zzz` there: a gap, never another known or assumed state).
+const REAL_GAP_BEHIND_ASSUMED: &[(&str, &str)] = &[("pl_gen_b1where", "MacroNotExpanded")];
+
 /// The same under the opt-in Assumed: the conditions of the section variables and the
 /// consumer rule are no user-code cause, so they are not passed over (a registration Lean
 /// refuses never becomes an assumed row); a foreign rule (entry 3) or instance (entry 4) is,
@@ -1120,8 +1258,40 @@ fn plain_context_is_not_assumed() {
     let other: Vec<&String> = d
         .iter()
         .filter(|l| !ENTRY3.iter().any(|(f, _)| l.starts_with(&format!("{f}:"))))
+        .filter(|l| {
+            !GENERATED_BEHIND_USER_CODE
+                .iter()
+                .any(|f| l.starts_with(&format!("{f}:")))
+        })
+        .filter(|l| {
+            !REAL_GAP_BEHIND_ASSUMED
+                .iter()
+                .any(|(f, _)| l.starts_with(&format!("{f}:")))
+        })
         .collect();
     assert!(other.is_empty(), "differences:\n{other:#?}");
+    // Step S4t: the conclusion from absence behind a foreign instance or user code is the real
+    // gap under the opt-in (never passed over).
+    for f in GENERATED_BEHIND_USER_CODE {
+        assert!(
+            d.iter()
+                .any(|l| l.starts_with(&format!("{f}: expected the gap"))
+                    && l.contains("GeneratedNameInDoubt")),
+            "{f}: no GeneratedNameInDoubt under the opt-in: {d:#?}"
+        );
+    }
+    for (f, cause) in REAL_GAP_BEHIND_ASSUMED {
+        let lines: Vec<&String> = d
+            .iter()
+            .filter(|l| l.starts_with(&format!("{f}:")))
+            .collect();
+        assert!(
+            lines.len() == 1
+                && lines[0].starts_with(&format!("{f}: expected the gap"))
+                && lines[0].contains(&format!("cause: {cause}")),
+            "{f}: not the real gap {cause} under the opt-in: {lines:#?}"
+        );
+    }
     for (f, condition) in ENTRY3 {
         let line = d
             .iter()
@@ -1269,6 +1439,37 @@ fn planted_plain_faults_are_caught() {
         (
             FrontendFault::SynthPendingDepthOffList,
             &["pl_msd_plain", "pl_msd_notation3"][..],
+        ),
+        // Step S4t: the conclusions from absence taken without the check, one fault per class
+        // of site; each is caught where Lean's answer differs from the faulty port's (the
+        // refused `syntax` registered in a known state; the namespace read as unknown).
+        (
+            FrontendFault::GeneratedNamesUnchecked,
+            &[
+                "pl_gen_clause",
+                "pl_gen_cmd",
+                "pl_gen_anon",
+                "pl_gen_import",
+                "pl_gen_twomod",
+            ][..],
+        ),
+        (
+            FrontendFault::GeneratedNamespacesUnchecked,
+            &["pl_gen_open"][..],
+        ),
+        // The identifier of a macro's term read as unknown (B1): `zzz` stays an identifier in
+        // a known state where Lean registers it.
+        (FrontendFault::GeneratedIdentsUnchecked, &["pl_gen_b1"][..]),
+        // Rule (a)'s narrowing without the written auxiliary names: the refused `syntax`
+        // registered in a known state.
+        (
+            FrontendFault::WrittenAuxNamesDropped,
+            &[
+                "pl_gen_free",
+                "pl_gen_parent",
+                "pl_gen_letrec",
+                "pl_gen_inherit",
+            ][..],
         ),
     ] {
         let mut d = runs(&|s| Frontend::new(layered(s)).with_fault(fault));

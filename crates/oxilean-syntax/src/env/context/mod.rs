@@ -137,6 +137,10 @@ pub enum TrackerFault {
     /// current scope, not inside `section … end` (`expandMutualPreamble` skipped; step S4f,
     /// finding A-F6).
     MutualPreambleUnscoped,
+    /// FAULT: the written auxiliary names (`where` / `let rec` declarations, named parents) are
+    /// not recorded for rule (a)'s narrowing of [`crate::env::generated`] (step S4t): an
+    /// uppercase name below a constant is read as free where Lean declared it.
+    WrittenAuxDropped,
 }
 
 /// A namespace activated by a command (`activateScoped`).
@@ -659,6 +663,15 @@ impl ContextTracker {
     /// The declarations the next command sees (imported ones and the file's own so far).
     pub fn declarations(&self) -> &FileDecls {
         &self.decls
+    }
+
+    /// Step S4t ([`crate::env::generated`]): starts a fresh record of conclusions from absence
+    /// and returns the predicate sharing it (the caller takes the hits); `None` when the
+    /// declarations carry no predicate (mode G).
+    pub fn fresh_generated_record(&mut self) -> Option<crate::env::generated::GeneratedDoubt> {
+        let g = self.decls.generated.as_ref()?.with_fresh_record();
+        self.decls.generated = Some(g.clone());
+        Some(g)
     }
 
     fn head(&self) -> &Level {
@@ -1396,6 +1409,112 @@ impl ContextTracker {
         self.with_weak_namespace(&root, &made);
     }
 
+    /// Step S4t ([`crate::env::generated`], rule (b)): the namespaces in which the command runs
+    /// an instance-name generator: an `instance` without a name (`mkInstanceName`,
+    /// `Lean/Elab/DeclNameGen.lean:270-278`), a `deriving` clause or command and the delta
+    /// deriving (`mkInstName`, `Lean/Elab/Deriving/Util.lean:103-109`; `mkInstanceNameOfType`,
+    /// `Lean/Elab/DeclNameGen.lean:291-304`): the current namespace, and for a namespaced
+    /// declaration (`structure A.S … deriving C`) the namespace `expandNamespacedDeclaration`
+    /// opens around it.
+    fn note_instance_generators(&mut self, stx: &Syntax, curr: &Name, declared: &[DeclaredName]) {
+        let anonymous_instance = declared.iter().any(|d| d.name.is_anonymous());
+        let deriving = has_deriving_node(stx);
+        if !anonymous_instance && !deriving {
+            return;
+        }
+        let what = if anonymous_instance {
+            "an instance without a name"
+        } else {
+            "a deriving"
+        };
+        let mut spaces = vec![curr.clone()];
+        for d in declared {
+            if let Some(full) = full_declared_name(curr, d) {
+                let pre = full.get_prefix();
+                if !spaces.contains(&pre) {
+                    spaces.push(pre);
+                }
+            }
+        }
+        if let Some(g) = self.decls.generated.as_mut() {
+            for ns in &spaces {
+                g.note_instance_generator(ns, what);
+            }
+        }
+    }
+
+    /// Step S4t ([`crate::env::generated`], rule (a)'s narrowing): the auxiliary names the
+    /// command's text gives below a constant, which Lean declares and the port does not enter:
+    /// the name of every `let rec` and `where` declaration (`letRecDecl`,
+    /// `Lean/Parser/Term.lean:839-844, 864-865`: `letDecl`'s `letIdDecl` / `letEqnsDecl`, whose
+    /// `letId` holds the `binderIdent`, `:568-601`; Lean names it `declName ++ id`,
+    /// `Lean/Elab/LetRec.lean:50`) and of every named parent (`structParent`,
+    /// `Lean/Parser/Command.lean:306-307`: `extends h : P` declares the projection `S.h`).
+    ///
+    /// Also the structures whose fields Lean flattens from parents (a declaration with an
+    /// `extends` clause, and Mathlib's `class abbrev`, which expands to a `class` with
+    /// parents): `checkIfShadowingStructureField` (`Lean/Elab/DeclModifiers.lean:256-264`,
+    /// called by `mkDeclName`) refuses `S.X` for every field `X` of
+    /// `getStructureFieldsFlattened`, the inherited ones included, which the port does not
+    /// enter (fixture `pl_gen_inherit`); and the computed fields of an inductive
+    /// (`computedField`, `Lean/Parser/Command.lean:244-245`; `declName ++ fieldId`,
+    /// `Lean/Elab/MutualInductive.lean:1643`).
+    fn note_written_aux_names(&mut self, stx: &Syntax, curr: &Name, declared: &[DeclaredName]) {
+        #[cfg(feature = "instrument-faults")]
+        if self.fault == TrackerFault::WrittenAuxDropped {
+            return;
+        }
+        static KINDS: OnceLock<[Name; 4]> = OnceLock::new();
+        let kinds = KINDS.get_or_init(|| {
+            [
+                Name::dotted("Lean.Parser.Term.letRecDecl"),
+                Name::dotted("Lean.Parser.Command.structParent"),
+                Name::dotted("Lean.Parser.Command.computedField"),
+                Name::dotted("Lean.Parser.Command.extends"),
+            ]
+        });
+        let mut found: Vec<Name> = Vec::new();
+        let mut extends = false;
+        let mut stack = vec![stx];
+        while let Some(t) = stack.pop() {
+            let kind = t.get_kind();
+            let id = if kind == kinds[0] {
+                // letRecDecl: docComment?, attributes?, letDecl, suffix; letDecl: the declaration;
+                // its first child the `letId` node (a pattern declaration: the pattern's first
+                // child, wider than Lean, never narrower).
+                Some(t.get_arg(2).get_arg(0).get_arg(0).get_arg(0))
+            } else if kind == kinds[1] {
+                Some(t.get_arg(0).get_arg(0))
+            } else if kind == kinds[2] {
+                Some(t.get_arg(1))
+            } else {
+                extends |= kind == kinds[3];
+                None
+            };
+            if let Some(id) = id.filter(|id| id.is_ident()) {
+                found.push(id.get_id().clone());
+            }
+            stack.extend(t.get_args().iter());
+        }
+        let extending: Vec<Name> = declared
+            .iter()
+            .filter(|d| match d.structure_like {
+                StructureLike::ClassAbbrev => true,
+                StructureLike::Type => extends,
+                StructureLike::No => false,
+            })
+            .filter_map(|d| full_declared_name(curr, d))
+            .collect();
+        if let Some(g) = self.decls.generated.as_mut() {
+            for n in &found {
+                g.note_written_aux(n);
+            }
+            for n in &extending {
+                g.note_extending(n);
+            }
+        }
+    }
+
     /// The namespaces the declarations of a command register (and those of the declarations
     /// a syntax-defining command adds), and the constants it declares (`mkDeclName`: the full
     /// name, `mkPrivateName env n` for a `private` one).
@@ -1406,7 +1525,12 @@ impl ContextTracker {
         #[cfg(feature = "instrument-faults")]
         let is_module = is_module && self.fault != TrackerFault::OwnRegularPublic;
         let mut names = Vec::new();
-        for d in declared_names(stx) {
+        let declared = declared_names(stx);
+        if self.decls.generated.is_some() {
+            self.note_instance_generators(stx, &curr, &declared);
+            self.note_written_aux_names(stx, &curr, &declared);
+        }
+        for d in declared {
             self.registration
                 .namespaces_of(&curr, &d, &mut |n| names.push(n.clone()));
             if let Some(full) = full_declared_name(&curr, &d) {
@@ -1454,6 +1578,27 @@ impl ContextTracker {
             self.register_one(&n);
         }
     }
+}
+
+/// Step S4t: the command has a `deriving` clause or is the `deriving instance` command (a node
+/// of kind `Lean.Parser.Command.deriving` or `Lean.Parser.Command.derivingClass`).
+fn has_deriving_node(stx: &Syntax) -> bool {
+    static KINDS: OnceLock<[Name; 2]> = OnceLock::new();
+    let kinds = KINDS.get_or_init(|| {
+        [
+            Name::dotted("Lean.Parser.Command.deriving"),
+            Name::dotted("Lean.Parser.Command.derivingClass"),
+        ]
+    });
+    let mut stack = vec![stx];
+    while let Some(t) = stack.pop() {
+        let kind = t.get_kind();
+        if kinds.contains(&kind) {
+            return true;
+        }
+        stack.extend(t.get_args().iter());
+    }
+    false
 }
 
 /// The first child of an `optional` node that is present (`$[$x $[…]?]?` in a quotation

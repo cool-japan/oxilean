@@ -66,7 +66,12 @@ use std::fmt;
 /// is gone: a `deriving` clause registers no user code whatever its class, the module
 /// documentation of `frontend::usercode`), and `foreign_instances` holds the instances of the
 /// `RpcEncodable` handler's packet type; a summary of format 14 may hold the old entry.
-pub const SUMMARY_FORMAT: u32 = 15;
+/// Format 16 (step S4t, `env::generated`): `instance_namespaces`, the namespaces in which the
+/// module ran an instance-name generator, `aux_names`, its written `where` / `let rec` /
+/// parent / computed-field names, and `extending`, its structures with parents; a summary of format 15 has none, which an importer
+/// reads as "every namespace" (the wide side), refused all the same so that a cached summary is
+/// rebuilt.
+pub const SUMMARY_FORMAT: u32 = 16;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -680,6 +685,24 @@ pub struct ModuleSummary {
     /// `None` when not recorded: an importer outside the toolchain counts one in force.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreign_instances: Option<Vec<String>>,
+    /// The namespaces in which the module ran an instance-name generator (an `instance` without
+    /// a name, a `deriving`; format 16, step S4t, [`crate::env::generated`] rule (b)): an
+    /// importer doubts a conclusion from the absence of an `inst…` name there. Sorted; `None`
+    /// when not recorded (then every namespace is in doubt).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_namespaces: Option<Vec<Name>>,
+    /// The written auxiliary names of the module (format 16, step S4t, [`crate::env::generated`]
+    /// rule (a)'s narrowing): every component of the name of a `where` / `let rec` declaration
+    /// and of a named parent, which Lean declares below a constant and the port does not enter.
+    /// Sorted; `None` when not recorded (then every component below one of the module's
+    /// constants is in doubt).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aux_names: Option<Vec<String>>,
+    /// The module's structures whose fields Lean flattens from parents (format 16, step S4t,
+    /// rule (a)'s narrowing: an `extends` clause, `class abbrev`): an importer doubts every
+    /// component right below one (an inherited field). Sorted; `None` when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extending: Option<Vec<Name>>,
     /// Whether the producer followed the whole module. A JSON summary without the key reads
     /// [`SummaryStatus::Complete`], and one without `text_eval_differs` reads "no difference"
     /// (finding R2A-N1 of the second review of S4i to S4k): the driver trusts these two keys
@@ -756,6 +779,9 @@ impl ModuleSummary {
             text_eval_deps: None,
             text_eval_differs: None,
             auto_tactic_kinds: None,
+            instance_namespaces: None,
+            aux_names: None,
+            extending: None,
             simprocs: None,
             attributes_defined: None,
             user_types: None,

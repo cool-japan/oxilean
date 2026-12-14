@@ -1,0 +1,5 @@
+pl_gen_open_ctl.lean:8:5: error: unknown namespace `NoSuchNs`
+pl_gen_open_ctl.lean:9:7: error(lean.unknownIdentifier): Unknown identifier `zzscoped`
+pl_gen_open_ctl.lean:11:7: error: elaboration function for `freeCtl` has not been implemented
+  zzfree
+rc=1

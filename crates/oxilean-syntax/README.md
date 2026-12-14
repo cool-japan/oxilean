@@ -1423,21 +1423,103 @@ step S4n (above). Still open:
   fails; what the port does on it is not measured (its evaluator keeps a candidate of the
   expected kind at a head, and both are parsers here), so a known state with `fooQ`
   registered is possible;
-- group R3: constants the declaration set does not hold (`where` / `let rec` auxiliaries,
-  generated names), which the consumer rule cannot see.
 - the template expansion of attribute macros (an earlier step's wide side; the port gaps
   there, so it is no route to a wrong known state, listed for completeness of the next steps;
   the narrowing of `deriving` is done by step S4s);
-- the NAMES of the declarations a `deriving` makes (step S4s, from Lean's source, not probed):
-  the instance names (`mkInstName`, `Lean/Elab/Deriving/Util.lean:103-109`; the delta deriving's
-  `mkInstanceNameOfType`, `Lean/Elab/DeclNameGen.lean:294-300`), the auxiliary functions such
-  as `instReprS.repr` (`Util.lean:116-122`) and the namespace `instReprS` they register are not
-  entered into the file's declaration set, as for every `instance` without a name. Smallest
-  input: `structure S where x : Nat deriving Repr`, then `open instReprS` or a declaration
-  named `instReprS`: Lean accepts the `open` / refuses the declaration as already declared;
-  what the port does on it is not measured. Since S4s the `deriving instance` command is known without the measured
-  kind list too, so this route is reachable from it as from the clauses (count in the corpus
-  not measured).
+### Group R3: the declaration set as a lower bound (step S4t)
+
+A read-only check of this step with real Lean (2026-12-14) found the group NOT closed; step S4v
+repairs what it found. Measured on inputs of our own, all below constants of the TOOLCHAIN, which
+rule (a) leaves out: Lean refuses `syntax (name := Nat.pred.eq_def) …` (a reserved name),
+`syntax (name := Add.ext) …` after `attribute [ext] Add`, and `syntax (name := Monad.pure) …` (an
+inherited field), where the port registers each in a known state; and after `instance : Foo5 :=
+⟨⟩` (Lean's `instFoo5`) the kind of `syntax "Foo5" : inst` is `instFoo5_1` in Lean and `instFoo5`
+in the port (a wrong tree). Read in the sources and not yet run: the parser names inside a
+`syntax`, parser definitions, and `open N hiding x` / `renaming` / `(x)`; and under the opt-in a
+`syntax` named like a generated `T.ofNat` of a toolchain enumeration would be counted Assumed. The
+module documentation of `env::generated` and of `frontend::usercode` still calls the inventory
+complete; it is to be read with this paragraph.
+
+Group R3 (every conclusion the port draws from a constant or a namespace NOT existing while its
+declaration set is incomplete; findings A-F2, B1, A-F4 of the S4b review, B9 of the S4d review,
+A-F1 and A-F2 of the check of S4s) is narrowed, NOT closed, by a gap predicate, `env::generated` (its module
+documentation holds the inventory of Lean's generators with file and line, the sites and the
+rule). The two inputs real Lean settled: after `structure S where x : Nat deriving Repr` (also
+`deriving instance Repr for S`, `instance : Repr W := …`, the delta deriving of a `def`,
+`DecidableEq` on an enumeration with `E.ofNat`) Lean refuses `syntax (name := instReprS) …` as
+already declared and registers no token, where the port registered it in a known state; and
+`open instReprS N` is accepted by Lean (the auxiliary `instReprS.repr` registered the
+namespace), where the port dropped the whole `open` in a known state. Now the name checks of
+`syntax (name := …)` (and the forms that expand to it), every namespace test that answers
+"absent", and the identifiers of a macro's terms that resolve to nothing (S4b's B1: every
+candidate of `resolveGlobalName`) ask whether Lean may have generated the name: (a) a name under a constant of the file or of a module of the import
+closure outside the toolchain; (b) an `inst…` name in a namespace where the file (the tracker
+records it) or such a module (summary format 16, `instance_namespaces`) ran an instance-name
+generator; (c) a component starting with `_`; (d) the `ext_iff` sibling of such a constant; a
+namespace also when it is such a constant itself. Where it holds, the state from that command
+on is `ContextNotPlain` with `GeneratedNameInDoubt` (decision `R3`), never passed over under the
+opt-in Assumed; a doubt the engine meets while it parses (`open … in`) marks the command's own
+tree (`EngineGap::GeneratedNameAtParse`). Mode G is unchanged: only the mode-N header sets the
+predicate (`FileDecls::generated`), elsewhere it is `None`. Fixtures answered by real Lean:
+`pl_gen_*` (`tests/frontend_plain_lean.rs`; the clause, command, anonymous, delta and enumeration
+forms, `open instReprS N` and its control `open NoSuchNs N`, the reviewer's `P3Import.lean`,
+S4b's B1, B9's shape, a two-module case through `src/PlGenM.lean`);
+planted faults `GeneratedNamesUnchecked`, `GeneratedNamespacesUnchecked` and
+`GeneratedIdentsUnchecked` (one per class of site under the rule). The premise of S4s's
+`deriving` rule has a fixture of its own (finding A-F3 of the check of S4s): `src/Uc/Hd.lean`,
+whose only user code is `initialize registerDerivingHandler`, and its importer `drv_handler`
+with a `deriving` clause of that class (`tests/frontend_usercode_lean.rs`; Lean runs the
+handler and registers its token): `UserCodeInForce` naming `Uc.Hd` from the header, Assumed
+under the opt-in; planted `DerivingHandlerRegistrationDropped`. Rule (a) is narrowed from the generators' source: every literal suffix Lean appends below a
+declared name starts with a lowercase letter or `_` (no generator of `Lean/Elab`, `Lean/Meta`,
+`Lean/Compiler` or `Lean/Server` appends one that starts with an uppercase letter; the
+deriving handlers' quotations are hygienic); the written names Lean propagates below a
+constant without the port entering them (`where` / `let rec` declarations, `extends h : P`,
+computed fields) are recorded by the tracker, and so are the structures with parents, below
+which Lean refuses every inherited field (`checkIfShadowingStructureField`); summaries carry
+both (`aux_names`, `extending`, format 16). So an uppercase component right below a constant
+without parents that is none of the written names is shown free (`pl_gen_free`: `syntax (name
+:= S.Free)` registers and `open Other N` is dropped, as in Lean; `S.f.Go`, `S.Hp`, `g.Loop` and
+the inherited `S.X` stay gaps, Lean refuses each: `pl_gen_free`, `pl_gen_parent`,
+`pl_gen_letrec`, `pl_gen_inherit`, planted `WrittenAuxNamesDropped`). What stays a gap, the wide side: every lowercase or `_`
+component below a declared constant (the exact suffixes depend on the constant's kind, which
+the declaration sets do not keep), every component below a structure with parents (its
+inherited fields are not computed), and every `inst…` name of a namespace where an
+instance-name generator ran; the names Lean's rule computes from the text alone are not
+entered (`mkInstName` for a file-local type, `T.ofNat`, the recursors and their kin), so they
+stay doubts (`pl_gen_b9`: `syntax (name := zzk)` inside `namespace instReprS` is the gap,
+Lean registers it: only `instReprS.repr` exists there). STILL OPEN in group R3 (the sites not
+under the rule yet; their list is in `env::generated`): an identifier that resolves to one
+constant where a generated one would change Lean's answer, the other resolutions (B9's shape
+in `command::macro_code`, attribute, instance, deriving and alias targets), the generated kind
+names (`mk_unused_base_name`), parser definitions and aliases. Asking the predicate in every
+`contains` turned known states with Lean's trees into gaps in seven test binaries of the crate
+(lowercase or `_` names under a parser constant or a namespace that is a constant of the
+file): those sites wait for the exact suffixes per kind of constant. The cost in corpus rows,
+measured by the four full runs of the final library row for row against S4s's: 0 rows
+entered the known or assumed set and 0 known or assumed rows differ from Lean; the known rows
+stay 3,558 in all four runs (with and without the command-kind list, with and without the
+opt-in), none left; under the opt-in 2,655 rows stay assumed with the command-kind list (189 +
+2,466; S4s 9,804: 7,149 left, in 372 files) and 2,621 without it (189 + 2,432; S4s 3,073: 452
+left, in 23 files). Every row that left has one of two names in doubt, both the wide side of
+rule (a): the lowercase `Batteries.Linter.env_linter` below the structure `Batteries.Linter`
+(the `syntax (name := env_linter) … : attr` of `Batteries/Linter/Basic.lean`, which Lean
+registers: S4s's assumed rows after it have Lean's trees), 27 rows in that file and 7,094 rows in 367 importers
+(`ImportedSummaryPartial`; without the list 397 rows in 18), and the namespace candidate
+`ImportGraph.Lake.WorkspaceSummary.WorkspaceModel` of `open WorkspaceModel` in
+`ImportGraph/WorkspaceModel/Build.lean`, below the structure with parents `WorkspaceSummary`
+(recorded in the `extending` set of its module's summary; no field of it or of `BaseWorkspace`
+is called `WorkspaceModel`), 6 rows in that file and 22 in 3 importers. Before the narrowing
+(instance 2 of the step, measured the same way) the runs had cost 220 known rows (37 in the
+file itself, 165 in importers, 18 at the parse-time doubt of `open … in`) and 7,468 of 9,804
+(with the list) and 771 of 3,073 (without it) assumed rows, at uppercase candidates such as
+`Batteries.DList.List`, `Plausible.Random.Rand` and `Aesop.Script.Step.Lean.Elab.Tactic`; the
+narrowing returned all 220 known rows and 319 assumed rows, and no row left.
+
+**Premises of every known state.** Besides the data and the rules above, a known state assumes
+the process configuration the corpus runs use: no `--plugin` and no `--load-dynlib` of user
+code (a plugin's `builtin_initialize` runs at start-up and can register a deriving handler, or
+anything else, that the text does not show; finding A-N1 of the check of S4s).
 
 - Rule E in the driver (step S4i, entry 2; S-U3 of the W11 user-code decision, D3.2 with the
   narrowing of the fourth door checker): the state before a command is known only if Lean ran
@@ -1514,6 +1596,8 @@ step S4n (above). Still open:
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4t: the declaration set as a lower bound, rule (a) narrowed) | 3,558 / 0 | 189 / 0 | 2,466 / 0 | 437,025 |
+  | no measured answers (S4t) | 3,558 / 0 | 189 / 0 | 2,432 / 0 | 437,059 |
   | kind answers (S4s: the `deriving` rule, `maxSynthPendingDepth` by value) | 3,558 / 0 | 738 / 0 | 9,066 / 0 | 429,876 |
   | no measured answers (S4s) | 3,558 / 0 | 297 / 0 | 2,776 / 0 | 436,607 |
   | kind answers (S4r, final library: value positions and the `ElabError` rule) | 3,414 / 0 | 262 / 0 | 5,066 / 0 | 434,496 |

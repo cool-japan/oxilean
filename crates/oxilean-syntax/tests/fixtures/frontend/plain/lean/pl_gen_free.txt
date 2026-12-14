@@ -1,0 +1,7 @@
+pl_gen_free.lean:14:7: error: elaboration function for `S.Free` has not been implemented
+  zzfree
+pl_gen_free.lean:16:5: error: unknown namespace `Other`
+pl_gen_free.lean:17:7: error(lean.unknownIdentifier): Unknown identifier `zzfreen`
+pl_gen_free.lean:20:0: error: `S.f.Go` has already been declared
+pl_gen_free.lean:21:7: error(lean.unknownIdentifier): Unknown identifier `zzgo`
+rc=1

@@ -1,0 +1,5 @@
+pl_gen_clause.lean:7:0: error: `instReprS` has already been declared
+pl_gen_clause.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `zztst`
+pl_gen_clause.lean:11:7: error: elaboration function for `freeCtl` has not been implemented
+  zzctl
+rc=1

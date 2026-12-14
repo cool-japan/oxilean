@@ -1,0 +1,3 @@
+pl_gen_cmd.lean:5:0: error: `instReprS` has already been declared
+pl_gen_cmd.lean:6:7: error(lean.unknownIdentifier): Unknown identifier `zzcmd`
+rc=1

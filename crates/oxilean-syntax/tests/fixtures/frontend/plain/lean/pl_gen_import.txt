@@ -1,0 +1,13 @@
+pl_gen_import.lean:9:0: error: `instReprS` has already been declared
+pl_gen_import.lean:10:7: error(lean.unknownIdentifier): Unknown identifier `zzclause`
+pl_gen_import.lean:16:0: error: `instReprU` has already been declared
+pl_gen_import.lean:17:7: error(lean.unknownIdentifier): Unknown identifier `zzcommand`
+pl_gen_import.lean:22:0: error: `instReprW` has already been declared
+pl_gen_import.lean:23:7: error(lean.unknownIdentifier): Unknown identifier `zzanon`
+pl_gen_import.lean:29:5: error: unknown namespace `NoSuchNs`
+pl_gen_import.lean:30:7: error(lean.unknownIdentifier): Unknown identifier `zzscoped`
+pl_gen_import.lean:34:7: error: elaboration function for `N.termZzscoped` has not been implemented
+  zzscoped
+pl_gen_import.lean:38:7: error: elaboration function for `instReprFree` has not been implemented
+  zzfree
+rc=1

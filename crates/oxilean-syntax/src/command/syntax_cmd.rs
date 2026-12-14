@@ -295,6 +295,13 @@ pub fn syntax_registration(
     if given.is_some() && env.contains(&decl) {
         return elab_error(format!("'{decl}' has already been declared"));
     }
+    if given.is_some() {
+        // Step S4t (finding A-F1): the name is taken as free; Lean refuses it when a generator
+        // made it (`env::generated`).
+        if let Some(d) = env.declarations() {
+            d.note_absent(&decl, false);
+        }
+    }
     let (leading, tree) = match descr.lhs_prec {
         Some(lhs_prec) => (
             false,
@@ -349,6 +356,10 @@ pub fn syntax_abbrev_const(
     let decl = decl_name(env, &id, private);
     if env.contains(&decl) {
         return elab_error(format!("'{decl}' has already been declared"));
+    }
+    // Step S4t (finding A-F1): the name is taken as free (`env::generated`).
+    if let Some(d) = env.declarations() {
+        d.note_absent(&decl, false);
     }
     let tree = DescrTree::NodeWithAntiquot {
         name: id.to_string(),

@@ -369,6 +369,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.classTk", Kind),
     ("Lean.Parser.Command.coinductive", Kind),
     ("Lean.Parser.Command.commentBody", Kind),
+    ("Lean.Parser.Command.computedField", Kind),
     ("Lean.Parser.Command.contractDeclVal", Kind),
     ("Lean.Parser.Command.ctor", Kind),
     ("Lean.Parser.Command.declId", Kind),
@@ -515,6 +516,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.leading_parser", Kind),
     ("Lean.Parser.Term.let", Kind),
     ("Lean.Parser.Term.letIdDecl", Kind),
+    ("Lean.Parser.Term.letRecDecl", Kind),
     ("Lean.Parser.Term.local", Kind),
     ("Lean.Parser.Term.matchAltExpr", Const),
     ("Lean.Parser.Term.matchAlts", Kind),
@@ -968,8 +970,12 @@ const KEYED: &[(&str, Is)] = &[
 /// Token := String`) that `src/command/pdef/accept.rs` unfolds (531); step S4s: the list of the
 /// toolchain's deriving classes left `src/frontend/usercode.rs` (a `deriving` clause registers no
 /// user code whatever its class), so `Lean.ToExpr` is no literal any more, and `Lean.FromJson`,
-/// `Lean.ToJson`, `Lean.Server.RpcEncodable` are read by `src/frontend/instances.rs` (530).
-const KEYED_COUNT: usize = 530;
+/// `Lean.ToJson`, `Lean.Server.RpcEncodable` are read by `src/frontend/instances.rs` (530);
+/// step S4t: the kinds `Lean.Parser.Term.letRecDecl` (`Lean/Parser/Term.lean:839`) and
+/// `Lean.Parser.Command.computedField` (`Lean/Parser/Command.lean:244`) whose declared names
+/// the tracker records as written auxiliary names (`src/env/context/mod.rs`, `env::generated`
+/// rule (a)) (532).
+const KEYED_COUNT: usize = 532;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

@@ -1,0 +1,3 @@
+pl_gen_enum.lean:7:0: error: `E.ofNat` has already been declared
+pl_gen_enum.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `zzenum`
+rc=1

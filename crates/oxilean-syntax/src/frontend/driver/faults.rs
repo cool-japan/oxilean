@@ -6,6 +6,30 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FrontendFault {
+    /// Step S4t (`env::generated`): a conclusion from the absence of a constant (a new name
+    /// accepted, an identifier unknown or resolving to one candidate) is taken without asking
+    /// whether Lean may have generated the name.
+    GeneratedNamesUnchecked,
+    /// Step S4t: a namespace the port's set lacks is read as unknown without asking whether
+    /// Lean may have registered it (`open instReprS N`).
+    GeneratedNamespacesUnchecked,
+    /// Step S4t: an identifier of a macro's term antiquotation (finding B1 of the S4b review)
+    /// that resolves to nothing is read as unknown without asking whether Lean may have
+    /// generated a candidate (`pl_gen_b1`: `instMkNat.f`).
+    GeneratedIdentsUnchecked,
+    /// Step S4t (rule (a)'s narrowing of `env::generated`): the tracker records no written
+    /// auxiliary name (`where` / `let rec` declarations, `extends h : P`, computed fields) and no
+    /// extending structure, so an uppercase name below a constant reads free where Lean
+    /// declared it or refuses it (`pl_gen_free`: `S.f.Go`; `pl_gen_parent`: `S.Hp`;
+    /// `pl_gen_letrec`: `g.Loop`; `pl_gen_inherit`: the inherited field `S.X`).
+    WrittenAuxNamesDropped,
+    /// Step S4t, entry 2 (finding A-F3 of the check of S4s): an initializer that registers a
+    /// deriving handler (the `reg` row of the door table whose time is `deriving`,
+    /// `registerDerivingHandler`, `Lean/Elab/Deriving/Basic.lean:282-288`) gives no user-code
+    /// entry, every other registration unchanged: the premise of S4s's
+    /// `deriving` rule (a clause runs user code only through such a registration) dropped
+    /// (`Uc.Hd` and its importer `drv_handler`).
+    DerivingHandlerRegistrationDropped,
     /// The driver applies no scoped activation to the state stack (`namespace`, `open`): scoped
     /// syntax is never in force.
     NoScopedActivation,

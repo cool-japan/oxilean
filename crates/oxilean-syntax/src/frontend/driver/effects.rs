@@ -89,6 +89,19 @@ impl Effects<'_> {
                 reg_rows: !reg_rows_ignored,
             },
         );
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::DerivingHandlerRegistrationDropped)
+            && findings.stored.iter().any(|(r, _, _)| {
+                // The registration whose `reg` row of the door table runs at `deriving` time
+                // (`data/doors.tsv`: `registerDerivingHandler` alone).
+                crate::frontend::usercode::door_table()
+                    .regs
+                    .iter()
+                    .any(|(f, _, time)| f == r && time.split(',').any(|t| t == "deriving"))
+            })
+        {
+            return;
+        }
         let entries = findings.entries(&self.state.main_module);
         if entries.is_empty() && findings.attributes.is_empty() {
             return;
@@ -1287,9 +1300,28 @@ impl Effects<'_> {
                     let unscoped = self.frontend.fault == Some(FrontendFault::MacroTermsUnscoped);
                     #[cfg(not(feature = "instrument-faults"))]
                     let unscoped = false;
+                    #[cfg(feature = "instrument-faults")]
+                    let idents_unchecked =
+                        self.frontend.fault == Some(FrontendFault::GeneratedIdentsUnchecked);
+                    #[cfg(not(feature = "instrument-faults"))]
+                    let idents_unchecked = false;
                     let resolve = |id: &Name| {
                         let found =
                             crate::command::pdef::elab::resolve_global_in(&recording, &ns, id);
+                        if found.is_empty() && !idents_unchecked {
+                            // Step S4t (finding B1 of the S4b review): the identifier of a
+                            // macro's term is read as unknown; every candidate of
+                            // `resolveGlobalName` (`ns'' ++ id` for each prefix of the current
+                            // namespace, and `id`) Lean may have generated is a doubt.
+                            let mut p = ns.clone();
+                            loop {
+                                decls.record_absent(&p.append(id), false);
+                                if p.is_anonymous() {
+                                    break;
+                                }
+                                p = p.get_prefix();
+                            }
+                        }
                         if found.is_empty() && unscoped {
                             let lean = Name::mk_simple("Lean").append(id);
                             return Some(crate::command::pdef::elab::resolve_global_in(

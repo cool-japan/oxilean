@@ -205,6 +205,14 @@ pub enum EngineGap {
         /// The constant (the identifier as it resolved).
         decl: Name,
     },
+    /// Not set by the engine: the mode-N driver (step S4t, [`crate::env::generated`]) marks a
+    /// command whose parse concluded from the absence of a name or namespace Lean may have
+    /// generated (an `open … in` whose namespace the port's set lacks): its tree is not
+    /// claimed. Counted as `generated name at parse`.
+    GeneratedNameAtParse {
+        /// The name in doubt.
+        name: Name,
+    },
 }
 
 impl EngineGap {
@@ -216,6 +224,7 @@ impl EngineGap {
             EngineGap::NotImplementedPart { native, .. } => native.to_string(),
             EngineGap::DepthLimit(_) => "depth limit".to_owned(),
             EngineGap::UserCodeAtParse { .. } => "user code at parse".to_owned(),
+            EngineGap::GeneratedNameAtParse { .. } => "generated name at parse".to_owned(),
         }
     }
 
@@ -226,7 +235,8 @@ impl EngineGap {
             EngineGap::NotImplementedPart { part, .. } => Some(part.to_string()),
             EngineGap::NotImplemented(_)
             | EngineGap::DepthLimit(_)
-            | EngineGap::UserCodeAtParse { .. } => None,
+            | EngineGap::UserCodeAtParse { .. }
+            | EngineGap::GeneratedNameAtParse { .. } => None,
         }
     }
 }
@@ -264,6 +274,9 @@ impl ParserState {
             EngineGap::DepthLimit(depth) => format!("nesting depth limit {depth} reached"),
             EngineGap::UserCodeAtParse { kind, decl } => {
                 format!("user code evaluated at parse: {decl} ({kind})")
+            }
+            EngineGap::GeneratedNameAtParse { name } => {
+                format!("a name Lean may have generated: {name}")
             }
         };
         if self.gap.is_none() {

@@ -25,6 +25,9 @@
 //!   code and a later use), each with Lean's output showing whether the user code ran;
 //!   `drv_def_tostring`, `drv_no_handler`, `drv_clause_inst` (step S4s, entry 0: a `deriving`
 //!   clause or command registers no user code; generator `handover/w11-s4s-work/gen-drv.sh`);
+//!   `src/Uc/Hd.lean` with its importer `drv_handler` (step S4t, entry 2: a module whose only
+//!   user code registers a deriving handler, and a `deriving` clause of its class: user code in
+//!   force from the header; generator `handover/w11-s4t-work/gen-e2.sh`);
 //!   `src/UcAuto.lean` (a module with
 //!   `(h : p := by native_decide)`: the gap at its declaration, and through its summary's
 //!   `auto_tactic_kinds` at every importer's header). Generator: `handover/w11-s4i-work/gen-uc.sh`
@@ -109,6 +112,10 @@ const MODULES: &[(&str, &str, Expected)] = &[
         "Uc.ApRule",
         Expected::GapAt("macro \"ap\"", &[IN_FORCE, "in-force marker"]),
     ),
+    // Step S4t, entry 2 (finding A-F3 of the check of S4s): a module whose only user code is
+    // `initialize registerDerivingHandler` (the handler elaborates a `syntax`); the
+    // initializer does not run in its own file: known with Lean's trees.
+    ("Uc/Hd", "Uc.Hd", Expected::Known),
 ];
 
 /// The importers with Lean's trees.
@@ -459,6 +466,12 @@ const IMPORTERS: &[(&str, Expected)] = &[
     // two errors in `drv_no_handler` are not reported by the port: a message difference).
     ("drv_def_tostring", Expected::Known),
     ("drv_no_handler", Expected::Known),
+    // Step S4t, entry 2: the premise of the rule above has a fixture of its own. The importer
+    // of `Uc.Hd` derives `HC`: Lean runs the handler `Uc.Hd`'s initializer registered, whose
+    // `syntax "tkH"` makes `#check tkH` "elaboration function for `termTkH` has not been
+    // implemented" (a token). The port: user code in force from the header, naming `Uc.Hd`
+    // (Assumed under the opt-in: `assumed_follows_lean`).
+    ("drv_handler", Expected::GapAt("", &[IN_FORCE, "Uc.Hd"])),
     // Clauses and a `deriving instance` command whose toolchain handlers add instances a later
     // plain decision sees: `Repr` (narrowed by the class table) harmless, the first `syntax`
     // known; `BEq` (not narrowed) foreign, the gap at the second `syntax` (the wide side: Lean
@@ -886,6 +899,15 @@ fn assumed_follows_lean() {
     }
     let differ = tree_differences(&run, &gold("as_real_after"));
     assert!(differ.iter().all(|i| *i > at), "{differ:?}");
+    // Step S4t, entry 2: the importer whose `deriving` clause runs the handler `Uc.Hd`
+    // registered is Assumed from the header under the opt-in, naming `Uc.Hd`; the assumption
+    // is false (Lean's handler registers `tkH`), so the tree of `#check tkH` differs.
+    let run = run_use(&trusting, "drv_handler");
+    match run.header.after.status() {
+        CommandStatus::Assumed(g) => assert!(format!("{g:?}").contains("Uc.Hd"), "{g:?}"),
+        other => panic!("drv_handler: {other:?}"),
+    }
+    assert!(all_assumed(&run), "{:?}", run.header.after.unknown);
 }
 
 /// The files each planted fault must make differ (by file name).
@@ -981,6 +1003,11 @@ fn planted_rule_e_faults_are_caught() {
         (
             FrontendFault::DerivingCountedUnknown,
             &["drv_def_tostring", "drv_no_handler", "drv_clause_inst"][..],
+        ),
+        // Step S4t, entry 2: the `registerDerivingHandler` registration dropped (only it).
+        (
+            FrontendFault::DerivingHandlerRegistrationDropped,
+            &["drv_handler"][..],
         ),
     ] {
         let caught = caught_by(fault);

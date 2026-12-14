@@ -86,6 +86,7 @@
 
 pub mod context;
 pub mod decls;
+pub mod generated;
 pub mod names;
 pub mod scoped;
 pub mod stack;

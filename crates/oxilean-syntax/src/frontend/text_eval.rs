@@ -110,6 +110,10 @@ impl Declarations for RecordingDecls<'_> {
     fn rev_aliases(&self, target: &Name) -> Vec<Name> {
         self.inner.rev_aliases(target)
     }
+
+    fn note_absent(&self, name: &Name, namespace: bool) {
+        self.inner.note_absent(name, namespace);
+    }
 }
 
 /// **A [`CommandEnv`] that records every constant a handler asks about** (the names given to

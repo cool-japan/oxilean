@@ -139,6 +139,7 @@ impl ExportView {
             // The private names of `import all` modules are not in the public part.
             import_all: Arc::from(Vec::new()),
             is_module: file.is_module,
+            generated: file.generated.clone(),
         }
     }
 

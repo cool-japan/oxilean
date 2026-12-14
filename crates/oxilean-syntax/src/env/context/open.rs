@@ -68,8 +68,16 @@ impl ContextTracker {
         };
         #[cfg(not(feature = "instrument-faults"))]
         let open_decls: &[OpenDecl] = &st.open_decls;
+        // Step S4t: every candidate the set lacks is asked whether Lean may have registered it
+        // (`resolveNamespace` opens every candidate that exists, not only the first).
         let nss = resolve_namespace(
-            &|n| self.namespaces.contains(n),
+            &|n| {
+                let found = self.namespaces.contains(n);
+                if !found {
+                    self.decls.record_absent(n, true);
+                }
+                found
+            },
             &st.curr_namespace,
             open_decls,
             id,

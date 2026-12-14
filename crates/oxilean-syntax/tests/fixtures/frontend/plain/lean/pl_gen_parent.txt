@@ -1,0 +1,3 @@
+pl_gen_parent.lean:8:0: error: invalid declaration name `Hp`, structure `S` has field `Hp`
+pl_gen_parent.lean:9:7: error(lean.unknownIdentifier): Unknown identifier `zzhp`
+rc=1

@@ -652,6 +652,25 @@ impl Frontend {
         }
     }
 
+    /// The planted faults [`FrontendFault::GeneratedNamesUnchecked`] and
+    /// [`FrontendFault::GeneratedNamespacesUnchecked`] (step S4t): the conclusions of the class
+    /// taken without the check.
+    fn ignores_generated_doubt(&self, namespace: bool) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            if namespace {
+                self.fault == Some(FrontendFault::GeneratedNamespacesUnchecked)
+            } else {
+                self.fault == Some(FrontendFault::GeneratedNamesUnchecked)
+            }
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            let _ = namespace;
+            false
+        }
+    }
+
     fn ignores_exporting(&self) -> bool {
         #[cfg(feature = "instrument-faults")]
         {
@@ -911,6 +930,9 @@ impl Frontend {
             Some(FrontendFault::MutualPreambleUnscoped) => {
                 scopes.with_fault(crate::env::context::TrackerFault::MutualPreambleUnscoped)
             }
+            Some(FrontendFault::WrittenAuxNamesDropped) => {
+                scopes.with_fault(crate::env::context::TrackerFault::WrittenAuxDropped)
+            }
             _ => scopes,
         };
         let parser_ext = crate::env::stack::ParserStateStack::new(
@@ -1028,14 +1050,30 @@ impl Frontend {
     ) -> CommandStep {
         let failures = Arc::new(AtomicU64::new(0));
         let stack_evals = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let context = before.scopes.module_context(Arc::new(
-            before
-                .env(failures.clone())
-                .with_stack_evals(stack_evals.clone()),
-        ));
+        let mut env = before
+            .env(failures.clone())
+            .with_stack_evals(stack_evals.clone());
+        // Step S4t (`env::generated`): the conclusions from absence the parse itself takes (an
+        // `open … in` resolving its namespaces).
+        let parse_doubt = env.decls.as_mut().and_then(|d| {
+            let g = d.generated.as_ref()?.with_fresh_record();
+            d.generated = Some(g.clone());
+            Some(g)
+        });
+        let context = before.scopes.module_context(Arc::new(env));
         let mut output =
             self.engine(config.max_depth)
                 .parse_command(input, &context, &before.parser_state);
+        if output.gap.is_none() {
+            if let Some(hit) = parse_doubt.and_then(|d| {
+                d.take_hits()
+                    .into_iter()
+                    .find(|h| !self.ignores_generated_doubt(h.namespace))
+            }) {
+                output.gap =
+                    Some(crate::parser::EngineGap::GeneratedNameAtParse { name: hit.name });
+            }
+        }
         let open_in_failed = failures.load(std::sync::atomic::Ordering::Relaxed) > 0;
         // The condition `quot-parser-decl` of the door table (step S4k): a parser constant
         // outside the toolchain that `parserOfStackFn` evaluated while the command was parsed
@@ -1151,6 +1189,9 @@ impl Frontend {
     ) -> (FrontendState, Vec<Message>) {
         let mut after = before.clone();
         after.parser_state = output.state;
+        // Step S4t (`env::generated`): the conclusions from absence of this command, recorded
+        // by every copy of its declarations.
+        let doubt = after.scopes.fresh_generated_record();
         let index = before.next_index;
         after.next_index = index + 1;
         // The user-code causes of the command passed over under the opt-in (step S4j).
@@ -1335,6 +1376,11 @@ impl Frontend {
             if gap.is_none() {
                 gap = observed_gap;
             }
+            if gap.is_none() {
+                gap = doubt
+                    .as_ref()
+                    .and_then(|d| self.generated_gap(d.take_hits()));
+            }
             // `variable`, `namespace`, `section`, `end` after the command (the section-variable
             // stack of the handlers reads the outer command, as the command pass does).
             // A carried `variable` (`#guard_msgs in variable …`) is elaborated in place.
@@ -1373,6 +1419,22 @@ impl Frontend {
             .map(|text| Message::error(input.file_name(), input.file_map(), start, None, text))
             .collect();
         (after, effect_messages)
+    }
+
+    /// Step S4t (`env::generated`): the gap of the first conclusion from absence on a name Lean
+    /// may have generated (`None` when there is none).
+    fn generated_gap(&self, hits: Vec<crate::env::generated::DoubtHit>) -> Option<StateGapCause> {
+        let hit = hits
+            .into_iter()
+            .find(|h| !self.ignores_generated_doubt(h.namespace))?;
+        Some(StateGapCause::ContextNotPlain {
+            condition: super::plain::PlainCondition::GeneratedNameInDoubt {
+                name: hit.name,
+                namespace: hit.namespace,
+                generator: hit.generator,
+            },
+            decision: "R3",
+        })
     }
 
     /// The whole file: `crlf_to_lf` (`mkInputContext`), the header, then command after command

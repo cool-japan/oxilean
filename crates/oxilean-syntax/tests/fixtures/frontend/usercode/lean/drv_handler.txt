@@ -1,0 +1,3 @@
+drv_handler.lean:6:7: error: elaboration function for `termTkH` has not been implemented
+  tkH
+rc=1

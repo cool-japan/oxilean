@@ -197,6 +197,12 @@ impl Declarations for StateEnv {
         self.decls.as_ref().is_some_and(|d| d.is_protected(name))
     }
 
+    fn note_absent(&self, name: &Name, namespace: bool) {
+        if let Some(d) = &self.decls {
+            d.record_absent(name, namespace);
+        }
+    }
+
     fn aliases(&self, alias: &Name, skip_protected: bool) -> Vec<Name> {
         match &self.decls {
             Some(d) => d.aliases(alias, skip_protected),
@@ -410,7 +416,14 @@ impl ParserEnv for StateEnv {
     }
 
     fn is_namespace(&self, ns: &Name) -> bool {
-        self.namespaces.contains(ns)
+        let found = self.namespaces.contains(ns);
+        if !found {
+            // Step S4t: a namespace the port's set lacks that Lean may have registered.
+            if let Some(decls) = &self.decls {
+                decls.record_absent(ns, true);
+            }
+        }
+        found
     }
 
     /// `activateScoped` for an `open … in` inside a command: the scoped registrations of `ns`

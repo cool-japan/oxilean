@@ -1,0 +1,3 @@
+pl_gen_open.lean:11:7: error: elaboration function for `N.termZzscoped` has not been implemented
+  zzscoped
+rc=1

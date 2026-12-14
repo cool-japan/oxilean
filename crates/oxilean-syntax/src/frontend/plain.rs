@@ -217,6 +217,17 @@ pub enum PlainCondition {
         /// The declared constant.
         name: Name,
     },
+    /// Step S4t (group R3, [`crate::env::generated`]): a conclusion from absence on a name or a
+    /// namespace that Lean may have generated (the port's declaration set is a lower bound):
+    /// the decision that took it is not known to be Lean's.
+    GeneratedNameInDoubt {
+        /// The name (or namespace) in doubt.
+        name: Name,
+        /// `true` for a namespace.
+        namespace: bool,
+        /// The generator that may have made it.
+        generator: String,
+    },
 }
 
 impl PlainCondition {
@@ -232,6 +243,7 @@ impl PlainCondition {
             PlainCondition::WhatRuns { .. } => "what-runs",
             PlainCondition::OptionSet { .. } => "option-set",
             PlainCondition::UndecidedParserName { .. } => "undecided-parser-name",
+            PlainCondition::GeneratedNameInDoubt { .. } => "generated-name-in-doubt",
         }
     }
 }
@@ -272,6 +284,15 @@ impl fmt::Display for PlainCondition {
             PlainCondition::UndecidedParserName { name } => write!(
                 f,
                 "the parser name resolves to the declared constant `{name}`, which the constant table lacks and which is not certainly no parser"
+            ),
+            PlainCondition::GeneratedNameInDoubt {
+                name,
+                namespace,
+                generator,
+            } => write!(
+                f,
+                "the {} `{name}` is absent from the port's declarations, but Lean may have generated it ({generator})",
+                if *namespace { "namespace" } else { "name" }
             ),
         }
     }
@@ -585,14 +606,22 @@ pub fn what_runs_not_text(decl: &Syntax, is_parser_attr: &dyn Fn(&Name) -> bool)
 ///
 /// **`maxSynthPendingDepth` (step S4s, entry D1)** is a limit of [`LIMIT_OPTION_DEFAULTS`]
 /// (Lean's default 1, `Lean/Meta/Basic.lean:656-659`; Mathlib's lakefile sets 3), allowed at a
-/// value not below 1. Lean reads it at one place, `synthPendingImp`
-/// (`Lean/Meta/SynthInstance.lean:1442-1443`): a pending instance problem met by `isDefEq` or
+/// value not below 1. Lean reads it for a decision only in `synthPendingImp`
+/// (`Lean/Meta/SynthInstance.lean:1442-1443`), and once more for the text of a diagnostics
+/// message (`Lean/Meta/Diagnostics.lean:108`, which decides nothing): a pending instance problem met by `isDefEq` or
 /// `whnf` (`Lean/Meta/ExprDefEq.lean:306,658,2183`, `Lean/Meta/WHNF.lean:784`) at a nesting
-/// depth above the limit is refused (`recordSynthPendingFailure`) instead of solved. (The
-/// synthesis cache key holds the current depth, `:1292`, not the limit.) So an elaboration in
-/// which no pending problem is nested deeper than 1 runs the same steps at every value at or
-/// above 1, and a raised value changes an elaboration only where the default refuses a
-/// problem at depth 2. Such a refusal needs an instance whose conclusion holds a projection of
+/// depth above the limit is refused (`recordSynthPendingFailure`) instead of solved, and a
+/// refused problem makes `isDefEq` answer `false`, so that the elaborator goes on another way:
+/// a raised value can change an elaboration, in principle even make one fail that succeeds at
+/// 1 (step S4t, finding B2 of the check of S4s). (The synthesis cache key holds the current
+/// depth, `:1292`, not the limit; entries record the option they read.) The row rests on two
+/// facts, not on a claim that a value cannot make elaboration fail: no decision the port calls
+/// known raises a pending problem nested deeper than 1 (the argument below), and none calls
+/// `synthPending` at all (measured: the 71 fixtures and the reviewer's
+/// `handover/w11-s4s-check/b/probes/ShapesM.lean` at 0, 1 and 3, 0 traced calls before its
+/// marker). So an elaboration in which no pending problem is nested deeper than 1 runs the
+/// same steps at every value at or above 1, and a raised value changes an elaboration only
+/// where the default refuses a problem at depth 2. Such a refusal needs an instance whose conclusion holds a projection of
 /// one of its own instance arguments, nested three times (real Lean on
 /// `handover/w11-s4s-work/msd/probe/msd_chain3.lean`: `T 0` fails at 1, is found at 3); the
 /// decisions the port calls known elaborate no such problem: a parser definition's value is
@@ -613,8 +642,12 @@ pub fn what_runs_not_text(decl: &Syntax, is_parser_attr: &dyn Fn(&Name) -> bool)
 /// at 1 (`handover/w11-s4s-work/msd/`). `0` refuses at depth 1 (`msd_chain3.lean`: `R 0` needs one
 /// level, found at 0; `msd_ctl.lean`: `P 0`, nested once more, refused at 0, found at 1; its
 /// trace, switched on after the header as in the measured copies of the fixtures, shows the
-/// refusals): below the default, the wide
-/// side (`pl_msd_zero`).
+/// refusals). `0` stays a gap, as a wide side by choice (`pl_msd_zero`): real Lean shows no
+/// difference at 0 on the shapes the port accepts (`ShapesM.lean`, the 71 fixtures;
+/// `pl_msd_zero` registers at 0 as at 1), and `msd_ctl.lean` is not the reason (it is a
+/// user-class chain the port gaps anyway); allowing 0 would need the argument, from the code
+/// and not only measured, that no decision the port calls known calls `synthPending` (finding
+/// B1 of the check of S4s), which this crate does not make.
 ///
 /// ```
 /// use oxilean_syntax::frontend::plain::option_off_list;
@@ -666,8 +699,12 @@ pub struct LimitOption {
 }
 
 impl LimitOption {
-    /// Whether the value `value` cannot make elaboration fail where the default does not: a
-    /// natural number not below the default, or `0` when that means no limit.
+    /// Whether the value is allowed: a natural number not below the default, or `0` when that
+    /// means no limit. For a limit on search work (`maxRecDepth`, the heartbeats, the sizes) an
+    /// allowed value cannot make elaboration fail where the default does not; for
+    /// `maxSynthPendingDepth` that is not so (a refused pending problem makes `isDefEq` answer
+    /// `false` and the elaborator take another way): that row rests on the argument of
+    /// [`option_off_list`] that no decision the port calls known calls `synthPending`.
     pub fn allows(&self, value: &crate::parser::DataValue) -> bool {
         match value {
             crate::parser::DataValue::OfNat(n) => {

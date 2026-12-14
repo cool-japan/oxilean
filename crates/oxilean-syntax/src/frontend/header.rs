@@ -546,11 +546,73 @@ fn build(
                 }
                 _ => ModuleView::Hidden,
             };
+            // Step S4t (`env::generated`): the declaration set of a module outside the
+            // toolchain is a lower bound of Lean's (the toolchain's is the dump's, complete).
+            let graph = source.toolchain().graph();
+            let lower_bound: Vec<bool> = index
+                .modules()
+                .iter()
+                .map(|m| graph.get(m).is_none())
+                .collect();
+            // Rule (b) for the imports: the namespaces their summaries record (a module of the
+            // closure outside the toolchain without the record: every namespace).
+            let mut imported_inst = Some(std::collections::BTreeSet::new());
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                match source
+                    .summary(m)
+                    .and_then(|s| s.instance_namespaces.clone())
+                {
+                    Some(nss) => {
+                        if let Some(set) = imported_inst.as_mut() {
+                            set.extend(nss);
+                        }
+                    }
+                    None => imported_inst = None,
+                }
+            }
+            // Rule (a)'s narrowing for the imports: their written auxiliary names (a module of
+            // the closure outside the toolchain without the record: every component).
+            let mut imported_aux = Some(std::collections::BTreeSet::new());
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                match source.summary(m).and_then(|s| s.aux_names.clone()) {
+                    Some(names) => {
+                        if let Some(set) = imported_aux.as_mut() {
+                            set.extend(names);
+                        }
+                    }
+                    None => imported_aux = None,
+                }
+            }
+            let mut imported_extending = Some(std::collections::BTreeSet::new());
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                match source.summary(m).and_then(|s| s.extending.clone()) {
+                    Some(names) => {
+                        if let Some(set) = imported_extending.as_mut() {
+                            set.extend(names);
+                        }
+                    }
+                    None => imported_extending = None,
+                }
+            }
             Some(FileDecls {
                 imported: ImportedDecls::new(index, &view),
                 main_module: main_module.clone(),
                 import_all: Arc::from(import_all.clone()),
                 is_module,
+                generated: Some(
+                    crate::env::generated::GeneratedDoubt::new(lower_bound, imported_inst)
+                        .with_imported_aux(imported_aux)
+                        .with_imported_extending(imported_extending),
+                ),
                 ..FileDecls::default()
             })
         }

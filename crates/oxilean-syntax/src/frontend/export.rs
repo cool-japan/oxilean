@@ -413,6 +413,24 @@ impl ModuleSummary {
         s.auto_tactic_kinds = Some(log.auto_tactic_kinds.iter().cloned().collect());
         s.user_types = Some(log.user_types.iter().cloned().collect());
         s.foreign_instances = Some(log.foreign_instances.clone());
+        s.instance_namespaces = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.instance_namespaces());
+        s.aux_names = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.written_aux_names());
+        s.extending = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.extending_names());
         s.text_eval_hatches = Some(log.text_hatches.clone());
         s.text_eval_deps = Some(
             log.text_deps

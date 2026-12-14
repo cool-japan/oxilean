@@ -173,6 +173,21 @@ impl ImportedDecls {
             .collect()
     }
 
+    /// The indices of the modules that declare `name` and whose declarations this view sees.
+    fn declaring_module_indices(&self, name: &Name) -> Vec<u32> {
+        let Some(list) = self.index.consts.get(name) else {
+            return Vec::new();
+        };
+        list.iter()
+            .filter(|(m, f)| match self.view(*m) {
+                ModuleView::All => true,
+                ModuleView::Exported => f.exported,
+                _ => false,
+            })
+            .map(|(m, _)| *m)
+            .collect()
+    }
+
     /// `env.contains name` for the imported part.
     pub fn contains(&self, name: &Name) -> bool {
         self.visible(name).is_some()
@@ -303,9 +318,48 @@ pub struct FileDecls {
     /// The file is a `module` (`env.header.isModule`): only then are the private names of the
     /// `import all` modules tried.
     pub is_module: bool,
+    /// Step S4t ([`super::generated`]): the predicate "possibly generated" and its record, set
+    /// only by the mode-N header; `None` (mode G, a caller's own environment) records nothing.
+    pub generated: Option<super::generated::GeneratedDoubt>,
 }
 
 impl FileDecls {
+    /// Who declared the constant `c` when it is the file's or a module's whose declaration set
+    /// is a lower bound (step S4t): `the file`, the module; `None` otherwise.
+    fn lower_bound_declarer(&self, c: &Name) -> Option<String> {
+        if self.own.consts.contains_key(c) {
+            return Some("the file".to_string());
+        }
+        let flags = &self.generated.as_ref()?.lower_bound;
+        self.imported
+            .declaring_module_indices(c)
+            .into_iter()
+            .find(|m| flags.get(*m as usize).copied().unwrap_or(false))
+            .and_then(|m| self.imported.index.modules.get(m as usize))
+            .map(|m| format!("the module `{m}`"))
+    }
+
+    /// Step S4t: a `false` answer about the constant `name` (or, with `namespace`, the
+    /// namespace) is recorded when the name is possibly generated ([`super::generated`]).
+    pub fn record_absent(&self, name: &Name, namespace: bool) {
+        let Some(doubt) = &self.generated else {
+            return;
+        };
+        let declared = |c: &Name| self.lower_bound_declarer(c);
+        let why = if namespace {
+            doubt.namespace_possibly_generated(name, &declared)
+        } else {
+            doubt.possibly_generated(name, &declared)
+        };
+        if let Some(generator) = why {
+            doubt.record(super::generated::DoubtHit {
+                name: name.clone(),
+                namespace,
+                generator,
+            });
+        }
+    }
+
     /// Where `name` is declared (step S4l, entry 2): `None` for the file's own declaration,
     /// `Some(m)` for every imported module that declares it and is seen.
     pub fn declaring_modules(&self, name: &Name) -> Vec<Option<Name>> {
@@ -321,6 +375,10 @@ impl FileDecls {
 impl Declarations for FileDecls {
     fn contains(&self, name: &Name) -> bool {
         self.own.consts.contains_key(name) || self.imported.contains(name)
+    }
+
+    fn note_absent(&self, name: &Name, namespace: bool) {
+        self.record_absent(name, namespace);
     }
 
     /// `containsDeclOrReserved` without the reserved-name predicates (module documentation).
