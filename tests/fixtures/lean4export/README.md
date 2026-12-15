@@ -7,6 +7,11 @@
 - **Lean toolchain:** `leanprover/lean4:v4.32.0-rc1`
 - **Format:** NDJSON v3.1.0 (see `format_ndjson.md` in the source repo)
 
+One group of fixtures is newer and has another pin: `NestedShapes.*` (added
+2026-12-15) was written by the exporter bundled with Lean v4.37.0-rc1
+(`bin/leanexport`, header `lean4export 3.1.0`, NDJSON format 3.1.0), the pin
+of `oxilean-export` since 0.1.8; see its section below.
+
 ## Download Date
 
 2026-07-12
@@ -38,6 +43,9 @@
 | `RecNameMixedStyleTruth.ndjson` | 20892 | 341 | **Written by hand** (not an export: see below). The control of `RecNameMixedStyle`: `B`, `P`, `Eq`, `False`, `True`, `get`, `get_eq` as in `RecRuleTruth`, the mutual block of `A` (one constructor `A.mk : (b : B) → P b → C → A`) and `C` (`C.base : C`, `C.step : A → C`) as Lean v4.32.0-rc1's kernel makes it (recursors `A.rec` and `C.rec`), then the records of `RecNameMixedStyle`'s attack: `def A.rec` (a definition of another type under the name the kernel gave the recursor of `A`), `X : P B.t` by `C.rec`'s iota at `C.step`, `get_X_is_f`, `bad_f_eq_t : B.f = B.t` and `boom : False`. Lean's kernel accepts nine and REJECTS four: `A.rec` (the name is taken), `get_X_is_f`, `bad_f_eq_t`, `boom`. Expected split: 9 verified · 0 unsupported · 4 rejected, exit code 1. 13 declarations total. |
 | `RecNameMixedStyle.ndjson` | 21870 | 359 | **Negative fixture, written by hand**: `RecNameMixedStyleTruth` with ONE record edited — the recursor record of `A` named with the ONE flat component `"A.rec"` (Lean writes it `«A.rec»`), where Lean's kernel names it `A.rec`, the component `rec` under `A`, and its two recursor constants with it. Lean's kernel never gives a recursor such a name, so the bundle must be refused, with the name expected, and with it every declaration that names it or a dependent of it. Expected split: 8 verified · 0 unsupported · 5 rejected, exit code 1 (`A`; `X`, `get_X_is_f`, `bad_f_eq_t`, `boom` as its dependents; `def A.rec` verifies: no constant of that name is installed). Through 0.1.4 — and in every build before the name rule — the kernel derived the family's recursors in the style of each record's name, so the installed `C.rec` called a hierarchical `A.rec` and the installed `«A.rec»` a flat `«C.rec»`, neither of them installed; the file's `def A.rec` then answered `C.rec`'s call, `X : P B.t` reduced to a proof of `P B.f`, and `oxilean-verify` reported every declaration VERIFIED, `boom : False` among them — a closed proof of `False` from no axiom: 13 verified · 0 unsupported · 0 rejected, exit code 0 (present in the published 0.1.3 and 0.1.4). 13 declarations total. |
 | `RecNameFlat.ndjson` | 16239 | 268 | **Negative fixture, written by hand**: the family of `RecRuleTruth` (`T` with `T.mk : (b : B) → P b → T`; `val`, `fst`, `val_eq` and the four statements) with the recursor record of `T` named with the one flat component `"T.rec"`. Expected split: 7 verified · 0 unsupported · 8 rejected, exit code 1 (`T` for its recursor's name; `val`, `fst`, `val_eq`, `honest_val_is_t` and the three Lean rejects in any case as dependents). Through 0.1.4 the record was accepted and the recursor installed under the flat name, so `val` and `fst`, which name Lean's `T.rec`, were refused for an unknown constant, and `val_eq` and `honest_val_is_t` with them, where Lean's kernel accepts all four: 8 verified · 0 unsupported · 7 rejected, with `T` verified where Lean's kernel refuses the record. 15 declarations total. |
+| `NestedShapes.C25T.ndjson` | 15878 | 273 | Export of `NestedShapes.C25T` from `NestedShapes.lean` (in this directory, **Lean v4.37.0-rc1**, its bundled `leanexport`): C25 of `TODO_VERIFY.md`, a container nested twice (`C25T \| mk : List C25T → Arr C25T → C25T`, `Arr α \| mk : List α → Arr α`). Lean makes one auxiliary type for `List C25T` and lists three recursors (`rec`, `rec_1`, `rec_2`). Expected split: 3 verified · 0 unsupported · 0 rejected, at `--sharing equal` and `eqv`. Through 0.1.7 (the legacy nested path) `C25T` was rejected: "kernel derived 4 recursors but the export lists 3" (2 · 0 · 1). 3 declarations total. |
+| `NestedShapes.NU.ndjson` | 9695 | 170 | Export of `NestedShapes.NU` from the same source: C28, a universe-polymorphic nested inductive (`NU : Type u \| mk : LU.{u} NU → NU`). Expected split: 2 verified · 0 unsupported · 0 rejected at both sharings. Through 0.1.7 `NU` was rejected: "universe parameter count mismatch for NestedShapes.NU._nested_0: expected 1, got 0" (1 · 0 · 1). 2 declarations total. |
+| `NestedShapes.C29T.ndjson` | 18161 | 308 | Export of `NestedShapes.C29T` from the same source: C29, the order of nested occurrences (`C29T \| mk : List C29T → Option (List C29T) → C29T`). Expected split: 3 verified · 0 unsupported · 0 rejected at both sharings. Through 0.1.7 `C29T` was rejected: "'NestedShapes.C29T.mk' is not declared with the type the kernel derives for it" (2 · 0 · 1). 3 declarations total. |
 
 ## Verification
 
@@ -425,6 +433,42 @@ The files are restored with `git checkout`; their SHA-256:
 0df8e3d31665a47128aa6da412df065936637a8ae4cafe623e37a3fb06d908cf  RecNameMixedStyle.ndjson
 a7fcb06a69cb6616821d990d769c36b7e8f11a4489a1f68aca1698aac9893cc9  RecNameFlat.ndjson
 ```
+### `NestedShapes` (three positive fixtures, Lean v4.37.0-rc1, source in this directory)
+
+C25, C28 and C29 of `TODO_VERIFY.md`: three nested inductives Lean's kernel
+accepts and the legacy nested path of `oxilean-kernel` (`inductive::nested`)
+rejects. Since wave E1 the export replay adds every inductive block through the
+port of Lean's `add_inductive`, and every declaration of the three files
+verifies (`oxilean-export`'s `tests/replay_nested_shapes.rs` pins the verdicts,
+the names and the recursor counts at both sharings). These are written by the
+exporter bundled with the pinned toolchain, not by the lean4export commit
+above; the `.olean` goes to a scratch directory, one file per Lean process:
+
+```sh
+TC="$HOME/.elan/toolchains/leanprover--lean4---v4.37.0-rc1"
+work="$(mktemp -d)"
+( cd tests/fixtures/lean4export && "$TC/bin/lean" -o "$work/NestedShapes.olean" NestedShapes.lean )
+for t in C25T NU C29T; do
+  PATH="$TC/bin:$PATH" LEAN_PATH="$work:$TC/lib/lean" \
+    "$TC/bin/leanexport" NestedShapes -- "NestedShapes.$t" \
+    > "tests/fixtures/lean4export/NestedShapes.$t.ndjson"
+done
+PATH="$TC/bin:$PATH" LEAN_PATH="$work:$TC/lib/lean" "$TC/bin/leanchecker" NestedShapes
+# no output, exit code 0
+```
+
+Compiling the source prints nothing, and `leanchecker` agrees. The export of
+one compiled module is deterministic (two runs give the same bytes); the order
+of its records depends on the module, so an export of the same three types
+from a file with other declarations or other names has other bytes. Their
+SHA-256 (2026-12-15):
+
+```
+9730890011f1f44f9931e622ce6a7447b1d59157c7f0072e1e59a0989fc60a6b  NestedShapes.C25T.ndjson
+5138b8f2e7ca7806dc2b564928af367b31c264dd58fc785fccd21a5e7db72114  NestedShapes.NU.ndjson
+1eded57c13bdeb185ba97e2f0a0b9ef3463cef3902096f5c67fe3b7c90d221de  NestedShapes.C29T.ndjson
+```
+
 ## Notes
 
 - These fixtures are sufficient for smoke-testing the `oxilean-export` reader and

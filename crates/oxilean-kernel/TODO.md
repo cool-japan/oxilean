@@ -1,7 +1,7 @@
 # oxilean-kernel — TODO
 
 > Task list for the kernel crate (Trusted Computing Base).
-> Last updated: 2026-12-09
+> Last updated: 2026-12-15
 
 ## ✅ Completed (Phase 0): Core Types
 
@@ -116,7 +116,7 @@
 - [x] `check_quot_usage` — validates Lift/Ind motive sort
 
 ### Bootstrap (`builtin.rs` — 866 lines)
-- [x] `Bool` (inductive: `true`, `false` + recursor)
+- [x] `Bool` (inductive: `false`, `true` + recursor; Lean's constructor order since 0.1.7)
 - [x] `Unit` (inductive)
 - [x] `Empty` (inductive)
 - [x] `Nat` (inductive: `zero`, `succ` + recursor)
@@ -214,3 +214,12 @@ None. All previously tracked issues have been resolved as of 2026-03-09.
 - Resource limits in `fuel`: `set_reduction_nesting_limit` / `reduction_nesting_limit`, `set_term_depth_limit` / `term_depth_limit` / `term_depth_limit_hit`, and the new Cargo feature `term-depth` (off by default; `oxilean-verify-wasm` enables it on `wasm32`).
 - Hygiene: `cargo formal check --layer hygiene` findings for the kernel 297 -> 19 (`.unwrap()` / `.expect()` outside tests); `StackCalc::{add,sub,mul}` now return `Option<i64>` (public signature change) (`4f997629`).
 - Also touching the kernel since 0.1.3: `a1cddbec` (formal results rewritten), `d468268e`, `9f0950bd`, `a1eb2787`, `05244895`, `0abe6486`, `3c753352` (see CHANGELOG.md for the full entry).
+
+## v0.1.8 (unreleased): wave E1 of the elaborator-core plan (landed 2026-12-15)
+
+- [x] Port of Lean 4.37's `add_inductive` (`inductive::lean`, `src/kernel/inductive.cpp`, nested elimination with parameters) and `add_quot` (`env::quot_lean`); recursors equal Lean's under `Expr.equal` on all of `Init` (616) and `Std` (461) and the four quotient primitives. The export replay uses it; the legacy derivation (`inductive/derive.rs`) stays for `check_constant_info` and the builtin environment.
+- [x] `env::lookup`: `KernelEnv` / `KernelEnvMut` / `Checked` / `Extending`; `TypeChecker`, `DefEqChecker`, `Reducer` take `&dyn KernelEnv`; `check::check`.
+- [x] `lean_hash`: Lean's hash functions; `Name`, `Level`, `Node` carry Lean's hashes and are `Arc`-based (`Send + Sync`).
+- [ ] Lean's `add_mutual` (mutual and unsafe / partial definition blocks) and the auxiliary constructions (`mkCasesOn`, …): not ported (needed behind the VM's add-declaration path, A11 EX3 / RA3).
+- [ ] `Expr` with `MData` and `let` nondep (E1's step S6, reduced to EX3a): not done.
+- [x] C25, C28, C29 (`TODO_VERIFY.md`) on the port: measured 2026-12-15. Lean v4.37.0-rc1's exports of the three shapes (`tests/fixtures/lean4export/NestedShapes.*`) verify through the export replay at `equal` and `eqv` (`oxilean-export`'s `tests/replay_nested_shapes.rs`); the legacy nested path (`inductive::nested`) is unchanged and still rejects them.

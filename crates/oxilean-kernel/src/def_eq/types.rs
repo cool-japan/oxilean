@@ -3,6 +3,7 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use super::functions::*;
+use crate::env::KernelEnv;
 use crate::equiv_manager::EquivManager;
 use crate::expr_util::{
     get_app_args, get_app_fn, get_app_fn_args, has_loose_bvar, has_loose_bvars, mk_app,
@@ -745,7 +746,7 @@ impl RewriteRule {
 }
 /// Definitional equality checker with full optimizations.
 pub struct DefEqChecker<'env> {
-    env: &'env Environment,
+    env: &'env dyn KernelEnv,
     reducer: Reducer,
     cache: HashMap<(Expr, Expr), bool>,
     equiv_manager: EquivManager,
@@ -793,7 +794,7 @@ pub(crate) const DEF_EQ_OPENED_FVAR_BASE: u64 = 1 << 62;
 const DEF_EQ_CACHE_MAX_NODES: usize = 4096;
 impl<'env> DefEqChecker<'env> {
     /// Create a new definitional equality checker.
-    pub fn new(env: &'env Environment) -> Self {
+    pub fn new(env: &'env dyn KernelEnv) -> Self {
         Self {
             env,
             reducer: Reducer::new(),

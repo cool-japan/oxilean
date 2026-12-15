@@ -54,8 +54,8 @@ We enforce a strict boundary:
 OxiLean is also a **memory-safe, high-performance Interactive Theorem Prover (ITP)** written entirely in Rust with zero C/Fortran dependencies. Inspired by Lean 4, it brings formal verification to the Rust ecosystem with:
 
 - **Zero-dependency kernel** -- Trusted Computing Base with zero external crate dependencies
-- **1.55M+ lines of Rust** across 6,816 source files and 21 crates
-- **35,735 tests passing** -- comprehensive test suite with zero warnings (137 ignored)
+- **1.59M+ lines of Rust** in the repository (6,920 source files; 1.53M in the 21 crates of the table below)
+- **35,811 tests passing** -- comprehensive test suite with zero warnings (152 ignored)
 - **WASM support** -- Runs in the browser with no server required; on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean) ([usage](#wasm--npm))
 - **Tactics** -- `oxilean check`, `oxilean lsp` and `oxilean-tui` run `intro`, `apply`, `exact`, `cases`, `induction`, `rw` and the other tactics listed in [What OxiLean elaborates today](#what-oxilean-elaborates-today); every other tactic is the named outcome `unsupported tactic: X`. Tactics build no proof terms yet: a tactic proof that runs to the end is admitted (as Lean admits `sorry`), and `oxilean check`, the build and `oxilake check` fail on it with "unverified proof", while the user's own `sorry` only warns, as in Lean
 - **Terminal infoview** -- [`oxilean-tui`](crates/oxilean-tui/README.md) shows the proof under the cursor (every tactic step with its goals before and after, the step that failed and why) beside any editor, standalone or following `oxilean lsp`; its protocol crate is [`oxilean-infoview`](crates/oxilean-infoview/README.md)
@@ -264,10 +264,16 @@ Every declaration gets exactly one verdict; nothing is skipped silently:
 | `rejected` | **the alarm**: we checked it and it is *not* a proof | `1` |
 | — broken input file, bad flag, I/O error | "this file is broken" is a different conversation than "this proof is wrong" | `2` |
 
-A limit or a missing feature is never a verdict. A bug can still be: three
-nested-inductive shapes that Lean's kernel accepts are rejected (C25, C28 and
-C29 in `TODO_VERIFY.md`; *Known differences* under 0.1.5 in [CHANGELOG.md](CHANGELOG.md)),
-a completeness gap, not a wrong accept.
+A limit or a missing feature is never a verdict. A bug can still be: up to
+0.1.7, three nested-inductive shapes that Lean's kernel accepts were rejected
+(C25, C28 and C29 in `TODO_VERIFY.md`; *Known differences* under 0.1.5 in
+[CHANGELOG.md](CHANGELOG.md)), a completeness gap, not a wrong accept. Since
+0.1.8 (wave E1) inductive blocks go through a port of Lean's `add_inductive`
+instead, and Lean v4.37.0-rc1's own exports of the three shapes verify in full
+at `--sharing equal` and `eqv` (measured 2026-12-15; fixtures
+`tests/fixtures/lean4export/NestedShapes.*`, pinned by `oxilean-export`'s
+`tests/replay_nested_shapes.rs`). The kernel's legacy nested path
+(`inductive::nested`), which the replay no longer uses, still rejects them.
 
 ### Result on Lean core (`Init`) — re-measured 2026-11-11
 
@@ -559,11 +565,11 @@ cargo formal check
 
 | Crate | SLOC | Tests | Description |
 |-------|-----:|------:|-------------|
-| `oxilean-kernel` | 139,764 | 3,848 | Trusted Computing Base -- type checking core (zero external deps, `#![forbid(unsafe_code)]`) |
-| `oxilean-export` | 10,670 | 148 | lean4export NDJSON v3.1.0 reader, record store, writer + replay (TCB, zero external deps) |
-| `oxilean-verify` | 4,547 | 76 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
-| `oxilean-library` | 13,041 | 40 | Lean 4.37's `Init` as dumped by real Lean: cross-checked, replayed through the kernel and cached per module under a SHA-256 pin, with a loader that follows Lean's header processing |
-| `oxilean-verify-wasm` | 387 | 4 | "Kernel in a Tab" WASM bindings (~165 KB gzip) |
+| `oxilean-kernel` | 144,413 | 3,878 | Trusted Computing Base -- type checking core (zero external deps, `#![forbid(unsafe_code)]`) |
+| `oxilean-export` | 11,428 | 154 | lean4export NDJSON v3.1.0 reader, record store, writer + replay (TCB, zero external deps) |
+| `oxilean-verify` | 4,707 | 82 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
+| `oxilean-library` | 18,584 | 87 | Lean 4.37's `Init` and `Std` as dumped by real Lean: cross-checked, replayed through the kernel and cached per module under a SHA-256 pin (`Std`'s cache layered over `Init`'s), with a loader that follows Lean's header processing |
+| `oxilean-verify-wasm` | 456 | 6 | "Kernel in a Tab" WASM bindings (~165 KB gzip) |
 | `oxilean-meta` | 163,140 | 5,426 | Metavar-aware WHNF, unification, type class synthesis, tactics |
 | `oxilean-parse` | 83,690 | 2,580 | Concrete syntax to abstract syntax parser |
 | `oxilean-syntax` | 87,758 | 563 | Port of Lean 4's parser engine, run on grammar data taken from real Lean (in progress: all 443,238 commands of Mathlib and its packages parse to the tree real Lean builds, with Lean's messages; a whole `.lean` file is read from its text alone when its imports are toolchain modules; a file with other imports is read on top of the summaries of its imports: of those 443,238 commands, 3,558 are so far read from text alone in a known state, each with Lean's tree, and the rest are behind named gaps (mostly user code in force); no other crate uses it, apart from the tests of `oxilean-parse`) |
@@ -582,7 +588,7 @@ cargo formal check
 | `oxilean` (umbrella) | 22 | 0 | Facade crate re-exporting the workspace |
 | workspace `tests/` | — | 1,364 | Root integration suites (incl. Mathlib compat harness) |
 | doc tests (`cargo test --doc`) | — | 152 | Doctests across the workspace (120 run + 32 ignored) |
-| **Total** | **1,559,494** | **35,872** | **21 crates, 6,816 Rust files** (35,735 run + 137 ignored) |
+| **Total** | **1,533,042** | **35,963** | **21 crates** (35,811 run + 152 ignored; the sums of the rows above). The repository holds 6,920 Rust files with 1,596,850 lines of Rust code, `tools/` and the root tests included (tokei) |
 
 > Fun fact: The COCOMO cost estimate for this codebase is **$66M+**.
 
@@ -917,7 +923,7 @@ From JavaScript or TypeScript, without a Rust toolchain: `npm install @cooljapan
 ### Running Tests
 
 ```bash
-# All tests (35,735 tests; 137 ignored)
+# All tests (35,811 tests; 152 ignored)
 cargo test --workspace
 
 # With cargo-nextest (recommended; about 6 minutes, 354 s measured for the 0.1.7 workspace)

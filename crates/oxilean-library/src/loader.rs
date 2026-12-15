@@ -28,23 +28,26 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use oxilean_export::records::DeclRec;
 use oxilean_export::{Meta, RecordStore};
 use oxilean_kernel::{ConstantInfo, Environment, Name};
 
-use crate::cache::format::{c_decl, decl_rec, CDecl, CName};
-use crate::cache::index::{open_index, LibraryIndex, INDEX_FILE, PIN_FILE};
+use crate::cache::format::{CDecl, CName};
+use crate::cache::index::{open_layered_index, LayerInfo, LibraryIndex, INDEX_FILE, PIN_FILE};
 use crate::cache::module::{CComp, CImport, ModuleFile};
 use crate::closure::{
     import_closure, ClosurePlant, DataPart, EffectiveModule, GlobalLevel, Header, HeaderImport,
     ModuleGraph,
 };
-use crate::compare::{split_decl, DeclPart};
+use crate::compare::DeclPart;
 use crate::dump::DumpLevel;
+use crate::env::base::resolve_rows;
+use crate::env::{EnvPlant, HeaderBase, ModuleFlags, ModulePart, PartCounts};
 use crate::error::{LibraryError, LibraryResult};
-use crate::exported::{derive, exported_form, part_shape, ExportedForm, PrivateShape};
-use crate::resolve::{resolve_imported_entry, Candidate};
+use crate::exported::ExportedForm;
+use crate::resolve::ResolvePlant;
 use crate::tables::TableSet;
 
 /// Where the files of a cache come from (gatekeeper GK-17): the loader reads
@@ -136,9 +139,10 @@ impl CacheSource for MemorySource {
 /// An opened cache.
 #[derive(Debug)]
 pub struct Library {
-    source: Box<dyn CacheSource>,
+    source: Arc<dyn CacheSource>,
     dir: PathBuf,
     index: LibraryIndex,
+    layer: Option<LayerInfo>,
     pin: String,
     slot_of_module: HashMap<Vec<CComp>, usize>,
 }
@@ -216,7 +220,7 @@ impl Library {
                 .to_string(),
         };
         let bytes = source.read(INDEX_FILE)?;
-        let index = open_index(&bytes, &pin)?;
+        let (index, layer) = open_layered_index(&bytes, &pin)?;
         let slot_of_module = index
             .modules
             .iter()
@@ -224,9 +228,10 @@ impl Library {
             .map(|(k, m)| (m.module.clone(), k))
             .collect();
         Ok(Self {
-            source,
+            source: Arc::from(source),
             dir: PathBuf::new(),
             index,
+            layer,
             pin,
             slot_of_module,
         })
@@ -236,6 +241,13 @@ impl Library {
     #[must_use]
     pub fn index(&self) -> &LibraryIndex {
         &self.index
+    }
+
+    /// The layer record of the index: the bases the library was built over
+    /// (`None` for a library without a base).
+    #[must_use]
+    pub fn layer(&self) -> Option<&LayerInfo> {
+        self.layer.as_ref()
     }
 
     /// The pin the cache was opened under.
@@ -255,6 +267,13 @@ impl Library {
     #[must_use]
     pub fn meta(&self) -> Meta {
         self.index.meta.meta()
+    }
+
+    /// Where the cache's files are read from (a module part reads its file
+    /// again through this when a lookup needs it after it was dropped).
+    #[must_use]
+    pub fn source(&self) -> &Arc<dyn CacheSource> {
+        &self.source
     }
 
     /// The slot of a module.
@@ -304,7 +323,9 @@ impl Library {
     /// `LD/Run.lean`): at the private level a non-`module` file importing the
     /// root module; at the exported and server levels a `module` file with a
     /// `public import` of every module of the cache, in environment order
-    /// (in the language server at the server level).
+    /// (in the language server at the server level). The dump of a library
+    /// over bases imports the bases' modules too:
+    /// [`crate::layered::session_dump_header`].
     #[must_use]
     pub fn dump_header(&self, level: DumpLevel) -> Header {
         match level {
@@ -352,61 +373,24 @@ impl Library {
     /// As [`Library::load`].
     pub fn load_with(&self, header: &Header, plant: ClosurePlant) -> LibraryResult<LoadedEnv> {
         let modules = self.closure(header, plant)?;
-        let mut env = LoadedEnv {
-            header: header.clone(),
-            meta: self.meta(),
-            modules: modules.clone(),
-            files: Vec::new(),
-            file_names: Vec::new(),
-            file_module: Vec::new(),
-            file_of_module: vec![None; modules.len()],
-            module_texts: Vec::new(),
-            lookup: HashMap::new(),
-            served: HashMap::new(),
-            decoded: HashMap::new(),
-            decoded_slots: HashSet::new(),
-            stats: LoadStats::default(),
-        };
-        for (pos, m) in modules.iter().enumerate() {
-            if m.data_part() == DataPart::IrOnly {
-                continue;
-            }
-            let file = self.open_module(m.slot)?;
-            let names = kernel_names(&file.head.names)?;
-            let f = env.files.len();
-            for (k, c) in file.head.consts.iter().enumerate() {
-                // the dump leaves excluded (unsafe, partial) constants out
-                if c.holder.is_none() {
-                    continue;
-                }
-                let form = match m.data_part() {
-                    DataPart::Private | DataPart::Whole => ExportedForm::Same,
-                    DataPart::Exported => {
-                        let shape = PrivateShape {
-                            kind: c.kind,
-                            unsafe_as_axiom: c.unsafe_as_axiom,
-                            // an included constant is never unsafe
-                            is_unsafe: false,
-                        };
-                        exported_form(shape, c.vis.as_ref())?
-                    }
-                    DataPart::IrOnly => ExportedForm::Absent,
-                };
-                if form == ExportedForm::Absent {
-                    continue;
-                }
-                let name = names.get(c.name as usize).cloned().ok_or_else(|| {
-                    LibraryError::Invalid(format!("{}: name {}", file.label, c.name))
-                })?;
-                env.lookup.entry(name).or_default().push(Row { file: f, k });
-            }
-            env.module_texts.push(module_text(&file.head.module));
-            env.file_of_module[pos] = Some(f);
-            env.file_module.push(pos);
-            env.files.push(file);
-            env.file_names.push(names);
+        let meta = self.meta();
+        let mut parts = Vec::with_capacity(modules.len());
+        for m in &modules {
+            let entry = self
+                .index
+                .modules
+                .get(m.slot)
+                .ok_or_else(|| LibraryError::NotFound(format!("module slot {}", m.slot)))?;
+            // a part of this load only; its file stays open, as E0's loader kept it
+            parts.push(Arc::new(ModulePart::open(
+                Arc::clone(&self.source),
+                entry,
+                m.data_part(),
+                &meta,
+                true,
+            )?));
         }
-        Ok(env)
+        Ok(LoadedEnv::assemble(header.clone(), modules, parts))
     }
 }
 
@@ -426,7 +410,8 @@ impl ModuleGraph for Library {
 }
 
 /// One `constant` row of a loaded module that contributes its constant:
-/// the file (position in [`LoadedEnv::modules`]) and the row.
+/// the file (position in [`LoadedEnv::modules`]) and the row's slot in the
+/// file's part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Row {
     file: usize,
@@ -490,24 +475,100 @@ pub struct LoadStats {
 /// declare (a theorem realized in several modules) is resolved among the
 /// modules' own copies by [`crate::resolve::resolve_imported_entry`], in
 /// module order.
+///
+/// Each module is a [`ModulePart`] ([`crate::env`]), which holds the decoded
+/// constants. A `LoadedEnv` is the lazy, unvalidated view of a header over
+/// its parts: nothing is validated when it is made, a name is resolved and
+/// decoded when it is asked for, and a malformed record is the error of that
+/// lookup. [`LoadedEnv::into_header_base`] makes the layered environment's
+/// base of it: every part validated, every name resolved, immutable and
+/// shared (wave E1, decision K2.b).
 #[derive(Debug)]
 pub struct LoadedEnv {
     header: Header,
-    meta: Meta,
     modules: Vec<EffectiveModule>,
-    files: Vec<ModuleFile>,
-    file_names: Vec<Vec<Name>>,
+    /// One part per module of `modules`.
+    parts: Vec<Arc<ModulePart>>,
+    /// The modules loaded with data (the "files"), as positions in `modules`.
     file_module: Vec<usize>,
-    file_of_module: Vec<Option<usize>>,
-    module_texts: Vec<String>,
+    /// What each file's part had read and decoded when this view was made
+    /// (a part of a session may be shared with earlier views).
+    counts_at_load: Vec<PartCounts>,
     lookup: HashMap<Name, Vec<Row>>,
+    /// The kept row of the names resolved so far.
+    kept: HashMap<Name, Row>,
     served: HashMap<Name, ServedRecord>,
     decoded: HashMap<Name, ConstantInfo>,
-    decoded_slots: HashSet<(usize, u32)>,
     stats: LoadStats,
 }
 
 impl LoadedEnv {
+    /// The lazy view of a header over the parts of its import closure: one
+    /// part per module of `modules`, in Lean's module order.
+    #[must_use]
+    pub fn assemble(
+        header: Header,
+        modules: Vec<EffectiveModule>,
+        parts: Vec<Arc<ModulePart>>,
+    ) -> Self {
+        let mut env = LoadedEnv {
+            header,
+            modules,
+            parts,
+            file_module: Vec::new(),
+            counts_at_load: Vec::new(),
+            lookup: HashMap::new(),
+            kept: HashMap::new(),
+            served: HashMap::new(),
+            decoded: HashMap::new(),
+            stats: LoadStats::default(),
+        };
+        for (pos, part) in env.parts.iter().enumerate() {
+            if part.kind() == DataPart::IrOnly {
+                continue;
+            }
+            let f = env.file_module.len();
+            for (k, name) in part.names().iter().enumerate() {
+                env.lookup
+                    .entry(name.clone())
+                    .or_default()
+                    .push(Row { file: f, k });
+            }
+            env.file_module.push(pos);
+            env.counts_at_load.push(part.counts());
+        }
+        env
+    }
+
+    /// The base of the layered environment for this header (Lean's `map₁`):
+    /// every part validated, every name several modules declare resolved.
+    /// What the view has decoded stays decoded in the parts.
+    ///
+    /// # Errors
+    /// A part that does not validate (with that cause), or
+    /// [`LibraryError::Import`] for two copies of a name neither of which
+    /// subsumes the other.
+    pub fn into_header_base(self) -> LibraryResult<HeaderBase> {
+        self.into_header_base_with(EnvPlant::None)
+    }
+
+    /// [`LoadedEnv::into_header_base`] with a planted fault (the tests of
+    /// the K2 gates).
+    ///
+    /// # Errors
+    /// As [`LoadedEnv::into_header_base`].
+    pub fn into_header_base_with(self, plant: EnvPlant) -> LibraryResult<HeaderBase> {
+        let level = self.header.global_level();
+        let has_imports = !self.header.imports.is_empty();
+        let flags: Vec<ModuleFlags> = self.modules.iter().map(ModuleFlags::of).collect();
+        HeaderBase::build(
+            level,
+            has_imports,
+            self.parts.into_iter().zip(flags).collect(),
+            plant,
+        )
+    }
+
     /// The header.
     #[must_use]
     pub fn header(&self) -> &Header {
@@ -525,6 +586,13 @@ impl LoadedEnv {
     #[must_use]
     pub fn effective_modules(&self) -> &[EffectiveModule] {
         &self.modules
+    }
+
+    /// The part of every loaded module, in Lean's order (a module loaded for
+    /// its IR only has a part without constants).
+    #[must_use]
+    pub fn parts(&self) -> &[Arc<ModulePart>] {
+        &self.parts
     }
 
     /// The number of constants in the view.
@@ -550,21 +618,40 @@ impl LoadedEnv {
         self.lookup.keys()
     }
 
-    /// The constants decoded so far, by name.
+    /// The constants decoded so far through this view, by name.
     #[must_use]
     pub fn decoded(&self) -> &HashMap<Name, ConstantInfo> {
         &self.decoded
     }
 
-    /// What has been decoded so far.
+    /// What has been decoded so far (in the parts of this view, since it
+    /// was made).
     #[must_use]
     pub fn stats(&self) -> LoadStats {
-        self.stats
+        let mut s = self.stats;
+        for (&pos, at_load) in self.file_module.iter().zip(&self.counts_at_load) {
+            let now = self.parts[pos].counts();
+            s.decls_decoded += now.decls_decoded - at_load.decls_decoded;
+            s.bodies_loaded += now.bodies_loaded - at_load.bodies_loaded;
+            s.constants_decoded += now.constants_decoded - at_load.constants_decoded;
+        }
+        s
     }
 
-    /// The files of the modules loaded with data, in Lean's order.
-    pub fn modules(&self) -> impl Iterator<Item = &ModuleFile> {
-        self.files.iter()
+    /// The parts of the modules loaded with data, in Lean's order.
+    pub fn modules(&self) -> impl Iterator<Item = &Arc<ModulePart>> {
+        self.file_module.iter().map(|&pos| &self.parts[pos])
+    }
+
+    /// The part of a loaded file (position in [`LoadedEnv::modules`]).
+    ///
+    /// # Errors
+    /// A position out of range.
+    pub fn file_part(&self, file: usize) -> LibraryResult<&Arc<ModulePart>> {
+        self.file_module
+            .get(file)
+            .and_then(|&m| self.parts.get(m))
+            .ok_or_else(|| LibraryError::NotFound(format!("loaded module {file}")))
     }
 
     /// The effective flags of a loaded file (position in
@@ -599,7 +686,7 @@ impl LoadedEnv {
     /// A malformed body.
     pub fn tables(&mut self, file: usize) -> LibraryResult<TableSet> {
         let level = Self::table_level(&self.file_module(file)?);
-        self.tables_at(file, level)
+        self.file_part(file)?.tables(level)
     }
 
     /// The table records of a loaded file as the language server reads them
@@ -618,110 +705,41 @@ impl LoadedEnv {
         } else {
             DumpLevel::Exported
         };
-        self.tables_at(file, level)
+        self.file_part(file)?.tables(level)
     }
 
-    fn tables_at(&mut self, file: usize, level: DumpLevel) -> LibraryResult<TableSet> {
-        let f = self
-            .files
-            .get_mut(file)
-            .ok_or_else(|| LibraryError::NotFound(format!("loaded module {file}")))?;
-        let loaded = f.body_loaded();
-        let t = f.tables(level)?;
-        if !loaded {
-            self.stats.bodies_loaded += 1;
-        }
-        Ok(t)
-    }
-
-    fn note_body(&mut self, file: usize) {
-        if self.files.get(file).is_some_and(|f| !f.body_loaded()) {
-            self.stats.bodies_loaded += 1;
-        }
-    }
-
-    /// The part of a row's own record (its copy, or the declaration record
-    /// that holds it), in the file's pools, as a one-part record for the
-    /// candidate, plus its source.
-    fn own_part(&mut self, row: Row, name: &Name) -> LibraryResult<(CDecl, PartSource, DeclPart)> {
-        self.note_body(row.file);
-        let env_idx = self.files[row.file].head.env_idx;
-        let c = self.files[row.file].head.consts[row.k].clone();
-        let (decl, source) = match (c.copy, c.holder) {
-            (Some(k), _) => (self.files[row.file].copy_record(k)?, PartSource::Copy(k)),
-            (None, Some(h)) if h.env_idx == env_idx => {
-                self.stats.decls_decoded += 1;
-                (
-                    self.files[row.file].decl_record(h.slot)?,
-                    PartSource::Record(h.slot),
-                )
-            }
-            _ => {
-                return Err(LibraryError::Invalid(format!(
-                    "{name}: the row of {} has neither its record nor a copy",
-                    self.module_texts[row.file]
-                )))
-            }
+    /// The row whose copy the environment keeps for a name, and how many
+    /// rows there were to choose among: Lean's `resolveImportedEntry` over
+    /// the loaded modules' own copies, in module order.
+    fn kept_row(&mut self, name: &Name) -> LibraryResult<Option<(Row, usize)>> {
+        let Some(rows) = self.lookup.get(name) else {
+            return Ok(None);
         };
-        let names = &self.file_names[row.file];
-        let part = split_decl(&decl_rec(&decl))
-            .into_iter()
-            .find(|p| names.get(p.common().name as usize) == Some(name))
-            .ok_or_else(|| {
-                LibraryError::Invalid(format!(
-                    "{name}: not in its record in {}",
-                    self.module_texts[row.file]
-                ))
-            })?;
-        Ok((decl, source, part))
-    }
-
-    /// The form a row's data part gives its own part.
-    fn row_form(&self, row: Row, part: &DeclPart) -> LibraryResult<ExportedForm> {
-        let m = self.file_module(row.file)?;
-        Ok(match m.data_part() {
-            DataPart::Private | DataPart::Whole => ExportedForm::Same,
-            DataPart::Exported => exported_form(
-                part_shape(part),
-                self.files[row.file].head.consts[row.k].vis.as_ref(),
-            )?,
-            DataPart::IrOnly => ExportedForm::Absent,
-        })
-    }
-
-    /// What a row serves: its own part, derived for its data part
-    /// ([`crate::exported::derive`]), as a record of the file's pools (a
-    /// declaration record served as it is stays whole).
-    fn row_served(
-        &mut self,
-        row: Row,
-        name: &Name,
-    ) -> LibraryResult<(PartSource, ExportedForm, CDecl)> {
-        let (decl, source, part) = self.own_part(row, name)?;
-        let form = self.row_form(row, &part)?;
-        let derived = derive(&part, form).ok_or_else(|| {
-            LibraryError::Invalid(format!(
-                "{name}: in the view of {} by its head, absent by its record",
-                self.module_texts[row.file]
-            ))
-        })?;
-        let served = if form == ExportedForm::Same && matches!(source, PartSource::Record(_)) {
-            decl
-        } else {
-            c_decl(&part_decl_rec(&derived)?)
+        let first = rows
+            .first()
+            .copied()
+            .ok_or_else(|| LibraryError::Invalid(format!("{name}: no row")))?;
+        if rows.len() == 1 {
+            return Ok(Some((first, 1)));
+        }
+        if let Some(&r) = self.kept.get(name) {
+            return Ok(Some((r, rows.len())));
+        }
+        let rows = rows.clone();
+        let mut candidates: Vec<(&ModulePart, u32)> = Vec::with_capacity(rows.len());
+        for r in &rows {
+            candidates.push((&**self.file_part(r.file)?, r.k as u32));
+        }
+        // `privFind?`: the first declaration of a name in module order
+        let first_row = |n: &Name| -> Option<(Arc<ModulePart>, u32)> {
+            let r = self.lookup.get(n)?.first()?;
+            let part = self.file_part(r.file).ok()?;
+            Some((Arc::clone(part), r.k as u32))
         };
-        Ok((source, form, served))
-    }
-
-    /// A served record of a file as a candidate: the named part in a store of
-    /// its own.
-    fn candidate_of(&mut self, file: usize, decl: &CDecl, name: &Name) -> LibraryResult<Candidate> {
-        let (store, d) = self.files[file].record_store(decl, &self.meta)?;
-        let part = split_decl(&decl_rec(&d))
-            .into_iter()
-            .find(|p| store.kernel_name(p.common().name) == Some(name))
-            .ok_or_else(|| LibraryError::Invalid(format!("{name}: not in its served record")))?;
-        Ok(Candidate { store, part })
+        let w = resolve_rows(&candidates, &first_row, ResolvePlant::None)?;
+        self.stats.resolved_among_copies += 1;
+        self.kept.insert(name.clone(), rows[w]);
+        Ok(Some((rows[w], rows.len())))
     }
 
     /// The record the environment serves for a name (`None`: not in the
@@ -736,52 +754,16 @@ impl LoadedEnv {
         if let Some(s) = self.served.get(name) {
             return Ok(Some(s.clone()));
         }
-        let Some(rows) = self.lookup.get(name).cloned() else {
+        let Some((row, candidates)) = self.kept_row(name)? else {
             return Ok(None);
         };
-        let first = rows
-            .first()
-            .copied()
-            .ok_or_else(|| LibraryError::Invalid(format!("{name}: no row")))?;
-        let served = if rows.len() == 1 {
-            let (source, form, decl) = self.row_served(first, name)?;
-            ServedRecord {
-                file: first.file,
-                source,
-                form,
-                decl,
-                candidates: 1,
-            }
-        } else {
-            let mut cands = Vec::with_capacity(rows.len());
-            let mut meta = Vec::with_capacity(rows.len());
-            let mut mods = Vec::with_capacity(rows.len());
-            for &r in &rows {
-                let (source, form, decl) = self.row_served(r, name)?;
-                cands.push(self.candidate_of(r.file, &decl, name)?);
-                meta.push((r.file, source, form, decl));
-                mods.push(self.module_texts[r.file].clone());
-            }
-            let mut find = |n: &Name| -> LibraryResult<Option<Candidate>> {
-                // `privFind?`: the first declaration of a name in module order
-                match self.lookup.get(n).and_then(|r| r.first()).copied() {
-                    Some(r) => {
-                        let (_, _, decl) = self.row_served(r, n)?;
-                        Ok(Some(self.candidate_of(r.file, &decl, n)?))
-                    }
-                    None => Ok(None),
-                }
-            };
-            let w = resolve_imported_entry(&cands, &mods, &mut find)?;
-            self.stats.resolved_among_copies += 1;
-            let (file, source, form, decl) = meta.swap_remove(w);
-            ServedRecord {
-                file,
-                source,
-                form,
-                decl,
-                candidates: rows.len(),
-            }
+        let (source, form, decl) = self.file_part(row.file)?.served_record(row.k as u32)?;
+        let served = ServedRecord {
+            file: row.file,
+            source,
+            form,
+            decl,
+            candidates,
         };
         self.served.insert(name.clone(), served.clone());
         Ok(Some(served))
@@ -796,7 +778,7 @@ impl LoadedEnv {
         let Some(s) = self.served_record(name)? else {
             return Ok(None);
         };
-        let c = self.candidate_of(s.file, &s.decl, name)?;
+        let c = self.file_part(s.file)?.candidate_of(&s.decl, name)?;
         Ok(Some((c.store, c.part)))
     }
 
@@ -813,19 +795,17 @@ impl LoadedEnv {
         let Some(s) = self.served_record(name)? else {
             return Ok(None);
         };
-        let cs = self.files[s.file].materialize_record(&s.decl, &self.meta)?;
+        let Some((row, _)) = self.kept_row(name)? else {
+            return Ok(None);
+        };
+        let part = self.file_part(s.file)?;
+        let cs = part.materialize(&s.decl)?;
         let ci = cs
             .into_iter()
             .find(|c| c.name() == name)
             .ok_or_else(|| LibraryError::Invalid(format!("{name}: not in its served record")))?;
         let overridden = match (s.source, s.form) {
-            (PartSource::Record(_), ExportedForm::Same) => {
-                let names = &self.file_names[s.file];
-                self.files[s.file]
-                    .overrides()?
-                    .iter()
-                    .any(|o| names.get(o.name as usize) == Some(name))
-            }
+            (PartSource::Record(_), ExportedForm::Same) => part.has_override(row.k as u32)?,
             _ => false,
         };
         Ok(Some((ci, overridden)))
@@ -835,66 +815,20 @@ impl LoadedEnv {
     /// [`LoadedEnv::served_record`] (a declaration record served as it is
     /// goes through [`ModuleFile::decode_decl`], so the kernel's own form of
     /// an inductive type, a recursor or a quotient primitive is served: the
-    /// overrides of [`crate::build`]).
+    /// overrides of [`crate::build`]). The constant is decoded in its
+    /// module's part ([`ModulePart::get`]).
     ///
     /// # Errors
     /// A malformed record, or what the materializer refuses.
     pub fn find(&mut self, name: &Name) -> LibraryResult<Option<&ConstantInfo>> {
         if !self.decoded.contains_key(name) {
-            let Some(s) = self.served_record(name)? else {
+            let Some((row, _)) = self.kept_row(name)? else {
                 return Ok(None);
             };
-            match (s.source, s.form) {
-                (PartSource::Record(slot), ExportedForm::Same) => {
-                    self.decode_slot(s.file, slot)?;
-                }
-                _ => {
-                    let cs = self.files[s.file].materialize_record(&s.decl, &self.meta)?;
-                    let ci = cs.into_iter().find(|c| c.name() == name).ok_or_else(|| {
-                        LibraryError::Invalid(format!("{name}: not in its served record"))
-                    })?;
-                    self.stats.constants_decoded += 1;
-                    self.decoded.insert(name.clone(), ci);
-                }
-            }
+            let ci = self.file_part(row.file)?.get(row.k as u32)?.clone();
+            self.decoded.insert(name.clone(), ci);
         }
         Ok(self.decoded.get(name))
-    }
-
-    /// Whether a constant of a decoded slot is served from that slot as it is.
-    fn served_from(&mut self, name: &Name, file: usize, slot: u32) -> LibraryResult<bool> {
-        if !self.lookup.contains_key(name) {
-            return Ok(false);
-        }
-        Ok(self.served_record(name)?.is_some_and(|s| {
-            s.file == file && s.source == PartSource::Record(slot) && s.form == ExportedForm::Same
-        }))
-    }
-
-    fn decode_slot(&mut self, file: usize, slot: u32) -> LibraryResult<()> {
-        if !self.decoded_slots.insert((file, slot)) {
-            return Ok(());
-        }
-        self.note_body(file);
-        let constants = self.files[file].decode_decl(slot, &self.meta)?;
-        self.stats.decls_decoded += 1;
-        self.install(file, slot, constants)
-    }
-
-    fn install(
-        &mut self,
-        file: usize,
-        slot: u32,
-        constants: Vec<ConstantInfo>,
-    ) -> LibraryResult<()> {
-        for ci in constants {
-            let name = ci.name().clone();
-            if self.served_from(&name, file, slot)? {
-                self.stats.constants_decoded += 1;
-                self.decoded.insert(name, ci);
-            }
-        }
-        Ok(())
     }
 
     /// Decode every constant of the view: the declaration records served as
@@ -904,28 +838,15 @@ impl LoadedEnv {
     /// # Errors
     /// A malformed record, or what the materializer refuses.
     pub fn decode_all(&mut self) -> LibraryResult<()> {
-        for f in 0..self.files.len() {
-            let n = self.files[f].head.decls.len();
-            if (0..n).all(|s| self.decoded_slots.contains(&(f, s as u32))) {
-                continue;
-            }
-            self.note_body(f);
-            let per_slot = self.files[f].decode_all(&self.meta)?;
-            for (s, constants) in per_slot.into_iter().enumerate() {
-                let slot = s as u32;
-                if self.decoded_slots.insert((f, slot)) {
-                    self.stats.decls_decoded += 1;
-                    self.install(f, slot, constants)?;
-                }
-            }
+        for &pos in &self.file_module {
+            self.parts[pos].decode_all()?;
         }
-        let mut rest: Vec<Name> = self
+        let rest: Vec<Name> = self
             .lookup
             .keys()
             .filter(|n| !self.decoded.contains_key(*n))
             .cloned()
             .collect();
-        rest.sort_by_key(ToString::to_string);
         for n in rest {
             if self.find(&n)?.is_none() {
                 return Err(LibraryError::Invalid(format!("{n}: listed but not found")));
@@ -947,8 +868,8 @@ impl LoadedEnv {
     /// cache is trusted under its pin, plan D7): the constants of declaration
     /// records in the export's declaration order, then the others (served
     /// from a module's own copy or as an axiom) in module order. The
-    /// quotient primitives are installed through `Environment::add_quot`, as
-    /// the replay does.
+    /// quotient primitives are installed through the kernel's port of Lean's
+    /// `add_quot` (`oxilean_kernel::env::quot_lean`), as the replay does.
     ///
     /// # Errors
     /// As [`LoadedEnv::decode_all`], or what the environment refuses.
@@ -956,22 +877,25 @@ impl LoadedEnv {
         self.decode_all()?;
         let mut order: Vec<(u64, Vec<Name>)> = Vec::new();
         let mut placed: HashSet<Name> = HashSet::new();
-        for (f, file) in self.files.iter().enumerate() {
-            for (slot, d) in file.head.decls.iter().enumerate() {
-                let names: Vec<Name> = d
-                    .names
-                    .iter()
-                    .filter_map(|&n| self.file_names[f].get(n as usize).cloned())
-                    .filter(|n| {
-                        self.served.get(n).is_some_and(|s| {
-                            s.file == f
-                                && s.source == PartSource::Record(slot as u32)
-                                && s.form == ExportedForm::Same
-                        })
-                    })
-                    .collect();
+        for f in 0..self.file_module.len() {
+            let part = Arc::clone(self.file_part(f)?);
+            for slot in 0..part.decl_count() as u32 {
+                let Some((seq, slots)) = part.decl(slot) else {
+                    continue;
+                };
+                let mut names: Vec<Name> = Vec::with_capacity(slots.len());
+                for n in slots.iter().filter_map(|&s| part.names().get(s as usize)) {
+                    // the constants this view serves from the record as it is
+                    if self.served_record(n)?.is_some_and(|s| {
+                        s.file == f
+                            && s.source == PartSource::Record(slot)
+                            && s.form == ExportedForm::Same
+                    }) {
+                        names.push(n.clone());
+                    }
+                }
                 placed.extend(names.iter().cloned());
-                order.push((u64::from(d.seq), names));
+                order.push((u64::from(seq), names));
             }
         }
         let mut rest: Vec<(usize, usize, Name)> = self
@@ -994,8 +918,8 @@ impl LoadedEnv {
                 };
                 if ci.is_quotient() {
                     if !env.quot_initialized() {
-                        env.add_quot()
-                            .map_err(|e| LibraryError::Invalid(format!("add_quot: {e}")))?;
+                        oxilean_kernel::env::quot_lean::add_quot_lean(&mut env)
+                            .map_err(|e| LibraryError::Invalid(format!("add_quot: {e:?}")))?;
                     }
                 } else {
                     batch.push(ci.clone());

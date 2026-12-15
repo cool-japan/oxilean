@@ -19,11 +19,22 @@ A non-zero exit on any `rejected` verdict makes the checker CI-friendly.
 
 `unsupported` always carries a named reason (e.g.,
 `"resource limit exceeded: term depth"`) so that the gap can be tracked and
-closed. (Nested inductives are supported since 0.1.4 when the family has no
-parameters; a nested inductive with parameters, or one nested through a mutual
-container, is still the named gap `"nested inductives"`; and three shapes
-without parameters that Lean's kernel accepts are `rejected`, false alarms
-tracked as C25, C28 and C29 in the workspace's `TODO_VERIFY.md`.)
+closed. (Since 0.1.8, wave E1, every inductive block goes through the kernel's
+port of Lean's `add_inductive`, nested inductives with parameters included, so
+`"nested inductives"` is no longer reported.)
+
+`--sharing eqv|equal` says how the file shares its terms, which decides how
+strictly a record of a constant the kernel makes itself (a recursor, a
+constructor, a quotient primitive) is held against the kernel's constant:
+`eqv` (the default) up to binder names and infos, `equal` by `Expr.equal`. A
+file written by LeanExport (Lean's bundled `bin/leanexport`, or lean4export)
+shares terms by `Expr.eqv`, and Lean's own replay compares these records at
+that strength, so `eqv` is Lean's strength; either way the kernel installs its
+own constants, never the record's. `equal` is stricter than Lean's replay: it is
+for a library dump written by this workspace's dump tool, which shares by
+`Expr.equal`; a LeanExport file held at `equal` can lose declarations to a
+binder name. (`oxilean-export`'s `Replayer` keeps `Sharing::Equal` as its own
+default: the library and its caches read only library dumps.)
 
 ## Result: the Lean proof of the Riemann Hypothesis (0.1.6)
 
@@ -73,6 +84,12 @@ oxilean-verify --limits corpus --decl-fuel 2^30 --decl-timeout 1800 \
 
 # refuse (exit 2) a file not written by the pinned exporter of the pinned Lean
 oxilean-verify --require-pinned-header path/to/Init.ndjson
+
+# a file written by LeanExport shares terms by Expr.eqv: the default, stated
+oxilean-verify --limits corpus --sharing eqv path/to/Mathlib.slice.ndjson
+
+# a library dump of this workspace's dump tool shares terms by Expr.equal
+oxilean-verify --limits corpus --sharing equal path/to/library-dump/Init.ndjson
 ```
 
 ## Pins
@@ -90,7 +107,14 @@ Mathlib slice (the 13,005 non-internal declarations of Mathlib's `Order`,
 `Mathlib.GroupTheory.Congruence.Defs`, with dependencies: 28,524 records)
 **27,744 · 780 · 0** in 45 s — the 780 are four nested inductives with
 parameters (`Lean.PersistentHashMap.Node`, `Lean.PersistentArrayNode`,
-`Lean.ConstTrie`, `Lean.PrefixTreeNode`) and their dependents.
+`Lean.ConstTrie`, `Lean.PrefixTreeNode`) and their dependents. Since wave E1
+(0.1.8) the slice verifies in full at the default strength (`--sharing eqv`):
+**28,524 · 0 · 0** (re-measured on the landing tree, 2026-12-15); held at
+`--sharing equal` it gives 2,648 · 0 · 25,876 (exit 1): 125 records refused
+for a binder name or info (124 recursor records, in a rule or the type, and
+the `Quot` record), and 25,751 declarations that depend on them. The `Init`
+export above is a library dump of this workspace's dump tool; since 0.1.8 it
+is checked at `--sharing equal`.
 
 ## Library API
 
@@ -122,14 +146,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+`verify_stream` (and `verify_stream_inspect`) hold the records of the
+constants the kernel makes itself at `Sharing::Eqv`, the strength of a
+LeanExport file; `oxilean_verify::engine::verify_stream_inspect_with` takes the
+strength (`Sharing::Equal` for a library dump of this workspace's dump tool).
+
 A per-declaration rejection is not an `Err`. It arrives as a
 `Verdict::Rejected` event and is counted in `report.summary`. `Err` means the
 file itself could not be read: it is broken, uses an unsupported format, or
 hit an I/O error.
 
-The same `verify_stream` function is used by the CLI and by
-`oxilean-verify-wasm` — the browser demo and the native binary drive identical
-code paths.
+The same engine (`verify_stream_inspect_with`, under `verify_stream`) is used
+by the CLI and by `oxilean-verify-wasm` — the browser demo and the native
+binary drive identical code paths, both at `Sharing::Eqv` unless `--sharing
+equal` is given to the CLI.
 
 ## Cargo features
 
@@ -148,7 +178,7 @@ rebuilt), not a cloned tree node.
 oxilean-verify = "0.1.8"
 ```
 
-- Size: 3,302 SLOC in 9 source files under `src/`; 71 tests (5 more, ignored, form the replay gate: `tests/replay_gate.rs`, the replay and its four planted mutations)
+- Size: 3,360 SLOC in 9 source files under `src/` (tokei, 2026-12-15); 77 tests (5 more, ignored, form the replay gate: `tests/replay_gate.rs`, the replay and its four planted mutations)
 - License: Apache-2.0
 - Edition: 2021
 - Rust version: 1.89+

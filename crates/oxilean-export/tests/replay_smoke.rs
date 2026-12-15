@@ -38,14 +38,31 @@ use oxilean_kernel::Node;
 use std::time::Duration;
 
 use oxilean_export::{
-    read_str, replay_decl, replay_file, replay_streaming, ExportDecl, InductiveBundle, Limits,
-    ReplayLimits, ReplayOutcome, Replayer, BUDGET_FEATURE, CORPUS_DECL_FUEL, DEFAULT_DECL_FUEL,
-    DEFERRED_DEPENDENCY, NESTED_INDUCTIVES, REDUCTION_LIMIT, RESOURCE_LIMIT, TERM_DEPTH_LIMIT,
+    read_str, replay_decl, replay_file_with, replay_streaming_with, ExportDecl, InductiveBundle,
+    Limits, ReplayLimits, ReplayOutcome, Replayer, Sharing, BUDGET_FEATURE, CORPUS_DECL_FUEL,
+    DEFAULT_DECL_FUEL, DEFERRED_DEPENDENCY, REDUCTION_LIMIT, RESOURCE_LIMIT, TERM_DEPTH_LIMIT,
 };
 use oxilean_kernel::{
     init_builtin_env, AxiomVal, BinderInfo, ConstantVal, ConstructorVal, DefinitionSafety,
     DefinitionVal, Environment, Expr, InductiveVal, Level, Name, ReducibilityHint,
 };
+
+// The fixtures are LeanExport files, whose expressions are shared by
+// `Expr.eqv`: every replay here holds records of the kernel's own constants
+// to them up to binder names and infos (`Sharing::Eqv`, decision G11.e of
+// wave E1), as `oxilean-verify --sharing eqv` does for such a file.
+
+/// A replayer at the fixtures' sharing.
+fn eqv_replayer() -> Result<Replayer, String> {
+    let mut r = Replayer::new()?;
+    r.set_sharing(Sharing::Eqv);
+    Ok(r)
+}
+
+/// `replay_file` at the fixtures' sharing.
+fn replay_file(file: &oxilean_export::ExportFile) -> oxilean_export::ReplayReport {
+    replay_file_with(file, Sharing::Eqv)
+}
 
 fn fixture(name: &str) -> String {
     let path = format!(
@@ -116,7 +133,7 @@ fn tree_forest_mutual_inductive_checked() {
     // The environment ends up with both types, all four constructors, and the
     // two kernel-verified recursors of the mutual group.
     let file = read_str(&fixture("Tree_Forest")).unwrap_or_else(|e| panic!("parse: {e}"));
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     for d in &file.decls {
         let entry = replayer.replay(d);
         assert!(
@@ -150,7 +167,7 @@ fn syntax_nested_inductive_all_checked() {
     assert_split("Syntax", 269, 0, 0);
 
     let file = read_str(&fixture("Syntax")).unwrap_or_else(|e| panic!("parse: {e}"));
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     for d in &file.decls {
         let entry = replayer.replay(d);
         assert!(
@@ -253,7 +270,7 @@ fn quot_partial_app_point_free_quotient_maps_all_checked() {
 /// the outcome of each declaration by name.
 fn replay_reduction_chain(per_decl_fuel: Option<u64>) -> Vec<(String, ReplayOutcome)> {
     let file = read_str(&fixture("ReductionChain")).unwrap_or_else(|e| panic!("parse: {e}"));
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     replayer.set_per_decl_fuel(per_decl_fuel);
     file.decls
         .iter()
@@ -374,7 +391,7 @@ fn corrupted_proof_term_is_rejected_not_unsupported() {
 /// fuel charged for each declaration, by name.
 fn replay_with_fuel(name: &str, per_decl_fuel: Option<u64>) -> Vec<(String, ReplayOutcome, u64)> {
     let file = read_str(&fixture(name)).unwrap_or_else(|e| panic!("parse {name}: {e}"));
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     replayer.set_per_decl_fuel(per_decl_fuel);
     file.decls
         .iter()
@@ -886,7 +903,7 @@ fn projections_out_of_recursive_and_indexed_inductives_are_checked() {
     assert_split("ProjRecIndexed", 22, 0, 0);
 
     let file = read_str(&fixture("ProjRecIndexed")).unwrap_or_else(|e| panic!("parse: {e}"));
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     for d in &file.decls {
         let entry = replayer.replay(d);
         assert!(
@@ -1212,53 +1229,113 @@ fn nested_family_with_a_parameter() -> ExportDecl {
     })
 }
 
-#[test]
-fn nested_inductive_flag_is_named_unsupported_and_cascades() {
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
-    let container = replayer.replay(&box_bundle());
-    assert!(
-        container.outcome.is_checked(),
-        "the container must check: {:?}",
-        container.outcome
-    );
-    let entry = replayer.replay(&nested_family_with_a_parameter());
-    assert_eq!(
-        entry.outcome,
-        ReplayOutcome::Unsupported {
-            feature: NESTED_INDUCTIVES
-        },
-        "a nested inductive the kernel cannot un-nest is the named unsupported feature"
-    );
+/// `bundle` with the recursors Lean's kernel makes for its declaration over
+/// `env` (the kernel's port of `add_inductive`), as a file made by Lean
+/// carries them.
+fn with_recursors_from_the_port(
+    env: &dyn oxilean_kernel::env::KernelEnv,
+    bundle: ExportDecl,
+) -> ExportDecl {
+    use oxilean_kernel::inductive::lean::{add_inductive, InductiveDecl};
+    let ExportDecl::Inductive(mut b) = bundle else {
+        panic!("not an inductive bundle")
+    };
+    let decl = InductiveDecl::from_constants(&b.types, &b.ctors)
+        .unwrap_or_else(|e| panic!("declaration: {e:?}"));
+    let made = add_inductive(env, &decl).unwrap_or_else(|e| panic!("add_inductive: {e:?}"));
+    b.recs = made
+        .constants()
+        .iter()
+        .filter_map(|ci| match ci {
+            oxilean_kernel::ConstantInfo::Recursor(r) => Some(r.clone()),
+            _ => None,
+        })
+        .collect();
+    ExportDecl::Inductive(b)
+}
 
-    // A definition depending on `T` cascades to a *dependency* deferral —
-    // still unsupported, never a rejection.
+#[test]
+fn a_nested_family_with_a_parameter_is_added_as_leans_kernel_adds_it() {
+    // `inductive T (α : Type) | mk : Box (T α) → T α`: nested, with a
+    // parameter. Through wave E0 the kernel did not un-nest such a family
+    // and the replay named it `nested inductives` (unsupported); since wave
+    // E1 every inductive block goes through the port of Lean's
+    // `add_inductive`, which eliminates the nesting as Lean's kernel does.
+    // With the recursors Lean's kernel makes (`T.rec` and, for the
+    // auxiliary type `Box (T α)`, `T.rec_1`) the family verifies, and so
+    // does what names it.
+    let type0 = Expr::Sort(Level::succ(Level::zero()));
+    // `usesT : Type → Type := T`
     let dependent = ExportDecl::Definition(DefinitionVal {
         common: ConstantVal {
             name: Name::str("usesT"),
             level_params: vec![],
-            ty: Expr::Sort(Level::succ(Level::zero())),
+            ty: Expr::Pi(
+                BinderInfo::Default,
+                Name::str("α"),
+                Node::new(type0.clone()),
+                Node::new(type0),
+            ),
         },
         value: Expr::Const(Name::str("T"), vec![]),
         hints: ReducibilityHint::Abbrev,
         safety: DefinitionSafety::Safe,
         all: vec![Name::str("usesT")],
     });
-    let entry = replayer.replay(&dependent);
-    assert_eq!(
-        entry.outcome,
-        ReplayOutcome::Unsupported {
-            feature: DEFERRED_DEPENDENCY
-        },
-        "dependents of unsupported declarations defer, not reject"
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let container = replayer.replay(&box_bundle());
+    assert!(
+        container.outcome.is_checked(),
+        "the container must check: {:?}",
+        container.outcome
     );
+    let family = with_recursors_from_the_port(replayer.env(), nested_family_with_a_parameter());
+    let entry = replayer.replay(&family);
+    assert!(
+        entry.outcome.is_checked(),
+        "the nested family: {:?}",
+        entry.outcome
+    );
+    for n in ["T", "T.mk", "T.rec", "T.rec_1"] {
+        assert!(
+            replayer.env().contains(&Name::from_str(n)),
+            "{n} is installed"
+        );
+    }
+    assert!(replayer.replay(&dependent).outcome.is_checked());
+
+    // Without its recursor records the bundle is not what Lean exports for
+    // the declaration: refused, and what names it is refused with it.
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
+    assert!(replayer.replay(&box_bundle()).outcome.is_checked());
+    match replayer.replay(&nested_family_with_a_parameter()).outcome {
+        ReplayOutcome::Rejected { reason } => assert!(
+            reason.contains("has no record of 'T.rec'"),
+            "the bundle without recursor records: {reason}"
+        ),
+        other => panic!("the bundle without recursor records must be REJECTED, got {other:?}"),
+    }
+    match replayer.replay(&dependent).outcome {
+        ReplayOutcome::Rejected { reason } => {
+            assert!(
+                reason.contains("depends on rejected declaration 'T'"),
+                "{reason}"
+            )
+        }
+        other => panic!("a dependent of a rejected family must be REJECTED, got {other:?}"),
+    }
 }
 
 #[test]
-fn kernel_detected_nested_inductive_is_named_unsupported() {
-    // `inductive T | mk : List T → T` with num_nested = 0: the kernel's
-    // strict-positivity pass classifies the occurrence under `List` as a
-    // nested inductive (`UnsupportedNestedInductive`), which replay maps to
-    // the same named feature. Uses the builtin env (has `List`).
+fn a_nested_occurrence_under_the_builtin_flat_list_is_refused_as_leans_kernel_refuses_it() {
+    // `inductive T | mk : List T → T` over the builtin environment, whose
+    // `List` constructors carry the one-component names `«List.nil»` and
+    // `«List.cons»`. Lean's `elim_nested` names the constructors of the
+    // auxiliary type by replacing the prefix `List` of each constructor
+    // name (`inductive.cpp`, `replace_prefix`); a one-component name has no
+    // such prefix, so the auxiliary constructor keeps the name of the one it
+    // copies and Lean's kernel refuses it as declared already. (Lean's own
+    // `List.nil` is `List` . `nil`, and nests: `Lean.Syntax` in `Init`.)
     let mut env = builtin_env();
     let t = Expr::Const(Name::str("T"), vec![]);
     let list_t = Expr::App(
@@ -1276,7 +1353,7 @@ fn kernel_detected_nested_inductive_is_named_unsupported() {
             num_indices: 0,
             all: vec![Name::str("T")],
             ctors: vec![Name::str("T.mk")],
-            num_nested: 0,
+            num_nested: 1,
             is_rec: true,
             is_unsafe: false,
             is_reflexive: false,
@@ -1301,98 +1378,39 @@ fn kernel_detected_nested_inductive_is_named_unsupported() {
         }],
         recs: vec![],
     });
-    let entry = replay_decl(&mut env, &bundle);
-    assert_eq!(
-        entry.outcome,
-        ReplayOutcome::Unsupported {
-            feature: NESTED_INDUCTIVES
-        },
-        "kernel-detected nesting is unsupported, not rejected"
-    );
+    match replay_decl(&mut env, &bundle).outcome {
+        ReplayOutcome::Rejected { reason } => assert!(
+            reason.contains("already declared 'List.nil'"),
+            "the nested occurrence under the flat `List`: {reason}"
+        ),
+        other => panic!("must be REJECTED as Lean's kernel refuses it, got {other:?}"),
+    }
+    assert!(!env.contains(&Name::str("T")));
 }
 
 #[test]
-fn flagged_nested_inductive_with_matching_recursors_checks() {
-    // `inductive NestedT | mk : List NestedT → NestedT`, flagged nested, with the
-    // kernel-derived (restored) recursors supplied as the export would carry
-    // them, under Lean's names: the nested-aware replay path specializes,
-    // derives, restores, matches every exported recursor with the derived
-    // one of its name by def-eq, and verifies to Checked.
-    use oxilean_kernel::{
-        check_and_derive_family_nested, restore_nested, ConstantInfo, InductiveSpec, RecursorVal,
-    };
-    let env = builtin_env();
-    let t = Expr::Const(Name::str("NestedT"), vec![]);
-    let list_t = Expr::App(
-        Node::new(Expr::Const(Name::str("List"), vec![Level::zero()])),
-        Node::new(t.clone()),
+fn a_nested_family_whose_record_misstates_its_nesting_is_refused() {
+    // `inductive N | mk : Box N → N` (nested, no parameter) with the
+    // recursors Lean's kernel makes verifies; the same bundle whose type
+    // record says `numNested = 0` is not what Lean's kernel makes and is
+    // refused on that field, nothing of it installed.
+    let type0 = Expr::Sort(Level::succ(Level::zero()));
+    let n = Expr::Const(Name::str("N"), vec![]);
+    let box_n = Expr::App(
+        Node::new(Expr::Const(Name::str("Box"), vec![])),
+        Node::new(n.clone()),
     );
-    let mk_ty = Expr::Pi(
-        BinderInfo::Default,
-        Name::str("l"),
-        Node::new(list_t),
-        Node::new(t.clone()),
-    );
-
-    // Recursors the export would carry (kernel-derived, restored over real List).
-    let spec = InductiveSpec::new(
-        Name::str("NestedT"),
-        Expr::Sort(Level::succ(Level::zero())),
-        vec![(Name::str("NestedT.mk"), mk_ty.clone())],
-    );
-    let (raw, exp) = check_and_derive_family_nested(&env, &[], 0, &[spec]).expect("derive");
-    let restored = restore_nested(raw, &exp.expect("nested"));
-    let recs: Vec<RecursorVal> = restored
-        .recursors
-        .iter()
-        .filter_map(|ci| match ci {
-            ConstantInfo::Recursor(rv) => Some(rv.clone()),
-            _ => None,
-        })
-        .collect();
-    // The derivation's name for the auxiliary recursor is provisional
-    // (`NestedT._nested_0.rec`); an export carries the names Lean's kernel
-    // gives, `NestedT.rec` and `NestedT.rec_1`, and the nested path pairs a
-    // record with the derivation by that name.
-    let lean_names = [
-        Name::str("NestedT").append_str("rec"),
-        Name::str("NestedT").append_str("rec_1"),
-    ];
-    let provisional: Vec<Name> = recs.iter().map(|r| r.common.name.clone()).collect();
-    let rename = |e: &Expr| -> Expr {
-        oxilean_kernel::expr_util::replace_expr(e, &mut |sub, _| match sub {
-            Expr::Const(n, levels) => provisional
-                .iter()
-                .position(|p| p == n)
-                .map(|i| Expr::Const(lean_names[i].clone(), levels.clone())),
-            _ => None,
-        })
-    };
-    let recs: Vec<RecursorVal> = recs
-        .iter()
-        .enumerate()
-        .map(|(i, r)| {
-            let mut r = r.clone();
-            r.common.name = lean_names[i].clone();
-            r.common.ty = rename(&r.common.ty);
-            for rule in &mut r.rules {
-                rule.rhs = rename(&rule.rhs);
-            }
-            r
-        })
-        .collect();
-
-    let bundle = ExportDecl::Inductive(InductiveBundle {
+    let family = ExportDecl::Inductive(InductiveBundle {
         types: vec![InductiveVal {
             common: ConstantVal {
-                name: Name::str("NestedT"),
+                name: Name::str("N"),
                 level_params: vec![],
-                ty: Expr::Sort(Level::succ(Level::zero())),
+                ty: type0,
             },
             num_params: 0,
             num_indices: 0,
-            all: vec![Name::str("NestedT")],
-            ctors: vec![Name::str("NestedT.mk")],
+            all: vec![Name::str("N")],
+            ctors: vec![Name::from_str("N.mk")],
             num_nested: 1,
             is_rec: true,
             is_unsafe: false,
@@ -1401,26 +1419,49 @@ fn flagged_nested_inductive_with_matching_recursors_checks() {
         }],
         ctors: vec![ConstructorVal {
             common: ConstantVal {
-                name: Name::str("NestedT.mk"),
+                name: Name::from_str("N.mk"),
                 level_params: vec![],
-                ty: mk_ty,
+                ty: Expr::Pi(
+                    BinderInfo::Default,
+                    Name::str("b"),
+                    Node::new(box_n),
+                    Node::new(n),
+                ),
             },
-            induct: Name::str("NestedT"),
+            induct: Name::str("N"),
             cidx: 0,
             num_params: 0,
             num_fields: 1,
             is_unsafe: false,
         }],
-        recs,
+        recs: vec![],
     });
-
-    let mut env = env;
-    let entry = replay_decl(&mut env, &bundle);
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
+    assert!(replayer.replay(&box_bundle()).outcome.is_checked());
+    let honest = with_recursors_from_the_port(replayer.env(), family);
+    let mut lie = honest.clone();
+    if let ExportDecl::Inductive(b) = &mut lie {
+        b.types[0].num_nested = 0;
+    }
+    match replayer.replay(&lie).outcome {
+        ReplayOutcome::Rejected { reason } => assert!(
+            reason.contains(
+                "record 'N' is not the constant Lean's kernel makes (eqv sharing): numNested"
+            ),
+            "{reason}"
+        ),
+        other => panic!("the misstated nesting must be REJECTED, got {other:?}"),
+    }
+    assert!(!replayer.env().contains(&Name::str("N")));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
+    assert!(replayer.replay(&box_bundle()).outcome.is_checked());
+    let entry = replayer.replay(&honest);
     assert!(
         entry.outcome.is_checked(),
-        "a valid nested inductive with matching recursors must verify: {:?}",
+        "the honest bundle: {:?}",
         entry.outcome
     );
+    assert!(replayer.env().contains(&Name::from_str("N.rec_1")));
 }
 
 // ---------------------------------------------------------------------------
@@ -1430,8 +1471,12 @@ fn flagged_nested_inductive_with_matching_recursors_checks() {
 #[test]
 fn replay_streaming_matches_replay_file() {
     let text = fixture("Parity.isEven");
-    let run = replay_streaming(std::io::Cursor::new(text.as_str()), ReplayLimits::corpus())
-        .unwrap_or_else(|e| panic!("stream: {e}"));
+    let run = replay_streaming_with(
+        std::io::Cursor::new(text.as_str()),
+        ReplayLimits::corpus(),
+        Sharing::Eqv,
+    )
+    .unwrap_or_else(|e| panic!("stream: {e}"));
     assert_eq!(run.report.entries.len(), 181);
     assert_eq!(
         (
@@ -1461,7 +1506,7 @@ fn replay_streaming_advisory_time_budget_flags_decls() {
         per_decl_time_budget: Some(Duration::ZERO),
         per_decl_fuel: None,
     };
-    let run = replay_streaming(std::io::Cursor::new(text.as_str()), limits)
+    let run = replay_streaming_with(std::io::Cursor::new(text.as_str()), limits, Sharing::Eqv)
         .unwrap_or_else(|e| panic!("stream: {e}"));
     assert_eq!(run.report.checked(), 23, "outcomes unchanged by the budget");
     assert_eq!(run.stats.over_time_budget.len(), 23, "every decl flagged");
@@ -1483,7 +1528,7 @@ fn replay_streaming_respects_reader_node_budget() {
         per_decl_time_budget: None,
         per_decl_fuel: None,
     };
-    match replay_streaming(std::io::Cursor::new(text.as_str()), limits) {
+    match replay_streaming_with(std::io::Cursor::new(text.as_str()), limits, Sharing::Eqv) {
         Err(e) => {
             assert!(e.is_unsupported(), "budget errors are Unsupported: {e}");
             assert!(format!("{e}").contains(BUDGET_FEATURE.split(' ').next().unwrap_or("")),);
@@ -1542,7 +1587,7 @@ fn oversized_decl_is_named_unsupported_and_cascades_never_rejected() {
         per_decl_time_budget: None,
         per_decl_fuel: None,
     };
-    let run = replay_streaming(std::io::Cursor::new(text.as_str()), limits)
+    let run = replay_streaming_with(std::io::Cursor::new(text.as_str()), limits, Sharing::Eqv)
         .expect("oversized declarations must not abort the read");
     assert_eq!(
         run.report.rejected(),
@@ -1586,7 +1631,7 @@ fn tiny_fuel_budget_yields_named_unsupported_never_rejected() {
     // dependency cascade), and NOTHING is rejected: the kernel degrades
     // conservatively, and a resource cutoff is not an alarm.
     let file = read_str(&fixture("simple_add")).unwrap_or_else(|e| panic!("parse: {e}"));
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     replayer.set_per_decl_fuel(Some(50));
     let mut resource_limited = 0usize;
     let mut rejected = 0usize;
@@ -1611,8 +1656,12 @@ fn corpus_fuel_budget_leaves_fixtures_untouched() {
     // The corpus preset's budget is far above anything a fixture needs: the
     // pinned 23/0/0 split is unchanged, and the run is deterministic.
     let text = fixture("simple_add");
-    let run = replay_streaming(std::io::Cursor::new(text.as_str()), ReplayLimits::corpus())
-        .unwrap_or_else(|e| panic!("stream: {e}"));
+    let run = replay_streaming_with(
+        std::io::Cursor::new(text.as_str()),
+        ReplayLimits::corpus(),
+        Sharing::Eqv,
+    )
+    .unwrap_or_else(|e| panic!("stream: {e}"));
     assert_eq!(
         (
             run.report.checked(),

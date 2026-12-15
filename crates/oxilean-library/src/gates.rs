@@ -340,7 +340,7 @@ pub fn g2_exported(
             .collect();
         let mut own: HashSet<Name> = HashSet::new();
         for c in &file.head.consts {
-            if c.holder.is_none() {
+            if c.holder.is_excluded() {
                 continue;
             }
             let shape = PrivateShape {
@@ -370,7 +370,7 @@ pub fn g2_exported(
         report.modules += 1;
         let consts = file.head.consts.clone();
         for c in &consts {
-            if c.holder.is_none() {
+            if c.holder.is_excluded() {
                 continue;
             }
             let name = names

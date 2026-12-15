@@ -672,6 +672,20 @@ pub fn decode<T: Decode>(bytes: &[u8]) -> LibraryResult<T> {
     Ok(v)
 }
 
+/// Decode a value encoded by [`encode`] from the front of `bytes`: the value
+/// and the bytes after it.
+///
+/// # Errors
+/// Bytes that do not start with a `T`.
+pub fn decode_prefix<T: Decode>(bytes: &[u8]) -> LibraryResult<(T, &[u8])> {
+    let (v, used): (T, usize) = oxicode::decode_from_slice_with_config(bytes, CACHE_CONFIG)
+        .map_err(|e| LibraryError::Invalid(format!("decode: {e}")))?;
+    let rest = bytes
+        .get(used..)
+        .ok_or_else(|| LibraryError::Invalid("decode: more bytes used than given".into()))?;
+    Ok((v, rest))
+}
+
 impl CConst {
     fn refs_mut(&mut self, n: &mut dyn FnMut(&mut u32), e: &mut dyn FnMut(&mut u32)) {
         n(&mut self.name);

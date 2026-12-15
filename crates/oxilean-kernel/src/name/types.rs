@@ -3,7 +3,7 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// A clock that measures elapsed time in a loop.
 #[allow(dead_code)]
@@ -711,8 +711,9 @@ impl<A: std::hash::Hash + Eq + Clone, B: std::hash::Hash + Eq + Clone> BiMap<A, 
 /// Names identify constants, inductives, and other declarations. They form a
 /// tree: `Nat.add.comm` is `Str(Str(Str(Anonymous, "Nat"), "add"), "comm")`.
 ///
-/// Structural sharing (wave5 Stage F): `Name` is a newtype over a
-/// reference-counted cell holding its outermost component (`NameKind`), so
+/// Structural sharing (wave5 Stage F): `Name` is a newtype over an atomically
+/// reference-counted cell (`Arc` since wave E1 step S3, so names can be shared
+/// between threads) holding its outermost component (`NameKind`), so
 /// cloning a whole name — e.g. the name held by every `Const` referencing a
 /// constant — is an O(1) refcount bump, not a deep copy of the component chain.
 /// The parent link inside `NameKind` is itself a `Name`, so a name shares its
@@ -735,23 +736,26 @@ impl<A: std::hash::Hash + Eq + Clone, B: std::hash::Hash + Eq + Clone> BiMap<A, 
 /// `match name.view() { NameView::Str(parent, s) => .. }` reads like the former
 /// `match name { Name::Str(parent, s) => .. }`.
 #[derive(Clone)]
-pub struct Name(Rc<NameCell>);
+pub struct Name(Arc<NameCell>);
 
 /// The shared allocation behind a [`Name`]: its component kind, and the hash
 /// of its structure.
 ///
-/// Invariant: `hash` is the structural hash of `kind`, set where the cell is
-/// built ([`Name::anonymous`], [`Name::mk_str`], [`Name::mk_num`]) and never
-/// changed — a `Name` gives no mutable access to its cell.
+/// Invariant: `hash` is the structural hash of `kind` and `lean_hash` is
+/// Lean's `Name.hash` of the name (`crate::lean_hash::name`), both set where
+/// the cell is built ([`Name::anonymous`], [`Name::mk_str`], [`Name::mk_num`])
+/// and never changed — a `Name` gives no mutable access to its cell.
 struct NameCell {
     hash: u64,
+    /// Lean's `Name.hash` (`Init/Prelude.lean:4910-4917`), Lean's computed field.
+    lean_hash: u64,
     kind: NameKind,
 }
 
 impl PartialEq for Name {
     #[inline]
     fn eq(&self, other: &Name) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
+        Arc::ptr_eq(&self.0, &other.0)
             || (self.0.hash == other.0.hash && self.0.kind == other.0.kind)
     }
 }
@@ -821,11 +825,19 @@ impl Name {
     pub(crate) fn structural_hash(&self) -> u64 {
         self.0.hash
     }
+    /// Lean's `Name.hash` of this name (`Init/Prelude.lean:4910-4917`), stored
+    /// when the name was built, as Lean stores it (a computed field). O(1).
+    #[inline]
+    #[must_use]
+    pub fn lean_hash(&self) -> u64 {
+        self.0.lean_hash
+    }
     /// The anonymous (root) name.
     #[inline]
     pub fn anonymous() -> Name {
-        Name(Rc::new(NameCell {
+        Name(Arc::new(NameCell {
             hash: crate::structural_hash::NAME_ANONYMOUS,
+            lean_hash: crate::lean_hash::name::NAME_ANONYMOUS_HASH,
             kind: NameKind::Anonymous,
         }))
     }
@@ -836,8 +848,10 @@ impl Name {
         use crate::structural_hash::{mix, mix_bytes, NAME_STR};
         let s: String = s.into();
         let hash = mix_bytes(mix(NAME_STR, parent.0.hash), s.as_bytes());
-        Name(Rc::new(NameCell {
+        let lean_hash = crate::lean_hash::name::name_str_hash(parent.0.lean_hash, &s);
+        Name(Arc::new(NameCell {
             hash,
+            lean_hash,
             kind: NameKind::Str(parent, s),
         }))
     }
@@ -847,8 +861,10 @@ impl Name {
     pub fn mk_num(parent: Name, n: u64) -> Name {
         use crate::structural_hash::{mix, NAME_NUM};
         let hash = mix(mix(NAME_NUM, parent.0.hash), n);
-        Name(Rc::new(NameCell {
+        let lean_hash = crate::lean_hash::name::name_num_hash(parent.0.lean_hash, n);
+        Name(Arc::new(NameCell {
             hash,
+            lean_hash,
             kind: NameKind::Num(parent, n),
         }))
     }

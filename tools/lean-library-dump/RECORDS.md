@@ -444,6 +444,24 @@ A TSV, `kind<TAB>input<TAB>value`, sorted (UTF-8 byte order), unique; `input` is
 `mixHash32` (`lean.h:2425-2432`), `Literal.natHash` (`lean.h:1889`, `mpz.cpp:22-34`) and
 `Name.hash` (`Init/Prelude.lean:4910-4917`).
 
+**Id kinds** (wave E1, step S2; design `e1-kernel-design.DECISION.md` K1.c and K1.h). Over the id
+names: 1,000 names of the library list (sorted by name key, the name at position
+`⌊i · size / 1000⌋`, `i < 1000`) and 24 edge names (`LD/Hash.lean` `idEdgeNames`: anonymous, `_uniq`,
+`_uniq.<i>` for 16 indices up to 2^80, a macro-scoped, a private and three non-ASCII or empty
+components); input = the name's key; each id name also has a `name` row. Values are decimal:
+
+| kind | Lean value | form (checked by `gates/check_export_names.py ids`) |
+|---|---|---|
+| `fvar_id`, `mvar_id`, `lmvar_id` | `hash (FVarId.mk n)`, `hash (MVarId.mk n)`, `hash (LMVarId.mk n)` | `mixHash 0 (Name.hash n)` (derived `Hashable`, `Lean/Elab/Deriving/Hashable.lean:41-55`) |
+| `expr_fvar`, `expr_mvar` | `Expr.hash (.fvar ⟨n⟩)`, `Expr.hash (.mvar ⟨n⟩)` | `(mixHash 13 id) mod 2^32`, `(mixHash 17 id) mod 2^32` (`Lean/Expr.lean:486-487`) |
+| `level_mvar` | `Level.hash (.mvar ⟨n⟩)` | `(mixHash 2237 id) mod 2^32` (`Lean/Level.lean:100`) |
+| `expr_sort_lmvar` | `Expr.hash (.sort (.mvar ⟨n⟩))` | `(mixHash 11 (level_mvar)) mod 2^32` |
+| `expr_fvar_data`, `expr_mvar_data`, `level_mvar_data`, `expr_sort_lmvar_data` | the whole data word (`Expr.data`, `Level.data`, `UInt64`) | hash in bits 0-31; `hasFVar` bit 40, `hasExprMVar` bit 41, `Level` `hasMVar` bit 32, `hasLevelMVar` bit 42; depth and range 0 |
+
+`hash-vectors --ids-only` writes only these rows and the `name` rows of the id names (12,288 rows:
+1,024 names, 11 kinds); without the flag the full file holds them too. Corpus:
+`elab-core/gate/hash/ids/ids.run1.tsv` (two runs byte-identical).
+
 ## 8. `librarydump pp` (part 1c)
 One JSON line per input name, in input order: `name` (key), `kind`, `signature`, `type`, `value`
 (with `--values`, definitions and theorems), or `error`.
@@ -491,3 +509,83 @@ base gate's line), **base_replaced** (a base's constant whose line differs from 
 the hash of an own `constant_copy` row with `envCopy` true); the residual must be 0. Std: private
 122,321 = 52,456 + 1,117 + 68,747 + 1; exported and server 98,091 = 42,837 + 888 + 54,365 + 1; the
 replaced constant is `Nat.repeat.eq_def`.
+
+## 11. `librarydump export-names` (wave E1, step S2; gate G12-DUMP)
+
+`librarydump export-names --names FILE --import MODULE [--import MODULE]… [--level private|exported] --out DIR`
+writes `DIR/export.ndjson`: a lean4export 3.1.0 file (section 2) of the constants named in FILE (one
+name key per line, in that order) and all their dependencies, through `dumpConstantE` and the exact
+pool (sections 2.3 and 3: an inductive block as types, constructors and the recursors of
+LeanExport's `recursorMap`, so a nested block's auxiliary recursors `rec_1` … `rec_<numNested>` come
+with it; the `Quot` package after `Eq`; excluded constants skipped). The file is self-contained (no
+base: the dependencies in `Init` and `Lean` are written too). `DIR/names.txt` is the input list as
+read. A listed name that the environment lacks or that is excluded stops the run (exit 3, nothing
+written). Default level `private` (a non-module file's `import`); at `exported`, LeanExport's
+`--ignore-missing` is set as in the dump's exported level.
+
+Corpus `elab-core/nested-params/` (Lean's 16 nested inductive blocks with parameters, `names.txt`
+from the census `census.tsv`, `--import Lean`, private level, 2,484 modules): `run1/export.ndjson`
+(957 constants: induct 134, ctor 299, rec 180, def 282, thm 62; 27,361 lines), `run2/` (byte-identical),
+`lean-hash.private.tsv` (`libraryprobe hash --import Lean`, 224,589 constants). Gate
+(`gates/check_export_names.py nested`): the nested blocks with parameters in the records are the
+census's 16 blocks with 19 types and 63 recursors (= types + numNested), each with the auxiliary
+recursors `rec_1` … `rec_<numNested>` of its first type; CONST-HASH (section 10) equal for every
+exported constant (Lean's constants that a name list leaves out are not compared); the two runs
+byte-identical. The only mutual block of the closure is `Lean.Compiler.LCNF.Alt` (4 types).
+
+## 12. `librarydump mdata-syntax` (wave E1, step S2; source of gate G-MDATA-SYNTAX)
+
+`librarydump mdata-syntax --root R [--base DIR]… --out FILE`: the dump's private environment
+(`importModules #[B…, R]`, the bases' module lists checked as the prefix, exit 7 otherwise), the
+dump's declaration list (`constantList`: `env.find?`'s copy of every not excluded constant of an own
+module) and each own module's copy of a name with several rows (the `constant_copy` table); every
+`mdata` node of their types, values and recursor rule right-hand sides (each distinct subterm once).
+One line per DISTINCT `DataValue.ofSyntax` value, sorted by `repr` (UTF-8 byte order):
+
+`{"repr":R,"syntax":S}` where `R` is `reprStr` of the `DataValue`, the exact text the `mdata`
+record of the dump holds (section 2.3, `kvMapJson`), so a reader finds a record's value by its text,
+and `S` the tree (objects written by `Json.compress`: keys sorted, no spaces, strings escaped as
+Lean's `Json.compress` does, non-ASCII characters as they are):
+
+| value | JSON |
+|---|---|
+| `Syntax.missing` | `{"missing":{}}` |
+| `Syntax.node info kind args` | `{"node":{"args":[S…],"info":I,"kind":N}}` |
+| `Syntax.atom info val` | `{"atom":{"info":I,"val":"…"}}` |
+| `Syntax.ident info rawVal val pre` | `{"ident":{"info":I,"preresolved":[P…],"rawVal":"…","val":N}}`; `rawVal` = the substring's content (`Repr Substring.Raw` prints only that, `Init/Data/Repr.lean:410-411`) |
+| `SourceInfo.original leading pos trailing endPos` | `{"original":{"endPos":n,"leading":"…","pos":n,"trailing":"…"}}` (contents; `byteIdx`) |
+| `SourceInfo.synthetic pos endPos canonical` | `{"synthetic":{"canonical":b,"endPos":n,"pos":n}}` |
+| `SourceInfo.none` | `{"none":{}}` |
+| `Preresolved.namespace ns`, `.decl n fields` | `{"namespace":N}`, `{"decl":{"fields":["…"…],"name":N}}` |
+| a name `N` | the JSON array of its components (strings, numbers), anonymous `[]` |
+
+Corpus `elab-core/mdata-syntax/`: `Init.run1.jsonl` 152 values, `Std.run1.jsonl` (`--root Std --base
+<Init dump>`) 134 values, each run twice byte-identical; `expected/<L>.texts.jsonl` and
+`.summary.tsv` are the distinct `ofSyntax` texts of the records, written before the probe ran
+(`gates/check_export_names.py mdata-expected`; records holding one: Init 345, Std 326; the extra
+pools hold none). The gate (`check_export_names.py mdata`) checks the count and the keys against
+them and parses every `repr` text with an independent parser of Lean's derived `Repr` (second
+route): all 286 trees equal. Measured content: every `SourceInfo` is `synthetic` (Init 150 values
+with a canonical one, 7 with a non-canonical one; Std 134 canonical) or `none`; NO value has
+`SourceInfo.original`, a non-empty `preresolved` list or `Syntax.missing`.
+
+## 13. The edge file (wave E1, step S2)
+
+`gates/edge/Edge.lean`, dumped with `librarydump file --async false` (section 6): inductive
+declarations Init and Std do not have, for the recursor port's gates (design G11.b class 1,
+G11-ISPROP, G11-MUTUAL). Corpus `elab-core/edge/run1/` (`Edge.export.ndjson`, `Edge.commands.jsonl`;
+`run2/` byte-identical; `source-Edge.lean` the source as dumped; `summary.summary.tsv` from
+`gates/check_export_names.py edge`). Recorded: 17 commands, 133 constants (1 excluded:
+`EdgeForest.ctorIdx._impl`, unsafe), one command refused (`EdgeImaxDef`: "too many explicit universe
+levels for `EdgeImaxSort`", kept as recorded). What real Lean did:
+- `Sort (imax u 0)` and `Sort (max 0 0)` written as a result sort or a definition's value are
+  normalized by the elaborator to `Sort 0` (the records of `EdgeImax`, `EdgeMax00` end in `Sort 0`; the
+  values of `EdgeImaxSort`, `EdgeMaxSort` are `Sort 0`, and `EdgeImaxSort` lost its universe);
+- `EdgeImaxDef2 : EdgeImaxSort2.{u, 0}` with `EdgeImaxSort2.{a, b} := Sort (imax a b)`: the kernel meets
+  `imax u 0` only after unfolding and instantiating; Lean's recursor has `k = true` (an inductive
+  predicate);
+- types that reach their sort only through a definition: `EdgeMaxDef`, `EdgeDefSort` (`:= Prop`, two
+  constructors, recursor into `Prop` only) and `EdgeDefPi` (`:= Nat → Prop`, indexed);
+- mutual blocks: `EdgeEven`/`EdgeOdd` (Prop, indexed) with its `.below` block, `EdgeTree`/`EdgeForest`
+  (`Type u`, one parameter); a nested block with a parameter: `EdgeRose` (`rec`, `rec_1`).
+The export refers to Init's constants by name (section 6.1); a replay reads Init's dump first.

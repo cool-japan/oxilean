@@ -26,6 +26,7 @@ use std::io::BufRead;
 
 use oxilean_export::{
     read_streaming, ExportDecl, ExportError, Limits, Position, ReadStats, ReplayOutcome, Replayer,
+    Sharing,
 };
 
 use crate::pins::EnvironmentPins;
@@ -218,6 +219,13 @@ const FAIL_FAST_SENTINEL: &str = "__oxilean_verify_fail_fast__";
 /// Verify a lean4export NDJSON stream, invoking `on_event` for each declaration
 /// as it is checked, and returning the file report (pins + stats + summary).
 ///
+/// The input is, by contract, a file written by LeanExport (Lean's bundled
+/// `bin/leanexport` or lean4export), which shares terms by `Expr.eqv`: the
+/// records of the constants the kernel makes itself are held against the
+/// kernel's own at [`Sharing::Eqv`], the strength of Lean's own replay. For a
+/// library dump written by this workspace's dump tool, or to hold a record to
+/// its binder names, state the strength with [`verify_stream_inspect_with`].
+///
 /// `on_event` sees declarations in file order; its `index` field is the 0-based
 /// declaration position. The callback cannot abort the run — abort is driven by
 /// [`VerifyOptions::fail_fast`], which stops after the first rejection.
@@ -250,12 +258,41 @@ where
 /// another file or audits their dependencies (see [`crate::compare`]) looks at
 /// what was verified, not at a second reading of the file.
 ///
+/// Runs at [`Sharing::Eqv`], as [`verify_stream`] does; the strength is stated
+/// with [`verify_stream_inspect_with`].
+///
 /// # Errors
 /// As [`verify_stream`].
 pub fn verify_stream_inspect<R, F>(
     reader: R,
     tool_version: &'static str,
     options: VerifyOptions,
+    on_event: F,
+) -> Result<FileReport, VerifyError>
+where
+    R: BufRead,
+    F: FnMut(&ExportDecl, &DeclEvent),
+{
+    verify_stream_inspect_with(reader, tool_version, options, Sharing::Eqv, on_event)
+}
+
+/// [`verify_stream_inspect`] with the strength at which the records of the
+/// kernel's own constants (recursors, quotient primitives, the counts and
+/// flags of inductive types) are held against what the kernel made: the
+/// input's [`Sharing`] (`--sharing`). A LeanExport file shares expressions
+/// by `Expr.eqv` and is verified with [`Sharing::Eqv`], the strength of Lean's
+/// own replay and of [`verify_stream`] and the command-line tool by default; a
+/// library dump written by this workspace's dump tool shares them by
+/// `Expr.equal` and is verified with [`Sharing::Equal`], which also holds each
+/// record to its binder names and infos (stricter than Lean's replay).
+///
+/// # Errors
+/// As [`verify_stream`].
+pub fn verify_stream_inspect_with<R, F>(
+    reader: R,
+    tool_version: &'static str,
+    options: VerifyOptions,
+    sharing: Sharing,
     mut on_event: F,
 ) -> Result<FileReport, VerifyError>
 where
@@ -273,6 +310,7 @@ where
     };
     replayer.set_per_decl_fuel(options.per_decl_fuel);
     replayer.set_per_decl_time_budget(options.per_decl_time_budget);
+    replayer.set_sharing(sharing);
 
     let mut summary = Summary::default();
     let mut index = 0usize;

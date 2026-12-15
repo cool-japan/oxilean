@@ -23,6 +23,23 @@ released under the Apache License, Version 2.0:
     not by hand. It is used by the crate's tests only and is not compiled into
     the library.
 
+  * `testdata/init-std-closure.pack.zst` holds data exported from the `Init`
+    and `Std` libraries of the same toolchain, in the same formats: two
+    reduced dumps, `Init/` (212 constants in 144 declaration records) and
+    `Std/` over it (10 constants in 8 records, with the `bases.tsv` that pins
+    the reduced `Init`), each at the private, the exported and the server
+    level with its table records, and, reduced to those constants, what
+    Lean's header processing gave eight file headers (`libraryprobe header`:
+    two importers of `Init`, six of `Std`). It is the closure, over both
+    libraries, of seven names (`Nat.repeat.eq_def`, `Id.run.eq_1`,
+    `Std.IterM.inductSteps`, `Std.Iter.inductSteps` in `Init`;
+    `Std.Iter.repeat.eq_1`, `Option.orElse.eq_1` and a private matcher of
+    `Std.Time.Zoned.Database.PosixTz` in `Std`), computed by
+    `examples/make_closure.rs --over` from the two dumps made by
+    `tools/lean-library-dump`; the data was written by Lean, not by hand. It
+    is used by the crate's tests only (`tests/two_libraries.rs`) and is not
+    compiled into the library.
+
   * A few functions port definitions of Lean 4 and name them in their rustdoc:
     the exported-level transformation of `src/Lean/AddDecl.lean` (the
     `OLeanLevel.exported` branch), in `src/exported.rs`; the import closure of
@@ -33,3 +50,12 @@ released under the Apache License, Version 2.0:
     `checkImportConflicts`), in `src/resolve.rs`; the table part a module
     contributes (`mainModule?`, `serverData?`, `setImportedEntries`), in
     `src/loader.rs`.
+
+  * The layered environment of wave E1, `src/env/` (`mod.rs`, `base.rs`,
+    `file_env.rs`, `part.rs`), follows definitions of Lean 4 and names them in
+    its rustdoc: the staged map `SMap` and its `find?`
+    (`src/Lean/Data/SMap.lean`); `Kernel.Environment.constants`,
+    `finalizeImport`, `resolveImportedEntry` and `ImportedModule.mainModule?`
+    (`src/Lean/Environment.lean`); and the kernel's environment surface,
+    `environment::add_core` and `check_name` (`src/kernel/environment.cpp`,
+    `src/kernel/environment.h`).

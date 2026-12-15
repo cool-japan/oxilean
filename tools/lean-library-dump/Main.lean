@@ -28,6 +28,10 @@ name text (`--root R`).
       the bases' (its own) only. Exit 7 when the bases' modules are not the exact prefix of the
       environment's module list.
 
+Further subcommands (one environment each; record shapes in `RECORDS.md`):
+  premise, file, hash-vectors, olean-names, pp (wave E0, see the usage text and RECORDS.md 6-9);
+  export-names (section 11) and mdata-syntax (section 12) (wave E1, step S2).
+
 The record types: `RECORDS.md`. Exactly one environment per process (an imported environment is
 never freed); `run.sh` runs each process under the machine's memory guard.
 -/
@@ -36,13 +40,17 @@ import LD.Premise
 import LD.File
 import LD.Hash
 import LD.Pp
+import LD.ExportNames
+import LD.MdataSyntax
 open Lean
 
 def usage : String :=
   "usage: librarydump dump --level private|exported|server --root MODULE [--base DIR]… [--modules FILE] [--no-visibility] --out DIR\n" ++
   "       librarydump premise --src FILE --module NAME --out DIR [-D name=value]…\n" ++
   "       librarydump file --src FILE --out DIR --async true|false [--macro-calls true|false] [--main-module NAME] [-D name=value]…\n" ++
-  "       librarydump hash-vectors --out FILE [--texts FILE] [--name-arrays FILE]\n" ++
+  "       librarydump hash-vectors --out FILE [--texts FILE] [--name-arrays FILE] [--ids-only]\n" ++
+  "       librarydump export-names --names FILE --import MODULE [--import MODULE]… [--level private|exported] --out DIR\n" ++
+  "       librarydump mdata-syntax --root MODULE [--base DIR]… --out FILE\n" ++
   "       librarydump olean-names --root DIR --out FILE\n" ++
   "       librarydump pp --names FILE --out FILE --import MODULE [--import MODULE]… [--values] [-D name=value]…"
 
@@ -101,6 +109,28 @@ def main (argv : List String) : IO UInt32 := do
   | "hash-vectors" :: _ =>
     let some out := get "--out" argv | IO.eprintln "--out FILE required"; return 2
     LD.Hash.run out ((get "--texts" argv).map System.FilePath.mk) ((get "--name-arrays" argv).map System.FilePath.mk)
+      (argv.contains "--ids-only")
+  | "export-names" :: _ =>
+    let some names := get "--names" argv | IO.eprintln "--names FILE required"; return 2
+    let some out := get "--out" argv | IO.eprintln "--out DIR required"; return 2
+    let rec exportImports : List String → Array Name
+      | "--import" :: m :: r => #[m.toName] ++ exportImports r
+      | _ :: r => exportImports r
+      | [] => #[]
+    if (exportImports argv).isEmpty then IO.eprintln "--import MODULE required"; return 2
+    let level ← match get "--level" argv with
+      | none | some "private" => pure OLeanLevel.private
+      | some "exported" => pure OLeanLevel.exported
+      | _ => IO.eprintln "--level private|exported"; return 2
+    LD.ExportNames.run names (exportImports argv) level out
+  | "mdata-syntax" :: _ =>
+    let some out := get "--out" argv | IO.eprintln "--out FILE required"; return 2
+    let some root := get "--root" argv | IO.eprintln "--root MODULE required"; return 2
+    let rec syntaxBases : List String → Array System.FilePath
+      | "--base" :: d :: r => #[System.FilePath.mk d] ++ syntaxBases r
+      | _ :: r => syntaxBases r
+      | [] => #[]
+    LD.MdataSyntax.run root.toName (syntaxBases argv) out
   | "olean-names" :: _ =>
     let some root := get "--root" argv | IO.eprintln "--root DIR required"; return 2
     let some out := get "--out" argv | IO.eprintln "--out FILE required"; return 2

@@ -89,12 +89,26 @@ oxilean-export --example reexport -- IN OUT [--strip-mdata] [--kernel KOUT]
 |---|---|---|
 | `term-depth` | off | Forwards to `oxilean-kernel/term-depth`: the kernel tracks term depth so `oxilean_kernel::fuel::set_term_depth_limit` can be enforced. A term over the limit is reported as the named unsupported feature `TERM_DEPTH_LIMIT` (`"resource limit exceeded: term depth"`), never a rejection. |
 
-0.1.4 also replays nested inductives without parameters (via the kernel's
-nested-to-mutual elaboration; a nested inductive with parameters, or one nested
-through a mutual container, is the named unsupported feature
-`NESTED_INDUCTIVES`, and three shapes without parameters that Lean's kernel
-accepts are rejected — C25, C28 and C29 in the workspace's `TODO_VERIFY.md`) and counts the per-declaration budget in subterms reached by a
-term builder; new fixtures live under the workspace's `tests/fixtures/lean4export/`.
+0.1.4 also replayed nested inductives without parameters (via the kernel's
+nested-to-mutual elaboration) and counts the per-declaration budget in subterms
+reached by a term builder; new fixtures live under the workspace's
+`tests/fixtures/lean4export/`.
+
+Since wave E1 (0.1.8) the replay adds every inductive block through the
+kernel's port of Lean's `add_inductive` (`oxilean_kernel::inductive::lean`,
+nested inductives with parameters included) and the quotient primitives
+through the port of `add_quot` (`oxilean_kernel::env::quot_lean`); every
+other declaration goes through `oxilean_kernel::check::check` and is added by
+`KernelEnvMut::add_checked`. Every record of a constant the kernel makes is
+held against that constant at the strength the file's sharing allows
+(`Sharing::Equal`, the replay's default, by `Expr.equal`, for a library dump;
+`Sharing::Eqv`, up to binder names and infos, for a file LeanExport wrote,
+which shares terms by `Expr.eqv`: the strength of Lean's own replay, and the
+default of `oxilean-verify`, whose input is such a file). The files of Lean 4
+the replay, the reader and the writer follow are named in the crate's `NOTICE`. `NESTED_INDUCTIVES` is no longer reported (the constant is kept).
+`Replayer<E: KernelEnvMut = Environment>` replays into any environment that
+implements the kernel's traits (`Replayer::with_env`; `oxilean-library`'s
+`FileEnv` is one).
 
 ## Format pin
 
@@ -121,7 +135,7 @@ list.
 oxilean-export = "0.1.8"
 ```
 
-- Size: 5,464 SLOC in 14 source files under `src/` (tokei, 2026-12-09); 147 tests (1 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`)
+- Size: 5,523 SLOC in 18 source files under `src/` (tokei, 2026-12-14); 151 tests (3 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`; G11 on `Init` and `Std`, `tests/g11_terms.rs`; G-HASH-KERNEL, `tests/lean_hash_kernel.rs`)
 - License: Apache-2.0
 - Edition: 2021
 - Rust version: 1.89+

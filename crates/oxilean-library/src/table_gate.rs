@@ -37,7 +37,7 @@ use oxilean_export::RecordStore;
 use sha2::{Digest, Sha256};
 
 use crate::build::comps;
-use crate::cache::index::TableDigest;
+use crate::cache::index::{GlobalAsBase, TableDigest};
 use crate::dump::{components_of, DumpDir, DumpLevel};
 use crate::error::{LibraryError, LibraryResult};
 use crate::hash::{HashPlant, StoreHasher};
@@ -249,10 +249,116 @@ pub fn dump_table_digests(
     dump: &DumpDir,
     levels: &[(DumpLevel, &RecordStore)],
 ) -> LibraryResult<Vec<TableDigest>> {
+    dump_table_digests_without(dump, levels, &[])
+}
+
+/// One table alone, as a table set.
+fn single_table(tables: &TableSet, id: TableId) -> TableSet {
+    let mut one = TableSet::default();
+    one.copy_table_from(tables, id);
+    one
+}
+
+/// The tables of a layered dump's records without a module that equal the
+/// same table of `base`'s cache at the same level (wave E0 decision D2.5: the
+/// process tables are stored once): a table with records whose canonical
+/// digest, taken alone, is the digest of the base's table taken alone.
+///
+/// # Errors
+/// An unreadable table file or cache file, or a reference out of range.
+pub fn global_tables_as_base(
+    dump: &DumpDir,
+    levels: &[(DumpLevel, &RecordStore)],
+    base: &Library,
+) -> LibraryResult<Vec<GlobalAsBase>> {
+    let meta = base.meta();
     let mut out = Vec::new();
     for &(level, store) in levels {
         let hasher = StoreHasher::new(store, HashPlant::None)?;
         let g = group_dump_lines(dump, level)?;
+        let mut bf = base.open_global()?;
+        let base_tables = bf.tables(level)?;
+        let base_store = bf.full_store(&meta)?;
+        let base_hasher = StoreHasher::new(&base_store, HashPlant::None)?;
+        for (&id, lines) in &g.global {
+            if lines.is_empty() || !cache_table(id) || base_tables.len_of(id) != lines.len() {
+                continue;
+            }
+            let mut group = BTreeMap::new();
+            group.insert(id, lines.clone());
+            let own = canonical_digest(&GroupedLines::table_set(Some(&group))?, &hasher)?;
+            let theirs = canonical_digest(&single_table(&base_tables, id), &base_hasher)?;
+            if own == theirs {
+                out.push(GlobalAsBase {
+                    level: level.label().to_string(),
+                    table: id.stem().to_string(),
+                    records: lines.len() as u64,
+                    sha256: own,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Recompute, from the base's cache, the digest of every table a layered
+/// library's index lists "as the base's": the number compared and the ones
+/// that differ (`level table`).
+///
+/// # Errors
+/// An unreadable cache file, an unknown level or table.
+pub fn verify_global_as_base(
+    library: &Library,
+    base: &Library,
+) -> LibraryResult<(u64, Vec<String>)> {
+    let Some(layer) = library.layer() else {
+        return Ok((0, Vec::new()));
+    };
+    let meta = base.meta();
+    let mut bf = base.open_global()?;
+    let store = bf.full_store(&meta)?;
+    let hasher = StoreHasher::new(&store, HashPlant::None)?;
+    let mut differing = Vec::new();
+    for g in &layer.global_as_base {
+        let level = DumpLevel::from_label(&g.level)
+            .ok_or_else(|| LibraryError::Invalid(format!("no level {}", g.level)))?;
+        let id = TableId::from_stem(&g.table)
+            .ok_or_else(|| LibraryError::Invalid(format!("no table {}", g.table)))?;
+        let tables = bf.tables(level)?;
+        let one = single_table(&tables, id);
+        if one.len_of(id) as u64 != g.records || canonical_digest(&one, &hasher)? != g.sha256 {
+            differing.push(format!("{} {}", g.level, g.table));
+        }
+    }
+    Ok((layer.global_as_base.len() as u64, differing))
+}
+
+/// [`dump_table_digests`] where the global file does not hold the tables of
+/// `as_base` (a layered library's, stored once in its base's cache): the
+/// digest recorded for the global file is that of what the file holds.
+///
+/// # Errors
+/// As [`dump_table_digests`], or a table of `as_base` the dump lacks.
+pub fn dump_table_digests_without(
+    dump: &DumpDir,
+    levels: &[(DumpLevel, &RecordStore)],
+    as_base: &[GlobalAsBase],
+) -> LibraryResult<Vec<TableDigest>> {
+    let mut out = Vec::new();
+    for &(level, store) in levels {
+        let hasher = StoreHasher::new(store, HashPlant::None)?;
+        let mut g = group_dump_lines(dump, level)?;
+        for a in as_base.iter().filter(|a| a.level == level.label()) {
+            let id = TableId::from_stem(&a.table)
+                .ok_or_else(|| LibraryError::Invalid(format!("no table {}", a.table)))?;
+            if g.global.remove(&id).is_none() {
+                return Err(LibraryError::Invalid(format!(
+                    "{} {}: said to be the base's, not a table of the dump's records without a \
+                     module",
+                    a.level, a.table
+                )));
+            }
+        }
         for &(m, idx) in &g.modules {
             let set = GroupedLines::table_set(g.by_module.get(&m))?;
             out.push(TableDigest {
@@ -401,6 +507,23 @@ pub fn table_round_trip(
     dump: &DumpDir,
     levels: &[(DumpLevel, &RecordStore)],
 ) -> LibraryResult<TableGateReport> {
+    table_round_trip_over(library, None, dump, levels)
+}
+
+/// [`table_round_trip`] of a library over a base: the tables of the records
+/// without a module that the library's index lists "as the base's" are
+/// compared with `base`'s cache, the others with the library's own global
+/// file. Without `base`, a layered library's tables of that kind count as
+/// missing from the cache.
+///
+/// # Errors
+/// As [`table_round_trip`].
+pub fn table_round_trip_over(
+    library: &Library,
+    base: Option<&Library>,
+    dump: &DumpDir,
+    levels: &[(DumpLevel, &RecordStore)],
+) -> LibraryResult<TableGateReport> {
     let mut report = TableGateReport {
         modules: library.index().modules.len(),
         ..TableGateReport::default()
@@ -469,7 +592,23 @@ pub fn table_round_trip(
                 .map_or_else(|| format!("slot {slot}"), |m| module_text(&m.module));
             compare(want, got, &store, name, &mut report)?;
         }
-        let want = GroupedLines::table_set(Some(&grouped.global))?;
+        let mut want = GroupedLines::table_set(Some(&grouped.global))?;
+        if let (Some(layer), Some(base)) = (library.layer(), base) {
+            let mut bf = base.open_global()?;
+            let base_tables = bf.tables(level)?;
+            let base_store = bf.full_store(&base.meta())?;
+            let mut want_base = TableSet::default();
+            let mut got_base = TableSet::default();
+            for g in layer.global_as_base.iter().filter(|g| g.level == label) {
+                let id = TableId::from_stem(&g.table)
+                    .ok_or_else(|| LibraryError::Invalid(format!("no table {}", g.table)))?;
+                want_base.copy_table_from(&want, id);
+                want.clear_table(id);
+                got_base.copy_table_from(&base_tables, id);
+            }
+            let where_ = "(no module, as the base's)".to_string();
+            compare(want_base, got_base, &base_store, where_, &mut report)?;
+        }
         let mut gf = library.open_global()?;
         let got = gf.tables(level)?;
         let store = gf.full_store(&meta)?;

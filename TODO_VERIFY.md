@@ -82,7 +82,28 @@ unsupported · 0 rejected, `compare verdict: ESTABLISHED`**, 35 min 38 s, peak
   each **61,002 · 0 · 0** (112 s / 878 MB and 148 s / 910 MB, release
   `oxilean-verify`). The five small corpus files equal the pins of
   `regen-test/MANIFEST.tsv`.*
-- [ ] **G11. The kernel's derived recursors differ from Lean's as terms.** The
+- [x] **G11. The kernel's derived recursors differ from Lean's as terms.**
+  *Closed by wave E1 (2026-12-08): the kernel ports Lean's `add_inductive`
+  (`src/kernel/inductive.cpp:1-1340`, `oxilean_kernel::inductive::lean`) and
+  `add_quot` (`quot.cpp`, `env::quot_lean`), with `normalizes_to_zero` for
+  `isProp`; the replay (`oxilean_export::Replayer`, generic over
+  `KernelEnvMut`) adds every inductive declaration through the port, holds
+  every record against the constant made (`Sharing::Equal`, the replay's
+  default and `--sharing equal`, by `Expr.equal`, for library dumps;
+  `Sharing::Eqv` up to binder names and infos for LeanExport files, the
+  strength of Lean's own replay and the default of `oxilean-verify` since the
+  landing) and installs the kernel's constants. Measured on the library dumps,
+  one environment, `Init` then `Std` (gate `g11_terms`): `Init` 67,292 ·
+  0 · 0, its 616 recursor and 4 quot records 0 differing, `isProp` 197;
+  `Std` 51,084 · 0 · 0, 461 recursors 0 differing, `isProp` 69 (both per name
+  equal to Lean's rule and to the gates' expected name lists). The cache build
+  has 0 overrides (`--expected-overrides none`), `FORMAT_VERSION` 6 stores
+  `isProp` per inductive type, pin `739e23f1…` when wave E1 built it as 0.1.7
+  (`5e90b26d…` when built by 0.1.8: the module files are the same, the index
+  names the crate version in its producer string). A recursor rule equal to the
+  kernel's only up to proof irrelevance is now refused, as Lean's replay
+  refuses it.* The entry as it stood:
+  The
   recursors `Environment` holds after a replay are the kernel's own
   derivation; written back (`reexport --exact --kernel`, from the exactly
   shared dump of 2026-12-06) and compared with Lean's own structural hashes
@@ -116,7 +137,15 @@ unsupported · 0 rejected, `compare verdict: ESTABLISHED`**, 35 min 38 s, peak
   the cache pin, the checked-in closure pack and its golden digest are
   measured again. First item of wave E1's kernel track, with G12; its gate is
   0 overrides in the cache build.
-- [ ] **G12. Nested inductives with parameters** (`NESTED_INDUCTIVES`) are the
+- [x] **G12. Nested inductives with parameters** *Closed by wave E1
+  (2026-12-08): the port's `elim_nested_inductive` (`inductive.cpp:915-1340`)
+  adds them; the Mathlib slice 4.37 replays **28,524 · 0 · 0** at `--sharing
+  eqv`, the verifier's default (at `--sharing equal`, which a LeanExport file
+  does not support, 2,648 ·
+  0 · 25,876, the first rejection a binder name: the file is `eqv`-shared), and
+  the dump of the 16 nested blocks with parameters (`nested-params`, 19 types,
+  63 recursors) replays 475 · 0 · 0 at `equal`, its 180 recursor records equal
+  to the kernel's. `NESTED_INDUCTIVES` is no longer reported.* (`NESTED_INDUCTIVES`) were the
   only unsupported roots left in the Mathlib slice 4.37 (four roots, 776
   dependents; see G8). (G11/G12 continue G1–G8 above; the G9/G10 of the
   2026-07 campaign below are other items.) Deferred to wave E1 of the
@@ -199,7 +228,14 @@ before.
   `tools/elab-core-gates/`, without data and without the salt of the split;
   no script holds a location (`corpus/check_no_paths.py`, run by
   `corpus/run_gates.sh`).
-- [ ] **A Std cache** (before wave E9): `FORMAT_VERSION` 6 (the record
+- [x] **The Std cache** (wave E1, step S7a, 2026-12-08; landed 2026-12-15): one cache per library, format 6; Std's index
+  carries Init's pin in a layer record, Init's cache is unchanged. 51,084 events verified over Init's
+  67,292, 0 kernel overrides, 504 module files, 41,539,939 bytes, pin f8459ee3... when wave E1 built it as 0.1.7 over
+  Init's 739e23f1... (an index names the crate version in its producer string and a layered index its base's pin, so
+  a build by 0.1.8 has other pins; no Std cache was built on the landing tree). Layered G-1: 121,204 constants, 1
+  replaced by a copy of a Std module (Nat.repeat.eq_def, value). The loader gate with hashes passes on Std's 9 headers
+  and Init's 19 over the two caches; 39 rows (24 names) of base constants are served from the module's own copy.
+  *The item as it stood:* `FORMAT_VERSION` 6 (the record
   `deprecated_syntax_replacement.declName` is optional in Lean; format 5
   refuses an absent one), a Std cache over Init's, and the header gate with
   hashes on Std's headers (`tools/lean-library-dump/gates/headers-std/`; today
@@ -1123,22 +1159,42 @@ TERM_DEPTH_TRACKED}`, the feature `term-depth` on `oxilean-kernel`,
   repository.)*
 ## P0 — Completeness bugs (kernel rejects real proofs → false `rejected` alarms)
 
-- [ ] **C25. A container nested twice gets two auxiliary types** (wrong REJECT
-  of honest Lean; found 2026-11-12; present in 0.1.4) —
+- *Note (2026-12-15, landing of wave E1; measured 2026-12-15): C25, C28 and C29 below describe the legacy
+  nested path (`inductive::nested`, `verify_nested_bundle`). Since E1 the export replay, and so
+  `oxilean-verify`, adds every inductive block through the port of Lean's `add_inductive`
+  (`inductive::lean`) and no longer reaches that path. Lean v4.37.0-rc1's own exports of the three shapes
+  (`tests/fixtures/lean4export/NestedShapes.{C25T,NU,C29T}.ndjson`, source `NestedShapes.lean` beside
+  them) verify in full through the replay at `--sharing equal` and `eqv` (3 · 0 · 0, 2 · 0 · 0,
+  3 · 0 · 0; `oxilean-export`'s `tests/replay_nested_shapes.rs`), where the replay before E1 (commit
+  7c0553b1) rejected each with the error the item names. So the three items are closed for the replay
+  and `oxilean-verify`. The legacy path is unchanged and still rejects them; it is public API of
+  `oxilean-kernel` (`verify_nested_bundle`, `check_and_derive_family_nested`), and in this workspace only
+  the kernel's own tests call it (`add_inductive_family` takes no nested inductive).*
+- [x] **C25. A container nested twice gets two auxiliary types** (wrong REJECT
+  of honest Lean; found 2026-11-12; present in 0.1.4 through 0.1.7) *Closed for
+  the replay and `oxilean-verify` by wave E1 (measured 2026-12-15:
+  `NestedShapes.C25T` 3 · 0 · 0 at `equal` and `eqv`); the legacy path below is
+  unchanged.* —
   `inductive T | mk : List T → Arr T → T` with `Arr α | mk : List α → Arr α`:
   Lean makes ONE auxiliary type for `List T`; `inductive::nested::specialize`
   makes a second one when it meets `List T` again inside the auxiliary copy
   of `Arr`, derives four recursors where the export has three, and the
   bundle is rejected.
-- [ ] **C28. A universe-polymorphic nested inductive is rejected** (wrong
-  REJECT of honest Lean; found 2026-11-13; present in 0.1.4) —
+- [x] **C28. A universe-polymorphic nested inductive is rejected** (wrong
+  REJECT of honest Lean; found 2026-11-13; present in 0.1.4 through 0.1.7)
+  *Closed for the replay and `oxilean-verify` by wave E1 (measured 2026-12-15:
+  `NestedShapes.NU` 2 · 0 · 0 at `equal` and `eqv`); the legacy path below is
+  unchanged.* —
   `NU.{u} : Type u | mk : LU.{u} NU.{u} → NU.{u}`: `specialize` refers to
   the auxiliary type with no universe arguments while the staged auxiliary
   constant carries the family's universe parameters (`universe parameter
   count mismatch for NU._nested_0: expected 1, got 0`). The fix changes how
   the auxiliary constant takes universe parameters.
-- [ ] **C29. The order of nested occurrences matters** (wrong REJECT of
-  honest Lean; found 2026-11-13; present in 0.1.4) — `T | mk : List T →
+- [x] **C29. The order of nested occurrences matters** (wrong REJECT of
+  honest Lean; found 2026-11-13; present in 0.1.4 through 0.1.7) *Closed for
+  the replay and `oxilean-verify` by wave E1 (measured 2026-12-15:
+  `NestedShapes.C29T` 3 · 0 · 0 at `equal` and `eqv`); the legacy path below is
+  unchanged.* — `T | mk : List T →
   Option (List T) → T` is rejected, `Option (List T) → List T → T` and
   `Option (List T) → T` verify. With `List T` specialized first, the
   auxiliary type of `Option (List T)` is recorded with its argument already

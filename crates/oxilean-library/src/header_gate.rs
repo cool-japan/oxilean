@@ -24,9 +24,23 @@
 //! and, per constant, [`LoadedEnv::find`] against the served record
 //! materialized as it is, where the only allowed difference is a kernel
 //! override of a declaration slot (counted, gate G11).
+//!
+//! `isProp` of an inductive type is not one of Lean's fields (no record and no
+//! probe hash carries it), so that comparison is on Lean's fields: the
+//! materialized record takes the found constant's bit. The bit itself is held
+//! here to the kernel's rule on the type as it is written
+//! ([`is_prop_by_rule`]), which is independent of the stored bit; the stored
+//! bit is held to the replayed environment's by gate G-1 of the build.
+//!
+//! [`header_gate_on`] is the same gate on an environment loaded over the
+//! libraries of a session (`Std` over `Init`:
+//! [`crate::layered::session_header_gate`]).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+
+use oxilean_kernel::level::normalizes_to_zero;
+use oxilean_kernel::{ConstantInfo, Expr, InductiveVal};
 
 use crate::cache::module::CComp;
 use crate::closure::{ClosurePlant, EffectiveModule, Header};
@@ -161,8 +175,54 @@ pub struct HeaderGateReport {
     pub find_overridden: u64,
     /// Names resolved among several modules' copies.
     pub resolved_among_copies: u64,
+    /// Inductive types whose served `isProp` was held to the kernel's rule
+    /// on the type ([`is_prop_by_rule`]).
+    pub is_prop_compared: u64,
+    /// Of those, differing.
+    pub is_prop_differing: u64,
+    /// Inductive types whose type is not written as binders ending in a sort
+    /// (the rule cannot be read off the type; not compared).
+    pub is_prop_unreadable: u64,
     /// Up to 20 differences.
     pub examples: Vec<String>,
+}
+
+/// `isProp` of an inductive type by the kernel's rule, read off the type as
+/// it is written: the sort after the type's `numParams + numIndices` binders
+/// normalizes to zero (Lean `inductive.cpp`, `check_inductive_types`,
+/// `:262-283`: `m_result_level` is the level of that sort, and
+/// `m_is_not_zero = is_not_zero(m_result_level)`; OxiLean's kernel stores
+/// `normalizes_to_zero(result_level)`, `inductive/lean/add_inductive.rs`).
+/// `None` when the type has fewer binders or does not end in a sort as
+/// written (Lean reduces to weak head normal form there; this reading does
+/// not).
+#[must_use]
+pub fn is_prop_by_rule(v: &InductiveVal) -> Option<bool> {
+    let mut ty = &v.common.ty;
+    for _ in 0..(u64::from(v.num_params) + u64::from(v.num_indices)) {
+        match ty {
+            Expr::Pi(_, _, _, body) => ty = body,
+            _ => return None,
+        }
+    }
+    match ty {
+        Expr::Sort(level) => Some(normalizes_to_zero(level)),
+        _ => None,
+    }
+}
+
+/// Hold the served `isProp` of `found`, when it is an inductive type, to
+/// [`is_prop_by_rule`]: `(compared, differing, unreadable)` increments.
+#[must_use]
+pub fn hold_is_prop(found: &ConstantInfo) -> (u64, u64, u64) {
+    match found {
+        ConstantInfo::Inductive(v) => match is_prop_by_rule(v) {
+            Some(p) if p == v.is_prop => (1, 0, 0),
+            Some(_) => (1, 1, 0),
+            None => (0, 0, 1),
+        },
+        _ => (0, 0, 0),
+    }
 }
 
 impl HeaderGateReport {
@@ -181,6 +241,7 @@ impl HeaderGateReport {
             && self.hashes.not_in_probe == 0
             && self.missing == 0
             && self.find_differing == 0
+            && self.is_prop_differing == 0
             && self.hashes.compared == self.loader_constants
             && self.loader_constants + self.lean_excluded == self.lean_constants
     }
@@ -191,7 +252,8 @@ impl HeaderGateReport {
         format!(
             "{}: modules lean {} loader {} differing {}; constants lean {} (excluded {}) loader {}; \
              hash compared {} differing {} not in probe {} missing {}; find {} differing {} \
-             overridden {}; resolved among copies {}; {}",
+             overridden {}; resolved among copies {}; isProp by rule {} differing {} unreadable \
+             {}; {}",
             short_header(&self.header),
             self.lean_modules,
             self.loader_modules,
@@ -207,6 +269,9 @@ impl HeaderGateReport {
             self.find_differing,
             self.find_overridden,
             self.resolved_among_copies,
+            self.is_prop_compared,
+            self.is_prop_differing,
+            self.is_prop_unreadable,
             if self.passed() { "PASS" } else { "FAIL" }
         )
     }
@@ -220,23 +285,6 @@ fn short_header(text: &str) -> String {
     } else {
         format!("{} / … ({} lines)", lines[..4].join(" / "), lines.len())
     }
-}
-
-fn compare_modules(
-    library: &Library,
-    got: &[EffectiveModule],
-    want: &[ProbeModule],
-    report: &mut HeaderGateReport,
-) {
-    let module_of = |slot: usize| {
-        library
-            .index()
-            .modules
-            .get(slot)
-            .map(|m| m.module.clone())
-            .unwrap_or_default()
-    };
-    compare_module_rows(&module_of, got, want, report);
 }
 
 /// Compare a closure (`got`, its slots named by `module_of`) with Lean's
@@ -302,21 +350,46 @@ pub fn header_gate(
     probe: &Path,
     plant: HeaderPlant,
 ) -> LibraryResult<HeaderGateReport> {
+    let header = Header::parse(text, in_server)?;
+    let env = library.load_with(&header, plant.closure)?;
+    let module_of = |slot: usize| {
+        library
+            .index()
+            .modules
+            .get(slot)
+            .map(|m| m.module.clone())
+            .unwrap_or_default()
+    };
+    header_gate_on(env, &module_of, &header, probe, plant.hash)
+}
+
+/// The loader gate on a loaded environment: `env` what the loader gave
+/// `header` (over one library, or over the libraries of a session),
+/// `module_of` the module at a slot of its closure, `probe` the output
+/// prefix of Lean's probe of the same header.
+///
+/// # Errors
+/// An unreadable probe file or a malformed cache.
+pub fn header_gate_on(
+    mut env: LoadedEnv,
+    module_of: &dyn Fn(usize) -> Vec<CComp>,
+    header: &Header,
+    probe: &Path,
+    hash_plant: HashPlant,
+) -> LibraryResult<HeaderGateReport> {
     let modules = parse_probe_modules(&read_text(&probe_file(probe, "modules.tsv"))?)?;
     let excluded = parse_probe_excluded(&read_text(&probe_file(probe, "excluded.tsv"))?)?;
     let mut hashes = read_probe_hashes(&probe_file(probe, "hash.tsv"))?;
-    let header = Header::parse(text, in_server)?;
     let mut report = HeaderGateReport {
         header: header.text(),
         lean_constants: hashes.len() as u64,
         lean_excluded: excluded.len() as u64,
         ..HeaderGateReport::default()
     };
-    let mut env = library.load_with(&header, plant.closure)?;
-    compare_modules(library, env.effective_modules(), &modules, &mut report);
+    compare_module_rows(module_of, env.effective_modules(), &modules, &mut report);
     report.loader_constants = env.len() as u64;
     hashes.retain(|h, _| !excluded.contains(h));
-    report.hashes = loader_hashes(&mut env, &hashes, plant.hash)?;
+    report.hashes = loader_hashes(&mut env, &hashes, hash_plant)?;
     report.missing = report.hashes.not_computed;
     check_find(&mut env, &mut report)?;
     report.resolved_among_copies = env.stats().resolved_among_copies;
@@ -350,7 +423,19 @@ fn check_find(env: &mut LoadedEnv, report: &mut HeaderGateReport) -> LibraryResu
             continue;
         };
         report.find_compared += 1;
-        if let Some(why) = cmp.diff(found, m) {
+        // On Lean's fields: `is_prop` is the kernel's, stored by the cache (format 6); the
+        // served bit is held to the kernel's rule on the type instead.
+        let (compared, differing, unreadable) = hold_is_prop(found);
+        report.is_prop_compared += compared;
+        report.is_prop_differing += differing;
+        report.is_prop_unreadable += unreadable;
+        if differing > 0 {
+            report.note(format!(
+                "isProp {n}: served bit differs from the rule on the type"
+            ));
+        }
+        let m = crate::build::on_leans_fields(Some(found), m.clone());
+        if let Some(why) = cmp.diff(found, &m) {
             if *overridden {
                 report.find_overridden += 1;
             } else {

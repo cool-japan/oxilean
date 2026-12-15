@@ -28,13 +28,30 @@
 use oxilean_kernel::Node;
 
 use oxilean_export::{
-    read_str, replay_file, ExportDecl, InductiveBundle, ReplayOutcome, Replayer,
+    read_str, replay_file_with, ExportDecl, InductiveBundle, ReplayOutcome, Replayer, Sharing,
     DEFERRED_DEPENDENCY,
 };
 use oxilean_kernel::{
     AxiomVal, ConstantVal, DefinitionSafety, DefinitionVal, Expr, InductiveVal, Level, Name,
     ReducibilityHint,
 };
+
+// The fixtures are LeanExport files, whose expressions are shared by
+// `Expr.eqv`: every replay here holds records of the kernel's own constants
+// to them up to binder names and infos (`Sharing::Eqv`, decision G11.e of
+// wave E1), as `oxilean-verify --sharing eqv` does for such a file.
+
+/// A replayer at the fixtures' sharing.
+fn eqv_replayer() -> Result<Replayer, String> {
+    let mut r = Replayer::new()?;
+    r.set_sharing(Sharing::Eqv);
+    Ok(r)
+}
+
+/// `replay_file` at the fixtures' sharing.
+fn replay_file(file: &oxilean_export::ExportFile) -> oxilean_export::ReplayReport {
+    replay_file_with(file, Sharing::Eqv)
+}
 
 fn fixture(name: &str) -> String {
     let path = format!(
@@ -177,7 +194,7 @@ fn a_bundle_that_lies_about_its_constructors_installs_nothing() {
     assert_split("CtorListLie", 3, 0, 7);
 
     let decls = fixture_decls("CtorListLie");
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
     let ns = Name::from_str("CtorListLie");
     let name = |path: &[&str]| path.iter().fold(ns.clone(), |n, part| n.append_str(*part));
@@ -185,7 +202,11 @@ fn a_bundle_that_lies_about_its_constructors_installs_nothing() {
     // Each bundle is rejected for the constructor its type does not list ...
     for (ty, unlisted) in [("Two", "nil"), ("L2", "nil"), ("TI", "b")] {
         let what = format!("CtorListLie.{ty}");
-        assert_rejected_for(verdict(&outcomes, &what), "is not listed", &what);
+        assert_rejected_for(
+            verdict(&outcomes, &what),
+            "is not a constant Lean's kernel makes for this declaration",
+            &what,
+        );
         assert_rejected_for(
             verdict(&outcomes, &what),
             &format!("CtorListLie.{ty}.{unlisted}"),
@@ -249,12 +270,12 @@ fn a_bundle_refused_at_its_recursor_installs_nothing() {
     bundle_of(&mut decls, "CtorListLie.L2")
         .ctors
         .retain(|c| c.common.name.to_string() != "CtorListLie.L2.nil");
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
 
     assert_rejected_for(
         verdict(&outcomes, "CtorListLie.L2"),
-        "recursor 'CtorListLie.L2.rec' does not match",
+        "record 'CtorListLie.L2.rec' is not the constant Lean's kernel makes",
         "CtorListLie.L2",
     );
     let l2 = Name::from_str("CtorListLie.L2");
@@ -285,12 +306,12 @@ fn a_bundle_refused_at_a_constructor_leaves_no_type_behind() {
     let two = bundle_of(&mut decls, "CtorListLie.Two");
     two.types[0].ctors = two.ctors.iter().map(|c| c.common.name.clone()).collect();
     two.ctors[0].num_fields = 0;
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
 
     assert_rejected_for(
         verdict(&outcomes, "CtorListLie.Two"),
-        "num_fields",
+        "numFields",
         "CtorListLie.Two",
     );
     let two_name = Name::from_str("CtorListLie.Two");
@@ -313,7 +334,7 @@ fn a_rejected_name_blocks_its_dependents_even_when_a_constant_of_that_name_is_pr
     // refuses — and `A` is now a name of a rejected record WHILE a constant
     // `A` is in the environment. A declaration that mentions it is not
     // verified against whichever of the two the environment happens to hold.
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     assert!(replayer.replay(&type_axiom("A")).outcome.is_checked());
     assert_rejected_for(
         &replayer.replay(&type_axiom("A")).outcome,
@@ -356,7 +377,7 @@ fn a_rejected_name_cannot_be_declared_again() {
     // the kernel would take a second, well-typed `B`. A name is declared
     // once in a Lean environment: the second record is rejected, and so is
     // whatever mentions `B` afterwards.
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let type0 = Expr::Sort(Level::succ(Level::zero()));
     let ill_typed = definition("B", type0.clone(), type0);
     assert!(replayer.replay(&ill_typed).outcome.is_rejected());
@@ -381,7 +402,7 @@ fn an_unsupported_name_defers_its_dependents_even_when_a_constant_of_that_name_i
     // `C` is now a deferred name with a constant `C` present. A dependent is
     // deferred, not verified; with a rejected name beside the deferred one
     // it is rejected.
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     assert!(replayer.replay(&type_axiom("C")).outcome.is_checked());
     let oversized = ExportDecl::Oversized(oxilean_export::OversizedVal {
         names: vec![Name::str("C")],
@@ -446,7 +467,7 @@ fn assert_each_lie_is_rejected(fixture_name: &str, lies: &[BundleLie]) {
                 .collect(),
             _ => panic!("no bundle declares {ty}"),
         };
-        let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+        let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
         let outcomes = replay_each(&mut replayer, &decls);
         let what = format!("{fixture_name}: {ty} with a wrong `{needle}`");
         assert_rejected_for(verdict(&outcomes, ty), needle, &what);
@@ -524,9 +545,11 @@ fn what_a_bundle_says_beyond_its_declaration_is_held_to_the_derivation() {
                 b.recs[0].is_unsafe = true
             }),
             // The kernel derives one recursor per type.
-            ("ProjRecIndexed.Stream", "recursor record", |b| {
-                b.recs.clear()
-            }),
+            (
+                "ProjRecIndexed.Stream",
+                "has no record of 'ProjRecIndexed.Stream.rec'",
+                |b| b.recs.clear(),
+            ),
             // The nested path: none of these was compared before.
             ("ProjRecIndexed.Tree", "numIndices", |b| {
                 b.types[0].num_indices = 1
@@ -589,7 +612,7 @@ fn a_family_flagged_nested_with_no_nested_occurrence_is_rejected() {
     // rejection like any other field that differs from the derivation, not
     // the unsupported feature (which is for nesting the kernel cannot
     // un-nest), and a dependent is rejected with it.
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let entry = replayer.replay(&nested_flagged_bundle());
     assert_rejected_for(
         &entry.outcome,
@@ -668,7 +691,7 @@ fn a_recursor_record_is_the_recursor_of_the_type_it_is_named_after() {
             // two recursors of `Tree`, none of `Forest`.
             (
                 "Tree",
-                "'Forest.rec' does not match the kernel-derived recursor for 'Forest'",
+                "record 'Forest.rec' is not the constant Lean's kernel makes",
                 |b| {
                     let mut copy = b.recs[0].clone();
                     copy.common.name = b.recs[1].common.name.clone();
@@ -676,42 +699,35 @@ fn a_recursor_record_is_the_recursor_of_the_type_it_is_named_after() {
                 },
             ),
             // The two names exchanged.
-            (
-                "Tree",
-                "does not match the kernel-derived recursor for",
-                |b| {
-                    let (tree, forest) =
-                        (b.recs[0].common.name.clone(), b.recs[1].common.name.clone());
-                    b.recs[0].common.name = forest;
-                    b.recs[1].common.name = tree;
-                },
-            ),
+            ("Tree", "is not the constant Lean's kernel makes", |b| {
+                let (tree, forest) = (b.recs[0].common.name.clone(), b.recs[1].common.name.clone());
+                b.recs[0].common.name = forest;
+                b.recs[1].common.name = tree;
+            }),
             // The two names exchanged throughout the two records (every
             // reference in their types and rules follows): each record is
             // then a derived recursor under the other's name.
-            (
-                "Tree",
-                "does not match the kernel-derived recursor for",
-                |b| {
-                    let (tree, forest) = (dotted("Tree.rec"), dotted("Forest.rec"));
-                    rename_in_recursors(b, &[(tree.clone(), forest.clone()), (forest, tree)]);
-                },
-            ),
+            ("Tree", "is not the constant Lean's kernel makes", |b| {
+                let (tree, forest) = (dotted("Tree.rec"), dotted("Forest.rec"));
+                rename_in_recursors(b, &[(tree.clone(), forest.clone()), (forest, tree)]);
+            }),
             // A recursor named after no type of the family: the replay
             // refuses a record under a name Lean's kernel never gives before
             // the kernel derives anything (the kernel itself refuses it as
             // "not named after a type of its family").
             (
                 "Tree",
-                "recursor record 'Forest.recx' of inductive bundle 'Tree' is not named as Lean's \
-                 kernel names a recursor of this declaration: expected Tree.rec or Forest.rec",
+                "record 'Forest.recx' of inductive bundle 'Tree' is not a constant Lean's kernel \
+                 makes for this declaration",
                 |b| b.recs[1].common.name = dotted("Forest.recx"),
             ),
             // Two records of one name: the count is right, the second
             // declares `Tree.rec` again.
-            ("Tree", "duplicate declaration: Tree.rec", |b| {
-                b.recs[1] = b.recs[0].clone()
-            }),
+            (
+                "Tree",
+                "inductive bundle 'Tree' has two records of 'Tree.rec'",
+                |b| b.recs[1] = b.recs[0].clone(),
+            ),
         ],
     );
     // The recursor of a single type under another name, its own references
@@ -722,8 +738,8 @@ fn a_recursor_record_is_the_recursor_of_the_type_it_is_named_after() {
         "ProjRecIndexed",
         &[(
             "ProjRecIndexed.Stream",
-            "recursor record 'ProjRecIndexed.Stream.recursor' of inductive bundle \
-             'ProjRecIndexed.Stream' is not named as Lean's kernel names a recursor",
+            "record 'ProjRecIndexed.Stream.recursor' of inductive bundle 'ProjRecIndexed.Stream' \
+             is not a constant Lean's kernel makes for this declaration",
             |b| {
                 let rec = dotted("ProjRecIndexed.Stream.rec");
                 rename_in_recursors(b, &[(rec, dotted("ProjRecIndexed.Stream.recursor"))]);
@@ -765,7 +781,7 @@ fn a_recursor_under_a_siblings_name_cannot_stand_in_for_the_sibling() {
     // Truthful: the bundle checks, the claim is refused by the kernel.
     let mut decls = fixture_decls("Tree_Forest");
     let claim = claims(&mut decls);
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
     assert!(verdict(&outcomes, "Tree").is_checked());
     let truthful = replayer.replay(&claim).outcome;
@@ -783,11 +799,11 @@ fn a_recursor_under_a_siblings_name_cannot_stand_in_for_the_sibling() {
         copy.common.name = b.recs[1].common.name.clone();
         b.recs[1] = copy;
     }
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
     assert_rejected_for(
         verdict(&outcomes, "Tree"),
-        "does not match the kernel-derived recursor for 'Forest'",
+        "record 'Forest.rec' is not the constant Lean's kernel makes",
         "the bundle whose Forest.rec is a copy of Tree.rec",
     );
     assert_rejected_for(
@@ -806,26 +822,40 @@ fn the_rules_of_a_recursor_record_are_its_constructors_in_order() {
     assert_each_lie_is_rejected(
         "Tree_Forest",
         &[
-            ("Tree", "'Tree.rec' does not match", |b| {
-                b.recs[0].rules.reverse()
-            }),
+            (
+                "Tree",
+                "record 'Tree.rec' is not the constant Lean's kernel makes",
+                |b| b.recs[0].rules.reverse(),
+            ),
             // The `ctor` names of the two rules exchanged.
-            ("Tree", "'Tree.rec' does not match", |b| {
-                let first = b.recs[0].rules[0].ctor.clone();
-                b.recs[0].rules[0].ctor = b.recs[0].rules[1].ctor.clone();
-                b.recs[0].rules[1].ctor = first;
-            }),
+            (
+                "Tree",
+                "record 'Tree.rec' is not the constant Lean's kernel makes",
+                |b| {
+                    let first = b.recs[0].rules[0].ctor.clone();
+                    b.recs[0].rules[0].ctor = b.recs[0].rules[1].ctor.clone();
+                    b.recs[0].rules[1].ctor = first;
+                },
+            ),
             // A rule that names a constructor of the other type.
-            ("Tree", "'Tree.rec' does not match", |b| {
-                b.recs[0].rules[0].ctor = dotted("Forest.nil")
-            }),
+            (
+                "Tree",
+                "record 'Tree.rec' is not the constant Lean's kernel makes",
+                |b| b.recs[0].rules[0].ctor = dotted("Forest.nil"),
+            ),
             // One rule twice, the other missing; and one rule short.
-            ("Tree", "'Tree.rec' does not match", |b| {
-                b.recs[0].rules[1] = b.recs[0].rules[0].clone()
-            }),
-            ("Tree", "'Tree.rec' does not match", |b| {
-                b.recs[0].rules.pop();
-            }),
+            (
+                "Tree",
+                "record 'Tree.rec' is not the constant Lean's kernel makes",
+                |b| b.recs[0].rules[1] = b.recs[0].rules[0].clone(),
+            ),
+            (
+                "Tree",
+                "record 'Tree.rec' is not the constant Lean's kernel makes",
+                |b| {
+                    b.recs[0].rules.pop();
+                },
+            ),
         ],
     );
     // The nested path: the rules of the auxiliary recursor.
@@ -833,7 +863,7 @@ fn the_rules_of_a_recursor_record_are_its_constructors_in_order() {
         "ProjRecIndexed",
         &[(
             "ProjRecIndexed.Tree",
-            "does not match the kernel-derived nested recursor",
+            "is not the constant Lean's kernel makes",
             |b| b.recs[1].rules.reverse(),
         )],
     );
@@ -850,11 +880,9 @@ fn a_constructor_record_is_tied_to_its_name_its_type_and_its_place() {
         "Tree_Forest",
         &[
             // The record of `Tree.leaf` under the name `Tree.node`.
-            (
-                "Tree",
-                "lists constructor 'Tree.leaf' but the bundle does not contain it",
-                |b| b.ctors[0].common.name = b.ctors[1].common.name.clone(),
-            ),
+            ("Tree", "missing constructor 'Tree.leaf' of 'Tree'", |b| {
+                b.ctors[0].common.name = b.ctors[1].common.name.clone()
+            }),
             // Two records of one type with their names exchanged.
             ("Tree", "cidx", |b| {
                 let first = b.ctors[0].common.name.clone();
@@ -863,7 +891,7 @@ fn a_constructor_record_is_tied_to_its_name_its_type_and_its_place() {
             }),
             // ... with their types exchanged (another declaration: the
             // recorded field counts and recursors are the old ones).
-            ("Tree", "num_fields", |b| {
+            ("Tree", "numFields", |b| {
                 let first = b.ctors[0].common.ty.clone();
                 b.ctors[0].common.ty = b.ctors[1].common.ty.clone();
                 b.ctors[1].common.ty = first;
@@ -896,7 +924,7 @@ fn nested_recursor_records_carry_leans_names() {
             // The two names exchanged throughout the bundle.
             (
                 "ProjRecIndexed.Tree",
-                "does not match the kernel-derived nested recursor",
+                "is not the constant Lean's kernel makes",
                 |b| {
                     let (rec, aux) = (
                         dotted("ProjRecIndexed.Tree.rec"),
@@ -908,7 +936,7 @@ fn nested_recursor_records_carry_leans_names() {
             // The auxiliary recursor under a name Lean does not give it.
             (
                 "ProjRecIndexed.Tree",
-                "has no recursor named 'ProjRecIndexed.Tree.rec_1'",
+                "record 'ProjRecIndexed.Tree.rec' is not the constant Lean's kernel makes",
                 |b| {
                     let aux = dotted("ProjRecIndexed.Tree.rec_1");
                     rename_in_recursors(b, &[(aux, dotted("ProjRecIndexed.Tree.rec_7"))]);
@@ -917,7 +945,7 @@ fn nested_recursor_records_carry_leans_names() {
             // The two record names exchanged and nothing else.
             (
                 "ProjRecIndexed.Tree",
-                "does not match the kernel-derived nested recursor",
+                "is not the constant Lean's kernel makes",
                 |b| {
                     let rec = b.recs[0].common.name.clone();
                     b.recs[0].common.name = b.recs[1].common.name.clone();
@@ -939,10 +967,7 @@ fn an_auxiliary_recursor_record_is_numbered_from_one() {
         "ProjRecIndexed",
         &[(
             "ProjRecIndexed.Tree",
-            "recursor record 'ProjRecIndexed.Tree.rec_0' of inductive bundle 'ProjRecIndexed.Tree' \
-             is not named as Lean's kernel names a recursor of this declaration: expected \
-             ProjRecIndexed.Tree.rec (or ProjRecIndexed.Tree.rec_<k> for the k-th auxiliary type of a \
-             nested declaration)",
+            "record 'ProjRecIndexed.Tree.rec' is not the constant Lean's kernel makes",
             |b| {
                 let aux = dotted("ProjRecIndexed.Tree.rec_1");
                 rename_in_recursors(b, &[(aux, dotted("ProjRecIndexed.Tree.rec_0"))]);
@@ -951,26 +976,72 @@ fn an_auxiliary_recursor_record_is_numbered_from_one() {
     );
 }
 
+/// The bundle Lean's kernel makes for the block `specs` (no parameters, no
+/// universe parameters) over `env`: the constants of the kernel's port of
+/// `add_inductive`, as a file made by Lean carries them.
+fn bundle_from_port(
+    env: &dyn oxilean_kernel::env::KernelEnv,
+    specs: &[oxilean_kernel::InductiveSpec],
+) -> InductiveBundle {
+    use oxilean_kernel::inductive::lean::{
+        add_inductive, Constructor, InductiveDecl, InductiveType,
+    };
+    use oxilean_kernel::ConstantInfo;
+    let decl = InductiveDecl {
+        lparams: vec![],
+        nparams: 0,
+        types: specs
+            .iter()
+            .map(|s| InductiveType {
+                name: s.name.clone(),
+                ty: s.ty.clone(),
+                ctors: s
+                    .ctors
+                    .iter()
+                    .map(|(name, ty)| Constructor {
+                        name: name.clone(),
+                        ty: ty.clone(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+        is_unsafe: false,
+    };
+    let checked = add_inductive(env, &decl).unwrap_or_else(|e| panic!("add_inductive: {e:?}"));
+    let mut bundle = InductiveBundle {
+        types: vec![],
+        ctors: vec![],
+        recs: vec![],
+    };
+    for ci in checked.into_constants() {
+        match ci {
+            ConstantInfo::Inductive(v) => bundle.types.push(v),
+            ConstantInfo::Constructor(v) => bundle.ctors.push(v),
+            ConstantInfo::Recursor(v) => bundle.recs.push(v),
+            other => panic!("not part of a family: {other:?}"),
+        }
+    }
+    bundle
+}
+
 /// A replayer that holds `ProjRecIndexed` (Lean's `List` among it), every
 /// declaration of it verified.
 fn replayer_with_list() -> Replayer {
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     for (name, outcome) in replay_each(&mut replayer, &fixture_decls("ProjRecIndexed")) {
         assert!(outcome.is_checked(), "ProjRecIndexed: {name}: {outcome:?}");
     }
     replayer
 }
 
-/// The bundle this kernel derives for the mutual block nested through
+/// The bundle Lean's kernel makes for the mutual block nested through
 /// `List`, `A | mk : List B → A ;  B | leaf : B | node : A → B`: the
-/// kernel's derivation, restored over `List`, with its recursors under the
-/// names Lean's kernel gives them -- `A.rec`, `B.rec`, and `A.rec_1` for
-/// the auxiliary type `List B` (the first type's name for every auxiliary
+/// constants of the port of `add_inductive`, with the recursors under the
+/// names Lean's kernel gives them -- `A.rec`, `B.rec`, and `A.rec_1` for the
+/// auxiliary type `List B` (the first type's name for every auxiliary
 /// recursor of the block).
 fn mutual_nested_bundle(replayer: &Replayer) -> InductiveBundle {
-    use oxilean_kernel::{
-        check_and_derive_family_nested, restore_nested, BinderInfo, ConstantInfo, InductiveSpec,
-    };
+    use oxilean_kernel::{BinderInfo, InductiveSpec};
     let type0 = Expr::Sort(Level::succ(Level::zero()));
     let c = |n: &str| Expr::Const(dotted(n), vec![]);
     let list_of = |e: Expr| {
@@ -1002,39 +1073,7 @@ fn mutual_nested_bundle(replayer: &Replayer) -> InductiveBundle {
             ],
         ),
     ];
-    let (raw, exp) = match check_and_derive_family_nested(replayer.env(), &[], 0, &specs) {
-        Ok((raw, Some(exp))) => (raw, exp),
-        other => panic!("the block must derive as a nested one: {other:?}"),
-    };
-    let restored = restore_nested(raw, &exp);
-    let lean_name = |position: usize| match specs.get(position) {
-        Some(spec) => Name::mk_str(spec.name.clone(), "rec"),
-        None => Name::mk_str(
-            specs[0].name.clone(),
-            format!("rec_{}", position + 1 - specs.len()),
-        ),
-    };
-    let map: Vec<(Name, Name)> = restored
-        .recursors
-        .iter()
-        .enumerate()
-        .map(|(i, ci)| (ci.name().clone(), lean_name(i)))
-        .collect();
-    let mut bundle = InductiveBundle {
-        types: vec![],
-        ctors: vec![],
-        recs: vec![],
-    };
-    for ci in restored.into_constant_infos() {
-        match ci {
-            ConstantInfo::Inductive(v) => bundle.types.push(v),
-            ConstantInfo::Constructor(v) => bundle.ctors.push(v),
-            ConstantInfo::Recursor(v) => bundle.recs.push(v),
-            other => panic!("not part of a family: {other:?}"),
-        }
-    }
-    rename_in_recursors(&mut bundle, &map);
-    bundle
+    bundle_from_port(replayer.env(), &specs)
 }
 
 #[test]
@@ -1043,8 +1082,9 @@ fn an_auxiliary_recursor_record_is_named_under_the_first_type_of_a_mutual_block(
     // FIRST type of the block. The bundle as Lean's kernel makes it
     // (`A.rec`, `B.rec`, `A.rec_1`) verifies; the same with `A.rec_1`
     // renamed `B.rec_1` throughout -- a name of the shape `rec_<k>` under
-    // another type of the block -- is refused by the name rule, before
-    // anything is derived, and nothing of it is installed.
+    // another type of the block -- is refused (the first record that names
+    // it, `A.rec`'s rule, is not the kernel's), and nothing of it is
+    // installed.
     let mut replayer = replayer_with_list();
     let honest = mutual_nested_bundle(&replayer);
     let rec_names: Vec<String> = honest
@@ -1071,9 +1111,7 @@ fn an_auxiliary_recursor_record_is_named_under_the_first_type_of_a_mutual_block(
     let mut replayer = replayer_with_list();
     assert_rejected_for(
         &replayer.replay(&ExportDecl::Inductive(lie)).outcome,
-        "recursor record 'B.rec_1' of inductive bundle 'A' is not named as Lean's kernel names a \
-         recursor of this declaration: expected A.rec or B.rec (or A.rec_<k> for the k-th auxiliary \
-         type of a nested declaration)",
+        "record 'A.rec' is not the constant Lean's kernel makes (eqv sharing): rules[0].rhs",
         "the auxiliary recursor of a mutual nested block under its second type",
     );
     for n in [
@@ -1135,7 +1173,7 @@ fn a_bundle_cut_short_by_a_resource_limit_leaves_nothing_behind() {
     )
     .expect("the family derives");
     let derivation = fuel::used();
-    let mut unlimited = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut unlimited = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     unlimited.set_per_decl_fuel(Some(u64::MAX / 2));
     assert!(unlimited.replay(&decls[0]).outcome.is_checked());
     let whole = fuel::used();
@@ -1172,7 +1210,7 @@ fn a_bundle_cut_short_by_a_resource_limit_leaves_nothing_behind() {
     let mut cut_among_the_members = 0;
     let mut budget = 1;
     while budget <= whole + step {
-        let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+        let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
         replayer.set_per_decl_fuel(Some(budget));
         let outcome = replayer.replay(&decls[0]).outcome;
         let dependent = replayer.replay(&uses_tree).outcome;
@@ -1260,7 +1298,7 @@ fn an_inductive_whose_index_mentions_it_is_rejected_with_its_recursor_supplied()
             Node::new(b),
         )
     };
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     for spec in [
         InductiveSpec::new(
             dotted("True"),
@@ -1269,7 +1307,8 @@ fn an_inductive_whose_index_mentions_it_is_rejected_with_its_recursor_supplied()
         ),
         InductiveSpec::new(dotted("False"), prop.clone(), vec![]),
     ] {
-        let outcome = replayer.replay(&bundle_as_derived(&[spec])).outcome;
+        let bundle = ExportDecl::Inductive(bundle_from_port(replayer.env(), &[spec]));
+        let outcome = replayer.replay(&bundle).outcome;
         assert!(outcome.is_checked(), "the prelude: {outcome:?}");
     }
     let i_true = app(c("I"), c("True"));
@@ -1280,7 +1319,7 @@ fn an_inductive_whose_index_mentions_it_is_rejected_with_its_recursor_supplied()
     );
     assert_rejected_for(
         &replayer.replay(&bundle_as_derived(&[paradox])).outcome,
-        "index terms that do not mention the family",
+        "invalid return type for 'I.mk'",
         "I : Prop → Prop | mk : I (I True → False)",
     );
     for n in ["I", "I.mk", "I.rec"] {
@@ -1335,7 +1374,7 @@ fn a_theorem_record_whose_type_is_not_a_proposition_is_rejected() {
     // checked a theorem as it checks a definition.
     let type0 = Expr::Sort(Level::succ(Level::zero()));
     let n_ty = Expr::Const(Name::str("N"), vec![]);
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     assert!(replayer.replay(&type_axiom("N")).outcome.is_checked());
     assert!(replayer
         .replay(&axiom(Name::str("n"), n_ty.clone()))
@@ -1385,7 +1424,7 @@ fn a_second_quot_record_for_a_primitive_declares_it_again() {
     // the replayer keeps that. A second record for `Quot` verified (and was
     // counted as one more verified declaration).
     let decls = fixture_decls("QuotPartialApp");
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
     for (n, outcome) in &outcomes {
         assert!(outcome.is_checked(), "{n}: {outcome:?}");
@@ -1420,7 +1459,7 @@ fn a_file_that_declares_nat_pred_is_believed_about_it_and_not_the_reducer() {
     // computes it, and `Nat.pred 5 = 4` by `Eq.refl` must not check (it
     // verified, 0.1.3 through the first 0.1.5 patch).
     let decls = fixture_decls("QuotPartialApp");
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     for (n, outcome) in replay_each(&mut replayer, &decls) {
         assert!(outcome.is_checked(), "{n}: {outcome:?}");
     }

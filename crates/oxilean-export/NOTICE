@@ -1,0 +1,31 @@
+oxilean-export
+Copyright (c) COOLJAPAN OU (Team KitaSan)
+
+This crate is licensed under the Apache License, Version 2.0.
+
+It contains material derived from Lean 4 (https://github.com/leanprover/lean4),
+Copyright (c) Microsoft Corporation, the Lean FRO and the Lean 4 contributors,
+released under the Apache License, Version 2.0 (pinned version v4.37.0-rc1, githash
+0b77e12952ad39077d80d8bd6b66d601f225c321):
+
+  * The replay (`src/replay.rs`, `src/replay/inductive.rs`, `src/replay/quot.rs`,
+    `src/replay/compare.rs`) follows Lean's own replay of an exported environment,
+    `src/Lean/Replay.lean`: `replayConstant` (the declaration of an inductive block
+    made from its records and added whole through the kernel's `add_inductive`; a
+    quotient record answered by adding the quotient declaration) and
+    `checkPostponedConstructors` / `checkPostponedRecursors` (the recorded
+    constructors and recursors compared with the ones the kernel made, never
+    installed). The fields compared are Lean's, `src/Lean/Declaration.lean`
+    (`ConstantVal`, `InductiveVal`, `ConstructorVal`, `RecursorVal`,
+    `RecursorRule`, their derived `BEq`), and the strength of Lean's comparison on
+    terms is `Expr.eqv`, `src/Lean/Expr.lean` (`instance : BEq Expr`).
+
+  * The reader, the header check and the writer follow the file format of
+    LeanExport, the exporter bundled with Lean (`src/LeanExport.lean`,
+    `src/LeanExport/Basic.lean` with `dumpExprAux` and the names of a `DataValue`,
+    `src/LeanExport/Parse.lean`): `src/records.rs`, `src/header.rs`,
+    `src/writer.rs`. The writer escapes strings as Lean's `Json.escape` does
+    (`src/Lean/Data/Json/Printer.lean`, `escapeAux`).
+
+A copy of the Apache License, Version 2.0 is available at
+http://www.apache.org/licenses/LICENSE-2.0

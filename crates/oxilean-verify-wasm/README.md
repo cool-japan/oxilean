@@ -25,6 +25,20 @@ regression class is structurally impossible for this artifact).
 
 `#![forbid(unsafe_code)]`.
 
+## The strength it states
+
+A file written by LeanExport (Lean's bundled `bin/leanexport`, or lean4export)
+shares terms by `Expr.eqv`, so a record of a constant the kernel makes itself
+(a recursor, a constructor, a quotient primitive) can carry the binder names of
+another occurrence of the same term. The session holds such records against
+the kernel's own constants at `Sharing::Eqv` — up to binder names and infos,
+the strength of Lean's own replay and the native tool's default — and states
+it (`PAGE_SHARING`, passed to `oxilean_verify::engine::verify_stream_inspect_with`)
+instead of relying on a default. The kernel installs its own constants, never
+the record's. The committed fixture `QuotPartialApp` gives 66 · 0 · 0 in the
+page's call (39 · 0 · 27 at `Sharing::Equal`); both are native tests of this
+crate.
+
 ## Two limits the native tool does not have
 
 The kernel is recursive: a reduction nested inside another, and every level of
@@ -56,7 +70,8 @@ The 0.1.4 build (wasm-pack 0.15.0, wasm-bindgen 0.2.130, wasm-opt 126) is
 168,785 B gzip -9 (about 165 KB; 427,914 B raw) with 41 exports. This crate
 enables the kernel's `term-depth` feature for `wasm32` only (a native build of
 the workspace does not pick it up through this crate). 387 SLOC in one source
-file; 4 tests. Rust version: 1.89+.
+file; 4 tests. Rust version: 1.89+. Since 0.1.8 the crate has 6 tests, two
+of them the page's own engine call on a committed fixture.
 
 ## Build
 

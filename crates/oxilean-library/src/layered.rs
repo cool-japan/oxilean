@@ -20,18 +20,42 @@
 //!   header and compares the module list, order and flags with what real
 //!   Lean's header processing gave (`libraryprobe header`), without a cache
 //!   (gate G-L3).
+//!
+//! Layered caches (wave E1, step S7a; the builder is
+//! [`crate::build::build_layered_here`]): each library has its own cache, and
+//! a session ([`LibrarySession`]) opens them lowest first, each base under
+//! the pin the library above was built over.
+//!
+//! * [`open_session`] opens cache directories as one session.
+//! * [`session_header_gate`] is the loader gate ([`crate::header_gate`]) on
+//!   a header over the libraries of a session: the layered loader gate.
+//! * [`g1_layered`] is gate G-1 of a layered build: what the session loads
+//!   for the header the dump's private level was written with
+//!   ([`session_dump_header`]: `import Init` and `import Std` for `Std`)
+//!   equals the environment the build
+//!   replayed, constant by constant and on every field, except the base
+//!   constants the library's environment resolves to a copy of its own
+//!   (Lean's import rule keeps the later copy, the replay of the exports has
+//!   the base's record): those are named with the field that differs.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use oxilean_kernel::Name;
+use oxilean_kernel::{ConstantInfo, Environment, Name};
 
 use crate::cache::module::{sha256_hex, CComp, CImport};
-use crate::closure::{import_closure, ClosurePlant, Header, ModuleGraph};
+use crate::closure::{import_closure, ClosurePlant, Header, HeaderImport, ModuleGraph};
+use crate::compare::KernelComparer;
 use crate::crosscheck::declared_constants;
 use crate::dump::{components_of, kernel_name_of, DumpDir, DumpLevel, NameComponent};
+use crate::env::LibrarySession;
 use crate::error::{LibraryError, LibraryResult};
-use crate::header_gate::{compare_module_rows, parse_probe_modules, probe_file, HeaderGateReport};
+use crate::header_gate::{
+    compare_module_rows, header_gate_on, parse_probe_modules, probe_file, HeaderGateReport,
+    HeaderPlant,
+};
+use crate::loader::{module_text, Library, PartSource};
 use crate::tables::TableSet;
 
 /// The file of a layered dump that names its bases.
@@ -484,6 +508,240 @@ pub fn closure_gate(
 #[must_use]
 pub fn closure_passed(report: &HeaderGateReport) -> bool {
     report.module_differences == 0 && report.lean_modules == report.loader_modules
+}
+
+/// Open cache directories as one session, lowest library first, each under
+/// the pin file beside its index.
+///
+/// # Errors
+/// As [`Library::open`] and [`LibrarySession::new`] (a base that is not the
+/// one a library above it was built over).
+pub fn open_session(caches: &[PathBuf]) -> LibraryResult<LibrarySession> {
+    let libraries = caches
+        .iter()
+        .map(|dir| Library::open(dir, None).map(Arc::new))
+        .collect::<LibraryResult<Vec<_>>>()?;
+    LibrarySession::new(libraries)
+}
+
+/// The header a level of the top library's dump was written with
+/// (`tools/lean-library-dump`, `LD/Run.lean`), over the libraries of a
+/// session: at the private level a file that is not a `module` importing
+/// the root of every library (a file importing the top library's root,
+/// with Lean's implicit import of the lowest one); at the exported and
+/// server levels a `module` file with a `public import` of every module of
+/// every library, lowest library first, each in environment order (in the
+/// language server at the server level). For one library it is
+/// [`Library::dump_header`], which knows a library's own modules only.
+#[must_use]
+pub fn session_dump_header(session: &LibrarySession, level: DumpLevel) -> Header {
+    let libraries = session.libraries();
+    match level {
+        DumpLevel::Private => {
+            let roots: Vec<Vec<CComp>> = libraries
+                .iter()
+                .map(|l| l.index().root_module.clone())
+                .collect();
+            Header::non_module(&roots)
+        }
+        DumpLevel::Exported | DumpLevel::Server => Header::module(
+            libraries
+                .iter()
+                .flat_map(|l| l.index().modules.iter())
+                .map(|m| HeaderImport {
+                    module: m.module.clone(),
+                    public: true,
+                    meta: false,
+                    all: false,
+                })
+                .collect(),
+            level == DumpLevel::Server,
+        ),
+    }
+}
+
+/// The loader gate on one header over the libraries of a session: `text`
+/// the header text, `in_server` the probe's `--server`, `probe` its output
+/// prefix ([`crate::header_gate::header_gate`] for one library).
+///
+/// # Errors
+/// An unreadable probe file, a malformed header, a malformed cache, or an
+/// import set the loader refuses.
+pub fn session_header_gate(
+    session: &LibrarySession,
+    text: &str,
+    in_server: bool,
+    probe: &Path,
+    plant: HeaderPlant,
+) -> LibraryResult<HeaderGateReport> {
+    let header = Header::parse(text, in_server)?;
+    let env = session.load_with(&header, plant.closure)?;
+    let module_of = |slot: usize| {
+        session
+            .module_name(slot)
+            .map(<[CComp]>::to_vec)
+            .unwrap_or_default()
+    };
+    header_gate_on(env, &module_of, &header, probe, plant.hash)
+}
+
+/// The outcome of [`g1_layered`].
+#[derive(Debug, Clone, Default)]
+pub struct LayeredG1Report {
+    /// Constants the session loads for a file that is not a `module` and
+    /// imports the root of every library of the session.
+    pub loaded: u64,
+    /// Of those, the constants of the bases' roots.
+    pub base_constants: u64,
+    /// Constants compared with the replayed environment's.
+    pub compared: u64,
+    /// Of those, equal on every field.
+    pub equal: u64,
+    /// Base constants the library's environment resolves to a copy in one
+    /// of the library's own modules, which differs from the replayed base
+    /// constant: `name: what differs`, sorted.
+    pub replaced: Vec<String>,
+    /// Differences nothing explains (at most 20 listed).
+    pub unexplained: u64,
+    /// Loaded, not in the replayed environment.
+    pub missing_from_env: u64,
+    /// In the replayed environment, not loaded.
+    pub extra_in_env: u64,
+    /// Up to 20 examples of the three failure kinds.
+    pub examples: Vec<String>,
+}
+
+impl LayeredG1Report {
+    /// Whether the loaded environment is the replayed one up to the named
+    /// replaced base constants.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.loaded > 0
+            && self.compared == self.loaded
+            && self.unexplained == 0
+            && self.missing_from_env == 0
+            && self.extra_in_env == 0
+    }
+
+    fn note(&mut self, s: String) {
+        if self.examples.len() < 20 {
+            self.examples.push(s);
+        }
+    }
+}
+
+/// Gate G-1 of a layered build: see the module documentation. `session`
+/// holds the bases' caches and the built one (the top library), `replayed`
+/// is the environment the build replayed (the bases' exports, then the
+/// library's).
+///
+/// # Errors
+/// A session without a library, or an unreadable or malformed cache file.
+pub fn g1_layered(
+    session: &LibrarySession,
+    replayed: &Environment,
+) -> LibraryResult<LayeredG1Report> {
+    let libraries = session.libraries();
+    let (top, bases) = libraries
+        .split_last()
+        .ok_or_else(|| LibraryError::Invalid("a session without a library".into()))?;
+    let base_roots: Vec<Vec<CComp>> = bases
+        .iter()
+        .map(|b| b.index().root_module.clone())
+        .collect();
+    let base_names: HashSet<Name> = if base_roots.is_empty() {
+        HashSet::new()
+    } else {
+        session
+            .load(&Header::non_module(&base_roots))?
+            .names()
+            .cloned()
+            .collect()
+    };
+    // The replay holds every library of the session whole, as the dump's private level does:
+    // its header imports every root (the top library's root alone is Lean's `prelude` +
+    // `import`, which loads only the base modules the library reaches).
+    let mut env = session.load(&session_dump_header(session, DumpLevel::Private))?;
+    let mut names: Vec<Name> = env.names().cloned().collect();
+    names.sort_by_key(ToString::to_string);
+    env.decode_all()?;
+    let mut report = LayeredG1Report {
+        loaded: names.len() as u64,
+        base_constants: base_names.len() as u64,
+        ..LayeredG1Report::default()
+    };
+    let mut cmp = KernelComparer::new();
+    for n in &names {
+        let Some(found) = env.decoded().get(n).cloned() else {
+            report.unexplained += 1;
+            report.note(format!("{n}: listed, not decoded"));
+            continue;
+        };
+        let Some(installed) = replayed.find(n) else {
+            report.missing_from_env += 1;
+            report.note(format!("{n}: loaded, not in the replayed environment"));
+            continue;
+        };
+        report.compared += 1;
+        let Some(why) = cmp.diff(&found, installed) else {
+            report.equal += 1;
+            continue;
+        };
+        // Explained only for a base's constant whose kept copy is a module's own copy in
+        // the top library.
+        let served = env
+            .served_record(n)?
+            .ok_or_else(|| LibraryError::Invalid(format!("{n}: listed but not served")))?;
+        let in_top = top
+            .module_slot(env.file_part(served.file)?.module())
+            .is_some();
+        if base_names.contains(n) && in_top && matches!(served.source, PartSource::Copy(_)) {
+            report
+                .replaced
+                .push(format!("{n}: {}", field_that_differs(&why, &found)));
+        } else {
+            report.unexplained += 1;
+            report.note(format!("{n}: {why}"));
+        }
+    }
+    report.replaced.sort();
+    let loaded: HashSet<&Name> = names.iter().collect();
+    for (n, _) in replayed.constant_infos() {
+        if !loaded.contains(n) {
+            report.extra_in_env += 1;
+            report.note(format!("{n}: in the replayed environment, not loaded"));
+        }
+    }
+    Ok(report)
+}
+
+/// The field the comparer found different ([`KernelComparer::diff`] numbers
+/// a constant's expressions: 0 the type, then the value of a definition,
+/// theorem or opaque constant), by Lean's name of it.
+fn field_that_differs(why: &str, found: &ConstantInfo) -> String {
+    let what = why.rsplit(": ").next().unwrap_or_default();
+    let has_value = matches!(
+        found,
+        ConstantInfo::Definition(_) | ConstantInfo::Theorem(_) | ConstantInfo::Opaque(_)
+    );
+    match what {
+        "expression 0 differs" => "type".to_string(),
+        "expression 1 differs" if has_value => "value".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// The name of the top library of a session and of its bases, for a report
+/// line (`Std over Init`).
+#[must_use]
+pub fn session_label(session: &LibrarySession) -> String {
+    let roots: Vec<String> = session
+        .libraries()
+        .iter()
+        .rev()
+        .map(|l| module_text(&l.index().root_module))
+        .collect();
+    roots.join(" over ")
 }
 
 #[cfg(test)]

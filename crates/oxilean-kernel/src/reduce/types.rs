@@ -3,11 +3,12 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use super::functions::*;
+use crate::env::KernelEnv;
 use crate::expr_util::{get_app_arg_nodes, get_app_args, get_app_fn, mk_app, mk_app_nodes};
 use crate::instantiate::instantiate_type_lparams;
 use crate::subst::{instantiate, instantiate_rev_nodes};
 use crate::Node;
-use crate::{Environment, Expr, Literal, Name};
+use crate::{Expr, Literal, Name};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -1184,7 +1185,7 @@ impl Reducer {
     /// Full WHNF with environment-aware reductions.
     ///
     /// Performs: beta, zeta, delta, iota (recursor), projection, nat/string ops.
-    pub fn whnf_env(&mut self, expr: &Expr, env: &Environment) -> Expr {
+    pub fn whnf_env(&mut self, expr: &Expr, env: &dyn KernelEnv) -> Expr {
         self.whnf_env_depth(expr, env, 0)
     }
     /// Weak head normal form WITHOUT unfolding the head constant — Lean's
@@ -1202,14 +1203,14 @@ impl Reducer {
     /// definition unfolds to before anything is compared: `2000000 • x` in ℝ
     /// became two million nested `Real.add`s, which overflowed the stack or
     /// spent the whole budget on proofs Lean's kernel checks in a second.
-    pub fn whnf_core_env(&mut self, expr: &Expr, env: &Environment) -> Expr {
+    pub fn whnf_core_env(&mut self, expr: &Expr, env: &dyn KernelEnv) -> Expr {
         let Some(_nested) = crate::fuel::NestedReduction::enter() else {
             crate::fuel::note_reduction_limit();
             return expr.clone();
         };
         self.whnf_env_nested_mode(expr, env, 0, false)
     }
-    fn whnf_env_depth(&mut self, expr: &Expr, env: &Environment, depth: u32) -> Expr {
+    fn whnf_env_depth(&mut self, expr: &Expr, env: &dyn KernelEnv, depth: u32) -> Expr {
         // The thread's own limit on nested reductions, where its owner has
         // set one (`fuel::set_reduction_nesting_limit`: a small stack): a
         // reduction that would nest deeper is not started. As with the guard
@@ -1227,7 +1228,7 @@ impl Reducer {
     fn whnf_env_nested_mode(
         &mut self,
         expr: &Expr,
-        env: &Environment,
+        env: &dyn KernelEnv,
         depth: u32,
         delta: bool,
     ) -> Expr {
@@ -1325,7 +1326,7 @@ impl Reducer {
     fn whnf_step(
         &mut self,
         expr: &Expr,
-        env: &Environment,
+        env: &dyn KernelEnv,
         depth: u32,
         delta: bool,
     ) -> StepOutcome {
@@ -1560,7 +1561,7 @@ impl Reducer {
         rec_name: &Name,
         rec_levels: &[crate::Level],
         args: &[&Node],
-        env: &Environment,
+        env: &dyn KernelEnv,
         depth: u32,
     ) -> Option<Expr> {
         let rec_val = env.get_recursor_val(rec_name)?;
@@ -1633,7 +1634,7 @@ impl Reducer {
         &mut self,
         name: &Name,
         args: &[&Node],
-        env: &Environment,
+        env: &dyn KernelEnv,
         depth: u32,
     ) -> Option<Expr> {
         use crate::declaration::QuotKind;

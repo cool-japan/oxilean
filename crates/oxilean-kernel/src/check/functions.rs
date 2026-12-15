@@ -3,7 +3,7 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use crate::declaration::{ConstantInfo, ConstructorVal, InductiveVal, QuotVal, RecursorVal};
-use crate::env::EnvError;
+use crate::env::{Checked, EnvError, KernelEnv, KernelEnvMut};
 use crate::Node;
 use crate::{Declaration, Environment, KernelError, TypeChecker};
 use crate::{Expr, Name};
@@ -344,9 +344,24 @@ pub fn check_declarations(
 /// derives itself. For a `Recursor` the constant that is added is **the
 /// kernel's own derivation** (under the supplied name and universe parameter
 /// names); the supplied type and rules are compared with it and dropped.
+///
+/// An axiom, definition, theorem or opaque constant goes through [`check`]
+/// and [`KernelEnvMut::add_checked`] (wave E1, K2.b). An inductive type,
+/// constructor, recursor or quotient constant keeps the legacy path below
+/// (the legacy derivation of `inductive/derive.rs`, which needs
+/// `&mut Environment`): this function serves the builtin environment and the
+/// elaborator. The port of Lean's inductive construction
+/// (`crate::inductive::lean::add_inductive`, `crate::env::quot_lean`) is not
+/// reached from here; the export replay and the library cache use it directly
+/// (the recursor decision of E1's landing, 2026-12-14).
 #[allow(clippy::result_large_err)]
 pub fn check_constant_info(env: &mut Environment, ci: ConstantInfo) -> Result<(), KernelError> {
     let name = ci.name().clone();
+    if is_checked_alone(&ci) {
+        let checked = check(env, ci)?;
+        return KernelEnvMut::add_checked(env, checked)
+            .map_err(|e| env_error_to_kernel_error(&name, e));
+    }
     // Universe-parameter hygiene (S8): reject duplicate univ params, undeclared
     // `Param`s in the type/value, and any `Level` metavariable — for every
     // `ConstantInfo` variant, mirroring the `check_declaration` path.
@@ -356,28 +371,11 @@ pub fn check_constant_info(env: &mut Environment, ci: ConstantInfo) -> Result<()
     check_reference_safety(env, &name, safety_of(&ci), &terms_of(&ci))?;
     let mut derived_recursor: Option<RecursorVal> = None;
     match &ci {
-        ConstantInfo::Axiom(av) => {
-            let mut tc = TypeChecker::new(env);
-            tc.ensure_sort(&av.common.ty)?;
-        }
-        ConstantInfo::Definition(dv) => {
-            let mut tc = TypeChecker::new(env);
-            tc.ensure_sort(&dv.common.ty)?;
-            let val_ty = tc.infer_type(&dv.value)?;
-            tc.check_type(&dv.value, &val_ty, &dv.common.ty)?;
-        }
-        ConstantInfo::Theorem(tv) => {
-            let mut tc = TypeChecker::new(env);
-            check_theorem_type(&mut tc, &name, &tv.common.ty)?;
-            let val_ty = tc.infer_type(&tv.value)?;
-            tc.check_type(&tv.value, &val_ty, &tv.common.ty)?;
-        }
-        ConstantInfo::Opaque(ov) => {
-            let mut tc = TypeChecker::new(env);
-            tc.ensure_sort(&ov.common.ty)?;
-            let val_ty = tc.infer_type(&ov.value)?;
-            tc.check_type(&ov.value, &val_ty, &ov.common.ty)?;
-        }
+        // Checked by `check` above.
+        ConstantInfo::Axiom(_)
+        | ConstantInfo::Definition(_)
+        | ConstantInfo::Theorem(_)
+        | ConstantInfo::Opaque(_) => {}
         ConstantInfo::Inductive(iv) => {
             check_inductive_val(env, iv)?;
         }
@@ -404,16 +402,84 @@ pub fn check_constant_info(env: &mut Environment, ci: ConstantInfo) -> Result<()
         Some(derived) => ConstantInfo::Recursor(derived),
         None => ci,
     };
-    env.add_constant(ci).map_err(|e| match e {
-        crate::env::EnvError::DuplicateDeclaration(_) => {
+    env.add_constant(ci)
+        .map_err(|e| env_error_to_kernel_error(&name, e))
+}
+/// The kernel's error for an environment that refused to add `name`.
+fn env_error_to_kernel_error(name: &Name, e: EnvError) -> KernelError {
+    match e {
+        EnvError::DuplicateDeclaration(_) => {
             KernelError::Other(format!("duplicate declaration: {}", name))
         }
-        crate::env::EnvError::NotFound(_) => {
-            KernelError::Other(format!("declaration not found: {}", name))
+        EnvError::NotFound(_) => KernelError::Other(format!("declaration not found: {}", name)),
+        EnvError::InvalidQuotient(msg) => KernelError::Other(msg),
+        e @ EnvError::StillReferenced { .. } => KernelError::Other(e.to_string()),
+    }
+}
+/// Whether `ci` is a declaration the kernel checks on its own (an axiom,
+/// definition, theorem or opaque constant), as opposed to the constants it
+/// constructs itself (inductive types with their constructors and
+/// recursors; the quotient primitives).
+fn is_checked_alone(ci: &ConstantInfo) -> bool {
+    matches!(
+        ci,
+        ConstantInfo::Axiom(_)
+            | ConstantInfo::Definition(_)
+            | ConstantInfo::Theorem(_)
+            | ConstantInfo::Opaque(_)
+    )
+}
+/// Check one declaration against `env` without adding it: Lean's
+/// `environment::add_axiom`, `add_definition`, `add_theorem` and `add_opaque`
+/// (`src/kernel/environment.cpp:156-227`) up to their `add_core`. The result
+/// is handed to a [`KernelEnvMut`] (wave E1, K2.b).
+///
+/// Before typing, the universe parameters are checked (no duplicate, no
+/// undeclared `Param`, no level metavariable) and a safe declaration may not
+/// use an unsafe constant or a partial definition (Lean's `infer_constant`).
+///
+/// # Errors
+/// The checker's error; an inductive type, constructor, recursor or quotient
+/// constant is refused here, because the kernel constructs those itself
+/// (Lean's `add_inductive` and `add_quot`, ported as [`crate::inductive::lean::add_inductive()`]
+/// and [`crate::env::quot_lean::add_quot_lean`]).
+#[allow(clippy::result_large_err)]
+pub fn check(env: &dyn KernelEnv, ci: ConstantInfo) -> Result<Checked, KernelError> {
+    let name = ci.name().clone();
+    if !is_checked_alone(&ci) {
+        return Err(KernelError::Other(format!(
+            "'{name}': an inductive type, constructor, recursor or quotient constant is \
+             constructed by the kernel (add_inductive, add_quot), not checked on its own"
+        )));
+    }
+    check_univ_param_hygiene_ci(&ci)?;
+    check_reference_safety(env, &name, safety_of(&ci), &terms_of(&ci))?;
+    let mut tc = TypeChecker::new(env);
+    match &ci {
+        ConstantInfo::Axiom(av) => {
+            tc.ensure_sort(&av.common.ty)?;
         }
-        crate::env::EnvError::InvalidQuotient(msg) => KernelError::Other(msg),
-        e @ crate::env::EnvError::StillReferenced { .. } => KernelError::Other(e.to_string()),
-    })
+        ConstantInfo::Definition(dv) => {
+            tc.ensure_sort(&dv.common.ty)?;
+            let val_ty = tc.infer_type(&dv.value)?;
+            tc.check_type(&dv.value, &val_ty, &dv.common.ty)?;
+        }
+        ConstantInfo::Theorem(tv) => {
+            check_theorem_type(&mut tc, &name, &tv.common.ty)?;
+            let val_ty = tc.infer_type(&tv.value)?;
+            tc.check_type(&tv.value, &val_ty, &tv.common.ty)?;
+        }
+        ConstantInfo::Opaque(ov) => {
+            tc.ensure_sort(&ov.common.ty)?;
+            let val_ty = tc.infer_type(&ov.value)?;
+            tc.check_type(&ov.value, &val_ty, &ov.common.ty)?;
+        }
+        ConstantInfo::Inductive(_)
+        | ConstantInfo::Constructor(_)
+        | ConstantInfo::Recursor(_)
+        | ConstantInfo::Quotient(_) => {}
+    }
+    Ok(Checked::new(vec![ci]))
 }
 /// The safety a declaration is checked under, as Lean's kernel sets it: a
 /// definition's own; `unsafe` for an axiom, opaque constant, inductive type,
@@ -460,7 +526,7 @@ fn terms_of(ci: &ConstantInfo) -> Vec<&Expr> {
 /// [`KernelError::Other`] naming the first constant not allowed.
 #[allow(clippy::result_large_err)]
 pub fn check_reference_safety(
-    env: &Environment,
+    env: &dyn KernelEnv,
     own_name: &Name,
     safety: crate::declaration::DefinitionSafety,
     terms: &[&Expr],

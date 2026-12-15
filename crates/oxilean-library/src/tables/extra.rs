@@ -183,39 +183,9 @@ pub struct DeprecatedSyntaxReplacementRec {
     /// The replacement declaration, if one is given (Lean's entry is
     /// `SyntaxNodeKind × Option Name`, `Lean/Elab/DeprecatedSyntax/Basic.lean:52`;
     /// the dump writes `null` for none).
-    #[oxicode(with = "decl_name_v5")]
     pub decl_name: Option<ConstRef>,
 }
 
-/// The cache codec of [`DeprecatedSyntaxReplacementRec::decl_name`] in cache
-/// format 5: a present name is the bare index, as when the field was not
-/// optional (so a format-5 cache, `Init`'s among them, is byte for byte what
-/// it was); a row without a replacement has no format-5 encoding and is
-/// refused by name (a cache of a library with one needs the next format).
-mod decl_name_v5 {
-    use super::ConstRef;
-
-    pub(super) fn encode<E: oxicode::enc::Encoder>(
-        v: &Option<ConstRef>,
-        encoder: &mut E,
-    ) -> Result<(), oxicode::Error> {
-        match v {
-            Some(c) => oxicode::Encode::encode(&c.0, encoder),
-            None => Err(oxicode::Error::Custom {
-                message:
-                    "deprecated_syntax_replacement: a row without a replacement (declName null) \
-                          has no encoding in cache format 5",
-            }),
-        }
-    }
-
-    pub(super) fn decode<D: oxicode::de::Decoder>(
-        decoder: &mut D,
-    ) -> Result<Option<ConstRef>, oxicode::Error> {
-        let i: u32 = oxicode::Decode::decode(decoder)?;
-        Ok(Some(ConstRef(i)))
-    }
-}
 refs_struct!(DeprecatedSyntaxReplacementRec {
     module,
     kind,
@@ -609,7 +579,8 @@ mod tests {
     use super::{ConstRef, DeprecatedSyntaxReplacementRec, NameRef};
     use crate::cache::format::{decode, encode};
 
-    /// The format-5 shape of the record before `decl_name` became optional.
+    /// The shape of the record with a required `decl_name` (cache format 5
+    /// and before).
     #[derive(oxicode::Encode)]
     struct V5Shape {
         module: NameRef,
@@ -628,24 +599,24 @@ mod tests {
     }
 
     #[test]
-    fn decl_name_some_encodes_as_the_bare_index() {
-        let new = encode(&rec(Some(ConstRef(70_000)))).expect("encode Some");
-        let old = encode(&V5Shape {
+    fn decl_name_is_an_option_in_cache_format_6() {
+        // Format 6 (wave E1) encodes the optional `declName` as an option:
+        // a present name is no longer the bare index of format 5, and a row
+        // without a replacement (Std has some) has an encoding.
+        let some = encode(&rec(Some(ConstRef(70_000)))).expect("encode Some");
+        let v5 = encode(&V5Shape {
             module: NameRef(7),
             pos: 3,
             kind: NameRef(300),
             decl_name: ConstRef(70_000),
         })
         .expect("encode v5 shape");
-        assert_eq!(new, old);
-        let back: DeprecatedSyntaxReplacementRec = decode(&new).expect("decode");
+        assert_ne!(some, v5);
+        let back: DeprecatedSyntaxReplacementRec = decode(&some).expect("decode Some");
         assert_eq!(back, rec(Some(ConstRef(70_000))));
-    }
-
-    #[test]
-    fn decl_name_none_is_refused_by_the_cache_codec() {
-        let err = encode(&rec(None)).expect_err("None has no format-5 encoding");
-        assert!(err.to_string().contains("declName null"), "{err}");
+        let none = encode(&rec(None)).expect("encode None");
+        let back: DeprecatedSyntaxReplacementRec = decode(&none).expect("decode None");
+        assert_eq!(back, rec(None));
     }
 
     #[test]

@@ -131,6 +131,13 @@ pub struct RunConfig {
     /// written by the pinned exporter of the pinned Lean
     /// (`oxilean_export::check_header`).
     pub require_pinned_header: bool,
+    /// `--sharing equal|eqv`: how the input's expressions are shared, which
+    /// decides how strictly a record of a constant the kernel makes itself is
+    /// held against it. Default `eqv`: a file written by LeanExport shares by
+    /// `Expr.eqv`, and Lean's own replay compares at that strength. `equal`
+    /// (`Expr.equal`, binder names and infos included; stricter than Lean's
+    /// replay) is for a library dump written by this workspace's dump tool.
+    pub sharing: oxilean_export::Sharing,
 }
 
 impl RunConfig {
@@ -197,6 +204,7 @@ pub fn parse_args(args: &[String], color_default: bool) -> Result<Command, Usage
     let mut fail_fast = false;
     let mut require_pinned_header = false;
     let mut stack_size_mib = DEFAULT_STACK_SIZE_MIB;
+    let mut sharing = oxilean_export::Sharing::Eqv;
     let mut positional_only = false;
     let mut compare_path: Option<String> = None;
     let mut decl_fuel_override: Option<u64> = None;
@@ -335,6 +343,20 @@ pub fn parse_args(args: &[String], color_default: bool) -> Result<Command, Usage
             s if s.starts_with("--decl-timeout=") => {
                 decl_timeout_override = Some(parse_timeout(&s["--decl-timeout=".len()..])?);
             }
+            "--sharing" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => sharing = parse_sharing(v)?,
+                    None => {
+                        return Err(UsageError::new(
+                            "--sharing requires a value: 'equal' or 'eqv'",
+                        ))
+                    }
+                }
+            }
+            s if s.starts_with("--sharing=") => {
+                sharing = parse_sharing(&s["--sharing=".len()..])?;
+            }
             "--compare" => {
                 i += 1;
                 match args.get(i) {
@@ -441,7 +463,14 @@ pub fn parse_args(args: &[String], color_default: bool) -> Result<Command, Usage
         decl_fuel_override,
         decl_timeout_override,
         require_pinned_header,
+        sharing,
     }))
+}
+
+/// The value of `--sharing`.
+fn parse_sharing(v: &str) -> Result<oxilean_export::Sharing, UsageError> {
+    v.parse()
+        .map_err(|_| UsageError::new(format!("--sharing expects 'equal' or 'eqv', got '{v}'")))
 }
 
 /// The `--help` text.
@@ -474,6 +503,12 @@ far more than the 8 MiB OS default — no ulimit needed)\n    \
 --require-pinned-header\n                       \
 refuse (exit 2) a file whose header was not written by the\n                       \
 pinned exporter (bin/leanexport of Lean v4.37.0-rc1)\n    \
+--sharing <S>      how the input's expressions are shared: 'eqv' (default;\n                       \
+a LeanExport file) or 'equal' (a library dump of this\n                       \
+workspace's dump tool); records of the constants the\n                       \
+kernel makes itself (recursors, constructors, quotient\n                       \
+primitives) are compared up to binder names and infos,\n                       \
+as Lean's replay does, or with Expr.equal (stricter)\n    \
 --decl-fuel <N>    per-declaration resource budget in units of kernel work\n                       \
 (N or 2^K), overriding the preset's (2^24 / 2^26)\n    \
 --decl-timeout <S> per-declaration wall-clock deadline in seconds, or\n                       \
@@ -693,6 +728,19 @@ mod tests {
                 "Classical.choice".to_string(),
                 "Quot.sound".to_string()
             ]
+        );
+    }
+
+    #[test]
+    fn sharing_defaults_to_eqv_and_is_stated_by_the_option() {
+        assert_eq!(run_cfg(&["a.ndjson"]).sharing, oxilean_export::Sharing::Eqv);
+        assert_eq!(
+            run_cfg(&["--sharing", "equal", "a.ndjson"]).sharing,
+            oxilean_export::Sharing::Equal
+        );
+        assert_eq!(
+            run_cfg(&["--sharing=eqv", "a.ndjson"]).sharing,
+            oxilean_export::Sharing::Eqv
         );
     }
 

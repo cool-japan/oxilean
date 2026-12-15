@@ -57,6 +57,7 @@ oxiarc-zstd = "0.4.2"
 
 # SHA-256 pins of the oxilean-library cache
 sha2 = "0.11.3"
+imbl = "7.0.2" # persistent hash map: the overlay of oxilean-library's FileEnv (Lean's SMap map₂)
 
 # Internal dependencies
 oxilean-kernel = { path = "crates/oxilean-kernel", version = "0.1.8" }

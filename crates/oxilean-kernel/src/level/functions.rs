@@ -256,6 +256,24 @@ pub fn is_geq(l1: &Level, l2: &Level) -> bool {
 pub fn is_leq(l1: &Level, l2: &Level) -> bool {
     super::order::is_leq_core(l1, l2, 0)
 }
+/// Lean `normalizes_to_zero` (`src/kernel/level.cpp:163-175`): whether `l`
+/// is `0` for every assignment of its parameters, decided on its form:
+/// `zero` is; a parameter, a metavariable and a successor are not; a `max` is
+/// when both sides are; an `imax` when its right side is (`mk_imax` returns
+/// its right argument whenever that argument is `zero`).
+///
+/// This is Lean's notion of an inductive predicate
+/// (`inductive.cpp:470, 588`): an inductive type whose result level
+/// normalizes to zero. `InductiveVal::is_prop` is defined by it.
+#[must_use]
+pub fn normalizes_to_zero(l: &Level) -> bool {
+    match l.view() {
+        LevelView::Zero => true,
+        LevelView::Param(_) | LevelView::MVar(_) | LevelView::Succ(_) => false,
+        LevelView::Max(l1, l2) => normalizes_to_zero(l1) && normalizes_to_zero(l2),
+        LevelView::IMax(_, l2) => normalizes_to_zero(l2),
+    }
+}
 /// Instantiate level parameters using a substitution.
 ///
 /// Replaces `Param(name)` with the corresponding level if `name` is found
@@ -373,6 +391,20 @@ mod tests {
         assert!(mv.has_mvar());
         assert!(!mv.has_param());
         assert_eq!(mv.to_string(), "?u_42");
+    }
+    /// The level cases of Lean's `normalizes_to_zero` (`level.cpp:163-175`).
+    #[test]
+    fn test_normalizes_to_zero_cases() {
+        let u = Level::param(Name::str("u"));
+        let zero = Level::zero();
+        assert!(normalizes_to_zero(&zero));
+        assert!(!normalizes_to_zero(&Level::succ(zero.clone())));
+        assert!(normalizes_to_zero(&Level::max(zero.clone(), zero.clone())));
+        assert!(normalizes_to_zero(&Level::imax(u.clone(), zero.clone())));
+        assert!(!normalizes_to_zero(&u));
+        assert!(!normalizes_to_zero(&Level::mvar(LevelMVarId(0))));
+        assert!(!normalizes_to_zero(&Level::max(u.clone(), zero.clone())));
+        assert!(!normalizes_to_zero(&Level::imax(zero, u)));
     }
     #[test]
     fn test_is_not_zero() {

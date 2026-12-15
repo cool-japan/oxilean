@@ -3,9 +3,10 @@
 //! pipeline end to end (cross-check, replay, cache, load at the three
 //! levels, verify) and the planted faults of gate G-5.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 use oxilean_kernel::Environment;
 use oxilean_library::build::{build, build_here, BuildOptions, BuildReport, CHECK_STACK_BYTES};
@@ -210,10 +211,13 @@ fn closure_build_round_trip_exported_view_and_verify() {
         assert_eq!(report.verified, 1576);
         assert_eq!(report.constants, 1835);
         assert_eq!(report.env_constants, 1835);
-        let overrides: u64 = report.overrides.values().sum();
+        // Wave E1 (G11-OVERRIDES): the replay installs the constants Lean's
+        // kernel makes, equal to their records on Lean's fields; `isProp` is
+        // stored by the cache (format 6). No override of any kind.
         assert!(
-            overrides > 0,
-            "the kernel's own recursors are overrides (G11)"
+            report.overrides.is_empty(),
+            "no kernel override: {:?}",
+            report.overrides
         );
         // G-1 on the closure.
         let library = Library::open(cache, Some(&report.pin)).expect("open under the pin");
@@ -847,12 +851,16 @@ fn cache_opens_from_memory_like_from_the_directory() {
 /// or of the order of two fields changes it; such a change bumps
 /// `FORMAT_VERSION` and this value together.
 ///
-/// The payloads also hold the kernel overrides (`build.rs`): the recursors as the kernel derives
-/// them. So a change of the kernel's derivation changes this value without a change of the
-/// format: `6ac20465…` became this value when the binder kinds of a derived recursor's type
-/// began to follow Lean's `infer_implicit` (`oxilean-kernel`, `inductive/derive.rs`).
+/// Until wave E1 the payloads also held the kernel overrides (`build.rs`): the recursors as the
+/// kernel's legacy derivation made them, so a change of that derivation changed this value
+/// without a change of the format (`6ac20465…` became `3e94b9b8…` on 2026-12-08 when the binder
+/// kinds of a derived recursor's type began to follow Lean's `infer_implicit`, `oxilean-kernel`,
+/// `inductive/derive.rs`). Since E1 the replay installs the constants of the kernel's port of
+/// Lean's `add_inductive` and `add_quot`, the build has no override (G11-OVERRIDES: 0 of every
+/// kind), and format 6 stores the `isProp` bit: the value below is the format-6 payload, and the
+/// legacy derivation no longer reaches it.
 const GOLDEN_PAYLOAD_SHA256: &str =
-    "3e94b9b8dd111118673eaf47c869cd75597036913e0cbfd4919459265cb091ce";
+    "1df5859ddc09ea6e3a36fb8ffd461fc28543b29e07d3098aaef943b09ddf0a3e";
 
 fn payload_digest(cache: &Path) -> String {
     use sha2::{Digest, Sha256};
@@ -940,3 +948,118 @@ fn a_wrong_expected_override_count_refuses_the_build() {
         std::fs::remove_dir_all(&dump).ok();
     });
 }
+
+/// G11-SHAPES (wave E1, decision G11.b): per shape, the recursors the
+/// kernel's port of Lean's `add_inductive` makes from the inductive
+/// declaration (types and constructors only) equal the recursor records of
+/// the closure's `Init.ndjson` under `Expr.equal` (`Sharing::Equal`), and the
+/// four quotient primitives of Lean's `add_quot` equal their records. The
+/// records are decoded from Lean's export; no expected term is written by
+/// hand. One replay of the closure feeds every shape's test.
+fn g11_shape_outcomes() -> &'static HashMap<String, Option<String>> {
+    static OUTCOMES: OnceLock<HashMap<String, Option<String>>> = OnceLock::new();
+    OUTCOMES.get_or_init(|| on_big_stack(g11_replay_closure))
+}
+
+/// Every recursor and quot record of the closure's export, held against the
+/// constant of its name after the replay: `None` when equal, else the first
+/// difference (or why there is no constant to hold it against).
+fn g11_replay_closure() -> HashMap<String, Option<String>> {
+    use oxilean_export::{
+        first_difference, read_streaming, ExportDecl, Limits, Replayer, Sharing, CORPUS_DECL_FUEL,
+    };
+    use oxilean_kernel::ConstantInfo;
+    let dump = unpack("g11-shapes");
+    let mut replayer = Replayer::new().expect("replayer");
+    replayer.set_per_decl_fuel(Some(CORPUS_DECL_FUEL));
+    replayer.set_sharing(Sharing::Equal);
+    let mut out = HashMap::new();
+    let file = std::fs::File::open(dump.join("Init.ndjson")).expect("Init.ndjson");
+    read_streaming(
+        std::io::BufReader::new(file),
+        Limits::corpus(),
+        |decl: ExportDecl| {
+            let entry = replayer.replay(&decl);
+            let records: Vec<ConstantInfo> = match decl {
+                ExportDecl::Inductive(b) => {
+                    b.recs.into_iter().map(ConstantInfo::Recursor).collect()
+                }
+                ExportDecl::Quot(q) => vec![ConstantInfo::Quotient(q)],
+                _ => Vec::new(),
+            };
+            for record in records {
+                let verdict = if !entry.outcome.is_checked() {
+                    Some(format!(
+                        "its declaration was not verified: {:?}",
+                        entry.outcome
+                    ))
+                } else {
+                    match replayer.env().find(record.name()) {
+                        Some(made) => first_difference(&record, made, Sharing::Equal),
+                        None => Some("not in the environment after the replay".to_string()),
+                    }
+                };
+                out.insert(record.name().to_string(), verdict);
+            }
+            Ok(())
+        },
+    )
+    .expect("read the closure's export");
+    std::fs::remove_dir_all(&dump).ok();
+    out
+}
+
+/// The named records were replayed and each equals the kernel's constant.
+fn assert_g11_shape(records: &[&str]) {
+    let outcomes = g11_shape_outcomes();
+    for name in records {
+        match outcomes.get(*name) {
+            Some(None) => {}
+            Some(Some(diff)) => {
+                panic!("{name}: the port's constant differs from Lean's record: {diff}")
+            }
+            None => panic!("{name}: no such record in the closure's export"),
+        }
+    }
+}
+
+macro_rules! g11_shape {
+    ($test:ident, $($record:expr),+) => {
+        #[test]
+        fn $test() {
+            assert_g11_shape(&[$($record),+]);
+        }
+    };
+}
+
+g11_shape!(g11_shape_enumeration_bool, "Bool.rec");
+g11_shape!(g11_shape_recursive_nat, "Nat.rec");
+g11_shape!(g11_shape_recursive_list, "List.rec");
+g11_shape!(g11_shape_indexed_eq, "Eq.rec");
+g11_shape!(g11_shape_structure_prod, "Prod.rec");
+g11_shape!(g11_shape_structure_subtype, "Subtype.rec");
+g11_shape!(g11_shape_prop_and, "And.rec");
+g11_shape!(g11_shape_prop_or, "Or.rec");
+g11_shape!(g11_shape_prop_exists, "Exists.rec");
+g11_shape!(g11_shape_prop_acc, "Acc.rec");
+g11_shape!(g11_shape_prop_decidable, "Decidable.rec");
+g11_shape!(
+    g11_shape_out_param_stripped,
+    "HAdd.rec",
+    "HMul.rec",
+    "HAppend.rec",
+    "HPow.rec"
+);
+g11_shape!(
+    g11_shape_nested_without_parameters_syntax,
+    "Lean.Syntax.rec",
+    "Lean.Syntax.rec_1",
+    "Lean.Syntax.rec_2"
+);
+g11_shape!(
+    g11_shape_quotient_primitives,
+    "Quot",
+    "Quot.mk",
+    "Quot.lift",
+    "Quot.ind"
+);

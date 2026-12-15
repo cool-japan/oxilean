@@ -4,8 +4,8 @@
 #
 # The brief (§8.3) requires identical verdicts and identical reports from the
 # native checker and the WASM checker on a fixture corpus. Both drive the exact
-# same `oxilean_verify::verify_stream` engine over the exact same reader and
-# kernel, so the per-declaration verdicts and the JSON report are deterministic
+# same engine (`oxilean_verify::engine::verify_stream_inspect_with`, at the
+# strength `eqv`, which both state) over the exact same reader and kernel, so the per-declaration verdicts and the JSON report are deterministic
 # by construction (only the timing fields are non-deterministic, and the report
 # masks them to whole ms).
 #
@@ -46,8 +46,10 @@ fi
 
 # Mask the non-deterministic timing field (totals.wall_ms) so two runs compare
 # byte-for-byte. Everything else in the report is deterministic.
+# simple_add is a LeanExport file (terms shared by Expr.eqv): the strength is
+# stated, as the browser verifier states it.
 mask_report() {
-    "$BIN" --json - --quiet "$FIXTURE" 2>/dev/null \
+    "$BIN" --sharing eqv --json - --quiet "$FIXTURE" 2>/dev/null \
         | sed 's/"wall_ms": [0-9]*/"wall_ms": 0/'
 }
 

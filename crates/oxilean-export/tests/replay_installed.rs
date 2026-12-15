@@ -22,8 +22,27 @@
 
 use oxilean_kernel::Node;
 
-use oxilean_export::{read_str, replay_file, ExportDecl, InductiveBundle, ReplayOutcome, Replayer};
+use oxilean_export::{
+    read_str, replay_file_with, ExportDecl, InductiveBundle, ReplayOutcome, Replayer, Sharing,
+};
 use oxilean_kernel::{same_up_to_binders, BinderInfo, Expr, Level, Name};
+
+// The fixtures are LeanExport files, whose expressions are shared by
+// `Expr.eqv`: every replay here holds records of the kernel's own constants
+// to them up to binder names and infos (`Sharing::Eqv`, decision G11.e of
+// wave E1), as `oxilean-verify --sharing eqv` does for such a file.
+
+/// A replayer at the fixtures' sharing.
+fn eqv_replayer() -> Result<Replayer, String> {
+    let mut r = Replayer::new()?;
+    r.set_sharing(Sharing::Eqv);
+    Ok(r)
+}
+
+/// `replay_file` at the fixtures' sharing.
+fn replay_file(file: &oxilean_export::ExportFile) -> oxilean_export::ReplayReport {
+    replay_file_with(file, Sharing::Eqv)
+}
 
 fn fixture(name: &str) -> String {
     let path = format!(
@@ -88,7 +107,7 @@ fn assert_rejected_for(outcome: &ReplayOutcome, needle: &str, what: &str) {
 
 /// The three-bucket split of a replayed file.
 fn split(decls: &[ExportDecl]) -> (usize, usize, usize) {
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, decls);
     let count = |f: fn(&ReplayOutcome) -> bool| outcomes.iter().filter(|(_, o)| f(o)).count();
     (
@@ -134,7 +153,7 @@ fn assert_each_lie_is_rejected(fixture_name: &str, lies: &[BundleLie]) {
             .chain(bundle.ctors.iter().map(|c| c.common.name.clone()))
             .chain(bundle.recs.iter().map(|r| r.common.name.clone()))
             .collect();
-        let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+        let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
         let outcomes = replay_each(&mut replayer, &decls);
         let what = format!("{fixture_name}: {ty}, `{needle}`");
         assert_rejected_for(verdict(&outcomes, ty), needle, &what);
@@ -204,11 +223,11 @@ fn a_recursor_rule_with_an_ill_typed_proof_term_is_refused_and_proves_nothing() 
     // `boom : False`: 14 verified · 0 unsupported · 1 rejected, the one
     // rejected being the honest `honest_val_is_t`.
     let decls = fixture_decls("RecRuleJunk");
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
     assert_rejected_for(
         verdict(&outcomes, "T"),
-        "recursor 'T.rec' does not match the kernel-derived recursor for 'T'",
+        "record 'T.rec' is not the constant Lean's kernel makes (eqv sharing): rules[0].rhs",
         "the bundle whose recursor rule carries an ill-typed term",
     );
     for name in ["T", "T.mk", "T.rec"] {
@@ -258,12 +277,16 @@ fn rule_with_proof(rhs: &Expr, arg: Expr) -> Expr {
 }
 
 #[test]
-fn what_is_installed_for_a_recursor_is_the_kernels_derivation() {
+fn a_recursor_rule_that_is_the_kernels_only_up_to_proof_irrelevance_is_refused() {
     // A WELL-TYPED right-hand side that is the kernel's only up to proof
-    // irrelevance: `fun motive mk b h => mk b (P.mk b)`. The checked
-    // comparison finds it to be the derived rule and the bundle is accepted
-    // — and the rule in the environment is the kernel's, `mk b h`, not the
-    // file's. The rest of the file is judged as on the truthful one.
+    // irrelevance: `fun motive mk b h => mk b (P.mk b)`. Lean's replay
+    // (`Lean/Replay.lean`) holds a recursor record to the one its kernel
+    // makes with `==`, which no reduction, and so no proof irrelevance,
+    // enters; so does this replay since wave E1 (it was accepted while
+    // records were compared by checked definitional equality). The bundle
+    // is refused, nothing of it is installed, and what names it is refused
+    // with it; the declarations that do not name it are judged as on the
+    // truthful file.
     let mut decls = fixture_decls("RecRuleTruth");
     let bundle = bundle_of(&mut decls, "T");
     let truthful = bundle.recs[0].rules[0].rhs.clone();
@@ -273,32 +296,20 @@ fn what_is_installed_for_a_recursor_is_the_kernels_derivation() {
     );
     let supplied = rule_with_proof(&truthful, p_mk_b);
     assert!(!same_up_to_binders(&supplied, &truthful));
-    bundle.recs[0].rules[0].rhs = supplied.clone();
+    bundle.recs[0].rules[0].rhs = supplied;
 
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
-    assert!(
-        verdict(&outcomes, "T").is_checked(),
-        "a well-typed rule that is the kernel's up to proof irrelevance: {:?}",
-        verdict(&outcomes, "T")
+    assert_rejected_for(
+        verdict(&outcomes, "T"),
+        "record 'T.rec' is not the constant Lean's kernel makes (eqv sharing): rules[0].rhs",
+        "a well-typed rule that is the kernel's up to proof irrelevance",
     );
-    let installed = replayer
-        .env()
-        .get_recursor_val(&Name::from_str("T.rec"))
-        .unwrap_or_else(|| panic!("T.rec must be installed"));
-    assert!(
-        same_up_to_binders(&installed.rules[0].rhs, &truthful),
-        "the installed rule is the kernel's: {}",
-        installed.rules[0].rhs
-    );
-    assert!(
-        !same_up_to_binders(&installed.rules[0].rhs, &supplied),
-        "the file's rule is not what is installed"
-    );
-    assert!(verdict(&outcomes, "honest_val_is_t").is_checked());
-    assert!(verdict(&outcomes, "val_eq").is_checked());
-    for name in ["bad_val_is_f", "bad_f_eq_t", "boom"] {
-        assert!(verdict(&outcomes, name).is_rejected(), "{name}");
+    for name in ["T", "T.mk", "T.rec"] {
+        assert!(
+            !replayer.env().contains(&Name::from_str(name)),
+            "{name} must not be installed"
+        );
     }
 }
 
@@ -308,9 +319,10 @@ fn a_recursor_record_is_type_checked_before_it_is_compared() {
     // and in the recursor's type, on the ordinary path (a single type and a
     // mutual block) and on the nested path (a type's recursor and the
     // auxiliary one). Each was accepted while the record was compared by
-    // definitional equality alone.
-    const NOT_DERIVED: &str = "does not match the kernel-derived recursor";
-    const NOT_DERIVED_NESTED: &str = "does not match the kernel-derived nested recursor";
+    // definitional equality alone; since wave E1 a record is compared with
+    // the constant the kernel makes, term for term, never reduced.
+    const NOT_DERIVED: &str = "is not the constant Lean's kernel makes";
+    const NOT_DERIVED_NESTED: &str = "is not the constant Lean's kernel makes";
     assert_each_lie_is_rejected(
         "RecRuleTruth",
         &[
@@ -361,8 +373,9 @@ fn a_quot_record_and_quot_sound_are_type_checked_before_they_are_compared() {
     let name_of = |d: &ExportDecl| d.primary_name().to_string();
 
     // The record of `Quot.mk` with its type behind an ill-typed redex: the
-    // canonical primitive is what the kernel installs whatever the record
-    // says, and a record that is not it is refused.
+    // primitive Lean's `add_quot` makes is what the kernel installs whatever
+    // the record says, and a record that is not it (compared, never
+    // reduced) is refused.
     let mut decls = fixture_decls("QuotPartialApp");
     for d in decls.iter_mut() {
         if let ExportDecl::Quot(q) = d {
@@ -371,11 +384,11 @@ fn a_quot_record_and_quot_sound_are_type_checked_before_they_are_compared() {
             }
         }
     }
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
     assert_rejected_for(
         verdict(&outcomes, "Quot.mk"),
-        "does not have the canonical type of its primitive",
+        "quot record 'Quot.mk' is not the primitive Lean's kernel makes",
         "a quot record whose type is ill typed and reduces to the canonical one",
     );
     assert!(verdict(&outcomes, "Quot").is_checked());
@@ -391,7 +404,7 @@ fn a_quot_record_and_quot_sound_are_type_checked_before_they_are_compared() {
         }
     }
     assert!(decls.iter().any(|d| name_of(d) == "Quot.sound"));
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
     assert_rejected_for(
         verdict(&outcomes, "Quot.sound"),
@@ -411,7 +424,7 @@ fn a_quot_record_and_quot_sound_are_type_checked_before_they_are_compared() {
 /// The verdicts of a fixture, record by record, and the replayer after it.
 fn replayed(name: &str) -> (Replayer, Vec<(String, ReplayOutcome)>) {
     let decls = fixture_decls(name);
-    let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
+    let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     let outcomes = replay_each(&mut replayer, &decls);
     (replayer, outcomes)
 }
@@ -444,8 +457,8 @@ fn a_recursor_record_under_a_name_lean_never_gives_is_refused_and_proves_nothing
     let (replayer, outcomes) = replayed("RecNameMixedStyle");
     assert_rejected_for(
         verdict(&outcomes, "A"),
-        "recursor record '«A.rec»' of inductive bundle 'A' is not named as Lean's kernel \
-         names a recursor of this declaration: the recursor of 'A' is 'A.rec'",
+        "record '«A.rec»' of inductive bundle 'A' is not a constant Lean's kernel makes for \
+         this declaration",
         "the bundle with a flat recursor name",
     );
     for dependent in ["X", "get_X_is_f", "bad_f_eq_t", "boom"] {
@@ -495,8 +508,8 @@ fn a_recursor_record_under_a_flat_name_is_refused_with_the_name_lean_gives() {
     let (replayer, outcomes) = replayed("RecNameFlat");
     assert_rejected_for(
         verdict(&outcomes, "T"),
-        "recursor record '«T.rec»' of inductive bundle 'T' is not named as Lean's kernel \
-         names a recursor of this declaration: the recursor of 'T' is 'T.rec'",
+        "record '«T.rec»' of inductive bundle 'T' is not a constant Lean's kernel makes for \
+         this declaration",
         "the bundle with a flat recursor name",
     );
     for dependent in ["val", "fst", "val_eq", "honest_val_is_t"] {

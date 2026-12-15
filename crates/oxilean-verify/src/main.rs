@@ -16,7 +16,7 @@ use oxilean_verify::cli::{
     UsageError,
 };
 use oxilean_verify::compare::{Auditor, ChallengeFile, CompareOutcome};
-use oxilean_verify::engine::{verify_stream_inspect, VerifyError, VerifyOptions};
+use oxilean_verify::engine::{verify_stream_inspect_with, VerifyError, VerifyOptions};
 use oxilean_verify::report::{
     render_report_with_compare, CompareSection, InputMeta, ReportAccumulator,
 };
@@ -273,7 +273,7 @@ fn run(cfg: RunConfig) -> ExitCode {
         let result = {
             let mut human = human_writer(&stdout, &stderr, human_to_stderr);
             let auditor = &mut auditor;
-            verify_stream_inspect(
+            verify_stream_inspect_with(
                 reader,
                 VERSION,
                 VerifyOptions {
@@ -282,6 +282,7 @@ fn run(cfg: RunConfig) -> ExitCode {
                     per_decl_fuel: cfg.decl_fuel(),
                     per_decl_time_budget: cfg.decl_time_budget(),
                 },
+                cfg.sharing,
                 |decl, event| {
                     if let Some(a) = auditor.as_mut() {
                         a.observe(decl, event);

@@ -1030,7 +1030,8 @@ fn same_rec(a: &RecursorVal, b: &RecursorVal) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{verify_stream_inspect, VerifyOptions};
+    use crate::engine::{verify_stream_inspect_with, VerifyOptions};
+    use oxilean_export::Sharing;
     use std::io::Cursor;
 
     /// The records every test export shares: names, levels, and the terms of
@@ -1104,10 +1105,11 @@ mod tests {
             .map(|s| (*s).to_string())
             .collect();
         let mut auditor = Auditor::new(ch, &allowed);
-        let report = verify_stream_inspect(
+        let report = verify_stream_inspect_with(
             Cursor::new(solution.as_bytes().to_vec()),
             "test",
             VerifyOptions::default(),
+            Sharing::Equal,
             |d, e| auditor.observe(d, e),
         )
         .expect("the solution is readable");
@@ -1245,10 +1247,11 @@ mod tests {
         let mut auditor = Auditor::new(ch, &allowed);
         // `t` does not type-check against an opaque `D`; what matters here is
         // that the comparison flags `D`, whatever the kernel says of `t`.
-        let _ = verify_stream_inspect(
+        let _ = verify_stream_inspect_with(
             Cursor::new(solution.into_bytes()),
             "test",
             VerifyOptions::default(),
+            Sharing::Equal,
             |d, e| auditor.observe(d, e),
         )
         .expect("the solution is readable");

@@ -23,6 +23,7 @@ oxilean-export = { workspace = true }
 oxicode = { workspace = true }
 oxiarc-zstd = { workspace = true }
 sha2 = { workspace = true }
+imbl = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 

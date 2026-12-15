@@ -1,0 +1,98 @@
+oxilean-kernel
+Copyright (c) COOLJAPAN OU (Team KitaSan)
+
+This crate is licensed under the Apache License, Version 2.0.
+
+It contains material derived from Lean 4 (https://github.com/leanprover/lean4),
+Copyright (c) Microsoft Corporation, the Lean FRO and the Lean 4 contributors,
+released under the Apache License, Version 2.0 (pinned version v4.37.0-rc1, githash
+0b77e12952ad39077d80d8bd6b66d601f225c321). The rustdoc of each ported item names
+the Lean definition and the lines it follows.
+
+  * The inductive module, `src/inductive/lean/`, ports Lean's inductive
+    construction `src/kernel/inductive.cpp` (`environment::add_inductive`,
+    `add_inductive_fn`, `elim_nested_inductive_fn` and
+    `elim_nested_inductive_result`, `mk_aux_rec_name_map`,
+    `check_no_nested_aux`) over the declaration types of
+    `src/kernel/declaration.h`, and with it the parts of the kernel it calls:
+      - `src/inductive/lean/add_inductive.rs`: `src/kernel/inductive.cpp`
+        (`add_inductive_fn`), with the checks of `src/kernel/environment.cpp`
+        and `src/kernel/type_checker.cpp` it reaches and the walk of
+        `src/kernel/for_each_fn.cpp`;
+      - `src/inductive/lean/elim_nested.rs`: `src/kernel/inductive.cpp`
+        (the nested elimination and its inverse);
+      - `src/inductive/lean/local_ctx.rs`: `src/kernel/local_ctx.cpp`,
+        `src/kernel/local_ctx.h` and `src/util/name_generator.h`;
+      - `src/inductive/lean/terms.rs`: `src/kernel/replace_fn.cpp`,
+        `src/kernel/abstract.cpp`, `src/kernel/instantiate.cpp`,
+        `src/kernel/find_fn.cpp`, `src/kernel/expr_eq_fn.cpp` /
+        `expr_eq_fn.h`, `has_loose_bvar` of `src/kernel/expr.cpp` and the
+        level functions of `src/kernel/level.cpp`;
+      - `src/inductive/lean/annotations.rs`: `infer_implicit` and
+        `has_loose_bvars_in_domain` (`src/kernel/expr.cpp`) and
+        `Expr.consumeTypeAnnotations` (`src/Lean/Expr.lean`);
+      - `src/inductive/lean/names.rs`: `name::append_after` and
+        `name::replace_prefix` (`src/util/name.cpp`), `Name.appendAfter`,
+        `Name.appendIndexAfter` and the macro-scope view of names
+        (`src/Init/Meta/Defs.lean`, `src/Init/Prelude.lean`);
+      - `src/inductive/lean/mod.rs`: `environment::add_inductive`
+        (`src/kernel/inductive.cpp`), and the replay of an inductive block
+        of `src/Lean/Replay.lean`.
+
+  * `src/env/quot_lean.rs` ports Lean's `environment::add_quot`
+    (`src/kernel/quot.cpp`), with `mk_arrow` of `src/kernel/expr.cpp`.
+
+  * `src/level/functions.rs` (`normalizes_to_zero`) ports the function of
+    `src/kernel/level.cpp`; `src/check/functions.rs` (`check`) follows
+    `environment::add_axiom`, `add_definition`, `add_theorem` and
+    `add_opaque` of `src/kernel/environment.cpp`; `src/env/lookup.rs`
+    follows the environment surface of `src/kernel/environment.h` and
+    `src/kernel/environment.cpp` (`find`, `add_core`,
+    `mark_quot_initialized`), as does `Environment::insert_checked` in
+    `src/env/types.rs` (`add_core`).
+
+  * The bullets above list the ports of wave E1. Modules written before it
+    follow Lean's kernel semantics as well and name the Lean file they follow
+    in their rustdoc: `src/env/quot.rs` (`src/kernel/quot.cpp`),
+    `src/reduce/types.rs` (`quot_reduce_rec`, `src/kernel/quot.cpp`),
+    `src/level/order.rs` (`src/kernel/level.cpp`, `src/Lean/Level.lean`),
+    `src/inductive/derive.rs` and `src/inductive/types.rs`
+    (`src/kernel/inductive.cpp`, and `infer_implicit` of
+    `src/kernel/expr.cpp`), `src/reduce/iota.rs` (`src/kernel/inductive.cpp`,
+    `src/kernel/type_checker.cpp`) and `src/def_eq/types.rs`
+    (`src/kernel/type_checker.cpp`); `src/infer/proj_target.rs` states its
+    rule against the comment of `src/Lean/Structure.lean`. Together the
+    bullets name every module of the crate whose rustdoc names a Lean source
+    file (2026-12-15), besides `src/env/mod.rs` and `src/inductive/mod.rs`,
+    which only declare the ported modules `quot_lean` and `lean`.
+
+  * The term facts: `src/lean_hash/` ports Lean's hash functions and names
+    each source in its rustdoc: `lean_uint64_mix_hash` and
+    `lean_uint32_mix_hash` (`src/include/lean/lean.h`), `lean_nat_hash`
+    (`lean.h`, `src/runtime/object.cpp`, `src/runtime/mpz.cpp`),
+    `lean_string_hash` (`src/runtime/object.cpp`) over the MurmurHash64A of
+    `src/runtime/hash.cpp` (MurmurHash2 by Austin Appleby, as Lean's runtime
+    carries it), `lean_level_mk_data` (`src/kernel/level.cpp`),
+    `lean_expr_mk_data` and `lean_expr_mk_app_data` (`src/kernel/expr.cpp`),
+    and the Lean definitions `Name.hash` (`src/Init/Prelude.lean`), `mixHash`
+    (`src/Init/Prelude.lean`, `src/Init/Data/UInt/Basic.lean`), the
+    `Hashable` instances of `src/Init/Data/Hashable.lean`, `Level.data`
+    (`src/Lean/Level.lean`), `Literal.hash` and `Expr.data`
+    (`src/Lean/Expr.lean`) and the derived `Hashable` of `FVarId`, `MVarId`
+    and `LMVarId` (`src/Init/MetaTypes.lean`, `src/Lean/Expr.lean`,
+    `src/Lean/Level.lean`, as `src/Lean/Elab/Deriving/Hashable.lean` derives
+    them). The words cached in every node follow Lean's computed fields:
+    `src/expr/node.rs` and `src/expr/node_facts.rs` (the hash and
+    `approxDepth` of `Expr.Data`, `src/Lean/Expr.lean`), `src/level/types.rs`
+    (`Level.data`, `src/Lean/Level.lean`) and `src/name/types.rs`
+    (`Name.hash`, `src/Init/Prelude.lean`).
+
+  * The unit tests of `src/lean_hash/tests.rs` hold a few dozen hash values that
+    Lean computed (rows of the vectors written by `librarydump hash-vectors` of
+    `tools/lean-library-dump`); the data was written by Lean, not by hand. The
+    full vector files stay in the corpus and are read by the ignored test
+    `tests/lean_hash_vectors.rs`. The expected terms of `tests/lean_recursors.rs`
+    are written by hand from `src/kernel/inductive.cpp` and `src/kernel/quot.cpp`.
+
+A copy of the Apache License, Version 2.0 is available at
+http://www.apache.org/licenses/LICENSE-2.0

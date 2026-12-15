@@ -23,10 +23,11 @@
 
 use crate::bignat::BigNat;
 use crate::declaration::RecursorVal;
+use crate::env::KernelEnv;
 use crate::expr_util::{get_app_arg_nodes, get_app_fn, get_app_fn_args, mk_app, mk_app_nodes};
 use crate::instantiate::instantiate_type_lparams;
 use crate::Node;
-use crate::{Environment, Expr, Level, Literal, Name, TypeChecker};
+use crate::{Expr, Level, Literal, Name, TypeChecker};
 use std::rc::Rc;
 
 /// Expand a `Nat` literal into a one-layer constructor application so a
@@ -100,7 +101,7 @@ fn char_list_of_str(s: &str, hierarchical: bool) -> Expr {
 ///
 /// Returns `None` when the environment declares neither form — the literal
 /// stays stuck (safe incompleteness, never a wrong reduction).
-pub(crate) fn str_lit_expansion(s: &str, env: &Environment) -> Option<Expr> {
+pub(crate) fn str_lit_expansion(s: &str, env: &dyn KernelEnv) -> Option<Expr> {
     // v4.32 model: `String.ofList` (hierarchical spelling in lean4export
     // replays; flat spelling tolerated for synthetic envs).
     for (of_list, hierarchical) in [
@@ -142,7 +143,7 @@ pub(crate) fn str_lit_expansion(s: &str, env: &Environment) -> Option<Expr> {
 pub(super) fn to_ctor_when_k(
     rec_val: &RecursorVal,
     major: &Expr,
-    env: &Environment,
+    env: &dyn KernelEnv,
     locals: &crate::local_types::LocalTypes,
 ) -> Option<Expr> {
     let ind_name = rec_val.all.first()?;
@@ -192,7 +193,7 @@ pub(super) fn to_ctor_when_k(
 pub(super) fn to_ctor_when_struct(
     rec_val: &RecursorVal,
     major: &Expr,
-    env: &Environment,
+    env: &dyn KernelEnv,
     locals: &crate::local_types::LocalTypes,
 ) -> Option<Expr> {
     if rec_val.all.len() != 1 {
@@ -256,7 +257,7 @@ pub(super) fn apply_recursor_rule(
     rec_args: &[&Node],
     major_idx: usize,
     major: &Expr,
-    env: &Environment,
+    env: &dyn KernelEnv,
 ) -> Option<Expr> {
     let ctor_fn = get_app_fn(major);
     let ctor_args = get_app_arg_nodes(major);

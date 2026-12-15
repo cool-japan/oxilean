@@ -1245,8 +1245,12 @@ fn check_type_does_not_mention_the_block(
 /// Check an inductive family against `env` and derive its constructors and
 /// recursors, without modifying `env`. This is the kernel's independent
 /// re-derivation path: signature checking, constructor telescope/universe
-/// checking, WHNF-hardened strict positivity, and Lean-exact recursor
-/// generation (elimination universe and K flag computed by the kernel).
+/// checking, WHNF-hardened strict positivity, and recursor generation
+/// (elimination universe and K flag computed by the kernel). The recursors
+/// are not Lean's under `Expr.equal`: their rule binders differ from the ones
+/// Lean's `add_inductive` builds. The port in `inductive::lean`
+/// ([`crate::inductive::lean::add_inductive()`]) is the one that follows Lean,
+/// and the export replay uses it.
 ///
 /// The family types themselves may already exist in `env` (they must then
 /// be identical `Inductive` declarations); otherwise they are staged into a

@@ -556,8 +556,11 @@ pub fn materialize_decl(
                     is_rec: t.is_rec,
                     is_unsafe: t.is_unsafe,
                     is_reflexive: t.is_reflexive,
-                    // `isProp` is not in the export format; the kernel derives
-                    // it during checking, so a conservative `false` is correct.
+                    // Not from the record (`isProp` is not one of Lean's
+                    // fields, and the export has none); never installed: the
+                    // replay installs the constant the kernel's port of
+                    // `add_inductive` makes (`normalizes_to_zero` of the
+                    // type's result level), the cache decoder the stored bit.
                     is_prop: false,
                 });
             }

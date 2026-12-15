@@ -75,7 +75,10 @@ decls = None
 for _ in range(runs):
     t0 = time.monotonic_ns()
     proc = subprocess.run(
-        [binp, "--quiet", "--no-color", "--limits", "corpus", "--json", "-", path],
+        # The slices are LeanExport files (terms shared by Expr.eqv): the
+        # strength is stated, so no declaration is lost to a binder name.
+        [binp, "--quiet", "--no-color", "--limits", "corpus", "--sharing", "eqv",
+         "--json", "-", path],
         capture_output=True, text=True,
     )
     t1 = time.monotonic_ns()

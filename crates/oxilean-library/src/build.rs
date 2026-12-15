@@ -17,48 +17,74 @@
 //!    levels stored once), its constant rows with their exported-level
 //!    visibility, and its **kernel overrides**.
 //!
-//! *Kernel overrides.* For most constants the replay installs exactly what
-//! the record materializes to. Not for all: for an inductive record the
-//! kernel installs the recursors **it derived** (which are not term-identical
-//! to Lean's, `TODO_VERIFY.md` G11) and the `isProp` flag of its derivation
-//! (the format has no such field). The cache keeps Lean's record and, for
-//! each such constant, the installed form, so that the environment a cache
-//! loads is the replayed one (gate G-1). The overrides are a counted, named
-//! outcome of the build. TODO(G11): once the kernel derives Lean's recursor
-//! terms, the recursor overrides disappear; the `isProp` ones stay.
+//! *Kernel overrides.* The replay installs the constants Lean's kernel makes
+//! (wave E1, G11: the port of Lean's `add_inductive` and `add_quot`), and
+//! holds every record of them to the installed constant on Lean's fields
+//! first, so the installed constant is, on Lean's fields, what its record
+//! materializes to. The build compares again, constant by constant, on
+//! Lean's fields; a constant that differs is an **override**: the cache keeps
+//! Lean's record and the installed form, so that the environment a cache
+//! loads is the replayed one (gate G-1). Overrides are a counted, named
+//! outcome of the build, and the expected count is 0 of every kind
+//! (`--expected-overrides none`).
+//!
+//! *`isProp`.* `InductiveVal::is_prop` is not one of Lean's fields (no record
+//! carries it): the kernel computes it (`normalizes_to_zero` of the type's
+//! result level, `inductive.cpp:262-283`). It is not compared; the cache
+//! stores the installed bit of every inductive type
+//! ([`crate::cache::module::DeclEntry::props`], format 6), and the decoder
+//! sets it.
+//!
+//! *A library over bases* ([`build_layered_here`]; wave E0 decision D2.5,
+//! wave E1 step S7a: `Std` over `Init`). A layered dump
+//! ([`crate::layered::LayeredDump`]) holds its own modules only and its export
+//! is not self-contained, so step 2 replays the bases' private exports first,
+//! lowest first, into the same environment, and refuses the build unless every
+//! event of the bases and of the library verifies. The cache is the library's
+//! alone: its own directory, index and pin. Its index names every base by
+//! root module and by the pin of the base's cache
+//! ([`crate::cache::index::LayerInfo`]); a module file names nothing of
+//! another library's files: a constant row whose name a base owns has the
+//! holder [`crate::cache::module::Holder::Base`] and is served from the module's own copy (the
+//! dump's `constant_copy` row). The tables of the records without a module
+//! that equal the lowest base's (Lean's built-in simprocs and options) are
+//! not written again: the index lists them "as the base's".
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
-use oxilean_export::records::DeclRec;
 use oxilean_export::{RecordStore, ReplayOutcome, Replayer, CORPUS_DECL_FUEL};
 use oxilean_kernel::{ConstantInfo, Environment, Name};
 
-use crate::cache::format::{
-    c_decl, encode, CConst, CCtor, CDecl, CHints, CInductType, CQuotKind, CRecursor, CRule, CSafety,
-};
+use crate::cache::format::encode;
 use crate::cache::index::{
-    encode_index, pin_of, CMeta, CacheCounts, LibraryIndex, ModuleFileEntry, SourcePins,
-    TableDigest, INDEX_FILE, PIN_FILE,
+    encode_layered_index, pin_of, BaseRef, CMeta, CacheCounts, GlobalAsBase, LayerInfo,
+    LibraryIndex, ModuleFileEntry, SourcePins, TableDigest, INDEX_FILE, PIN_FILE,
 };
 use crate::cache::module::{
-    constant_infos, encode_module_file, sha256_hex, CComp, CImport, ConstEntry, DeclEntry,
-    ModuleBody, ModuleHead, OverrideRec, RecordLoc, VisEntry, FORMAT_VERSION, SAME_AS_EXPORTED,
-    SAME_AS_PRIVATE,
+    constant_infos, encode_module_file, sha256_hex, CComp, CImport, ModuleBody, ModuleHead,
+    RecordLoc, FORMAT_VERSION,
 };
 use crate::cache::pools::{CopyMemo, LocalPools};
 use crate::compare::{split_decl, KernelComparer};
-use crate::crosscheck::{cross_check_levels, CrossCheckReport, LevelInput};
-use crate::dump::{components_of, DumpDir, DumpLevel, NameComponent};
+use crate::crosscheck::{cross_check_levels_layered, CrossCheckReport, Layer, LevelInput};
+use crate::dump::{components_of, kernel_name_of, DumpDir, DumpLevel, NameComponent};
 use crate::error::{LibraryError, LibraryResult};
 use crate::exported::part_shape;
-use crate::table_gate::{dump_table_digests, module_file_name, GLOBAL_FILE};
-use crate::tables::common::ConstKind;
-use crate::tables::extra::{ConstantCopyRec, HintsRec, SafetyRec};
-use crate::tables::refs::NameRole;
+use crate::layered::{BaseFacts, LayeredDump, BASES_FILE};
+use crate::loader::{module_text, Library};
+use crate::table_gate::{
+    dump_table_digests_without, global_tables_as_base, module_file_name, GLOBAL_FILE,
+};
 use crate::tables::types::{ConstantRec, VisibilityRec};
-use crate::tables::{TableId, TableSet, TableVisitor};
+use crate::tables::TableId;
+
+mod module;
+
+pub(crate) use module::copy_cdecl;
+use module::{build_module, copy_tables, encode_levels, offset, LevelTables, ModuleInput, Spaces};
 
 /// The stack of the checking thread (the replay gate's and the CLI's).
 pub const CHECK_STACK_BYTES: usize = 512 << 20;
@@ -84,12 +110,17 @@ pub fn producer() -> String {
     format!("oxilean-library {}", env!("CARGO_PKG_VERSION"))
 }
 
-/// Parse `kind=count,kind=count,…` (the `--expected-overrides` argument).
+/// Parse `kind=count,kind=count,…` (the `--expected-overrides` argument);
+/// `none` is no override of any kind (the expectation for Lean's libraries
+/// since wave E1).
 ///
 /// # Errors
 /// A malformed pair.
 pub fn parse_override_counts(text: &str) -> LibraryResult<BTreeMap<String, u64>> {
     let mut out = BTreeMap::new();
+    if text == "none" {
+        return Ok(out);
+    }
     for pair in text.split(',').filter(|p| !p.is_empty()) {
         let (k, v) = pair
             .split_once('=')
@@ -135,6 +166,18 @@ pub struct BuildReport {
     pub pin: String,
     /// Seconds per phase.
     pub seconds: BTreeMap<String, f64>,
+    /// A layered build: the events of the bases' exports, all verified.
+    pub base_verified: u64,
+    /// A layered build: the constants of the environment after the bases'
+    /// exports.
+    pub base_constants: u64,
+    /// A layered build: the constant rows whose record a base holds
+    /// ([`crate::cache::module::Holder::Base`]), each served from its module's own copy.
+    pub base_rows: u64,
+    /// A layered build: the tables of the records without a module that are
+    /// not written because they equal the lowest base's, as `level table
+    /// (records)`.
+    pub global_as_base: Vec<String>,
 }
 
 /// The file listing every kernel override (name, kind, reason), written
@@ -177,10 +220,39 @@ struct Replayed {
     env: Environment,
 }
 
-/// Replay the private export (step 2).
-fn replay(dump: &DumpDir, report: &mut BuildReport) -> LibraryResult<Replayed> {
+/// Replay the private export (step 2), after the private exports of `bases`
+/// (lowest first; none for a dump that is not layered).
+fn replay(dump: &DumpDir, bases: &[DumpDir], report: &mut BuildReport) -> LibraryResult<Replayed> {
     let mut replayer = Replayer::new().map_err(LibraryError::Replay)?;
     replayer.set_per_decl_fuel(Some(CORPUS_DECL_FUEL));
+    for base in bases {
+        let mut verified = 0u64;
+        let mut failures: Vec<String> = Vec::new();
+        let mut failed = 0u64;
+        // the base's records are its own cache's: only the environment is kept
+        base.stream_space(DumpLevel::Private, |decl, _| {
+            let entry = replayer.replay(&decl);
+            if entry.outcome.is_checked() {
+                verified += 1;
+            } else {
+                failed += 1;
+                if failures.len() < 20 {
+                    failures.push(entry.name.to_string());
+                }
+            }
+            Ok(())
+        })?;
+        if failed > 0 {
+            return Err(LibraryError::Replay(format!(
+                "base {}: {verified} verified, {failed} not verified; no cache is written. \
+                 First: {}",
+                base.root_module(),
+                failures.join("; ")
+            )));
+        }
+        report.base_verified += verified;
+    }
+    report.base_constants = replayer.env().constant_infos().count() as u64;
     let mut overrides: HashMap<Name, ConstantInfo> = HashMap::new();
     let mut override_rows: Vec<(Name, &'static str, String)> = Vec::new();
     let mut failures: Vec<String> = Vec::new();
@@ -214,6 +286,7 @@ fn replay(dump: &DumpDir, report: &mut BuildReport) -> LibraryResult<Replayed> {
         }
         for ci in constant_infos(decl) {
             report.constants += 1;
+            let ci = on_leans_fields(replayer.env().find(ci.name()), ci);
             match replayer.env().find(ci.name()) {
                 // A fresh comparer per constant: its memo holds node
                 // addresses of `ci`, which is dropped after this iteration.
@@ -251,10 +324,11 @@ fn replay(dump: &DumpDir, report: &mut BuildReport) -> LibraryResult<Replayed> {
     }
     let env = replayer.env().clone();
     report.env_constants = env.constant_infos().count() as u64;
-    if report.env_constants != report.constants {
+    if report.env_constants != report.base_constants + report.constants {
         return Err(LibraryError::Replay(format!(
-            "the replayed environment has {} constants, the records introduce {}; no cache is written",
-            report.env_constants, report.constants
+            "the replayed environment has {} constants, the bases gave {} and the records \
+             introduce {}; no cache is written",
+            report.env_constants, report.base_constants, report.constants
         )));
     }
     for ci in overrides.values() {
@@ -271,20 +345,26 @@ fn replay(dump: &DumpDir, report: &mut BuildReport) -> LibraryResult<Replayed> {
     })
 }
 
-/// What makes an installed constant differ from its record: `isProp` alone
-/// (an inductive type), the fields other than expressions, or an expression
-/// (0: the type; then value or recursor rules).
-fn override_reason(installed: &ConstantInfo, record: &ConstantInfo) -> String {
-    if let (ConstantInfo::Inductive(a), ConstantInfo::Inductive(b)) = (installed, record) {
-        let mut b2 = b.clone();
-        b2.is_prop = a.is_prop;
-        if KernelComparer::new()
-            .diff(installed, &ConstantInfo::Inductive(b2))
-            .is_none()
-        {
-            return "induct: isProp only".to_string();
+/// `record` with the installed constant's `is_prop` when both are inductive
+/// types: `is_prop` is not one of Lean's fields (no record carries it), so a
+/// comparison on Lean's fields leaves it out.
+pub(crate) fn on_leans_fields(
+    installed: Option<&ConstantInfo>,
+    record: ConstantInfo,
+) -> ConstantInfo {
+    match (installed, record) {
+        (Some(ConstantInfo::Inductive(a)), ConstantInfo::Inductive(mut b)) => {
+            b.is_prop = a.is_prop;
+            ConstantInfo::Inductive(b)
         }
+        (_, record) => record,
     }
+}
+
+/// What makes an installed constant differ from its record (on Lean's
+/// fields): the fields other than expressions, or an expression (0: the
+/// type; then value or recursor rules).
+fn override_reason(installed: &ConstantInfo, record: &ConstantInfo) -> String {
     let why = KernelComparer::new()
         .diff(installed, record)
         .unwrap_or_default();
@@ -311,10 +391,123 @@ pub fn kind_label(ci: &ConstantInfo) -> &'static str {
 /// see [`build`]).
 ///
 /// # Errors
-/// An unreadable dump, a replay that does not verify everything, a failed
+/// An unreadable dump, a layered dump (it is built over its bases:
+/// [`build_layered_here`]), a replay that does not verify everything, a failed
 /// cross-check, or an I/O error writing the cache.
 pub fn build_here(
     dump: &DumpDir,
+    out_dir: &Path,
+    options: &BuildOptions,
+) -> LibraryResult<BuildOutput> {
+    if dump.root().join(BASES_FILE).exists() {
+        return Err(LibraryError::Invalid(format!(
+            "{}: a layered dump ({BASES_FILE}); its cache is built over its bases' dumps and \
+             caches",
+            dump.root().display()
+        )));
+    }
+    build_with(dump, None, out_dir, options)
+}
+
+/// The bases of a layered build.
+struct LayerInput<'a> {
+    /// The bases' dumps, lowest first.
+    dumps: &'a [DumpDir],
+    /// What the cross-check and the constant rows need of them.
+    facts: &'a BaseFacts,
+    /// The number of their modules.
+    base_modules: u32,
+    /// The index's rows of them.
+    refs: Vec<BaseRef>,
+    /// The cache of the lowest base (it holds the process tables).
+    lowest: &'a Library,
+}
+
+/// Build the cache of a library over its bases on the current thread (which
+/// needs the checking stack): `layered` the library's dump with its bases'
+/// dumps ([`LayeredDump::open`] has held each to its row of `bases.tsv`),
+/// `base_caches` the bases' caches in the same order. See the module
+/// documentation. A dump without a base is built as [`build_here`] builds it.
+///
+/// # Errors
+/// As [`build_here`]; a base cache that was not built from the base dump the
+/// library's dump pins (another root module, another `MANIFEST.tsv`, another
+/// number of modules); an event of a base's export that does not verify.
+pub fn build_layered_here(
+    layered: &LayeredDump,
+    base_caches: &[Arc<Library>],
+    out_dir: &Path,
+    options: &BuildOptions,
+) -> LibraryResult<BuildOutput> {
+    if layered.bases.is_empty() {
+        return build_here(&layered.dump, out_dir, options);
+    }
+    if base_caches.len() != layered.bases.len() {
+        return Err(LibraryError::Invalid(format!(
+            "{} base dump(s), {} base cache(s)",
+            layered.bases.len(),
+            base_caches.len()
+        )));
+    }
+    let mut refs = Vec::with_capacity(base_caches.len());
+    for ((pin, dump), cache) in layered.pins.iter().zip(&layered.bases).zip(base_caches) {
+        let root = comps(dump.root_components().to_vec());
+        let index = cache.index();
+        let what = if index.root_module != root {
+            Some(format!(
+                "its root module is {}",
+                module_text(&index.root_module)
+            ))
+        } else if index.source.manifest_sha256 != pin.manifest_sha256 {
+            Some(format!(
+                "it was built from the dump with MANIFEST.tsv {}, {BASES_FILE} pins {}",
+                index.source.manifest_sha256, pin.manifest_sha256
+            ))
+        } else if index.modules.len() as u64 != pin.modules {
+            Some(format!(
+                "it has {} modules, {BASES_FILE} pins {}",
+                index.modules.len(),
+                pin.modules
+            ))
+        } else {
+            None
+        };
+        if let Some(what) = what {
+            return Err(LibraryError::Invalid(format!(
+                "the cache given for the base {}: {what}; no cache is written",
+                dump.root_module()
+            )));
+        }
+        refs.push(BaseRef {
+            root_module: root,
+            pin: cache.pin().to_string(),
+            modules: pin.modules,
+            manifest_sha256: pin.manifest_sha256.clone(),
+        });
+    }
+    let facts = layered.base_facts()?;
+    let base_modules = u32::try_from(layered.base_modules())
+        .map_err(|_| LibraryError::Invalid("the bases' module count".into()))?;
+    let lowest: &Library = base_caches
+        .first()
+        .ok_or_else(|| LibraryError::Invalid("no base cache".into()))?;
+    build_with(
+        &layered.dump,
+        Some(LayerInput {
+            dumps: &layered.bases,
+            facts: &facts,
+            base_modules,
+            refs,
+            lowest,
+        }),
+        out_dir,
+        options,
+    )
+}
+
+fn build_with(
+    dump: &DumpDir,
+    layer: Option<LayerInput<'_>>,
     out_dir: &Path,
     options: &BuildOptions,
 ) -> LibraryResult<BuildOutput> {
@@ -331,7 +524,7 @@ pub fn build_here(
     let etables = dump.read_tables(DumpLevel::Exported)?;
     let stables = dump.read_tables(DumpLevel::Server)?;
     lap(&mut report, "read tables", &mut t);
-    let replayed = replay(dump, &mut report)?;
+    let replayed = replay(dump, layer.as_ref().map_or(&[], |l| l.dumps), &mut report)?;
     lap(&mut report, "replay", &mut t);
     if let Some(expected) = options.expected_verified {
         if expected != report.verified {
@@ -353,7 +546,20 @@ pub fn build_here(
     let sstore = dump.read_space(DumpLevel::Server)?;
     lap(&mut report, "read exported and server", &mut t);
     let pstore = &replayed.store;
-    let cross = cross_check_levels(
+    let own_modules: Vec<Name> = match &layer {
+        Some(_) => dump
+            .modules_txt()?
+            .iter()
+            .map(|m| kernel_name_of(m))
+            .collect(),
+        None => Vec::new(),
+    };
+    let layer_view = layer.as_ref().map(|l| Layer {
+        base: l.facts,
+        base_modules: u64::from(l.base_modules),
+        own_modules: &own_modules,
+    });
+    let cross = cross_check_levels_layered(
         dump,
         LevelInput {
             store: pstore,
@@ -367,6 +573,7 @@ pub fn build_here(
             store: &sstore,
             tables: &stables,
         },
+        layer_view.as_ref(),
     )?;
     lap(&mut report, "cross-check", &mut t);
     if !cross.passed() {
@@ -375,14 +582,21 @@ pub fn build_here(
     report.cross_private = cross.private;
     report.cross_exported = cross.exported;
     report.cross_server = cross.server;
-    let digests = dump_table_digests(
-        dump,
-        &[
-            (DumpLevel::Private, pstore),
-            (DumpLevel::Exported, &estore),
-            (DumpLevel::Server, &sstore),
-        ],
-    )?;
+    let levels = [
+        (DumpLevel::Private, pstore),
+        (DumpLevel::Exported, &estore),
+        (DumpLevel::Server, &sstore),
+    ];
+    // The tables without a module that the lowest base's cache holds already.
+    let as_base: Vec<GlobalAsBase> = match &layer {
+        Some(l) => global_tables_as_base(dump, &levels, l.lowest)?,
+        None => Vec::new(),
+    };
+    report.global_as_base = as_base
+        .iter()
+        .map(|g| format!("{} {} ({})", g.level, g.table, g.records))
+        .collect();
+    let digests = dump_table_digests_without(dump, &levels, &as_base)?;
     lap(&mut report, "table digests", &mut t);
     let source = SourcePins {
         files: manifest
@@ -411,13 +625,22 @@ pub fn build_here(
             source,
             root_module,
             digests,
+            layer: layer.as_ref().map(|l| CacheLayer {
+                base_modules: l.base_modules,
+                base_declared: &l.facts.private.declared,
+                info: LayerInfo {
+                    bases: l.refs.clone(),
+                    global_as_base: as_base,
+                },
+            }),
         },
         &report,
         options.write_version.unwrap_or(FORMAT_VERSION),
     )?;
-    report.module_files = index.0;
-    report.cache_bytes = index.1;
-    report.pin = index.2;
+    report.module_files = index.module_files;
+    report.cache_bytes = index.bytes;
+    report.pin = index.pin;
+    report.base_rows = index.base_rows;
     lap(&mut report, "write cache", &mut t);
     Ok(BuildOutput {
         report,
@@ -438,516 +661,31 @@ pub(crate) fn comps(c: Vec<NameComponent>) -> Vec<CComp> {
         .collect()
 }
 
-/// Copies table references from a dump space into a module's pools.
-struct CopyRefs<'a> {
-    pools: &'a mut LocalPools,
-    src: &'a RecordStore,
-    memo: &'a mut CopyMemo,
-    error: Option<LibraryError>,
-}
-
-impl TableVisitor for CopyRefs<'_> {
-    fn record(&mut self, _table: TableId, _module: Option<u32>) {}
-    fn name(&mut self, _table: TableId, idx: &mut u32, _role: NameRole) {
-        match self.pools.name_from(self.src, self.memo, *idx) {
-            Ok(i) => *idx = i,
-            Err(e) => {
-                self.error.get_or_insert(e);
-            }
-        }
-    }
-    fn expr(&mut self, _table: TableId, idx: &mut u32) {
-        match self.pools.expr_from(self.src, self.memo, *idx) {
-            Ok(i) => *idx = i,
-            Err(e) => {
-                self.error.get_or_insert(e);
-            }
-        }
-    }
-}
-
-/// A module's tables at the three levels, encoded.
-struct EncodedLevels {
-    private: Vec<u8>,
-    exported: Vec<u8>,
-    exported_same: Vec<u16>,
-    server: Vec<u8>,
-    server_same: Vec<(u16, u8)>,
-}
-
-/// Encode a module's three levels of tables, storing a table equal at two
-/// levels once (gatekeeper GK-19 (a), GK-9): an exported table equal to the
-/// private one is emptied in the exported set and listed in
-/// `exported_same`; a server table equal to the private one, or else to the
-/// exported one, is emptied in the server set and listed in `server_same`
-/// with the level it is stored at.
-fn encode_levels(p: &TableSet, mut e: TableSet, mut s: TableSet) -> LibraryResult<EncodedLevels> {
-    let id_of = |k: usize| u16::try_from(k).map_err(|_| LibraryError::Invalid("table id".into()));
-    let mut server_same = Vec::new();
-    let vs_private = p.diff_by_table(&s);
-    let vs_exported = e.diff_by_table(&s);
-    for (k, ((id, n, d, _), (_, n2, d2, _))) in vs_private.into_iter().zip(vs_exported).enumerate()
-    {
-        if n > 0 && d == 0 {
-            server_same.push((id_of(k)?, SAME_AS_PRIVATE));
-            s.clear_table(id);
-        } else if n2 > 0 && d2 == 0 {
-            server_same.push((id_of(k)?, SAME_AS_EXPORTED));
-            s.clear_table(id);
-        }
-    }
-    let mut exported_same = Vec::new();
-    for (k, (id, n, d, _)) in p.diff_by_table(&e).into_iter().enumerate() {
-        if n > 0 && d == 0 {
-            exported_same.push(id_of(k)?);
-            e.clear_table(id);
-        }
-    }
-    Ok(EncodedLevels {
-        private: encode(p)?,
-        exported: encode(&e)?,
-        exported_same,
-        server: encode(&s)?,
-        server_same,
-    })
-}
-
-fn copy_tables(
-    pools: &mut LocalPools,
-    src: &RecordStore,
-    memo: &mut CopyMemo,
-    mut tables: TableSet,
-) -> LibraryResult<TableSet> {
-    let mut v = CopyRefs {
-        pools,
-        src,
-        memo,
-        error: None,
-    };
-    tables.visit_refs(&mut v);
-    if let Some(e) = v.error {
-        return Err(e);
-    }
-    Ok(tables)
-}
-
-/// The record of a constant as the kernel installed it, in a module's pools.
-fn kernel_cdecl(pools: &mut LocalPools, ci: &ConstantInfo) -> LibraryResult<(CDecl, Option<bool>)> {
-    fn common(p: &mut LocalPools, c: &oxilean_kernel::ConstantVal) -> LibraryResult<CConst> {
-        Ok(CConst {
-            name: p.kernel_name(&c.name)?,
-            level_params: c
-                .level_params
-                .iter()
-                .map(|n| p.kernel_name(n))
-                .collect::<LibraryResult<_>>()?,
-            ty: p.kernel_expr(&c.ty)?,
-        })
-    }
-    fn names(p: &mut LocalPools, ns: &[Name]) -> LibraryResult<Vec<u32>> {
-        ns.iter().map(|n| p.kernel_name(n)).collect()
-    }
-    let hints = |h: oxilean_kernel::ReducibilityHint| match h {
-        oxilean_kernel::ReducibilityHint::Opaque => CHints::Opaque,
-        oxilean_kernel::ReducibilityHint::Abbrev => CHints::Abbrev,
-        oxilean_kernel::ReducibilityHint::Regular(k) => CHints::Regular(k),
-    };
-    let safety = |s: oxilean_kernel::DefinitionSafety| match s {
-        oxilean_kernel::DefinitionSafety::Safe => CSafety::Safe,
-        oxilean_kernel::DefinitionSafety::Unsafe => CSafety::Unsafe,
-        oxilean_kernel::DefinitionSafety::Partial => CSafety::Partial,
-    };
-    Ok(match ci {
-        ConstantInfo::Axiom(v) => (CDecl::Axiom(common(pools, &v.common)?, v.is_unsafe), None),
-        ConstantInfo::Definition(v) => (
-            CDecl::Defn(
-                common(pools, &v.common)?,
-                pools.kernel_expr(&v.value)?,
-                hints(v.hints),
-                safety(v.safety),
-                names(pools, &v.all)?,
-            ),
-            None,
-        ),
-        ConstantInfo::Theorem(v) => (
-            CDecl::Thm(
-                common(pools, &v.common)?,
-                pools.kernel_expr(&v.value)?,
-                names(pools, &v.all)?,
-            ),
-            None,
-        ),
-        ConstantInfo::Opaque(v) => (
-            CDecl::Opaque(
-                common(pools, &v.common)?,
-                pools.kernel_expr(&v.value)?,
-                names(pools, &v.all)?,
-                v.is_unsafe,
-            ),
-            None,
-        ),
-        ConstantInfo::Quotient(v) => {
-            let kind = match v.kind {
-                oxilean_kernel::QuotKind::Type => CQuotKind::Type,
-                oxilean_kernel::QuotKind::Mk => CQuotKind::Ctor,
-                oxilean_kernel::QuotKind::Lift => CQuotKind::Lift,
-                oxilean_kernel::QuotKind::Ind => CQuotKind::Ind,
-            };
-            (CDecl::Quot(common(pools, &v.common)?, kind), None)
-        }
-        ConstantInfo::Inductive(v) => (
-            CDecl::Inductive(
-                vec![CInductType {
-                    common: common(pools, &v.common)?,
-                    num_params: v.num_params,
-                    num_indices: v.num_indices,
-                    all: names(pools, &v.all)?,
-                    ctors: names(pools, &v.ctors)?,
-                    num_nested: v.num_nested,
-                    is_rec: v.is_rec,
-                    is_reflexive: v.is_reflexive,
-                    is_unsafe: v.is_unsafe,
-                }],
-                Vec::new(),
-                Vec::new(),
-            ),
-            Some(v.is_prop),
-        ),
-        ConstantInfo::Constructor(v) => (
-            CDecl::Inductive(
-                Vec::new(),
-                vec![CCtor {
-                    common: common(pools, &v.common)?,
-                    induct: pools.kernel_name(&v.induct)?,
-                    cidx: v.cidx,
-                    num_params: v.num_params,
-                    num_fields: v.num_fields,
-                    is_unsafe: v.is_unsafe,
-                }],
-                Vec::new(),
-            ),
-            None,
-        ),
-        ConstantInfo::Recursor(v) => {
-            let mut rules = Vec::with_capacity(v.rules.len());
-            for r in &v.rules {
-                rules.push(CRule {
-                    ctor: pools.kernel_name(&r.ctor)?,
-                    nfields: r.nfields,
-                    rhs: pools.kernel_expr(&r.rhs)?,
-                });
-            }
-            (
-                CDecl::Inductive(
-                    Vec::new(),
-                    Vec::new(),
-                    vec![CRecursor {
-                        common: common(pools, &v.common)?,
-                        all: names(pools, &v.all)?,
-                        num_params: v.num_params,
-                        num_indices: v.num_indices,
-                        num_motives: v.num_motives,
-                        num_minors: v.num_minors,
-                        rules,
-                        k: v.k,
-                        is_unsafe: v.is_unsafe,
-                    }],
-                ),
-                None,
-            )
-        }
-    })
-}
-
-/// Everything one module file is made from.
-struct ModuleInput<'a> {
-    env_idx: u32,
-    module: Vec<CComp>,
-    is_module: bool,
-    imports: Vec<CImport>,
-    rows: Vec<&'a ConstantRec>,
-    vis: &'a HashMap<(u32, u32), &'a VisibilityRec>,
-    holders: &'a HashMap<Name, (RecordLoc, bool)>,
-    records: Vec<usize>,
-    tables: LevelTables,
-}
-
-/// The exported and server pool spaces of the dump.
-#[derive(Clone, Copy)]
-struct Spaces<'a> {
-    estore: &'a RecordStore,
-    sstore: &'a RecordStore,
-}
-
-/// The tables of the three levels (of the dump, or of one module).
-#[derive(Default)]
-struct LevelTables {
-    private: TableSet,
-    exported: TableSet,
-    server: TableSet,
-}
-
 /// What the index records beyond the modules.
-struct CacheExtras {
+struct CacheExtras<'a> {
     source: SourcePins,
     root_module: Vec<CComp>,
     digests: Vec<TableDigest>,
+    layer: Option<CacheLayer<'a>>,
 }
 
-fn build_module(
-    input: ModuleInput<'_>,
-    replayed: &Replayed,
-    spaces: Spaces<'_>,
-) -> LibraryResult<(ModuleHead, ModuleBody)> {
-    let pstore = &replayed.store;
-    let mut pools = LocalPools::new();
-    let mut memo_p = CopyMemo::default();
-    let mut memo_e = CopyMemo::default();
-    let mut memo_s = CopyMemo::default();
-    // Declaration records.
-    let mut decls: Vec<DeclEntry> = Vec::with_capacity(input.records.len());
-    let mut decl_recs: Vec<CDecl> = Vec::with_capacity(input.records.len());
-    let mut slot_of_name: HashMap<u32, u32> = HashMap::new();
-    let mut overrides: Vec<OverrideRec> = Vec::new();
-    for &k in &input.records {
-        let rec: &DeclRec = &pstore.decls[k];
-        let mut c = c_decl(rec);
-        let (mut ns, mut es) = (Vec::new(), Vec::new());
-        c.refs_mut(&mut |n| ns.push(*n), &mut |e| es.push(*e));
-        let mut nmap = HashMap::new();
-        for n in ns {
-            nmap.insert(n, pools.name_from(pstore, &mut memo_p, n)?);
-        }
-        let mut emap = HashMap::new();
-        for e in es {
-            emap.insert(e, pools.expr_from(pstore, &mut memo_p, e)?);
-        }
-        c.refs_mut(
-            &mut |n| *n = nmap.get(n).copied().unwrap_or(u32::MAX),
-            &mut |e| *e = emap.get(e).copied().unwrap_or(u32::MAX),
-        );
-        let slot = u32::try_from(decls.len())
-            .map_err(|_| LibraryError::Invalid("too many declarations".into()))?;
-        let mut names = Vec::new();
-        for n in rec.introduced_names() {
-            let local = pools.name_from(pstore, &mut memo_p, n)?;
-            names.push(local);
-            slot_of_name.insert(local, slot);
-            let kn = pstore
-                .kernel_name(n)
-                .ok_or_else(|| LibraryError::Invalid(format!("name index {n} out of range")))?;
-            if let Some(ci) = replayed.overrides.get(kn) {
-                let (decl, is_prop) = kernel_cdecl(&mut pools, ci)?;
-                overrides.push(OverrideRec {
-                    name: local,
-                    decl,
-                    is_prop,
-                });
-            }
-        }
-        decls.push(DeclEntry {
-            seq: u32::try_from(k).map_err(|_| LibraryError::Invalid("too many records".into()))?,
-            names,
-        });
-        decl_recs.push(c);
-    }
-    // Constant rows with visibility.
-    let mut consts = Vec::with_capacity(input.rows.len());
-    for r in &input.rows {
-        let name = pools.name_from(pstore, &mut memo_p, r.name.0)?;
-        let kn = pstore
-            .kernel_name(r.name.0)
-            .ok_or_else(|| LibraryError::Invalid(format!("name index {}", r.name.0)))?;
-        let (holder, unsafe_as_axiom) = match (r.excluded, input.holders.get(kn)) {
-            (Some(_), _) => (None, false),
-            (None, Some(&(loc, u))) => (Some(loc), u),
-            (None, None) => {
-                return Err(LibraryError::Invalid(format!(
-                    "constant row {} of module {}: {kn} has no declaration record",
-                    r.pos, input.env_idx
-                )))
-            }
-        };
-        let decl = match holder {
-            Some(loc) if loc.env_idx == input.env_idx => Some(loc.slot),
-            _ => None,
-        };
-        if decl.is_some() != (r.first && r.excluded.is_none()) {
-            return Err(LibraryError::Invalid(format!(
-                "constant row {} of module {}: {kn}: the record is {} but the row says first = {}",
-                r.pos,
-                input.env_idx,
-                if decl.is_some() { "here" } else { "elsewhere" },
-                r.first
-            )));
-        }
-        if let Some(slot) = decl {
-            if slot_of_name.get(&name) != Some(&slot) {
-                return Err(LibraryError::Invalid(format!(
-                    "{kn}: declaration slot mismatch"
-                )));
-            }
-        }
-        let vis = input.vis.get(&(r.module.0, r.pos)).map(|v| VisEntry {
-            visible: v.visible,
-            value: v.value,
-            exported_kind: v.exported_kind,
-        });
-        consts.push(ConstEntry {
-            name,
-            pos: r.pos,
-            kind: r.kind,
-            first: r.first,
-            excluded: r.excluded,
-            decl,
-            vis,
-            unsafe_as_axiom,
-            holder,
-            copy: None,
-        });
-    }
-    let tp = copy_tables(&mut pools, pstore, &mut memo_p, input.tables.private)?;
-    // Each module's own copy of a constant with rows in several modules
-    // (GK-6 (2)): the private `constant_copy` rows, already in the pools.
-    let mut copies: Vec<CDecl> = Vec::with_capacity(tp.constant_copy.len());
-    for row in &tp.constant_copy {
-        let k = u32::try_from(copies.len())
-            .map_err(|_| LibraryError::Invalid("too many copies".into()))?;
-        let entry = consts
-            .iter_mut()
-            .find(|c| c.pos == row.pos)
-            .ok_or_else(|| {
-                LibraryError::Invalid(format!(
-                    "constant_copy row {} of module {}: no constant row",
-                    row.pos, input.env_idx
-                ))
-            })?;
-        if entry.name != row.name.0 || entry.copy.is_some() {
-            return Err(LibraryError::Invalid(format!(
-                "constant_copy row {} of module {}: name or position mismatch",
-                row.pos, input.env_idx
-            )));
-        }
-        entry.copy = Some(k);
-        copies.push(copy_cdecl(row, input.env_idx)?);
-    }
-    // A row whose record another module holds must have its own copy.
-    for c in &consts {
-        if let Some(h) = c.holder {
-            if h.env_idx != input.env_idx && c.copy.is_none() {
-                return Err(LibraryError::Invalid(format!(
-                    "constant row {} of module {}: its record is in module {} and it has no copy",
-                    c.pos, input.env_idx, h.env_idx
-                )));
-            }
-        }
-    }
-    let te = copy_tables(
-        &mut pools,
-        spaces.estore,
-        &mut memo_e,
-        input.tables.exported,
-    )?;
-    let ts = copy_tables(&mut pools, spaces.sstore, &mut memo_s, input.tables.server)?;
-    let enc = encode_levels(&tp, te, ts)?;
-    // Body: each record encoded on its own.
-    let mut expr_offsets = Vec::with_capacity(pools.exprs.len() + 1);
-    let mut expr_bytes = Vec::new();
-    for e in &pools.exprs {
-        expr_offsets.push(offset(expr_bytes.len())?);
-        expr_bytes.extend_from_slice(&encode(e)?);
-    }
-    expr_offsets.push(offset(expr_bytes.len())?);
-    let mut decl_offsets = Vec::with_capacity(decl_recs.len() + 1);
-    let mut decl_bytes = Vec::new();
-    for d in &decl_recs {
-        decl_offsets.push(offset(decl_bytes.len())?);
-        decl_bytes.extend_from_slice(&encode(d)?);
-    }
-    decl_offsets.push(offset(decl_bytes.len())?);
-    let head = ModuleHead {
-        module: input.module,
-        env_idx: input.env_idx,
-        is_module: input.is_module,
-        imports: input.imports,
-        names: pools.names.clone(),
-        levels: pools.levels.clone(),
-        expr_count: u32::try_from(pools.exprs.len())
-            .map_err(|_| LibraryError::Invalid("expr pool".into()))?,
-        decls,
-        consts,
-        override_count: u32::try_from(overrides.len())
-            .map_err(|_| LibraryError::Invalid("overrides".into()))?,
-    };
-    let body = ModuleBody {
-        expr_offsets,
-        expr_bytes,
-        decl_offsets,
-        decl_bytes,
-        overrides,
-        tables_private: enc.private,
-        tables_exported: enc.exported,
-        exported_same: enc.exported_same,
-        tables_server: enc.server,
-        server_same: enc.server_same,
-        copies,
-    };
-    Ok((head, body))
+/// What a layered cache is written with.
+struct CacheLayer<'a> {
+    /// The number of the bases' modules: the environment index of the
+    /// library's first module.
+    base_modules: u32,
+    /// The constants of the bases' private exports.
+    base_declared: &'a HashSet<Name>,
+    /// The index's layer record.
+    info: LayerInfo,
 }
 
-/// The one-constant record of a `constant_copy` row (module pools).
-pub(crate) fn copy_cdecl(row: &ConstantCopyRec, env_idx: u32) -> LibraryResult<CDecl> {
-    let bad = |what: &str| {
-        LibraryError::Invalid(format!(
-            "constant_copy row {} of module {env_idx}: {what}",
-            row.pos
-        ))
-    };
-    let common = CConst {
-        name: row.name.0,
-        level_params: row.level_params.iter().map(|n| n.0).collect(),
-        ty: row.ty.0,
-    };
-    let all = || -> LibraryResult<Vec<u32>> {
-        Ok(row
-            .all
-            .as_ref()
-            .ok_or_else(|| bad("no `all`"))?
-            .iter()
-            .map(|c| c.0)
-            .collect())
-    };
-    let value = || row.value.map(|v| v.0).ok_or_else(|| bad("no value"));
-    Ok(match row.kind {
-        ConstKind::Axiom => CDecl::Axiom(common, row.is_unsafe.ok_or_else(|| bad("no isUnsafe"))?),
-        ConstKind::Thm => CDecl::Thm(common, value()?, all()?),
-        ConstKind::Defn => CDecl::Defn(
-            common,
-            value()?,
-            match row.hints.as_ref().ok_or_else(|| bad("no hints"))? {
-                HintsRec::Opaque => CHints::Opaque,
-                HintsRec::Abbrev => CHints::Abbrev,
-                HintsRec::Regular(h) => CHints::Regular(*h),
-            },
-            match row.safety.ok_or_else(|| bad("no safety"))? {
-                SafetyRec::Safe => CSafety::Safe,
-                SafetyRec::Unsafe => CSafety::Unsafe,
-                SafetyRec::Partial => CSafety::Partial,
-            },
-            all()?,
-        ),
-        ConstKind::Opaque => CDecl::Opaque(
-            common,
-            value()?,
-            all()?,
-            row.is_unsafe.ok_or_else(|| bad("no isUnsafe"))?,
-        ),
-        k => return Err(bad(&format!("a copy of kind {k:?}"))),
-    })
-}
-
-fn offset(n: usize) -> LibraryResult<u32> {
-    u32::try_from(n).map_err(|_| LibraryError::Invalid("a module body over 4 GiB".into()))
+/// What [`write_cache`] wrote.
+struct Written {
+    module_files: u64,
+    bytes: u64,
+    pin: String,
+    base_rows: u64,
 }
 
 fn write_cache(
@@ -955,10 +693,10 @@ fn write_cache(
     replayed: &Replayed,
     spaces: Spaces<'_>,
     tables: LevelTables,
-    extras: CacheExtras,
+    extras: CacheExtras<'_>,
     report: &BuildReport,
     version: u32,
-) -> LibraryResult<(u64, u64, String)> {
+) -> LibraryResult<Written> {
     let pstore = &replayed.store;
     let LevelTables {
         private: ptables,
@@ -967,19 +705,40 @@ fn write_cache(
     } = tables;
     std::fs::create_dir_all(out_dir)
         .map_err(|e| LibraryError::io(&out_dir.display().to_string(), &e))?;
-    // Modules: slot = environment index.
+    // Modules: slot = environment index, less the bases' modules (a layered
+    // dump's first module has the environment index of their number).
     let n_modules = ptables.module.len();
+    let base_modules = extras.layer.as_ref().map_or(0, |l| l.base_modules);
+    let slot_of_idx = |idx: u32| -> LibraryResult<usize> {
+        idx.checked_sub(base_modules)
+            .map(|s| s as usize)
+            .filter(|s| *s < n_modules)
+            .ok_or_else(|| {
+                LibraryError::Invalid(format!(
+                    "module index {idx}: not one of the {n_modules} modules after the bases' \
+                     {base_modules}"
+                ))
+            })
+    };
     let mut slot_of_pmod: HashMap<u32, usize> = HashMap::new();
+    let mut slots_seen: HashSet<usize> = HashSet::new();
     for m in &ptables.module {
-        slot_of_pmod.insert(m.module.0, m.idx as usize);
+        let s = slot_of_idx(m.idx)?;
+        if !slots_seen.insert(s) {
+            return Err(LibraryError::Invalid(format!(
+                "module index {}: two modules",
+                m.idx
+            )));
+        }
+        slot_of_pmod.insert(m.module.0, s);
     }
     let mut slot_of_emod: HashMap<u32, usize> = HashMap::new();
     for m in &etables.module {
-        slot_of_emod.insert(m.module.0, m.idx as usize);
+        slot_of_emod.insert(m.module.0, slot_of_idx(m.idx)?);
     }
     let mut slot_of_smod: HashMap<u32, usize> = HashMap::new();
     for m in &stables.module {
-        slot_of_smod.insert(m.module.0, m.idx as usize);
+        slot_of_smod.insert(m.module.0, slot_of_idx(m.idx)?);
     }
     let visibility = std::mem::take(&mut etables.visibility);
     let vis: HashMap<(u32, u32), &VisibilityRec> = visibility
@@ -1027,7 +786,9 @@ fn write_cache(
         for (slot, &k) in recs.iter().enumerate() {
             let loc = RecordLoc {
                 env_idx: u32::try_from(s)
-                    .map_err(|_| LibraryError::Invalid("module index".into()))?,
+                    .ok()
+                    .and_then(|s| s.checked_add(base_modules))
+                    .ok_or_else(|| LibraryError::Invalid("module index".into()))?,
                 slot: u32::try_from(slot).map_err(|_| LibraryError::Invalid("slot".into()))?,
             };
             for part in split_decl(&pstore.decls[k]) {
@@ -1044,12 +805,34 @@ fn write_cache(
             .ok_or_else(|| LibraryError::Invalid("constant row of an unknown module".into()))?;
         rows[s].push(r);
     }
-    let (psets, pglobal) =
+    let (psets, mut pglobal) =
         ptables.split_by_module(n_modules, &|m| slot_of_pmod.get(&m).copied())?;
-    let (esets, eglobal) =
+    let (esets, mut eglobal) =
         etables.split_by_module(n_modules, &|m| slot_of_emod.get(&m).copied())?;
-    let (ssets, sglobal) =
+    let (ssets, mut sglobal) =
         stables.split_by_module(n_modules, &|m| slot_of_smod.get(&m).copied())?;
+    // The tables the lowest base's cache holds are not written again.
+    for g in extras.layer.iter().flat_map(|l| &l.info.global_as_base) {
+        let id = TableId::from_stem(&g.table)
+            .ok_or_else(|| LibraryError::Invalid(format!("no table {}", g.table)))?;
+        let set = match DumpLevel::from_label(&g.level) {
+            Some(DumpLevel::Private) => &mut pglobal,
+            Some(DumpLevel::Exported) => &mut eglobal,
+            Some(DumpLevel::Server) => &mut sglobal,
+            None => return Err(LibraryError::Invalid(format!("no level {}", g.level))),
+        };
+        if set.len_of(id) as u64 != g.records {
+            return Err(LibraryError::Invalid(format!(
+                "{} {}: {} records without a module, {} said to be the base's",
+                g.level,
+                g.table,
+                set.len_of(id),
+                g.records
+            )));
+        }
+        set.clear_table(id);
+    }
+    let mut base_rows = 0u64;
     let mut entries: Vec<ModuleFileEntry> = Vec::with_capacity(n_modules);
     let mut total_bytes = 0u64;
     let mut psets = psets.into_iter();
@@ -1081,6 +864,7 @@ fn write_cache(
             rows: rows.next().unwrap_or_default(),
             vis: &vis,
             holders: &holders,
+            base_declared: extras.layer.as_ref().map(|l| l.base_declared),
             records: records.next().unwrap_or_default(),
             tables: LevelTables {
                 private: psets.next().unwrap_or_default(),
@@ -1089,6 +873,7 @@ fn write_cache(
             },
         };
         let (head, body) = build_module(input, replayed, spaces)?;
+        base_rows += head.consts.iter().filter(|c| c.holder.in_base()).count() as u64;
         let bytes = encode_module_file(&head, &body, version)?;
         let file = module_file_name(m.idx);
         std::fs::write(out_dir.join(&file), &bytes).map_err(|e| LibraryError::io(&file, &e))?;
@@ -1191,12 +976,17 @@ fn write_cache(
     }
     std::fs::write(out_dir.join(OVERRIDES_FILE), tsv)
         .map_err(|e| LibraryError::io(OVERRIDES_FILE, &e))?;
-    let bytes = encode_index(&index, version)?;
+    let bytes = encode_layered_index(&index, extras.layer.as_ref().map(|l| &l.info), version)?;
     std::fs::write(out_dir.join(INDEX_FILE), &bytes)
         .map_err(|e| LibraryError::io(INDEX_FILE, &e))?;
     total_bytes += bytes.len() as u64;
     let pin = pin_of(&bytes);
     std::fs::write(out_dir.join(PIN_FILE), format!("{pin}\n"))
         .map_err(|e| LibraryError::io(PIN_FILE, &e))?;
-    Ok((index.modules.len() as u64, total_bytes, pin))
+    Ok(Written {
+        module_files: index.modules.len() as u64,
+        bytes: total_bytes,
+        pin,
+        base_rows,
+    })
 }

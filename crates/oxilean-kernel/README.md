@@ -11,8 +11,8 @@ The kernel is the core responsible for type checking in the Calculus of Inductiv
 
 - **Zero external dependencies** -- only `std` is used
 - **No `unsafe` code** -- enforced by `#![forbid(unsafe_code)]`
-- **128,054 SLOC** -- comprehensive implementation (970 source files under `src/`)
-- **3,848 tests passing** -- comprehensive coverage
+- **131,731 SLOC** -- comprehensive implementation (993 source files under `src/`; tokei, 2026-12-14)
+- **3,876 tests passing** -- comprehensive coverage (2 more, ignored: the hash-vector gates `g_hash_prim` and `g_hash_ids` against values Lean computed, `tests/lean_hash_vectors.rs`)
 - **WASM-compatible** -- no system calls
 - **MSRV 1.89**
 
@@ -48,12 +48,30 @@ resource limit, never as a type error.
 | `reduce.rs` | Implemented | WHNF reduction (beta, delta, zeta, iota, projection, quotient) |
 | `infer.rs` | Implemented | Type inference for all `Expr` forms |
 | `def_eq.rs` | Implemented | Definitional equality with proof irrelevance |
-| `check.rs` | Implemented | Declaration checking (Axiom, Definition, Theorem) |
-| `inductive.rs` | Implemented | Inductive types, positivity check, recursor generation |
-| `env.rs` | Implemented | Global environment (declaration storage) |
+| `check.rs` | Implemented | Declaration checking (Axiom, Definition, Theorem, Opaque); `check::check` checks one declaration against a `&dyn KernelEnv` without adding it |
+| `inductive.rs` | Implemented | Inductive types, positivity check, recursor generation (the legacy derivation, `inductive/derive.rs`) |
+| `inductive::lean` | Implemented | Port of Lean 4.37's `add_inductive` (`src/kernel/inductive.cpp`, nested inductives included): checks a declaration and constructs its recursors as Lean's kernel does |
+| `env.rs` | Implemented | Global environment (declaration storage); `env::lookup`: the traits `KernelEnv` / `KernelEnvMut` the checker reads and extends an environment through, `Checked`, `Extending` |
+| `env::quot_lean` | Implemented | Port of Lean's `add_quot` (`src/kernel/quot.cpp`) |
+| `lean_hash` | Implemented | Lean 4.37's runtime hash functions (`mixHash`, `String.hash`, `Name.hash`, `Level.data`, `Literal.hash`, `Expr.data`, the derived `Hashable` of the id types) |
 | `whnf.rs` | Implemented | Weak head normal form evaluation |
-| `quot.rs` | Implemented | Quotient type support |
+| `quot.rs` | Implemented | Quotient type support (the legacy builder of the builtin environment) |
 | `builtin.rs` | Implemented | Built-in constant definitions and operations |
+
+### Two recursor derivations
+
+The kernel holds two derivations of an inductive declaration's recursors:
+
+- **Lean's**, `inductive::lean::add_inductive` with `env::quot_lean::add_quot_lean`: a port of Lean 4.37's
+  `inductive.cpp` and `quot.cpp`. Its recursors are equal to Lean's under `Expr.equal` (binder names and
+  infos included) on all 616 recursors of `Init`, 461 of `Std` and the four quotient primitives. The replay
+  of `oxilean-export` (and so `oxilean-verify` and the cache build of `oxilean-library`) uses it, with
+  `check::check` for the other declarations and `KernelEnvMut::add_checked` to insert.
+- **The legacy derivation**, `inductive/derive.rs` (`add_inductive_family`, `check_and_derive_family`,
+  `InductiveSpec`), used by `check_constant_info` / `check_declaration` and the builtin environment
+  (`Bool` with Lean's constructor order, `false` first), and so by `oxilean-elab` and the crates above it.
+
+Both are kept; the choice per caller is recorded in the workspace (`CHANGELOG.md`, 0.1.8).
 
 ## Core Types
 
@@ -70,8 +88,8 @@ let val: &MyType = arena.get(idx);
 ### `Name`
 
 Hierarchical names representing identifiers like `Nat.add.comm`. `Name` is an
-interned `Rc` newtype with a structural hash stored at construction (0.1.4,
-"Stage F"); match on it through `Name::view()`:
+interned `Arc` newtype with a structural hash and Lean's `Name.hash` stored at
+construction (`Name::lean_hash`); match on it through `Name::view()`:
 
 ```rust
 enum NameView<'a> {
@@ -86,8 +104,8 @@ let n = name!("Nat", "add", "comm");  // -> Nat.add.comm
 ### `Level`
 
 Universe levels for the sort hierarchy `Prop : Type 0 : Type 1 : ...`. Like
-`Name`, `Level` is an `Rc` newtype with a stored hash; match on it through
-`Level::view()`:
+`Name`, `Level` is an `Arc` newtype with a stored structural hash and the hash of
+Lean's `Level.data` (`Level::lean_hash`); match on it through `Level::view()`:
 
 ```rust
 enum LevelView<'a> {
@@ -117,11 +135,13 @@ The core expression type -- all terms in the type theory:
 | `Lit(Literal)` | Literal | `42`, `"hello"` |
 | `Proj(Name, u32, Node)` | Projection | `s.1` |
 
-Child edges are `Node` — a transparent wrapper over a shared allocation that
-caches each subterm's `looseBVarRange`, rebuild-cost (saturating at
-`expr::REBUILD_COST_MAX`) and structural hash, so `clone` is an O(1) refcount
-bump, hashing a term is O(1), and a substitution can skip an untouched subtree
-in O(1). `Node` `Deref`s to `Expr`, so pattern matching is unchanged. Build one
+Child edges are `Node` — a transparent wrapper over a shared (`Arc`) allocation
+that caches each subterm's `looseBVarRange`, rebuild-cost (saturating at
+`expr::REBUILD_COST_MAX`), structural hash, and Lean's `Expr.data` words (the
+32-bit `Expr.hash` and `approxDepth`: `Node::lean_hash`, `Node::approx_depth`,
+`Node::lean_data`), so `clone` is an O(1) refcount bump, hashing a term is O(1),
+and a substitution can skip an untouched subtree in O(1). `Name`, `Level`,
+`Node` and `Expr` are `Send + Sync`. `Node` `Deref`s to `Expr`, so pattern matching is unchanged. Build one
 with `Node::new(expr)`; identity is `Node::ptr_eq` / `Node::as_ptr` (the
 0.1.3 `Node::rc()` is gone).
 
@@ -131,13 +151,16 @@ with `Node::new(expr)`; identity is `Node::ptr_eq` / `Node::as_ptr` (the
   they are shared: a shared subterm is rebuilt once per walk, not once per path.
 - Type inference remembers what it has typed (a type-inference cache), and
   definitional equality tries congruence first (`f a ≡ f b`) before unfolding.
-- Nested inductives are elaborated to mutual inductives (`verify_nested_bundle`)
-  when the family has no parameters and is nested through a container that is
-  not part of a mutual block; any other nested inductive is refused as
-  `UnsupportedNestedInductive`. Within that scope three shapes Lean's kernel
-  accepts are still refused, with other errors (C25, C28 and C29 in the
-  workspace's `TODO_VERIFY.md`). `add_inductive_family` takes no nested
-  inductive.
+- The legacy derivation elaborates nested inductives to mutual inductives
+  (`verify_nested_bundle`) when the family has no parameters and is nested
+  through a container that is not part of a mutual block; any other nested
+  inductive is refused there as `UnsupportedNestedInductive`, and
+  `add_inductive_family` takes no nested inductive. The port of Lean's
+  `add_inductive` (`inductive::lean`) takes nested inductives with parameters
+  too, and is what the export replay uses. Measured on Lean's own exports: the
+  616 recursors of `Init` and 461 of `Std`, the Mathlib slice 4.37, and the
+  three shapes the legacy path rejects (C25, C28 and C29 of `TODO_VERIFY.md`,
+  fixtures `NestedShapes.*`); the legacy path still rejects those three.
 - `check_constant_info` checks that a constant's terms are closed.
 
 ## Usage
@@ -171,7 +194,13 @@ let id_type = Expr::Pi(
 ```bash
 cargo test -p oxilean-kernel
 cargo test -p oxilean-kernel -- --nocapture  # verbose
+# Lean's hash values (gate G-HASH-PRIM): the vector files of `librarydump hash-vectors`
+OXILEAN_HASH_VECTORS=… OXILEAN_HASH_ID_VECTORS=… cargo test --release -p oxilean-kernel --test lean_hash_vectors -- --ignored
 ```
+
+`tests/lean_recursors.rs` holds the port's recursors for small declarations to the terms Lean's kernel makes,
+and `tests/k_target.rs` holds their `k` flag to Lean's `init_K_target` (a one-field `Prop` structure is not a K
+target); the whole of `Init` and `Std` is held to Lean's records by `oxilean-export`'s `g11_terms` gate.
 
 ## License
 

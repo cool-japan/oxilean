@@ -5,13 +5,14 @@
 use super::proj_target::{proj_target, proj_type_params};
 use crate::declaration::{ConstructorVal, InductiveVal};
 use crate::def_eq::DefEqChecker;
+use crate::env::KernelEnv;
 use crate::error::KernelError;
 use crate::expr_util::{get_app_args, get_app_fn, has_any_fvar, has_loose_bvars, mk_app};
 use crate::instantiate::instantiate_type_lparams;
 use crate::reduce::{Reducer, TransparencyMode};
 use crate::subst::{abstract_expr, instantiate};
 use crate::Node;
-use crate::{BinderInfo, Environment, Expr, FVarId, Level, Literal, Name};
+use crate::{BinderInfo, Expr, FVarId, Level, Literal, Name};
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -751,7 +752,7 @@ impl<T: Copy> WriteOnce<T> {
 /// Owns WHNF reduction, definitional equality checking, and type inference.
 /// Mirrors LEAN 4's `type_checker` class.
 pub struct TypeChecker<'env> {
-    env: &'env Environment,
+    env: &'env dyn KernelEnv,
     local_ctx: Vec<LocalDecl>,
     reducer: Reducer,
     def_eq_checker: DefEqChecker<'env>,
@@ -765,7 +766,7 @@ pub struct TypeChecker<'env> {
 }
 impl<'env> TypeChecker<'env> {
     /// Create a new type checker for the given environment.
-    pub fn new(env: &'env Environment) -> Self {
+    pub fn new(env: &'env dyn KernelEnv) -> Self {
         Self {
             env,
             local_ctx: Vec::new(),
@@ -777,7 +778,7 @@ impl<'env> TypeChecker<'env> {
         }
     }
     /// Create a type checker in infer-only mode (skips some checks).
-    pub fn new_infer_only(env: &'env Environment) -> Self {
+    pub fn new_infer_only(env: &'env dyn KernelEnv) -> Self {
         Self {
             env,
             local_ctx: Vec::new(),
@@ -805,7 +806,7 @@ impl<'env> TypeChecker<'env> {
     /// checker's first one and identify the two variables (see
     /// `DefEqChecker::reserve_opened_fvars_through`).
     pub fn with_fvar_types(
-        env: &'env Environment,
+        env: &'env dyn KernelEnv,
         locals: &std::collections::HashMap<u64, Expr>,
     ) -> Self {
         use crate::def_eq::types::DEF_EQ_OPENED_FVAR_BASE;
@@ -851,7 +852,7 @@ impl<'env> TypeChecker<'env> {
     /// every variable — distinct from all of the surrounding checker's,
     /// whatever terms it is asked about.
     pub(crate) fn with_local_types(
-        env: &'env Environment,
+        env: &'env dyn KernelEnv,
         locals: &crate::local_types::LocalTypes,
     ) -> Self {
         let mut tc = Self::with_fvar_types(env, locals.live());
@@ -896,7 +897,7 @@ impl<'env> TypeChecker<'env> {
         }
     }
     /// Get the environment.
-    pub fn env(&self) -> &Environment {
+    pub fn env(&self) -> &'env dyn KernelEnv {
         self.env
     }
     /// Generate a fresh free variable.
@@ -1078,20 +1079,23 @@ impl<'env> TypeChecker<'env> {
     /// let a polymorphic constant's `Param(u)` leak into a context that declares
     /// its own `u` (a capture / soundness hole). We now instantiate only on an
     /// exact-arity match and hard-error otherwise.
+    ///
+    /// A constant the environment does not declare is Lean's unknown
+    /// constant, unless the environment reports a storage failure, which is
+    /// then the error ([`crate::env::unknown_constant`]; wave E1, K2.b). (The
+    /// lookup of the legacy `Declaration` map that followed a failed `find`
+    /// is gone with wave E1 step S0: `Environment::add` puts every legacy
+    /// declaration into the constant map too, so it never found anything,
+    /// and the checker's environment is a `KernelEnv`, which has no such map.)
     #[allow(clippy::result_large_err)]
     fn infer_const(&self, name: &Name, levels: &[Level]) -> Result<Expr, KernelError> {
-        if let Some(ci) = self.env.find(name) {
-            return Self::instantiate_const_type(name, ci.level_params(), ci.ty(), levels);
+        match self.env.find(name) {
+            Some(ci) => Self::instantiate_const_type(name, ci.level_params(), ci.ty(), levels),
+            None => Err(crate::env::unknown_constant(self.env, name)),
         }
-        let decl = self
-            .env
-            .get(name)
-            .ok_or_else(|| KernelError::UnknownConstant(name.clone()))?;
-        Self::instantiate_const_type(name, decl.univ_params(), decl.ty(), levels)
     }
-    /// Shared arity check + universe-parameter instantiation for a constant
-    /// reference, used by both the `ConstantInfo` and legacy `Declaration`
-    /// lookup paths.
+    /// Arity check + universe-parameter instantiation for a constant
+    /// reference.
     #[allow(clippy::result_large_err)]
     fn instantiate_const_type(
         name: &Name,
@@ -1486,11 +1490,7 @@ impl<'env> TypeChecker<'env> {
     }
     /// Return the arity (number of Pi binders) in the type of a constant.
     pub fn constant_arity(&mut self, name: &Name) -> Option<usize> {
-        let ty = if let Some(ci) = self.env.find(name) {
-            ci.ty().clone()
-        } else {
-            self.env.get(name)?.ty().clone()
-        };
+        let ty = self.env.find(name)?.ty().clone();
         Some(self.count_pi_binders(&ty))
     }
     /// Check if two universe levels are definitionally equal.

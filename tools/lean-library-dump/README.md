@@ -104,9 +104,11 @@ Wave E0 parts 1c-1i (same binary, more subcommands; record shapes in RECORDS.md 
   macro expansions (with the macro declaration Lean picks), in async false every macro call
   including those in alternatives Lean undid (`LD/MacroCalls.lean`, RECORDS.md 6.3), and the
   printed signatures.
-- `librarydump hash-vectors --out FILE [--texts FILE] [--name-arrays FILE]` (`LD/Hash.lean`):
+- `librarydump hash-vectors --out FILE [--texts FILE] [--name-arrays FILE] [--ids-only]` (`LD/Hash.lean`):
   Lean's own hash values (`String.hash`, `Name.hash`, `mixHash`, `mixHash32`, the `Hashable`
-  instances, `Level`/`Expr` hashes) over every Init and Std name and the given texts.
+  instances, `Level`/`Expr` hashes) over every Init and Std name and the given texts, and the id
+  kinds of wave E1 (`FVarId`/`MVarId`/`LMVarId` hashes, `.fvar`/`.mvar`/level `.mvar` hashes and data
+  words, RECORDS.md 7) over 1,024 id names; `--ids-only` writes only those.
 - `librarydump pp --names FILE --out FILE [--import MODULE]… [--values]` (`LD/Pp.lean`): Lean's
   pretty printer on named constants.
 - `librarydump premise --src FILE --module NAME --out DIR [-D …]` (`LD/Premise.lean`): the D14
@@ -130,6 +132,20 @@ Wave E0 parts 1c-1i (same binary, more subcommands; record shapes in RECORDS.md 
   `run_file.sh --async true|false` (1f), `run_h1.sh` (1i),
   `premise_select.py` (1g), `check_premise.py` (1g, G-5: the verdict from `librarydump premise`'s
   files), `planted_faults_b.py` (G-7: one planted fault for each of G-1 to G-6).
+
+Wave E1, step S2 (`e1-lean-probes`; record shapes in RECORDS.md sections 7, 11-13):
+- `librarydump export-names --names FILE --import MODULE… [--level private|exported] --out DIR`
+  (`LD/ExportNames.lean`): the export of a name list and its dependencies with the dump's exact
+  pool (gate G12-DUMP: Lean's 16 nested inductive blocks with parameters under `import Lean`).
+- `librarydump mdata-syntax --root R [--base DIR]… --out FILE` (`LD/MdataSyntax.lean`): every
+  distinct `ofSyntax` value of the dump's `mdata` records as structural JSON keyed by the record's
+  text (the independent source of gate G-MDATA-SYNTAX).
+- `gates/edge/Edge.lean`: inductive declarations Init and Std lack (result levels that only
+  normalize to zero, sorts reached through a definition, mutual blocks, a nested block with a
+  parameter), dumped with `librarydump file`.
+- `gates/check_export_names.py nested|ids|mdata-expected|mdata|edge`: their checks (G12-DUMP's
+  counts and CONST-HASH, the id hash forms, the expected `ofSyntax` texts from the records, an
+  independent parser of the record text as the second route, the edge summary).
 
 ## Running
 ```sh
@@ -198,6 +214,33 @@ librarydump premise --src "$SRC/Init/Coe.lean" --module Init.Coe --out "$OUT/pre
 python3 gates/check_premise.py "$OUT/premise" Init.Coe Init.Data.Vector.Lex Init.System.CancelToken  # G-5
 python3 gates/planted_faults_b.py --gate … --trees … --src "$SRC" --macros … --library … --out "$GATE/faults-b"  # G-7
 ```
+
+Wave E1, step S2 (each Lean process under the guard; `$C` the corpus's `elab-core`, `$D`/`$P` the built
+`librarydump`/`libraryprobe`):
+```sh
+$D export-names --names "$C/nested-params/names.txt" --import Lean --out "$C/nested-params/run1"   # twice (run2)
+$P hash --import Lean --out "$C/nested-params/lean-hash.private.tsv"
+python3 gates/check_export_names.py nested --export "$C/nested-params/run1/export.ndjson" \
+  --second "$C/nested-params/run2/export.ndjson" --census "$C/nested-params/census.tsv" \
+  --lean-hash "$C/nested-params/lean-hash.private.tsv" --out "$C/nested-params/check/nested"
+$D hash-vectors --ids-only --out "$C/gate/hash/ids/ids.run1.tsv"                                  # twice
+python3 gates/check_export_names.py ids --ids "$C/gate/hash/ids/ids.run1.tsv" --second … --vectors "$C/gate/hash/vectors.run1.tsv"
+python3 gates/check_export_names.py mdata-expected --records "$INIT/Init.ndjson" --records "$INIT/Init.extra.ndjson" \
+  --out "$C/mdata-syntax/expected/Init"                                                          # BEFORE the probe
+$D mdata-syntax --root Init --out "$C/mdata-syntax/Init.run1.jsonl"                               # twice
+$D mdata-syntax --root Std --base "$INIT" --out "$C/mdata-syntax/Std.run1.jsonl"                  # twice
+python3 gates/check_export_names.py mdata --probe "$C/mdata-syntax/Init.run1.jsonl" --second … \
+  --expected-texts "$C/mdata-syntax/expected/Init.texts.jsonl"
+$D file --src gates/edge/Edge.lean --out "$C/edge/run1" --async false                             # twice
+python3 gates/check_export_names.py edge --export "$C/edge/run1/Edge.export.ndjson" \
+  --commands "$C/edge/run1/Edge.commands.jsonl" --out "$C/edge/summary"
+```
+Measured 2026-12-08 (machine under load): export-names 3-9 s, 1.30 GB peak RSS; probe hash of
+`import Lean` 40 s, 1.86 GB; hash-vectors `--ids-only` 5-6 s, 0.69 GB; mdata-syntax Init 15-23 s,
+0.89 GB, Std 13 s, 0.92 GB; the edge file 2-7 s, 0.60 GB. Building: a plain `lake build` (`./run.sh
+build`) compiles several modules that import `Lean` at once and was killed at a 4,000 MB limit
+(6.6 GB tree RSS); built instead one target per guarded process (`lake build LD.Hash`, …, `lake
+build Main`, `lake build librarydump`, `lake build libraryprobe`), each at most 1.23 GB.
 
 Cost on the reference machine (four runs each, 2026-12-06, exact pool): private run 37-98 s,
 2.37-2.47 GB peak RSS; exported run 25-49 s, 0.79 GB; server run 16-25 s, 0.81 GB; probe 61 s,

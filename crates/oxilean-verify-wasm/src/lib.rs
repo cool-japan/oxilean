@@ -24,11 +24,24 @@
 //!
 //! ## The engine path is identical to native
 //!
-//! [`VerifySession::finish`] drives [`oxilean_verify::verify_stream`] over a
-//! `Cursor` of the accumulated file bytes exactly the way the native CLI drives
-//! it over a file, so a declaration's verdict is byte-for-byte the same on both
-//! (timing aside). Nothing is uploaded: the bytes never leave the WebAssembly
-//! linear memory in the page.
+//! [`VerifySession::finish`] drives the engine of the native CLI,
+//! [`oxilean_verify::engine::verify_stream_inspect_with`], over a `Cursor` of
+//! the accumulated file bytes exactly the way the native CLI drives it over a
+//! file, so a declaration's verdict is byte-for-byte the same on both (timing
+//! aside). Nothing is uploaded: the bytes never leave the WebAssembly linear
+//! memory in the page.
+//!
+//! ## The strength it states
+//!
+//! The page's input is a file written by LeanExport (Lean's bundled
+//! `bin/leanexport` or lean4export), which shares terms by `Expr.eqv`. So the
+//! session states [`Sharing::Eqv`] ([`PAGE_SHARING`]): the records of the
+//! constants the kernel makes itself (recursors, constructors, quotient
+//! primitives) are held against the kernel's own constants up to binder names
+//! and infos, as Lean's own replay compares them, and as the native CLI does
+//! by default (`--sharing eqv`). The kernel still installs its own constants,
+//! never the record's. The session does not depend on the engine's default:
+//! it states the strength.
 //!
 //! ## Two limits the native tool does not have
 //!
@@ -55,11 +68,17 @@ use std::io::Cursor;
 use js_sys::Function;
 use wasm_bindgen::prelude::*;
 
-use oxilean_export::Limits;
+use oxilean_export::{Limits, Sharing};
+use oxilean_verify::engine::verify_stream_inspect_with;
 use oxilean_verify::{
-    render_report, verify_stream, DeclEvent, EnvironmentPins, InputMeta, ReportAccumulator,
-    Summary, Verdict, VerifyOptions,
+    render_report, DeclEvent, EnvironmentPins, FileReport, InputMeta, ReportAccumulator, Summary,
+    Verdict, VerifyError, VerifyOptions,
 };
+
+/// The strength at which the page holds the records of the constants the
+/// kernel makes itself: [`Sharing::Eqv`], the strength of a file LeanExport
+/// writes and of Lean's own replay (see the crate documentation).
+pub const PAGE_SHARING: Sharing = Sharing::Eqv;
 
 /// The build-time size of the checker itself, in kilobytes of gzipped wasm.
 ///
@@ -146,7 +165,8 @@ impl LimitsPreset {
 ///    not run yet (it needs the whole stream to resolve back-references in the
 ///    lean4export index tables).
 /// 3. [`VerifySession::finish`] with a per-declaration JS callback. This runs the
-///    real [`oxilean_verify::verify_stream`] engine over the accumulated bytes,
+///    real engine ([`oxilean_verify::engine::verify_stream_inspect_with`] at
+///    [`PAGE_SHARING`]) over the accumulated bytes,
 ///    invoking the callback once per declaration in file order, then returns the
 ///    summary + pins as a JSON string.
 ///
@@ -363,6 +383,44 @@ impl VerifySession {
         let mut acc = ReportAccumulator::new(false);
         let this = JsValue::NULL;
 
+        // The callback records into the accumulator (for the JSON report) and
+        // hands a plain DeclVerdict object to JS for live rendering. A callback
+        // error from JS cannot abort the engine (its signature is infallible);
+        // we swallow the JS-side call result deliberately — a rendering failure
+        // in the page must not corrupt the verdict stream.
+        let mut on_event = |event: &DeclEvent| {
+            acc.record(event);
+            let verdict = decl_verdict_from_event(event);
+            let _ = on_decl.call1(&this, &JsValue::from(verdict));
+        };
+
+        let report = self
+            .run_engine(&mut on_event)
+            .map_err(|e| JsError::new(&format!("{e}")))?;
+
+        let summary = report.summary;
+        let pins_json = render_pins_json(&report.pins, path, &self.bytes, &summary, &acc);
+
+        Ok(VerifySummary {
+            verified: summary.verified,
+            unsupported: summary.unsupported,
+            rejected: summary.rejected,
+            total: summary.total,
+            wall_ms: summary.wall_micros as f64 / 1000.0,
+            pins_json,
+        })
+    }
+}
+
+impl VerifySession {
+    /// The engine call of [`VerifySession::finish`], without the JS surface:
+    /// the kernel's two limits of this build, the session's options, and the
+    /// strength [`PAGE_SHARING`], over everything pushed. Plain Rust, so the
+    /// native tests run the page's own call.
+    ///
+    /// # Errors
+    /// As [`oxilean_verify::verify_stream`]: the file cannot be read to the end.
+    fn run_engine(&self, on_event: &mut dyn FnMut(&DeclEvent)) -> Result<FileReport, VerifyError> {
         // The stack here is the host's: give the kernel the two limits that
         // keep it within that stack (see the crate documentation). They are
         // the thread's, and this module has one thread.
@@ -380,32 +438,13 @@ impl VerifySession {
         };
 
         let cursor = Cursor::new(self.bytes.clone());
-
-        // The callback records into the accumulator (for the JSON report) and
-        // hands a plain DeclVerdict object to JS for live rendering. A callback
-        // error from JS cannot abort the engine (its signature is infallible);
-        // we swallow the JS-side call result deliberately — a rendering failure
-        // in the page must not corrupt the verdict stream.
-        let mut on_event = |event: &DeclEvent| {
-            acc.record(event);
-            let verdict = decl_verdict_from_event(event);
-            let _ = on_decl.call1(&this, &JsValue::from(verdict));
-        };
-
-        let report = verify_stream(cursor, oxilean_verify::VERSION, options, &mut on_event)
-            .map_err(|e| JsError::new(&format!("{e}")))?;
-
-        let summary = report.summary;
-        let pins_json = render_pins_json(&report.pins, path, &self.bytes, &summary, &acc);
-
-        Ok(VerifySummary {
-            verified: summary.verified,
-            unsupported: summary.unsupported,
-            rejected: summary.rejected,
-            total: summary.total,
-            wall_ms: summary.wall_micros as f64 / 1000.0,
-            pins_json,
-        })
+        verify_stream_inspect_with(
+            cursor,
+            oxilean_verify::VERSION,
+            options,
+            PAGE_SHARING,
+            |_decl, event| on_event(event),
+        )
     }
 }
 
@@ -548,11 +587,12 @@ pub fn kernel_kb_placeholder() -> u32 {
 mod tests {
     //! Native tests of the *boundary* logic — the verdict→JS mapping and the
     //! JSON builders. The wasm-bindgen ABI itself cannot run natively here (no
-    //! JS runtime in CI), but everything between the `verify_stream` engine and
-    //! the JS surface is plain Rust and is exercised here. The engine path proper
-    //! (`verify_stream` + `render_report`) has its own coverage in `oxilean-verify`
-    //! and is proven byte-identical to this crate's use of it by
-    //! `scripts/gate-determinism.sh`.
+    //! JS runtime in CI), but everything between the engine and the JS surface
+    //! is plain Rust and is exercised here, and so is the page's own engine call
+    //! (`VerifySession::run_engine`, at `PAGE_SHARING`) on a committed fixture.
+    //! The engine path proper (`verify_stream_inspect_with` + `render_report`)
+    //! has its own coverage in `oxilean-verify` and is proven byte-identical to
+    //! this crate's use of it by `scripts/gate-determinism.sh`.
 
     use super::*;
 
@@ -646,6 +686,73 @@ mod tests {
         assert_eq!(
             LimitsPreset::Corpus.to_limits().materialize_budget,
             Limits::corpus().materialize_budget
+        );
+    }
+
+    /// The committed fixture `QuotPartialApp` (written by lean4export): its
+    /// `Quot` record names an arrow binder after another eqv-equal occurrence,
+    /// so it verifies in full at `Expr.eqv` and loses 27 declarations at
+    /// `Expr.equal`.
+    fn quot_partial_app() -> Vec<u8> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/lean4export/QuotPartialApp.ndjson");
+        std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
+    }
+
+    /// Run `f` on a thread with a large stack (the native test thread's
+    /// default stack is small; the page's limits bound the depth anyway).
+    fn on_a_large_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+        std::thread::Builder::new()
+            .stack_size(256 * 1024 * 1024)
+            .spawn(f)
+            .unwrap_or_else(|e| panic!("cannot start the test thread: {e}"))
+            .join()
+            .unwrap_or_else(|_| panic!("the test thread panicked"))
+    }
+
+    #[test]
+    fn the_page_verifies_a_leanexport_file_at_eqv() {
+        assert_eq!(PAGE_SHARING, Sharing::Eqv);
+        let (summary, events) = on_a_large_stack(|| {
+            let mut session = VerifySession::new(LimitsPreset::Default);
+            session.push_bytes(&quot_partial_app());
+            let mut events = 0usize;
+            let report = session
+                .run_engine(&mut |_event: &DeclEvent| events += 1)
+                .unwrap_or_else(|e| panic!("the fixture is readable: {e}"));
+            (report.summary, events)
+        });
+        assert_eq!(
+            (summary.verified, summary.unsupported, summary.rejected),
+            (66, 0, 0)
+        );
+        assert_eq!(events, 66);
+    }
+
+    #[test]
+    fn the_same_file_at_equal_is_held_to_its_binder_names() {
+        // What the page answered before it stated its strength (the engine's
+        // `verify_stream` was fixed at `Sharing::Equal`).
+        let summary = on_a_large_stack(|| {
+            let options = VerifyOptions {
+                limits: LimitsPreset::Default.to_limits(),
+                fail_fast: false,
+                per_decl_fuel: LimitsPreset::Default.decl_fuel(),
+                per_decl_time_budget: None,
+            };
+            verify_stream_inspect_with(
+                Cursor::new(quot_partial_app()),
+                oxilean_verify::VERSION,
+                options,
+                Sharing::Equal,
+                |_decl, _event| {},
+            )
+            .unwrap_or_else(|e| panic!("the fixture is readable: {e}"))
+            .summary
+        });
+        assert_eq!(
+            (summary.verified, summary.unsupported, summary.rejected),
+            (39, 0, 27)
         );
     }
 }

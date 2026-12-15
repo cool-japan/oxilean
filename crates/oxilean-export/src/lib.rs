@@ -101,8 +101,9 @@ pub use reader::{
 pub use records::RecordStore;
 pub use records_compare::{compare_stores, StoreComparison};
 pub use replay::{
-    replay_decl, replay_file, replay_streaming, ReplayEntry, ReplayLimits, ReplayOutcome,
-    ReplayReport, ReplayRun, ReplayStats, Replayer, CORPUS_DECL_FUEL, DEFAULT_DECL_FUEL,
-    DEFERRED_DEPENDENCY, NESTED_INDUCTIVES, REDUCTION_LIMIT, RESOURCE_LIMIT, TERM_DEPTH_LIMIT,
+    first_difference, replay_decl, replay_file, replay_file_with, replay_streaming,
+    replay_streaming_with, ReplayEntry, ReplayLimits, ReplayOutcome, ReplayReport, ReplayRun,
+    ReplayStats, Replayer, Sharing, CORPUS_DECL_FUEL, DEFAULT_DECL_FUEL, DEFERRED_DEPENDENCY,
+    NESTED_INDUCTIVES, REDUCTION_LIMIT, RESOURCE_LIMIT, TERM_DEPTH_LIMIT,
 };
 pub use writer::{leanexport_order, write_export, WriteOptions, WriteStats};

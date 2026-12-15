@@ -61,13 +61,14 @@ fi
 REPORT_JSON="$(mktemp)"
 trap 'rm -f "${REPORT_JSON}"' EXIT
 
-echo "[run_oxilean] ${BIN} --limits ${LIMITS} --json-full ${INPUT}" >&2
+echo "[run_oxilean] ${BIN} --limits ${LIMITS} --sharing eqv --json-full ${INPUT}" >&2
 
 # Do not let a rejection (exit 1) abort the harness: a rejection is a legitimate
 # verdict we want to record and diff, not a script failure. Exit 2 (broken file
-# / usage) is a real error and is surfaced.
+# / usage) is a real error and is surfaced. The input is a LeanExport file
+# (lean4export), whose terms are shared by Expr.eqv: the strength is stated.
 set +e
-"${BIN}" --quiet --no-color --limits "${LIMITS}" \
+"${BIN}" --quiet --no-color --limits "${LIMITS}" --sharing eqv \
     --json-full --json "${REPORT_JSON}" "${INPUT}" >/dev/null 2>"${REPORT_JSON}.err"
 rc=$?
 set -e

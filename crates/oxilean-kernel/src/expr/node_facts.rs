@@ -79,6 +79,26 @@ impl Expr {
     }
 }
 
+impl Expr {
+    /// Lean's hash of this term (`Expr.hash`: the 32-bit hash of the computed
+    /// field `Expr.data`, `Lean/Expr.lean:482-524`). O(1), from the hashes its
+    /// children cache (a `Const` reads one cached hash per level, a string
+    /// literal hashes its bytes); see [`crate::lean_hash::expr`].
+    #[inline]
+    #[must_use]
+    pub fn lean_hash(&self) -> u32 {
+        crate::lean_hash::expr::expr_data(self).0
+    }
+
+    /// Lean's `approxDepth` of this term (`Lean/Expr.lean:143-144`): leaves 0,
+    /// a parent one more than its deepest child, saturating at 255. O(1).
+    #[inline]
+    #[must_use]
+    pub fn approx_depth(&self) -> u32 {
+        crate::lean_hash::expr::expr_data(self).1 & crate::lean_hash::expr::AUX_DEPTH_MASK
+    }
+}
+
 #[cfg(feature = "term-depth")]
 impl Expr {
     /// The depth of this term: the number of nodes on the longest path from

@@ -13,7 +13,7 @@
 //! them.
 //!
 //! This is not the condition of structure eta, of unit-like equality or of
-//! eta inside iota. Those keep [`Environment::is_structure_like`]: one
+//! eta inside iota. Those keep [`crate::Environment::is_structure_like`]: one
 //! constructor, no indices, not recursive. `s = S.mk s.0 s.1` holds by
 //! definition only for such an `S`, while `s.0` is typed, and `(S.mk a b).0`
 //! reduces to `a`, for every one-constructor `S`. (Lean's library states
@@ -30,8 +30,9 @@
 //! a constructor application of `S` by the field, whatever `S` is.
 
 use crate::declaration::{ConstructorVal, InductiveVal};
+use crate::env::KernelEnv;
 use crate::error::KernelError;
-use crate::{Environment, Expr, Name};
+use crate::{Expr, Name};
 
 /// The inductive type and the constructor that `Proj(struct_name, idx, _)`
 /// reads: `struct_name` must be an inductive type with exactly one
@@ -39,16 +40,24 @@ use crate::{Environment, Expr, Name};
 /// indices, mutual blocks and nested occurrences are all admitted.
 #[allow(clippy::result_large_err)]
 pub(crate) fn proj_target<'env>(
-    env: &'env Environment,
+    env: &'env dyn KernelEnv,
     struct_name: &Name,
     idx: u32,
 ) -> Result<(&'env InductiveVal, &'env ConstructorVal), KernelError> {
-    let ind_val = env.get_inductive_val(struct_name).ok_or_else(|| {
-        KernelError::Other(format!(
-            "invalid projection: {} is not an inductive type",
-            struct_name
-        ))
-    })?;
+    let ind_val = match env.get_inductive_val(struct_name) {
+        Some(iv) => iv,
+        // A name the environment could not serve because of a storage
+        // failure is reported as that failure (wave E1, K2.b).
+        None if env.find(struct_name).is_none() && env.storage_failure().is_some() => {
+            return Err(crate::env::unknown_constant(env, struct_name));
+        }
+        None => {
+            return Err(KernelError::Other(format!(
+                "invalid projection: {} is not an inductive type",
+                struct_name
+            )))
+        }
+    };
     let [ctor_name] = ind_val.ctors.as_slice() else {
         return Err(KernelError::Other(format!(
             "invalid projection: {} has {} constructors; \
@@ -57,9 +66,18 @@ pub(crate) fn proj_target<'env>(
             ind_val.ctors.len()
         )));
     };
-    let ctor_val = env
-        .get_constructor_val(ctor_name)
-        .ok_or_else(|| KernelError::Other(format!("constructor not found: {}", ctor_name)))?;
+    let ctor_val = match env.get_constructor_val(ctor_name) {
+        Some(cv) => cv,
+        None if env.find(ctor_name).is_none() && env.storage_failure().is_some() => {
+            return Err(crate::env::unknown_constant(env, ctor_name));
+        }
+        None => {
+            return Err(KernelError::Other(format!(
+                "constructor not found: {}",
+                ctor_name
+            )))
+        }
+    };
     if idx >= ctor_val.num_fields {
         return Err(KernelError::Other(format!(
             "field index {} out of range for {} (has {} fields)",

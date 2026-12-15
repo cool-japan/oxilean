@@ -34,10 +34,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use oxilean_export::json::{self, JsonValue};
+use oxilean_export::Sharing;
 use oxilean_export::{check_header, read_records, Limits, Meta, CORPUS_DECL_FUEL};
 use oxilean_kernel::{Name, NameView};
+use oxilean_verify::engine::verify_stream_inspect_with;
 use oxilean_verify::sha256::Sha256;
-use oxilean_verify::{verify_stream_inspect, Verdict, VerifyOptions};
+use oxilean_verify::{Verdict, VerifyOptions};
 
 /// The checking thread's stack (the command-line tool's default).
 const STACK_BYTES: usize = 512 << 20;
@@ -280,14 +282,21 @@ fn run_verify<R: BufRead + Send + 'static>(reader: R) -> (Vec<Event>, oxilean_ve
         .stack_size(STACK_BYTES)
         .spawn(move || {
             let mut events = Vec::new();
-            let report =
-                verify_stream_inspect(reader, "replay-gate", gate_options(), |decl, ev| {
+            // The Init export is a library dump (shared by `Expr.equal`):
+            // the gate holds every record at that strength, by name.
+            let report = verify_stream_inspect_with(
+                reader,
+                "replay-gate",
+                gate_options(),
+                Sharing::Equal,
+                |decl, ev| {
                     events.push(Event {
                         name: Comps::of_name(&decl.primary_name()),
                         kind: ev.kind,
                         verdict: ev.verdict.clone(),
                     });
-                });
+                },
+            );
             report.map(|r| (events, r.summary))
         })
         .unwrap_or_else(|e| panic!("cannot start the replay thread: {e}"));

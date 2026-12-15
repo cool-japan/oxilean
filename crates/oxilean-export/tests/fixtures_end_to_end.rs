@@ -1,5 +1,8 @@
-//! End-to-end parse of all twenty-three lean4export fixtures, with exact per-record
-//! counts, plus golden shape checks against `Nat.add_succ`.
+//! End-to-end parse of all twenty-six lean4export fixtures, with exact per-record
+//! counts, plus golden shape checks against `Nat.add_succ`. Twenty-three were
+//! written by lean4export `3de59f10` (Lean 4.27 / 4.32, or by hand in its
+//! format); the three `NestedShapes.*` by the exporter bundled with Lean
+//! v4.37.0-rc1.
 //!
 //! The counts below are ground truth, extracted from the fixture files
 //! themselves (one JSON record per line, classified by discriminator key).
@@ -1034,6 +1037,112 @@ fn deep_term_parses_with_exact_counts() {
     // 2 defs + 2 thms + 2 inductive bundles = 6 (per README).
     assert_eq!(f.decls.len(), 6);
     assert_eq!(f.stats.decl_oversized, 0, "no limit on this thread");
+}
+
+#[test]
+fn nested_shapes_parse_with_exact_counts() {
+    // C25, C28 and C29 of `TODO_VERIFY.md`, exported by the exporter bundled
+    // with Lean v4.37.0-rc1: inductive bundles only (their verdicts are pinned
+    // in `replay_nested_shapes.rs`).
+    let cases: [(&str, Expected, usize); 3] = [
+        // List, `Arr`, `C25T`
+        (
+            "NestedShapes.C25T",
+            Expected {
+                total_lines: 273,
+                name_str: 36,
+                name_num: 2,
+                level_succ: 2,
+                level_max: 0,
+                level_imax: 0,
+                level_param: 2,
+                expr_bvar: 9,
+                expr_sort: 4,
+                expr_const: 14,
+                expr_app: 91,
+                expr_lam: 47,
+                expr_forall: 62,
+                expr_let: 0,
+                expr_proj: 0,
+                expr_nat_lit: 0,
+                decl_axiom: 0,
+                decl_def: 0,
+                decl_thm: 0,
+                decl_quot: 0,
+                decl_inductive: 3,
+            },
+            3,
+        ),
+        // `LU`, `NU`
+        (
+            "NestedShapes.NU",
+            Expected {
+                total_lines: 170,
+                name_str: 28,
+                name_num: 2,
+                level_succ: 1,
+                level_max: 0,
+                level_imax: 0,
+                level_param: 2,
+                expr_bvar: 7,
+                expr_sort: 2,
+                expr_const: 8,
+                expr_app: 54,
+                expr_lam: 28,
+                expr_forall: 35,
+                expr_let: 0,
+                expr_proj: 0,
+                expr_nat_lit: 0,
+                decl_axiom: 0,
+                decl_def: 0,
+                decl_thm: 0,
+                decl_quot: 0,
+                decl_inductive: 2,
+            },
+            2,
+        ),
+        // List, Option, `C29T`
+        (
+            "NestedShapes.C29T",
+            Expected {
+                total_lines: 308,
+                name_str: 41,
+                name_num: 2,
+                level_succ: 2,
+                level_max: 0,
+                level_imax: 0,
+                level_param: 2,
+                expr_bvar: 10,
+                expr_sort: 4,
+                expr_const: 18,
+                expr_app: 95,
+                expr_lam: 64,
+                expr_forall: 66,
+                expr_let: 0,
+                expr_proj: 0,
+                expr_nat_lit: 0,
+                decl_axiom: 0,
+                decl_def: 0,
+                decl_thm: 0,
+                decl_quot: 0,
+                decl_inductive: 3,
+            },
+            3,
+        ),
+    ];
+    for (name, expected, decls) in cases {
+        let f = parse_fixture(name);
+        assert_eq!(f.meta.exporter_name, "lean4export", "{name}");
+        assert_eq!(f.meta.exporter_version, "3.1.0", "{name}");
+        assert_eq!(f.meta.format_version, "3.1.0", "{name}");
+        assert_eq!(f.meta.lean_version, "4.37.0-rc1", "{name}");
+        assert_eq!(
+            f.meta.lean_githash, "0b77e12952ad39077d80d8bd6b66d601f225c321",
+            "{name}"
+        );
+        assert_counts(name, &f.stats, &expected);
+        assert_eq!(f.decls.len(), decls, "{name}");
+    }
 }
 
 // --- Golden shape checks: Nat.add_succ's thm record -----------------------

@@ -44,6 +44,12 @@ pub enum LibraryError {
     /// imported from a `module`, two modules declaring one name that
     /// neither subsumes).
     Import(String),
+    /// A constant of a validated module part could not be decoded at its
+    /// lookup (a defect of the decoder, or a cache file that changed under
+    /// the session): the cause the layered environment keeps
+    /// (`env::HeaderBase::storage_failure`) and the kernel's checker reports
+    /// in place of an unknown constant.
+    Storage(String),
 }
 
 impl LibraryError {
@@ -83,6 +89,7 @@ impl fmt::Display for LibraryError {
             LibraryError::Replay(m) => write!(f, "replay: {m}"),
             LibraryError::NotFound(m) => write!(f, "not found: {m}"),
             LibraryError::Import(m) => write!(f, "import failed: {m}"),
+            LibraryError::Storage(m) => write!(f, "environment storage failure: {m}"),
         }
     }
 }

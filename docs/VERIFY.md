@@ -100,6 +100,7 @@ oxilean-verify [OPTIONS] <FILE.ndjson>...
 | `--stack-size <MiB>` | Stack size of the verification thread, in MiB (default **512**).           |
 | `--fail-fast`     | Stop at the first rejected declaration.                                      |
 | `--require-pinned-header` | Refuse (exit 2) a file whose header was not written by the pinned exporter of the pinned Lean (`bin/leanexport` of Lean v4.37.0-rc1, `oxilean_export::check_header`), naming each differing field; checked before any declaration. |
+| `--sharing <S>`   | How the input shares its terms, which decides how strictly a record of a constant the kernel makes itself (a recursor, a constructor, a quotient primitive) is held against the kernel's own constant: `eqv` (**default**; a file written by LeanExport, which shares terms by `Expr.eqv`) compares up to binder names and infos, the strength of Lean's own replay; `equal` (a library dump written by this workspace's dump tool, which shares by `Expr.equal`) compares with `Expr.equal`, binder names and infos included, which is stricter than Lean's replay. Either way the kernel installs its own constants, never the record's. |
 | `--decl-fuel <N>` | Per-declaration resource budget in units of kernel work (`N` or `2^K`), overriding the preset's (2^24 / 2^26). |
 | `--decl-timeout <S>` | Per-declaration wall-clock deadline in seconds, or `none`, overriding the preset's (none / 30 s). |
 | `--compare <CHALLENGE>` | Also check that the single input proves the statements of a challenge export, from permitted axioms only (see below). |
@@ -439,6 +440,13 @@ let report = verify_stream(
 // report.summary: { verified, unsupported, rejected, total, wall_micros }
 // report.pins:    environment pins (build-time + per-file)
 ```
+
+`verify_stream` (and `verify_stream_inspect`, which also hands the callback the
+declaration) holds the records of the constants the kernel makes itself at
+`Sharing::Eqv`, the strength of a file LeanExport writes; to state another
+strength — `Sharing::Equal` for a library dump of this workspace's dump tool —
+call `oxilean_verify::engine::verify_stream_inspect_with`. The browser verifier
+states `Sharing::Eqv` through that form.
 
 `verify_stream` returns `Err(VerifyError)` **only** when the file cannot be read
 to completion (malformed input, a reader-unsupported construct, or I/O). A

@@ -5,7 +5,12 @@
 use crate::{Level, Name};
 
 use std::collections::HashMap;
-use std::rc::Rc;
+
+// Moved by wave E1 step S0 (no change of content): `Node` and its shared allocation
+// to `node.rs`, the id types to `ids.rs`. Re-exported here so every `super::types::` path
+// keeps working.
+pub use super::ids::{FVarId, FVarIdGen};
+pub use super::node::{Node, REBUILD_COST_MAX};
 
 use super::functions::{
     collect_consts, collect_fvars, count_bvar_occ, has_loose_bvar, max_loose_bvar_impl,
@@ -461,24 +466,6 @@ impl BinderInfo {
             BinderInfo::StrictImplicit => "⦄",
             BinderInfo::InstImplicit => "]",
         }
-    }
-}
-/// Unique identifier for free variables.
-///
-/// Free variables are used during elaboration and type checking to represent
-/// local hypotheses.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct FVarId(pub u64);
-impl FVarId {
-    /// Create a new free variable ID.
-    pub fn new(id: u64) -> Self {
-        FVarId(id)
-    }
-}
-impl FVarId {
-    /// Return the underlying integer ID.
-    pub fn raw(self) -> u64 {
-        self.0
     }
 }
 /// A label set for a graph node.
@@ -1002,245 +989,6 @@ impl StringPool {
         self.free.len()
     }
 }
-/// A child edge in an [`Expr`]: a reference-counted subterm together with
-/// the facts about it that the kernel needs in O(1) (structural sharing,
-/// wave5 Stage E; the hash and the three flags added for 0.1.4).
-///
-/// * `range` — the subterm's `looseBVarRange`: `1 + the largest loose de Bruijn
-///   index in the subterm` (0 = closed). It lets a substitution or lift decide
-///   in O(1) whether a subtree is affected — `range <= depth` means "no loose
-///   bvar can be touched, share it unchanged" — without traversing the subtree.
-/// * `cost` — the size of the subterm counted as a TREE (a shared subterm once
-///   per path to it), saturating at [`REBUILD_COST_MAX`]: one unit per node
-///   plus one more per leaf, so `cost(leaf) = 2` and
-///   `cost(internal) = 1 + Σ cost(children)`. The reduction and def-eq caches
-///   read it to keep giant terms out (`expr_util::expr_size_within`). Through
-///   0.1.4's first performance pass this was also what a substitution charged
-///   to the per-declaration budget for a subtree it shared instead of
-///   rebuilding; sharing a subtree now charges one unit (see [`crate::fuel`]).
-/// * `hash` — the hash of the subterm's structure (the kernel-private
-///   `structural_hash` module documents it). `Hash` writes it instead of
-///   walking the subterm, and `==` uses it as a fast negative test.
-/// * three flags — whether the subterm contains a free variable, a universe
-///   parameter, a universe metavariable. They let the operations that only
-///   concern those (abstracting a free variable, instantiating universe
-///   parameters, the universe hygiene check of a declaration) pass over
-///   everything else without visiting it.
-///
-/// All of them are computed once, bottom-up, in [`Node::new`] from the
-/// subterm's own immediate children (also `Node`s), so construction stays
-/// O(nodes) and none of them ever needs a traversal.
-///
-/// # Layout
-///
-/// The facts live in the shared allocation, next to the subterm; a `Node` is
-/// one pointer. (Through 0.1.3 `range` and `cost` sat on the edge beside the
-/// pointer, and the allocation held the bare `Expr`.) An allocation is the
-/// two reference counts, 16 bytes of facts and a 40-byte `Expr` — 72 bytes
-/// where the old layout used 80, with the hash and the flags added (the
-/// flags share a word with `cost`) — and an `Expr` held by value, as every
-/// cache key is, is 40 bytes where it was 64. Reading a fact dereferences the
-/// edge, which costs nothing extra where it matters: a substitution that
-/// skips a subtree shares it by bumping the reference count stored right
-/// beside the facts, and one that does not skip it walks into it.
-///
-/// `Node` is a transparent wrapper: it `Deref`s to the inner [`Expr`], and its
-/// `PartialEq`/`Eq`/`Hash` are those of the subterm (so the instances on
-/// `Expr` keep exactly their structural meaning). The cached facts are
-/// functions of the subterm and so never change what is equal to what.
-#[derive(Clone)]
-pub struct Node {
-    rc: Rc<Shared>,
-}
-
-/// The shared allocation behind a [`Node`]: a subterm and the facts cached
-/// about it.
-///
-/// Invariant: `range` and `hash` are `expr.range()` and
-/// `expr.structural_hash()`, and `meta` is `expr.rebuild_cost()` in its low
-/// 29 bits with `expr.flags()` above them. They are set in [`Node::new`], the
-/// only place a `Shared` is built, and never changed — a `Node` gives no
-/// mutable access to its allocation.
-struct Shared {
-    range: u32,
-    /// The tree size (`cost`, at most [`REBUILD_COST_MAX`]) and the three
-    /// content flags, in one word.
-    meta: u32,
-    hash: u64,
-    /// `expr.depth()`, in a build that tracks the depth of terms
-    /// ([`crate::fuel::TERM_DEPTH_TRACKED`]).
-    #[cfg(feature = "term-depth")]
-    depth: u32,
-    expr: Expr,
-}
-
-/// The largest value [`Expr::rebuild_cost`] and [`Node::rebuild_cost`]
-/// report: the count saturates here. (It shares a 32-bit word with the three
-/// content flags, which take the bits above it — see the `node_facts` module
-/// of this directory; no cache keeps a term anywhere near this size.)
-pub const REBUILD_COST_MAX: u32 = (1 << 29) - 1;
-
-impl Node {
-    /// Wrap an [`Expr`] as a child edge, caching its `looseBVarRange`, its
-    /// tree size, its content flags and the hash of its structure. O(1): each
-    /// is read off the cached facts of `e`'s immediate children (for a `Sort`
-    /// or a `Const`, off its universe levels).
-    ///
-    /// In a build that tracks the depth of terms
-    /// ([`crate::fuel::TERM_DEPTH_TRACKED`]) the depth is cached too, and a
-    /// subterm deeper than the limit of
-    /// [`crate::fuel::set_term_depth_limit`] spends the budget of the
-    /// declaration being checked.
-    #[inline]
-    pub fn new(e: Expr) -> Node {
-        #[cfg(feature = "term-depth")]
-        let depth = {
-            let depth = e.depth();
-            crate::fuel::note_term_depth(depth);
-            depth
-        };
-        Node {
-            rc: Rc::new(Shared {
-                range: e.range(),
-                meta: e.rebuild_cost() | e.flags(),
-                hash: e.structural_hash(),
-                #[cfg(feature = "term-depth")]
-                depth,
-                expr: e,
-            }),
-        }
-    }
-
-    /// The cached depth of this subterm (O(1)); see [`Expr::depth`].
-    #[cfg(feature = "term-depth")]
-    #[inline]
-    #[must_use]
-    pub(crate) fn depth(&self) -> u32 {
-        self.rc.depth
-    }
-
-    /// The cached `looseBVarRange` of this subterm (O(1)).
-    #[inline]
-    #[must_use]
-    pub fn range(&self) -> u32 {
-        self.rc.range
-    }
-
-    /// The cached size of this subterm counted as a tree (O(1)); see
-    /// [`Expr::rebuild_cost`].
-    #[inline]
-    #[must_use]
-    pub fn rebuild_cost(&self) -> u32 {
-        self.rc.meta & REBUILD_COST_MAX
-    }
-
-    /// The cached content flags of this subterm (O(1)): the bits of the
-    /// shared word above the tree size.
-    #[inline]
-    #[must_use]
-    pub(super) fn flags(&self) -> u32 {
-        self.rc.meta & !REBUILD_COST_MAX
-    }
-
-    /// Whether this allocation has more than one owner — another parent in
-    /// the same term, a cache, another term. A subterm that is reached twice
-    /// while one term is walked always has; the walks that rebuild a term
-    /// keep the result for such a subterm and reuse it the second time, so a
-    /// shared subterm stays shared in what they build.
-    #[inline]
-    #[must_use]
-    pub(crate) fn is_shared(&self) -> bool {
-        Rc::strong_count(&self.rc) > 1
-    }
-
-    /// The cached hash of this subterm's structure (O(1)): the value
-    /// [`Expr::structural_hash`] computes for the subterm.
-    #[inline]
-    #[must_use]
-    pub(crate) fn structural_hash(&self) -> u64 {
-        self.rc.hash
-    }
-
-    /// The address of the shared subterm. Two nodes return the same address
-    /// exactly when they share one allocation, for as long as either is
-    /// alive — so the address can key a memo table over a term whose subterms
-    /// are shared, visiting each shared subterm once.
-    ///
-    /// The pointer is for comparison only. (This replaces `rc()`, which
-    /// exposed the `Rc<Expr>` the edge used to hold.)
-    #[inline]
-    #[must_use]
-    pub fn as_ptr(&self) -> *const Expr {
-        &self.rc.expr
-    }
-
-    /// Whether two nodes share one allocation (which implies they are equal;
-    /// equal nodes need not share one).
-    #[inline]
-    #[must_use]
-    pub fn ptr_eq(this: &Node, other: &Node) -> bool {
-        Rc::ptr_eq(&this.rc, &other.rc)
-    }
-}
-
-impl std::ops::Deref for Node {
-    type Target = Expr;
-    #[inline]
-    fn deref(&self) -> &Expr {
-        &self.rc.expr
-    }
-}
-
-impl PartialEq for Node {
-    /// Structural equality of the two subterms, decided without comparing
-    /// them when it can be: one allocation is equal to itself, and two
-    /// subterms whose cached hashes differ are different (equal terms always
-    /// hash equal). Only when the hashes agree are the subterms compared.
-    #[inline]
-    fn eq(&self, other: &Node) -> bool {
-        Rc::ptr_eq(&self.rc, &other.rc)
-            || (self.rc.hash == other.rc.hash && self.rc.expr == other.rc.expr)
-    }
-}
-impl Eq for Node {}
-impl std::hash::Hash for Node {
-    /// Writes the cached structural hash: what `Expr`'s `Hash` writes for the
-    /// subterm (as `Borrow<Expr>` requires), without walking it.
-    #[inline]
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        state.write_u64(self.rc.hash);
-    }
-}
-impl std::fmt::Debug for Node {
-    /// The derived `Debug` of [`Expr`] reaches every subterm through here, so
-    /// the bound of [`RENDER_NODE_LIMIT`](super::expr_traits::RENDER_NODE_LIMIT)
-    /// is applied here for it (`Display` applies it in `Expr`'s own impl).
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let turn = super::expr_traits::RenderTurn::take();
-        if turn.is_spent() {
-            return f.write_str("…");
-        }
-        std::fmt::Debug::fmt(&self.rc.expr, f)
-    }
-}
-impl std::fmt::Display for Node {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(&self.rc.expr, f)
-    }
-}
-impl AsRef<Expr> for Node {
-    #[inline]
-    fn as_ref(&self) -> &Expr {
-        &self.rc.expr
-    }
-}
-impl std::borrow::Borrow<Expr> for Node {
-    #[inline]
-    fn borrow(&self) -> &Expr {
-        &self.rc.expr
-    }
-}
-
 /// Core expression type.
 ///
 /// This is the heart of the kernel. All terms in the type theory are
@@ -1250,8 +998,9 @@ impl std::borrow::Borrow<Expr> for Node {
 /// export DAG id referenced by many parents materializes to a single shared
 /// node, and `clone` is an O(1) refcount bump rather than a deep copy. The
 /// kernel is single-threaded (the verify pipeline runs on one spawned thread
-/// and the wasm target is single-threaded), so the sharing is by `Rc` — not
-/// `Arc`.
+/// and the wasm target is single-threaded); the sharing is by `Arc` all the same
+/// (wave E1 step S3), so that a library environment's terms can be shared
+/// between the threads of a language server (decision K1.b, plan D8).
 ///
 /// `Clone` is implemented by hand (not derived) so each clone charges one unit
 /// of the deterministic per-declaration resource fuel — see [`crate::fuel`].
@@ -1712,37 +1461,6 @@ impl Fixture {
     /// Returns whether the collection is empty.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
-    }
-}
-/// Generator for fresh free variable IDs.
-///
-/// Produces a strictly increasing sequence of unique IDs.
-#[derive(Debug, Default)]
-pub struct FVarIdGen {
-    next: u64,
-}
-impl FVarIdGen {
-    /// Create a new generator starting at 0.
-    pub fn new() -> Self {
-        Self::default()
-    }
-    /// Produce the next fresh ID.
-    pub fn fresh(&mut self) -> FVarId {
-        let id = FVarId::new(self.next);
-        self.next += 1;
-        id
-    }
-    /// Peek at the next ID without consuming it.
-    pub fn peek(&self) -> FVarId {
-        FVarId::new(self.next)
-    }
-    /// Reset the generator.
-    pub fn reset(&mut self) {
-        self.next = 0;
-    }
-    /// Return the current counter value.
-    pub fn current(&self) -> u64 {
-        self.next
     }
 }
 /// A simple key-value store backed by a sorted Vec for small maps.

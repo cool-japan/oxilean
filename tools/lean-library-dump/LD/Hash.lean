@@ -4,7 +4,7 @@ E0 part 1c, gate G-2). OxiLean needs Lean's hash values bit for bit wherever the
 (quotation contexts, `withInitQuotContext`), iteration orders or numbering; these vectors are the
 reference its ports are tested against.
 
-  librarydump hash-vectors --out FILE [--texts FILE] [--name-arrays FILE]
+  librarydump hash-vectors --out FILE [--texts FILE] [--name-arrays FILE] [--ids-only]
 
 One environment, `import Init` and `import Std` (Init and Std, at the private level of a non-module file). `--texts`:
 one JSON string per line (the command texts of the fixtures); `--name-arrays`: one JSON array of
@@ -26,6 +26,20 @@ never holds a raw tab or newline); `value` is decimal. Kinds and the Lean functi
 * `array_name`  `hash (ns : Array Name)` (the hint of `MutualDef.lean:1575`); input = JSON array
 * `expr_type`, `expr_value`: `Expr.hash` of the type / value of every constant of Init and Std
   (`Lean/Expr.lean:482-522`); input = the constant's `nameKey`
+* the id kinds (wave E1, step S2; design `e1-kernel-design.DECISION.md` K1.c, K1.h), over the id
+  names (`idNames`: 1,000 names of the library list and the edge names of `idEdgeNames`); input =
+  the name's `nameKey`, and every id name also gets a `name` row:
+  `fvar_id`, `mvar_id`, `lmvar_id`  `hash (FVarId.mk n)`, `hash (MVarId.mk n)`, `hash (LMVarId.mk n)`
+                    (the derived `Hashable` instances, `Lean/Expr.lean:218-220, 266-268`,
+                    `Lean/Level.lean:65-67`)
+  `expr_fvar`, `expr_mvar`  `Expr.hash (.fvar ⟨n⟩)`, `Expr.hash (.mvar ⟨n⟩)` (`Lean/Expr.lean:486-487`)
+  `level_mvar`      `Level.hash (.mvar ⟨n⟩)` (`Lean/Level.lean:100`)
+  `expr_sort_lmvar` `Expr.hash (.sort (.mvar ⟨n⟩))`
+  `expr_fvar_data`, `expr_mvar_data`, `level_mvar_data`, `expr_sort_lmvar_data`: the whole data
+                    word (`Expr.data`, `Level.data`, a `UInt64`: hash, depth, flags, range)
+
+`--ids-only` writes only the id kinds and the `name` rows of the id names (the id vectors of
+`elab-core/gate/hash/ids/`); without it the id kinds are rows of the full file as well.
 
 A summary line goes to stdout: the counts per kind, the number of distinct Init and Std constants
 (the union of the modules' `constNames`, each found by `env.find?` in an Init or Std module), and
@@ -94,11 +108,55 @@ def levels : Array Level := Id.run do
   out := out ++ #[u, v, Level.succ u, Level.max u v, Level.imax u v, Level.imax (Level.succ u) (Level.max u v)]
   return out
 
+/-- Names that exercise the id hashes beyond the library's: Lean's `NameGenerator` form `_uniq.<i>`
+(`Lean/CoreM.lean`, `mkFreshId`) with small, 32-bit, 64-bit and larger indices (a numeric component
+at or above 2^64 hashes as 17, `Init/Prelude.lean:4914`), the anonymous name, a macro-scoped name,
+a private name, and non-ASCII components. -/
+def idEdgeNames : Array Name := Id.run do
+  let mut out : Array Name := #[.anonymous, `_uniq]
+  for i in [1, 2, 3, 17, 255, 256, 65535, 123456, 2^31, 2^32 - 1, 2^32, 2^63, 2^64 - 1, 2^64, 2^64 + 5, 2^80] do
+    out := out.push (Name.mkNum `_uniq i)
+  out := out ++ #[Name.mkNum (Name.mkStr (Name.mkNum `_uniq 7) "x") 3,
+    Name.mkNum (Name.mkStr (Name.mkStr (Name.mkStr `x "_@") "Init") "_hyg") 12,
+    Name.mkStr (Name.mkNum `_private.Init.Core 0) "Foo",
+    Name.mkStr (Name.mkStr .anonymous "α") "β₁", Name.mkStr .anonymous "x y", Name.mkStr .anonymous ""]
+  return out
+
+/-- The id names: 1,000 names of `libNames` (sorted by `nameKey`, the one at position
+`⌊i * size / 1000⌋` for `i < 1000`), then `idEdgeNames`. -/
+def idNames (libNames : Array Name) : Array Name := Id.run do
+  let sorted := (libNames.map fun n => (nameKey n, n)).qsort (fun a b => a.1 < b.1)
+  let mut out : Array Name := #[]
+  if sorted.size > 0 then
+    for i in [0:1000] do
+      out := out.push sorted[i * sorted.size / 1000]!.2
+  return out ++ idEdgeNames
+
+/-- The id rows of one name (see the kinds in the module header). -/
+def idRows (n : Name) : Array String :=
+  let k := Json.str (nameKey n)
+  let fv : FVarId := ⟨n⟩
+  let mv : MVarId := ⟨n⟩
+  let lv : LMVarId := ⟨n⟩
+  let ef := Expr.fvar fv
+  let em := Expr.mvar mv
+  let lm := Level.mvar lv
+  let es := Expr.sort lm
+  let efd : UInt64 := ef.data
+  let emd : UInt64 := em.data
+  let lmd : UInt64 := lm.data
+  let esd : UInt64 := es.data
+  #[row "fvar_id" k (hash fv), row "mvar_id" k (hash mv), row "lmvar_id" k (hash lv),
+    row "expr_fvar" k ef.hash, row "expr_mvar" k em.hash, row "level_mvar" k lm.hash,
+    row "expr_sort_lmvar" k es.hash,
+    row "expr_fvar_data" k efd, row "expr_mvar_data" k emd, row "level_mvar_data" k lmd,
+    row "expr_sort_lmvar_data" k esd]
+
 def readLines (p? : Option System.FilePath) : IO (Array String) := do
   let some p := p? | return #[]
   return (← IO.FS.lines p).filter (· ≠ "")
 
-def run (out : System.FilePath) (texts? arrays? : Option System.FilePath) : IO UInt32 := do
+def run (out : System.FilePath) (texts? arrays? : Option System.FilePath) (idsOnly : Bool := false) : IO UInt32 := do
   let t0 ← IO.monoNanosNow
   unsafe enableInitializersExecution
   -- `Init` explicitly as well: `import Std` alone does not reach every Init module (for example
@@ -127,6 +185,19 @@ def run (out : System.FilePath) (texts? arrays? : Option System.FilePath) : IO U
         unless isLib modNames[j.toNat]! do inconsistent := inconsistent.push (nameKey n)
       | _, _ => inconsistent := inconsistent.push (nameKey n)
   let mut rows : Array String := #[]
+  -- the id kinds (and the `name` rows of the id names)
+  for n in idNames (libConsts.map (·.1)) do
+    rows := rows.push (row "name" (Json.str (nameKey n)) n.hash)
+    rows := rows ++ idRows n
+  if idsOnly then
+    let sorted := rows.qsort (· < ·)
+    let mut uniq : Array String := #[]
+    for r in sorted do
+      if uniq.back? != some r then uniq := uniq.push r
+    writeLines out uniq
+    let t1 ← IO.monoNanosNow
+    IO.println s!"HASH_IDS\trows={uniq.size}\tid_names={(idNames (libConsts.map (·.1))).size}\tlib_constants={libConsts.size}\tinconsistent={inconsistent.size}\tseconds={(t1 - t0).toFloat / 1e9}"
+    return 0
   -- names, their string components, and generated numeric names
   let mut strs : Std.HashSet String := {}
   let mut nameSet : NameHashSet := {}

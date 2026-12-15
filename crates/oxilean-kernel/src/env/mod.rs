@@ -7,10 +7,16 @@ pub mod flatsubstitution_traits;
 pub mod focusstack_traits;
 pub mod functions;
 pub mod labelset_traits;
+/// What the kernel checker asks of an environment (wave E1, K2.b).
+pub mod lookup;
+#[cfg(test)]
+mod lookup_tests;
 pub mod minheap_traits;
 pub mod pathbuf_traits;
 pub mod prefixcounter_traits;
 pub mod quot;
+/// The port of Lean's `environment::add_quot` (`src/kernel/quot.cpp`); filled by wave E1 step S1.
+pub mod quot_lean;
 pub mod rewriteruleset_traits;
 pub mod smallmap_traits;
 pub mod stackcalc_traits;
@@ -29,6 +35,7 @@ pub use flatsubstitution_traits::*;
 pub use focusstack_traits::*;
 pub use functions::*;
 pub use labelset_traits::*;
+pub use lookup::{unknown_constant, Checked, Extending, KernelEnv, KernelEnvMut};
 pub use minheap_traits::*;
 pub use pathbuf_traits::*;
 pub use prefixcounter_traits::*;

@@ -40,7 +40,18 @@ fn scratch_path(suffix: &str) -> PathBuf {
     p
 }
 
+/// Run the binary on `args`. The committed fixtures are LeanExport files,
+/// whose expressions are shared by `Expr.eqv`, so every run here states
+/// `--sharing eqv` first (decision G11.e of wave E1; `eqv` is also the
+/// tool's default, which the tests below check without the option);
+/// [`run_raw`] states nothing.
 fn run(args: &[&str]) -> Output {
+    let mut all = vec!["--sharing", "eqv"];
+    all.extend_from_slice(args);
+    run_raw(&all)
+}
+
+fn run_raw(args: &[&str]) -> Output {
     Command::new(bin())
         .args(args)
         .env("NO_COLOR", "1") // keep output stable in CI regardless of tty
@@ -292,7 +303,8 @@ fn a_bundle_that_lies_about_its_constructors_exits_one() {
         for bundle in bundles {
             let line = line_of(bundle);
             assert!(
-                line.contains("rejected") && line.contains("is not listed"),
+                line.contains("rejected")
+                    && line.contains("is not a constant Lean's kernel makes for this declaration"),
                 "{bundle} must be rejected for the constructor it does not list \
                  (limits {limits:?}): {line}"
             );
@@ -350,7 +362,7 @@ fn a_recursor_rule_that_is_not_the_kernels_exits_one_and_proves_nothing() {
         let bundle = line_of("T");
         assert!(
             bundle.contains("rejected")
-                && bundle.contains("does not match the kernel-derived recursor"),
+                && bundle.contains("record 'T.rec' is not the constant Lean's kernel makes"),
             "T must be rejected for its recursor (limits {limits:?}): {bundle}"
         );
         for dependent in dependents {
@@ -417,8 +429,9 @@ fn a_recursor_record_under_a_name_lean_never_gives_exits_one_and_proves_nothing(
             let bundle = line_of(ty);
             assert!(
                 bundle.contains("rejected")
-                    && bundle.contains(&format!("recursor record '«{ty}.rec»'"))
-                    && bundle.contains("is not named as Lean's kernel names a recursor"),
+                    && bundle.contains(&format!("record '«{ty}.rec»'"))
+                    && bundle
+                        .contains("is not a constant Lean's kernel makes for this declaration"),
                 "{name}: {ty} must be rejected for its recursor's name (limits {limits:?}): \
                  {bundle}"
             );
@@ -918,4 +931,36 @@ fn mask_json_int_field(line: &str, key: &str) -> String {
         return s;
     }
     line.to_string()
+}
+
+#[test]
+fn sharing_equal_holds_a_leanexport_files_records_to_their_binder_names() {
+    // `--sharing equal` compares the records of the kernel's
+    // own constants with `Expr.equal`. A LeanExport file shares its
+    // expressions by `Expr.eqv`, so a quotient record may carry the binder
+    // names of another eqv-equal occurrence (`QuotPartialApp`'s `Quot` names
+    // its arrow binder `a._@._internal._hyg.0`, Lean's `add_quot` names it
+    // `a`): refused at `equal`, verified at `eqv`.
+    let f = fixture("QuotPartialApp");
+    let equal = run_raw(&["--quiet", "--sharing", "equal", f.to_str().unwrap()]);
+    assert_eq!(code(&equal), 1, "{}", stdout(&equal));
+    let eqv = run_raw(&["--quiet", "--sharing", "eqv", f.to_str().unwrap()]);
+    assert_eq!(code(&eqv), 0, "{}", stdout(&eqv));
+    let bad = run_raw(&["--sharing", "loose", f.to_str().unwrap()]);
+    assert_eq!(code(&bad), 2);
+    assert!(stderr(&bad).contains("--sharing expects 'equal' or 'eqv'"));
+}
+
+#[test]
+fn without_the_option_a_leanexport_file_is_held_at_eqv() {
+    // The default strength is `eqv`, Lean's own replay's: the honest fixture
+    // verifies in full without `--sharing`; `--sharing equal` holds its records
+    // to their binder names (27 declarations rest on the `Quot` record).
+    let f = fixture("QuotPartialApp");
+    let default = run_raw(&["--quiet", f.to_str().unwrap()]);
+    assert_eq!(code(&default), 0, "{}", stdout(&default));
+    assert_eq!(parse_summary_counts(&stdout(&default)), (66, 0, 0));
+    let equal = run_raw(&["--quiet", "--sharing", "equal", f.to_str().unwrap()]);
+    assert_eq!(code(&equal), 1, "{}", stdout(&equal));
+    assert_eq!(parse_summary_counts(&stdout(&equal)), (39, 0, 27));
 }

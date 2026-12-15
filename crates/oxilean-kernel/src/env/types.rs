@@ -358,6 +358,27 @@ impl Environment {
         }
         Ok(())
     }
+    /// Insert constants the kernel checked or constructed itself
+    /// ([`crate::env::Checked`], through [`crate::env::KernelEnvMut::add_checked`]):
+    /// all of them or none. A name this environment declares already, or one
+    /// that occurs twice in `cis`, refuses the whole group and leaves the
+    /// environment as it was. Unlike [`Environment::add_constants`] it takes
+    /// quotient constants too: only the kernel builds a `Checked` value, so a
+    /// quotient in it is the kernel's own (Lean `environment::add_core`,
+    /// `src/kernel/environment.cpp:148`, used by `add_quot` as by every other
+    /// declaration).
+    pub(crate) fn insert_checked(&mut self, cis: Vec<ConstantInfo>) -> Result<(), EnvError> {
+        for (i, ci) in cis.iter().enumerate() {
+            let name = ci.name();
+            if self.contains(name) || cis[..i].iter().any(|earlier| earlier.name() == name) {
+                return Err(EnvError::DuplicateDeclaration(name.clone()));
+            }
+        }
+        for ci in cis {
+            self.constants.insert(ci.name().clone(), ci);
+        }
+        Ok(())
+    }
     /// Whether the four `#QUOT` primitives have been installed.
     pub fn quot_initialized(&self) -> bool {
         self.quot_initialized

@@ -3,6 +3,7 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use crate::bignat::BigNat;
+use crate::env::KernelEnv;
 use crate::expr_util::{get_app_args, get_app_fn};
 use crate::Node;
 use crate::{Environment, Expr, Literal, Name, NameView};
@@ -202,7 +203,7 @@ pub(super) fn nat_bool_result(b: bool) -> Expr {
 /// resolve the constructor — otherwise a folded `Nat.beq 0 0` would go stuck
 /// and a valid proof would be wrongly rejected. Purely a rename between two
 /// renderings of the same constructor; the value is unchanged.
-pub(super) fn respell_bool_const_for_env(e: Expr, env: &Environment) -> Expr {
+pub(super) fn respell_bool_const_for_env(e: Expr, env: &dyn KernelEnv) -> Expr {
     if let Expr::Const(name, levels) = &e {
         if let NameView::Str(parent, leaf) = name.view() {
             if parent.is_anonymous()
@@ -226,7 +227,7 @@ pub(super) fn try_reduce_proj(
     struct_name: &Name,
     field_idx: u32,
     struct_whnf: &Expr,
-    env: &Environment,
+    env: &dyn KernelEnv,
 ) -> Option<Expr> {
     let ctor_fn = get_app_fn(struct_whnf);
     let ctor_name = if let Expr::Const(name, _) = ctor_fn {

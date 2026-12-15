@@ -86,7 +86,10 @@ See `crates/oxilean-kernel/TODO.md` for detailed status.
   `add_inductive_family` refuses a nested occurrence (`UnsupportedNestedInductive`); since 0.1.4 they
   go through `check_and_derive_family_nested` / `verify_nested_bundle` (the export replay's nested
   path), for a family without parameters nested through a container that is not part of a mutual block
-  — except the shapes C25, C28 and C29 (`TODO_VERIFY.md`), rejected where Lean's kernel accepts them
+  — except the shapes C25, C28 and C29 (`TODO_VERIFY.md`), rejected where Lean's kernel accepts them.
+  Since 0.1.8 (wave E1) the export replay adds inductive blocks through the port of Lean's `add_inductive`
+  (`inductive::lean`) instead, which verifies all three (measured 2026-12-15, fixtures `NestedShapes.*`);
+  the legacy nested path is unchanged
 - [x] Builtin inductives (Nat, Bool, Unit, Empty, String, Eq) re-derived; `Eq` is
   Lean-exact (2 params/1 index/K flag); rule RHSes are closed lambdas (Wave 2, S6)
 

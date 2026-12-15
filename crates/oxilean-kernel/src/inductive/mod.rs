@@ -8,6 +8,9 @@ pub mod inductiveerror_traits;
 pub mod inductivetypebuilder_traits;
 pub mod installed;
 pub mod labelset_traits;
+/// The port of Lean's inductive construction (`src/kernel/inductive.cpp`); filled by wave
+/// E1 step S1.
+pub mod lean;
 pub mod nested;
 pub mod smallmap_traits;
 pub mod statsummary_traits;

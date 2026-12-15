@@ -5,7 +5,7 @@
 use crate::Name;
 
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::functions::{is_equivalent, is_leq};
 
@@ -1085,8 +1085,8 @@ impl SimpleDag {
 /// Levels form expressions over zero, successor, max, imax, parameters,
 /// and metavariables.
 ///
-/// Structural sharing (wave5 Stage F): `Level` is a newtype over a
-/// reference-counted cell holding its outermost node (`LevelKind`), so cloning
+/// Structural sharing (wave5 Stage F): `Level` is a newtype over an atomically
+/// reference-counted cell (`Arc` since wave E1 step S3) holding its outermost node (`LevelKind`), so cloning
 /// a whole level — e.g. every element of the `Vec<Level>` a `Const` carries —
 /// is an O(1) refcount bump, and sub-levels are shared by pointer.
 /// Match on the outermost node through [`Level::view`].
@@ -1101,23 +1101,26 @@ impl SimpleDag {
 /// otherwise the nodes are compared. `Hash` writes the structure as it always
 /// did (not the stored hash), so a `HashMap<Level, _>` behaves as before.
 #[derive(Clone)]
-pub struct Level(Rc<LevelCell>);
+pub struct Level(Arc<LevelCell>);
 
 /// The shared allocation behind a [`Level`]: its node kind, and the hash of
 /// its structure.
 ///
-/// Invariant: `hash` is the structural hash of `kind`, set where the cell is
-/// built (the constructors below) and never changed — a `Level` gives no
+/// Invariant: `hash` is the structural hash of `kind` and `lean_hash` the hash
+/// of Lean's `Level.data` (`crate::lean_hash::level`), both set where the cell
+/// is built (the constructors below) and never changed — a `Level` gives no
 /// mutable access to its cell.
 struct LevelCell {
     hash: u64,
+    /// The 32-bit hash of Lean's `Level.data` (`Lean/Level.lean:96-107`).
+    lean_hash: u32,
     kind: LevelKind,
 }
 
 impl PartialEq for Level {
     #[inline]
     fn eq(&self, other: &Level) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
+        Arc::ptr_eq(&self.0, &other.0)
             || (self.0.hash == other.0.hash && self.0.kind == other.0.kind)
     }
 }
@@ -1198,8 +1201,15 @@ impl Level {
     pub(crate) fn structural_hash(&self) -> u64 {
         self.0.hash
     }
-    /// Wrap a node kind with the hash of its structure. The only place a
-    /// [`LevelCell`] is built.
+    /// The hash of Lean's `Level.data` for this level (`Lean/Level.lean:96-112`:
+    /// `Level.hash`, a 32-bit value), stored when the level was built. O(1).
+    #[inline]
+    #[must_use]
+    pub fn lean_hash(&self) -> u32 {
+        self.0.lean_hash
+    }
+    /// Wrap a node kind with the hash of its structure and Lean's hash. The
+    /// only place a [`LevelCell`] is built.
     #[inline]
     fn from_kind(kind: LevelKind) -> Self {
         use crate::structural_hash::{
@@ -1213,7 +1223,26 @@ impl Level {
             LevelKind::Param(name) => mix(LEVEL_PARAM, name.structural_hash()),
             LevelKind::MVar(id) => mix(LEVEL_MVAR, id.0),
         };
-        Level(Rc::new(LevelCell { hash, kind }))
+        let lean_hash = {
+            use crate::lean_hash::level::{
+                level_imax_hash, level_max_hash, level_mvar_hash, level_param_hash,
+                level_succ_hash, LEVEL_ZERO_HASH,
+            };
+            match &kind {
+                LevelKind::Zero => LEVEL_ZERO_HASH,
+                LevelKind::Succ(l) => level_succ_hash(l.0.lean_hash),
+                LevelKind::Max(l1, l2) => level_max_hash(l1.0.lean_hash, l2.0.lean_hash),
+                LevelKind::IMax(l1, l2) => level_imax_hash(l1.0.lean_hash, l2.0.lean_hash),
+                LevelKind::Param(name) => level_param_hash(name.lean_hash()),
+                // The legacy numeric id is the name `_uniq.<i>` (lean_hash/ids.rs).
+                LevelKind::MVar(id) => level_mvar_hash(crate::lean_hash::uniq_id_hash(id.0)),
+            }
+        };
+        Level(Arc::new(LevelCell {
+            hash,
+            lean_hash,
+            kind,
+        }))
     }
     /// Create Zero level.
     pub fn zero() -> Self {

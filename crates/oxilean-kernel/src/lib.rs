@@ -267,6 +267,9 @@
 pub mod arena;
 pub mod bignat;
 pub mod expr;
+/// Lean's runtime hash functions (`Name.hash`, `mixHash`, `String.hash`, the `Level`,
+/// `Literal` and `Expr.Data` hashes); filled by wave E1 step S3 (decision K1.b).
+pub mod lean_hash;
 pub mod level;
 /// The types of the free variables in scope, as the reducer and the def-eq
 /// checker mirror them from the surrounding checker's local context.
@@ -303,7 +306,7 @@ pub use subst::{abstract_expr, instantiate};
 pub mod env;
 pub mod reduce;
 
-pub use env::{Declaration, EnvError, Environment};
+pub use env::{Checked, Declaration, EnvError, Environment, KernelEnv, KernelEnvMut};
 pub use reduce::{reduce_nat_op, Reducer, ReducibilityHint};
 pub mod error;
 pub mod infer;

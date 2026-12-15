@@ -48,8 +48,13 @@ use crate::tables::TableSet;
 /// Version 5 (2026-12-07): every module's own copy of a constant that has
 /// rows in several modules (`ModuleBody::copies`, `ConstEntry::copy`;
 /// gatekeeper GK-6 (2)), which the loader resolves as Lean's
-/// `resolveImportedEntry` does.
-pub const FORMAT_VERSION: u32 = 5;
+/// `resolveImportedEntry` does. Version 6 (2026-12-08, wave E1 G11): the
+/// installed `isProp` bit of every inductive type (`DeclEntry::props`; it is
+/// not one of Lean's fields, so no record carries it, and the replay installs
+/// the kernel's constants, which equal their records on Lean's fields: no
+/// override rows, and `OverrideRec` lost its `is_prop`), and
+/// `deprecated_syntax_replacement.declName` is optional (gatekeeper A9).
+pub const FORMAT_VERSION: u32 = 6;
 
 /// The magic of a module file.
 pub const MODULE_MAGIC: [u8; 8] = *b"OXLIBMOD";
@@ -100,6 +105,53 @@ pub struct RecordLoc {
     pub slot: u32,
 }
 
+/// Where the record of a constant row is.
+///
+/// The library's own records are named by a place ([`RecordLoc`]); a record of
+/// a base library is never named by a place: a module file holds no slot and no
+/// environment index of another library's file (wave E0, decision D2.5). A row
+/// whose name a base owns is in the third state and carries the module's own
+/// copy ([`ConstEntry::copy`], from the layered dump's `constant_copy` row),
+/// and which copy an environment keeps is Lean's import rule
+/// ([`crate::resolve`]) over the libraries of the session.
+///
+/// The first two states are encoded as `Option<RecordLoc>` was before the third
+/// existed (variant index 0 and 1 as one byte each, then the place): a cache of
+/// a library without a base has the bytes it had (test
+/// `holder_is_encoded_as_the_option_it_was`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Encode, Decode)]
+pub enum Holder {
+    /// The constant is excluded: the library has no record of it.
+    Excluded,
+    /// A record of this library.
+    Record(RecordLoc),
+    /// A record of a base library, found by the constant's name.
+    Base,
+}
+
+impl Holder {
+    /// Whether the row's constant is excluded.
+    #[must_use]
+    pub fn is_excluded(self) -> bool {
+        self == Self::Excluded
+    }
+
+    /// The place of the record, when this library holds it.
+    #[must_use]
+    pub fn record(self) -> Option<RecordLoc> {
+        match self {
+            Self::Record(loc) => Some(loc),
+            Self::Excluded | Self::Base => None,
+        }
+    }
+
+    /// Whether a base library holds the record.
+    #[must_use]
+    pub fn in_base(self) -> bool {
+        self == Self::Base
+    }
+}
+
 /// One `constant` row of the module, with its declaration slot and its
 /// exported-level visibility.
 #[derive(Debug, Clone, PartialEq, Eq, Encode, Decode)]
@@ -124,9 +176,9 @@ pub struct ConstEntry {
     /// declaration record.
     pub unsafe_as_axiom: bool,
     /// Where the constant's record is (this module for the first row; the
-    /// first module for a theorem several modules declare). `None` for an
-    /// excluded constant.
-    pub holder: Option<RecordLoc>,
+    /// first module for a theorem several modules declare; a base library
+    /// for a name a base owns).
+    pub holder: Holder,
     /// For a constant that has rows in several modules (a theorem realized
     /// in several modules): the index in [`ModuleBody::copies`] of this
     /// module's own copy (`ModuleData.constants[k]`, the dump's
@@ -143,6 +195,11 @@ pub struct DeclEntry {
     pub seq: u32,
     /// The names it introduces (name indices of the module's pool).
     pub names: Vec<u32>,
+    /// The installed `isProp` of each inductive type the record introduces,
+    /// in the record's order (empty for any other record). `isProp` is not
+    /// one of Lean's fields: the kernel computes it (`normalizes_to_zero` of
+    /// the type's result level), the build stores it, the decoder sets it.
+    pub props: Vec<bool>,
 }
 
 /// The eager part of a module file.
@@ -170,16 +227,15 @@ pub struct ModuleHead {
     pub override_count: u32,
 }
 
-/// A constant whose checked form is not what its record materializes to
-/// (see [`crate::build`]): the declaration as the kernel installed it.
+/// A constant whose checked form is not, on Lean's fields, what its record
+/// materializes to (see [`crate::build`]): the declaration as the kernel
+/// installed it. A build of Lean's libraries has none.
 #[derive(Debug, Clone, PartialEq, Eq, Encode, Decode)]
 pub struct OverrideRec {
     /// The constant (a name index of the module's pool).
     pub name: u32,
     /// The installed declaration, as a one-constant record.
     pub decl: CDecl,
-    /// `isProp` of an installed inductive type (the format has no field).
-    pub is_prop: Option<bool>,
 }
 
 /// The lazily decompressed part of a module file.
@@ -446,11 +502,11 @@ impl ModuleFile {
             .body
             .as_ref()
             .ok_or_else(|| LibraryError::Invalid("body not loaded".into()))?;
-        let names_of_decl = &head
+        let entry = head
             .decls
             .get(slot as usize)
-            .ok_or_else(|| LibraryError::Invalid(format!("{label}: no declaration {slot}")))?
-            .names;
+            .ok_or_else(|| LibraryError::Invalid(format!("{label}: no declaration {slot}")))?;
+        let names_of_decl = &entry.names;
         let decl: CDecl = decode(slice_of(&body.decl_offsets, &body.decl_bytes, slot, label)?)?;
         let mut out = materialize_one(&decl, body, &head.names, &head.levels, meta, label)?;
         // Overrides: the kernel's own form of some constants of the record.
@@ -460,8 +516,9 @@ impl ModuleFile {
             }
             let installed =
                 materialize_one(&ov.decl, body, &head.names, &head.levels, meta, label)?;
-            apply_override(&mut out, installed, ov.is_prop, label)?;
+            apply_override(&mut out, installed, label)?;
         }
+        set_props(&mut out, &entry.props, label)?;
         Ok(out)
     }
 
@@ -506,7 +563,10 @@ impl ModuleFile {
                     LibraryError::Invalid(format!("{label}: override of no declaration"))
                 })?;
             let installed = mat(&ov.decl)?;
-            apply_override(&mut out[slot], installed, ov.is_prop, &label)?;
+            apply_override(&mut out[slot], installed, &label)?;
+        }
+        for (cs, entry) in out.iter_mut().zip(&self.head.decls) {
+            set_props(cs, &entry.props, &label)?;
         }
         Ok(out)
     }
@@ -651,15 +711,11 @@ impl ModuleFile {
 fn apply_override(
     out: &mut [ConstantInfo],
     installed: Vec<ConstantInfo>,
-    is_prop: Option<bool>,
     label: &str,
 ) -> LibraryResult<()> {
-    let [mut ci]: [ConstantInfo; 1] = installed
+    let [ci]: [ConstantInfo; 1] = installed
         .try_into()
         .map_err(|_| LibraryError::Invalid(format!("{label}: an override is not one constant")))?;
-    if let (Some(p), ConstantInfo::Inductive(iv)) = (is_prop, &mut ci) {
-        iv.is_prop = p;
-    }
     let pos = out
         .iter()
         .position(|c| c.name() == ci.name())
@@ -667,6 +723,28 @@ fn apply_override(
             LibraryError::Invalid(format!("{label}: override of a constant the record lacks"))
         })?;
     out[pos] = ci;
+    Ok(())
+}
+
+/// Set the stored `isProp` bits ([`DeclEntry::props`]) on a declaration's
+/// inductive types, in order: one bit per inductive type, no more, no less.
+fn set_props(out: &mut [ConstantInfo], props: &[bool], label: &str) -> LibraryResult<()> {
+    let mut bits = props.iter();
+    for ci in out.iter_mut() {
+        if let ConstantInfo::Inductive(iv) = ci {
+            iv.is_prop = *bits.next().ok_or_else(|| {
+                LibraryError::Invalid(format!(
+                    "{label}: no isProp bit stored for {}",
+                    iv.common.name
+                ))
+            })?;
+        }
+    }
+    if bits.next().is_some() {
+        return Err(LibraryError::Invalid(format!(
+            "{label}: more isProp bits stored than inductive types"
+        )));
+    }
     Ok(())
 }
 
@@ -889,5 +967,56 @@ pub fn constant_infos(d: ExportDecl) -> Vec<ConstantInfo> {
             .chain(b.recs.into_iter().map(ConstantInfo::Recursor))
             .collect(),
         ExportDecl::Oversized(_) => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Holder, RecordLoc};
+    use crate::cache::format::{decode, encode};
+
+    /// The first two states of [`Holder`] have the bytes `Option<RecordLoc>`
+    /// had before the third state existed, so the cache of a library without
+    /// a base keeps its bytes (and its pin); the third state has bytes no
+    /// option has.
+    #[test]
+    fn holder_is_encoded_as_the_option_it_was() {
+        let places = [
+            RecordLoc {
+                env_idx: 0,
+                slot: 0,
+            },
+            RecordLoc {
+                env_idx: 677,
+                slot: 250,
+            },
+            RecordLoc {
+                env_idx: 1181,
+                slot: 70_000,
+            },
+            RecordLoc {
+                env_idx: u32::MAX,
+                slot: u32::MAX,
+            },
+        ];
+        let none: Option<RecordLoc> = None;
+        assert_eq!(
+            encode(&Holder::Excluded).expect("encode"),
+            encode(&none).expect("encode")
+        );
+        for loc in places {
+            let as_option = encode(&Some(loc)).expect("encode");
+            let as_holder = encode(&Holder::Record(loc)).expect("encode");
+            assert_eq!(as_holder, as_option, "{loc:?}");
+            let back: Holder = decode(&as_option).expect("decode");
+            assert_eq!(back, Holder::Record(loc));
+            let back: Option<RecordLoc> = decode(&as_holder).expect("decode");
+            assert_eq!(back, Some(loc));
+        }
+        let base = encode(&Holder::Base).expect("encode");
+        assert!(decode::<Option<RecordLoc>>(&base).is_err());
+        assert_eq!(decode::<Holder>(&base).expect("decode"), Holder::Base);
+        assert!(Holder::Base.in_base() && Holder::Base.record().is_none());
+        assert!(!Holder::Base.is_excluded() && Holder::Excluded.is_excluded());
     }
 }

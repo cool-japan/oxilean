@@ -4,9 +4,26 @@
 //!
 //! ```text
 //! make_closure <dump-dir> <names-file> <out-dir> <pack-file> [<const-hash-dir> [<header-probe-dir> <header-name>...]]
+//! make_closure --over <base-dump-dir> <base-names-file> <base-header-probe-dir> <base-header,…|->
+//!              <dump-dir> <names-file> <out-dir> <pack-file> <header-probe-dir> <header-name>...
 //! ```
 //!
 //! The file names follow the dump's root module (`root-module.txt`, copied).
+//!
+//! *Two libraries* (`--over`: a layered dump over its base, `Std` over
+//! `Init`; `testdata/init-std-closure.pack.zst`). The closure of the layered
+//! dump's names is taken in its own export; a constant it uses that its
+//! export does not declare is the base's and joins the base's names, and the
+//! base's closure is taken as for one library. A constant of the base that
+//! has a copy in a module of the layered dump (`constant_copy`: a name the
+//! base owns, realized again above it) pulls in what that copy uses, in
+//! either library, to a fixed point over both. The layered dump's table rows
+//! are kept when their constants are in the union of the two closures. The
+//! two reduced dumps are written to `<out-dir>/<base root>` and
+//! `<out-dir>/<root>` with their `modules.txt` (whole, in the manifest), the
+//! layered one with a `bases.tsv` that pins the reduced base, and packed
+//! under those two directory names; the header probes are reduced to the
+//! union (the layered dump's) and to the base's closure (the base's).
 //!
 //! * **Constants.** Starting from the names, a constant pulls in the
 //!   constants its type, value and recursor rules use, and a constructor or
@@ -49,7 +66,8 @@ use oxilean_export::records::{DeclRec, ExprRec, LevelRec, NameRec};
 use oxilean_export::RecordStore;
 use oxilean_kernel::{BinderInfo, DefinitionSafety, Name, QuotKind, ReducibilityHint};
 use oxilean_library::cache::module::sha256_hex;
-use oxilean_library::dump::{DumpDir, DumpLevel, ROOT_MODULE_FILE};
+use oxilean_library::dump::{kernel_name_of, DumpDir, DumpLevel, ROOT_MODULE_FILE};
+use oxilean_library::layered::{BasePin, BASES_FILE, BASES_HEADER};
 use oxilean_library::tables::refs::NameRole;
 use oxilean_library::tables::{write_table_dir, TableId, TableSet, TableVisitor};
 use oxilean_library::{LibraryError, LibraryResult};
@@ -86,8 +104,14 @@ fn decl_roots(d: &DeclRec) -> Vec<u32> {
     d.expr_roots()
 }
 
-/// The closure of declaration records (indices into `store.decls`).
-fn closure(store: &RecordStore, roots: &[Name]) -> LibraryResult<(BTreeSet<usize>, HashSet<Name>)> {
+/// The closure of declaration records (indices into `store.decls`). A name
+/// the export does not declare is an error, or, with `outside` (a layered
+/// dump: the name is a base's), is collected there.
+fn closure(
+    store: &RecordStore,
+    roots: &[Name],
+    mut outside: Option<&mut BTreeSet<Name>>,
+) -> LibraryResult<(BTreeSet<usize>, HashSet<Name>)> {
     let mut decl_of: HashMap<Name, usize> = HashMap::new();
     let mut quot_decls: Vec<usize> = Vec::new();
     for (k, d) in store.decls.iter().enumerate() {
@@ -106,9 +130,17 @@ fn closure(store: &RecordStore, roots: &[Name]) -> LibraryResult<(BTreeSet<usize
     let mut quot_done = false;
     while let Some(n) = stack.pop() {
         let Some(&k) = decl_of.get(&n) else {
-            return Err(LibraryError::NotFound(format!(
-                "{n}: not a constant of the export"
-            )));
+            match outside.as_deref_mut() {
+                Some(o) => {
+                    o.insert(n);
+                    continue;
+                }
+                None => {
+                    return Err(LibraryError::NotFound(format!(
+                        "{n}: not a constant of the export"
+                    )))
+                }
+            }
         };
         if !kept.insert(k) {
             continue;
@@ -649,37 +681,22 @@ fn extra_maps(extra: &Pools, shared: &Maps) -> Maps {
     Maps { n, l, e }
 }
 
-fn run(args: &[String]) -> LibraryResult<()> {
-    let usage = || {
-        LibraryError::Invalid(
-            "usage: make_closure <dump-dir> <names-file> <out-dir> <pack-file> \
-             [<const-hash-dir> [<header-probe-dir> <header-name>...]]"
-                .into(),
-        )
-    };
-    let (dump, names_file, out, pack, hash_dir, header_dir, header_names) = match args {
-        [d, n, o, p] => (d, n, o, p, None, None, &[][..]),
-        [d, n, o, p, h] => (d, n, o, p, Some(PathBuf::from(h)), None, &[][..]),
-        [d, n, o, p, h, hd, rest @ ..] if !rest.is_empty() => (
-            d,
-            n,
-            o,
-            p,
-            Some(PathBuf::from(h)),
-            Some(PathBuf::from(hd)),
-            rest,
-        ),
-        _ => return Err(usage()),
-    };
-    let dump = DumpDir::open(PathBuf::from(dump))?;
-    let out = PathBuf::from(out);
-    let text = std::fs::read_to_string(names_file).map_err(|e| LibraryError::io(names_file, &e))?;
-    let roots: Vec<Name> = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(parse_name)
-        .collect();
+/// A dump read for a closure: its three spaces and tables.
+struct Source {
+    dump: DumpDir,
+    pstore: RecordStore,
+    estore: RecordStore,
+    sstore: RecordStore,
+    /// Where the server space's extra records begin (names, levels,
+    /// expressions of the exported export alone).
+    bounds: (u32, u32, u32),
+    ptables: TableSet,
+    etables: TableSet,
+    stables: TableSet,
+}
+
+fn read_source(dir: &str) -> LibraryResult<Source> {
+    let dump = DumpDir::open(PathBuf::from(dir))?;
     let pstore = dump.read_space(DumpLevel::Private)?;
     let estore = dump.read_space(DumpLevel::Exported)?;
     let sstore = dump.read_space(DumpLevel::Server)?;
@@ -700,49 +717,127 @@ fn run(args: &[String]) -> LibraryResult<()> {
         to_u32(export_only.exprs.len())?,
     );
     drop(export_only);
-    let mut ptables = dump.read_tables(DumpLevel::Private)?;
-    let mut etables = dump.read_tables(DumpLevel::Exported)?;
-    let mut stables = dump.read_tables(DumpLevel::Server)?;
-    // A constant's copies in other modules (`constant_copy`, a theorem
-    // realized in several modules) are part of it: the constants their
-    // types and values use join the closure, to a fixed point.
-    let mut roots = roots;
-    let (pdecls, names) = loop {
-        let (pdecls, names) = closure(&pstore, &roots)?;
+    let ptables = dump.read_tables(DumpLevel::Private)?;
+    let etables = dump.read_tables(DumpLevel::Exported)?;
+    let stables = dump.read_tables(DumpLevel::Server)?;
+    Ok(Source {
+        dump,
+        pstore,
+        estore,
+        sstore,
+        bounds,
+        ptables,
+        etables,
+        stables,
+    })
+}
+
+fn read_names(file: &str) -> LibraryResult<Vec<Name>> {
+    let text = std::fs::read_to_string(file).map_err(|e| LibraryError::io(file, &e))?;
+    Ok(text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(parse_name)
+        .collect())
+}
+
+/// The closure of `roots` in a dump's private export, to a fixed point with
+/// the copies: a constant's copies in other modules (`constant_copy`, a
+/// theorem realized in several modules) are part of it, so the constants
+/// their types and values use join the closure. `known` are constants of
+/// another library's closure whose copies in this dump count as well (a
+/// name a base owns); `outside` collects the names this dump's export does
+/// not declare (see [`closure`]). `roots` grows by what the copies added.
+fn close(
+    src: &Source,
+    roots: &mut Vec<Name>,
+    known: &HashSet<Name>,
+    mut outside: Option<&mut BTreeSet<Name>>,
+) -> LibraryResult<(BTreeSet<usize>, HashSet<Name>)> {
+    let pstore = &src.pstore;
+    let mut in_roots: HashSet<Name> = roots.iter().cloned().collect();
+    loop {
+        let (pdecls, names) = closure(pstore, roots, outside.as_deref_mut())?;
         let mut used = Vec::new();
         let mut seen = HashSet::new();
-        for row in &ptables.constant_copy {
+        for row in &src.ptables.constant_copy {
             if pstore
                 .kernel_name(row.name.0)
-                .is_some_and(|n| names.contains(n))
+                .is_some_and(|n| names.contains(n) || known.contains(n))
             {
-                used_constants(&pstore, row.ty.0, &mut seen, &mut used);
+                used_constants(pstore, row.ty.0, &mut seen, &mut used);
                 if let Some(v) = row.value {
-                    used_constants(&pstore, v.0, &mut seen, &mut used);
+                    used_constants(pstore, v.0, &mut seen, &mut used);
                 }
             }
         }
         let extra: Vec<Name> = used
             .into_iter()
             .filter_map(|n| pstore.kernel_name(n).cloned())
-            .filter(|n| !names.contains(n))
+            .filter(|n| !names.contains(n) && !in_roots.contains(n))
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
         if extra.is_empty() {
-            break (pdecls, names);
+            return Ok((pdecls, names));
         }
+        in_roots.extend(extra.iter().cloned());
         roots.extend(extra);
-    };
+    }
+}
+
+/// What a closure's directory gets beside the dump's own files.
+struct Extras<'a> {
+    /// The probe's `const-hash/` directory.
+    hash_dir: Option<&'a Path>,
+    /// The header probes' directory and the headers to reduce.
+    header_dir: Option<&'a Path>,
+    header_names: &'a [String],
+    /// One of two libraries: `modules.txt` is written and listed.
+    layered: bool,
+    /// The pin of the base (a dump over a base): the row of `bases.tsv`, and
+    /// the base's module count for the `COUNTS` lines.
+    base: Option<&'a BasePin>,
+}
+
+/// Write the closure of one dump into `out`: `pdecls` its declaration
+/// records, `names` its constants, `others` the constants of the other
+/// library's closure (table rows may name them). Returns the files to pack,
+/// relative to `out`.
+fn emit(
+    src: Source,
+    roots: usize,
+    pdecls: &BTreeSet<usize>,
+    names: &HashSet<Name>,
+    others: &HashSet<Name>,
+    out: &Path,
+    extras: &Extras<'_>,
+) -> LibraryResult<Vec<String>> {
+    let Source {
+        dump,
+        pstore,
+        estore,
+        sstore,
+        bounds,
+        mut ptables,
+        mut etables,
+        mut stables,
+    } = src;
+    let hash_dir = extras.hash_dir;
+    let header_dir = extras.header_dir;
+    let header_names = extras.header_names;
+    // what a table row may name, and what a probe line is kept for
+    let wanted_names: HashSet<Name> = names.union(others).cloned().collect();
     println!(
         "closure: {} names -> {} declaration records, {} constants",
-        roots.len(),
+        roots,
         pdecls.len(),
         names.len()
     );
     let mut sorted: Vec<String> = names.iter().map(ToString::to_string).collect();
     sorted.sort();
-    std::fs::create_dir_all(&out).map_err(|e| LibraryError::io(&out.display().to_string(), &e))?;
+    std::fs::create_dir_all(out).map_err(|e| LibraryError::io(&out.display().to_string(), &e))?;
     std::fs::write(out.join("closure-names.txt"), sorted.join("\n") + "\n")
         .map_err(|e| LibraryError::io("closure-names.txt", &e))?;
     let edecls: Vec<usize> = estore
@@ -756,13 +851,13 @@ fn run(args: &[String]) -> LibraryResult<()> {
         })
         .map(|(k, _)| k)
         .collect();
-    let pkept = filter_tables(&mut ptables, &pstore, &pstore, &names);
-    let ekept = filter_tables(&mut etables, &estore, &pstore, &names);
-    let skept = filter_tables(&mut stables, &sstore, &pstore, &names);
+    let pkept = filter_tables(&mut ptables, &pstore, &pstore, &wanted_names);
+    let ekept = filter_tables(&mut etables, &estore, &pstore, &wanted_names);
+    let skept = filter_tables(&mut stables, &sstore, &pstore, &wanted_names);
     let mut ppools = Pools::default();
     let mut epools = Pools::default();
     let mut spools = Pools::default();
-    for &k in &pdecls {
+    for &k in pdecls {
         ppools.add_decl(&pstore, &pstore.decls[k]);
     }
     for &k in &edecls {
@@ -872,10 +967,18 @@ fn run(args: &[String]) -> LibraryResult<()> {
         .map(|&k| estore.decls[k].introduced_names().len())
         .sum();
     let root = dump.root_module().to_string();
+    // as the dump prints it (`tools/lean-library-dump/LD/Run.lean`, the `COUNTS` line): over
+    // a base, `modules` counts the base's modules too and `base_modules` follows it
+    let (modules, base_modules) = match extras.base {
+        Some(pin) => (
+            pin.modules + ptables.module.len() as u64,
+            format!("\tbase_modules={}", pin.modules),
+        ),
+        None => (ptables.module.len() as u64, String::new()),
+    };
     let counts = |lvl: &str, listed: usize, rows: usize, nn: u64, ne: u64, nt: usize| {
         format!(
-            "COUNTS\tlevel={lvl}\troot={root}\tmodules={}\tlisted={listed}\tconstant_rows={rows}\tnames={nn}\texprs={ne}\ttables={nt}\n",
-            ptables.module.len()
+            "COUNTS\tlevel={lvl}\troot={root}\tmodules={modules}{base_modules}\tlisted={listed}\tconstant_rows={rows}\tnames={nn}\texprs={ne}\ttables={nt}\n"
         )
     };
     let n_private_tables = TableId::ALL.iter().filter(|t| !t.exported_only()).count();
@@ -926,6 +1029,20 @@ fn run(args: &[String]) -> LibraryResult<()> {
         dump.extra_file_name(DumpLevel::Server),
         ROOT_MODULE_FILE.to_string(),
     ];
+    if extras.layered {
+        // one of two libraries: the module list (whole: the closure keeps
+        // every module) is what the layered dump's `bases.tsv` pins
+        let name = "modules.txt";
+        std::fs::copy(dump.root().join(name), out.join(name))
+            .map_err(|e| LibraryError::io(name, &e))?;
+        files.push(name.to_string());
+    }
+    if let Some(pin) = extras.base {
+        let line = pin.line();
+        std::fs::write(out.join(BASES_FILE), format!("{BASES_HEADER}\n{line}\n"))
+            .map_err(|e| LibraryError::io(BASES_FILE, &e))?;
+        files.push(BASES_FILE.to_string());
+    }
     for &t in TableId::ALL {
         if !t.exported_only() {
             files.push(format!("tables.private/{}", t.file_name()));
@@ -950,7 +1067,10 @@ fn run(args: &[String]) -> LibraryResult<()> {
     all.push("MANIFEST.tsv".to_string());
     all.extend(logs.iter().map(|(f, _)| (*f).to_string()));
     if let Some(hd) = &hash_dir {
-        let wanted: HashSet<u64> = names.iter().map(oxilean_library::hash::name_hash).collect();
+        let wanted: HashSet<u64> = wanted_names
+            .iter()
+            .map(oxilean_library::hash::name_hash)
+            .collect();
         std::fs::create_dir_all(out.join("const-hash"))
             .map_err(|e| LibraryError::io("const-hash", &e))?;
         for lvl in DumpLevel::ALL {
@@ -977,7 +1097,10 @@ fn run(args: &[String]) -> LibraryResult<()> {
         }
     }
     if let Some(hd) = &header_dir {
-        let wanted: HashSet<u64> = names.iter().map(oxilean_library::hash::name_hash).collect();
+        let wanted: HashSet<u64> = wanted_names
+            .iter()
+            .map(oxilean_library::hash::name_hash)
+            .collect();
         std::fs::create_dir_all(out.join("headers"))
             .map_err(|e| LibraryError::io("headers", &e))?;
         for name in header_names {
@@ -1010,15 +1133,6 @@ fn run(args: &[String]) -> LibraryResult<()> {
             }
         }
     }
-    let mut raw: Vec<u8> = b"OXLIBPACK1\n".to_vec();
-    for f in &all {
-        let bytes = std::fs::read(out.join(f)).map_err(|e| LibraryError::io(f, &e))?;
-        raw.extend_from_slice(format!("{f}\n{}\n", bytes.len()).as_bytes());
-        raw.extend_from_slice(&bytes);
-    }
-    let z = oxiarc_zstd::compress_with_level(&raw, 19)
-        .map_err(|e| LibraryError::Invalid(format!("zstd: {e}")))?;
-    std::fs::write(pack, &z).map_err(|e| LibraryError::io(pack, &e))?;
     println!(
         "private: {} records, {} names, {} exprs; exported: {} records ({} constants), {} names, {} exprs; server extra: {} names, {} exprs",
         p_decls, p_names, p_exprs, e_decls, econsts, e_names, e_exprs, spools.names.len(), spools.exprs.len()
@@ -1034,8 +1148,167 @@ fn run(args: &[String]) -> LibraryResult<()> {
             }
         }
     }
+    Ok(all)
+}
+
+/// Write the pack: `OXLIBPACK1`, then every file as path, length, bytes.
+fn write_pack(pack: &str, entries: &[(String, PathBuf)]) -> LibraryResult<()> {
+    let mut raw: Vec<u8> = b"OXLIBPACK1\n".to_vec();
+    for (name, file) in entries {
+        let bytes = std::fs::read(file).map_err(|e| LibraryError::io(name, &e))?;
+        raw.extend_from_slice(format!("{name}\n{}\n", bytes.len()).as_bytes());
+        raw.extend_from_slice(&bytes);
+    }
+    let z = oxiarc_zstd::compress_with_level(&raw, 19)
+        .map_err(|e| LibraryError::Invalid(format!("zstd: {e}")))?;
+    std::fs::write(pack, &z).map_err(|e| LibraryError::io(pack, &e))?;
     println!("pack: {} bytes raw, {} bytes zstd", raw.len(), z.len());
     Ok(())
+}
+
+/// `--over`: the closures of a layered dump and of its base, as one pack.
+fn run_over(args: &[String]) -> LibraryResult<()> {
+    let [bd, bn, bhd, bh, d, n, o, p, hd, header_names @ ..] = args else {
+        return Err(LibraryError::Invalid(
+            "usage: make_closure --over <base-dump-dir> <base-names-file> <base-header-probe-dir> \
+             <base-header,…|-> <dump-dir> <names-file> <out-dir> <pack-file> <header-probe-dir> \
+             <header-name>..."
+                .into(),
+        ));
+    };
+    let base_headers: Vec<String> = bh
+        .split(',')
+        .filter(|h| !h.is_empty() && *h != "-")
+        .map(str::to_string)
+        .collect();
+    let base = read_source(bd)?;
+    let top = read_source(d)?;
+    let mut base_roots = read_names(bn)?;
+    let mut top_roots = read_names(n)?;
+    let (base_seeds, top_seeds) = (base_roots.len(), top_roots.len());
+    let mut bnames: HashSet<Name> = HashSet::new();
+    let (tdecls, tnames, bdecls, bnames) = loop {
+        let mut outside = BTreeSet::new();
+        let (td, tn) = close(&top, &mut top_roots, &bnames, Some(&mut outside))?;
+        // what the layered dump uses and does not declare is the base's
+        for n in outside {
+            if !base_roots.contains(&n) {
+                base_roots.push(n);
+            }
+        }
+        let (bd, bn) = close(&base, &mut base_roots, &HashSet::new(), None)?;
+        if bn.len() == bnames.len() {
+            break (td, tn, bd, bn);
+        }
+        bnames = bn;
+    };
+    println!(
+        "two libraries: {top_seeds} seeds above ({} constants), {base_seeds} seeds below, {} \
+         names of the base reached ({} constants)",
+        tnames.len(),
+        base_roots.len(),
+        bnames.len()
+    );
+    let out = PathBuf::from(o);
+    let dir_of = |s: &Source| kernel_name_of(s.dump.root_components()).to_string();
+    let (base_dir, top_dir) = (dir_of(&base), dir_of(&top));
+    let base_out = out.join(&base_dir);
+    let top_out = out.join(&top_dir);
+    let base_files = emit(
+        base,
+        base_roots.len(),
+        &bdecls,
+        &bnames,
+        &HashSet::new(),
+        &base_out,
+        &Extras {
+            hash_dir: None,
+            header_dir: Some(Path::new(bhd)),
+            header_names: &base_headers,
+            layered: true,
+            base: None,
+        },
+    )?;
+    let pin = BasePin::of(&base_out)?;
+    let top_files = emit(
+        top,
+        top_roots.len(),
+        &tdecls,
+        &tnames,
+        &bnames,
+        &top_out,
+        &Extras {
+            hash_dir: None,
+            header_dir: Some(Path::new(hd)),
+            header_names,
+            layered: true,
+            base: Some(&pin),
+        },
+    )?;
+    let mut entries: Vec<(String, PathBuf)> = Vec::new();
+    for f in base_files {
+        entries.push((format!("{base_dir}/{f}"), base_out.join(&f)));
+    }
+    for f in top_files {
+        entries.push((format!("{top_dir}/{f}"), top_out.join(&f)));
+    }
+    write_pack(p, &entries)
+}
+
+fn run(args: &[String]) -> LibraryResult<()> {
+    if let Some((flag, rest)) = args.split_first() {
+        if flag == "--over" {
+            return run_over(rest);
+        }
+    }
+    let usage = || {
+        LibraryError::Invalid(
+            "usage: make_closure <dump-dir> <names-file> <out-dir> <pack-file> \
+             [<const-hash-dir> [<header-probe-dir> <header-name>...]]"
+                .into(),
+        )
+    };
+    let (dump, names_file, out, pack, hash_dir, header_dir, header_names) = match args {
+        [d, n, o, p] => (d, n, o, p, None, None, &[][..]),
+        [d, n, o, p, h] => (d, n, o, p, Some(PathBuf::from(h)), None, &[][..]),
+        [d, n, o, p, h, hd, rest @ ..] if !rest.is_empty() => (
+            d,
+            n,
+            o,
+            p,
+            Some(PathBuf::from(h)),
+            Some(PathBuf::from(hd)),
+            rest,
+        ),
+        _ => return Err(usage()),
+    };
+    let src = read_source(dump)?;
+    let out = PathBuf::from(out);
+    let mut roots = read_names(names_file)?;
+    let (pdecls, names) = close(&src, &mut roots, &HashSet::new(), None)?;
+    let files = emit(
+        src,
+        roots.len(),
+        &pdecls,
+        &names,
+        &HashSet::new(),
+        &out,
+        &Extras {
+            hash_dir: hash_dir.as_deref(),
+            header_dir: header_dir.as_deref(),
+            header_names,
+            layered: false,
+            base: None,
+        },
+    )?;
+    let entries: Vec<(String, PathBuf)> = files
+        .into_iter()
+        .map(|f| {
+            let path = out.join(&f);
+            (f, path)
+        })
+        .collect();
+    write_pack(pack, &entries)
 }
 
 fn main() -> std::process::ExitCode {

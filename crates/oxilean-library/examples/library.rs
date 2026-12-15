@@ -6,16 +6,32 @@
 //! library closure <dump-dir> <headers.tsv> <probe-dir> [--base <base-dump-dir>]… [--level LEVEL]
 //!                 [--only NAME] [--plant-follow-private-imports]
 //! library build <dump-dir> <cache-dir> [--expected-verified N] [--expected-overrides kind=N,…] [--g1]
+//!               [--base <base-dump-dir> --base-cache <base-cache-dir>]…
 //! library verify <cache-dir> [--pin SHA256]
 //! library g2 <dump-dir> <cache-dir> [--plant-exposed | --plant-exposed-copy]
-//! library tables <dump-dir> <cache-dir>
+//! library tables <dump-dir> <cache-dir> [--base-cache <base-cache-dir>]
 //! library size <cache-dir>
 //! library hash <cache-dir> <probe-private.tsv> <excluded-private> [<probe-exported.tsv> <excluded-exported>]
 //!              [--plant-binder-name | --plant-nat-literal]
 //! library measure <cache-dir> <names-file> [--module MODULE] [--exact] [--full]
-//! library headers <cache-dir> <headers.tsv> <probe-dir> [--only NAME]
+//! library headers <cache-dir> <headers.tsv> <probe-dir> [--only NAME] [--base-cache <base-cache-dir>]…
 //!                 [--plant-follow-private-imports | --plant-binder-name]
 //! ```
+//!
+//! *A library over bases* (`Std` over `Init`). `build` with `--base` and
+//! `--base-cache` (one pair per base, lowest library first) builds the cache
+//! of a layered dump: the bases' dumps are opened under the pins of the
+//! dump's `bases.tsv`, each base cache must be the one built from its dump,
+//! the bases' exports are replayed before the library's, and the index
+//! records each base cache's pin. `--g1` then compares what a session over
+//! the bases' caches and the new one loads for the library's root with the
+//! replayed environment, and names the base constants the library's
+//! environment resolves to a copy of its own (`G-1 replaced: …`). `headers`
+//! and `tables` take the bases' caches with `--base-cache`: `headers` is then
+//! the layered loader gate (a session over the caches, lowest first).
+//! `verify`, `g2`, `hash` and `measure` load one library alone: they refuse
+//! the cache of a library over bases and name what holds it instead (the
+//! layered G-1 of its build, `tables --base-cache`, `headers --base-cache`).
 //!
 //! `headers` is the loader gate (gatekeeper GK-6 (4)): every header of the
 //! list (`tools/lean-library-dump/gates/headers/headers.tsv`: name, header
@@ -53,13 +69,16 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use oxilean_kernel::{ConstantInfo, Expr, Name};
-use oxilean_library::build::{build_here, BuildOptions, CHECK_STACK_BYTES};
+use oxilean_library::build::{
+    build_here, build_layered_here, BuildOptions, BuildOutput, CHECK_STACK_BYTES,
+};
 use oxilean_library::closure::{ClosurePlant, Header};
 use oxilean_library::crosscheck::{cross_check_levels, LevelInput};
 use oxilean_library::dump::{DumpDir, DumpLevel};
 use oxilean_library::gates::{g1_round_trip, g2_exported, hash_gate, G2Plant};
 use oxilean_library::hash::{read_probe_hashes, HashPlant};
 use oxilean_library::header_gate::{header_gate, HeaderPlant};
+use oxilean_library::layered::{g1_layered, open_session, session_header_gate, LayeredDump};
 use oxilean_library::loader::{module_of_text, Library, LoadedEnv};
 use oxilean_library::verify::verify;
 use oxilean_library::{LibraryError, LibraryResult};
@@ -71,8 +90,9 @@ fn arg_value(args: &[String], flag: &str) -> Option<String> {
 }
 
 /// The flags whose next argument is their value, not a positional one.
-const VALUE_FLAGS: [&str; 7] = [
+const VALUE_FLAGS: [&str; 8] = [
     "--base",
+    "--base-cache",
     "--level",
     "--expected-verified",
     "--expected-overrides",
@@ -304,8 +324,76 @@ fn closure_cmd(args: &[String]) -> LibraryResult<bool> {
     Ok(all && ran > 0)
 }
 
+/// `build` of a layered dump: over its bases' dumps and caches.
+fn build_layered(
+    args: &[String],
+    out: &Path,
+    options: &BuildOptions,
+) -> LibraryResult<(BuildOutput, Vec<PathBuf>)> {
+    let base_caches = arg_values(args, "--base-cache");
+    let layered = LayeredDump::open(positional(args, 0)?, &arg_values(args, "--base"))?;
+    let caches = base_caches
+        .iter()
+        .map(|dir| Library::open(dir, None).map(std::sync::Arc::new))
+        .collect::<LibraryResult<Vec<_>>>()?;
+    println!(
+        "bases: {} ({} modules), dumps equal to bases.tsv; base caches {}",
+        layered
+            .pins
+            .iter()
+            .map(|p| p.root.clone())
+            .collect::<Vec<_>>()
+            .join(", "),
+        layered.base_modules(),
+        caches
+            .iter()
+            .map(|c| c.pin().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let output = build_layered_here(&layered, &caches, out, options)?;
+    Ok((output, base_caches))
+}
+
+/// Gate G-1 of a layered build ([`g1_layered`]).
+fn g1_over_bases(
+    base_caches: &[PathBuf],
+    out: &Path,
+    env: &oxilean_kernel::Environment,
+) -> LibraryResult<bool> {
+    let t = Instant::now();
+    let mut dirs = base_caches.to_vec();
+    dirs.push(out.to_path_buf());
+    let session = open_session(&dirs)?;
+    let g = g1_layered(&session, env)?;
+    println!(
+        "G-1 layered ({}): loaded {} (of the bases' roots {}) compared {} equal {} replaced {} \
+         unexplained {} missing {} extra {}",
+        oxilean_library::layered::session_label(&session),
+        g.loaded,
+        g.base_constants,
+        g.compared,
+        g.equal,
+        g.replaced.len(),
+        g.unexplained,
+        g.missing_from_env,
+        g.extra_in_env
+    );
+    for r in &g.replaced {
+        println!("G-1 replaced: {r}");
+    }
+    for x in &g.examples {
+        println!("  G-1 example: {x}");
+    }
+    println!(
+        "G-1 {} in {:.1} s",
+        if g.passed() { "PASS" } else { "FAIL" },
+        t.elapsed().as_secs_f64()
+    );
+    Ok(g.passed())
+}
+
 fn build(args: &[String]) -> LibraryResult<bool> {
-    let dump = DumpDir::open(positional(args, 0)?)?;
     let out = positional(args, 1)?;
     let expected_verified = match arg_value(args, "--expected-verified") {
         Some(v) => Some(
@@ -326,8 +414,28 @@ fn build(args: &[String]) -> LibraryResult<bool> {
         expected_overrides,
     };
     let t = Instant::now();
-    let output = build_here(&dump, &out, &options)?;
+    let layered = !arg_values(args, "--base").is_empty();
+    let (output, base_caches) = if layered {
+        build_layered(args, &out, &options)?
+    } else {
+        let dump = DumpDir::open(positional(args, 0)?)?;
+        (build_here(&dump, &out, &options)?, Vec::new())
+    };
     let r = &output.report;
+    if layered {
+        println!(
+            "bases: events verified {} constants {}; constant rows whose record a base holds {}; \
+             tables without a module stored as the base's: {}",
+            r.base_verified,
+            r.base_constants,
+            r.base_rows,
+            if r.global_as_base.is_empty() {
+                "none".to_string()
+            } else {
+                r.global_as_base.join(", ")
+            }
+        );
+    }
     println!(
         "build: records {} constants {} verified {} unsupported {} rejected {} env {} overrides {:?}",
         r.decl_records, r.constants, r.verified, r.unsupported, r.rejected, r.env_constants, r.overrides
@@ -347,6 +455,9 @@ fn build(args: &[String]) -> LibraryResult<bool> {
         println!("  {k}: {v:.1} s");
     }
     println!("build total {:.1} s", t.elapsed().as_secs_f64());
+    if let (true, Some(env)) = (layered, &output.env) {
+        return g1_over_bases(&base_caches, &out, env);
+    }
     if let Some(env) = output.env {
         let t = Instant::now();
         let library = Library::open(&out, Some(&r.pin))?;
@@ -385,8 +496,25 @@ fn build(args: &[String]) -> LibraryResult<bool> {
     Ok(true)
 }
 
+/// The commands that load one library alone (`verify`, `g2`, `hash`,
+/// `measure`) refuse the cache of a library over bases.
+fn single_library(dir: &Path, command: &str) -> LibraryResult<()> {
+    let library = Library::open(dir, None)?;
+    match library.layer() {
+        None => Ok(()),
+        Some(layer) => Err(LibraryError::Invalid(format!(
+            "{command}: {} is the cache of a library over {} base(s); {command} loads one library \
+             alone. A layered cache is held by its build's layered G-1 (`build --base … \
+             --base-cache … --g1`), by `tables --base-cache` and by `headers --base-cache`",
+            dir.display(),
+            layer.bases.len()
+        ))),
+    }
+}
+
 fn verify_cmd(args: &[String]) -> LibraryResult<bool> {
     let dir = positional(args, 0)?;
+    single_library(&dir, "verify")?;
     let pin = arg_value(args, "--pin");
     let t = Instant::now();
     let r = verify(&dir, pin.as_deref())?;
@@ -433,6 +561,7 @@ fn verify_cmd(args: &[String]) -> LibraryResult<bool> {
 
 fn hash_cmd(args: &[String]) -> LibraryResult<bool> {
     let dir = positional(args, 0)?;
+    single_library(&dir, "hash")?;
     let private = read_probe_hashes(&positional(args, 1)?)?;
     let count = |i: usize| -> LibraryResult<u64> {
         positional(args, i)?
@@ -472,16 +601,30 @@ fn hash_cmd(args: &[String]) -> LibraryResult<bool> {
 /// `tables <dump> <cache>`: gatekeeper GK-5, the cache's tables against the
 /// dump's rows, module by module, at the three levels.
 fn tables_cmd(args: &[String]) -> LibraryResult<bool> {
-    use oxilean_library::table_gate::table_round_trip;
+    use oxilean_library::table_gate::{table_round_trip_over, verify_global_as_base};
     let dump = DumpDir::open(positional(args, 0)?)?;
     let dir = positional(args, 1)?;
     let t = Instant::now();
     let library = Library::open(&dir, None)?;
+    let base = match arg_value(args, "--base-cache") {
+        Some(dir) => Some(Library::open(Path::new(&dir), None)?),
+        None => None,
+    };
+    let mut as_base_ok = true;
+    if let Some(base) = &base {
+        let (n, differing) = verify_global_as_base(&library, base)?;
+        println!(
+            "tables stored as the base's: {n} compared with the base's cache, {} differing {:?}",
+            differing.len(),
+            differing
+        );
+        as_base_ok = differing.is_empty();
+    }
     let mut r = oxilean_library::table_gate::TableGateReport::default();
     // one level's store at a time (the private space is the large one)
     for level in DumpLevel::ALL {
         let store = dump.read_space(level)?;
-        let one = table_round_trip(&library, &dump, &[(level, &store)])?;
+        let one = table_round_trip_over(&library, base.as_ref(), &dump, &[(level, &store)])?;
         r.modules = one.modules;
         r.levels.extend(one.levels);
         r.tables.extend(one.tables);
@@ -489,7 +632,7 @@ fn tables_cmd(args: &[String]) -> LibraryResult<bool> {
     }
     print!("{}", r.render());
     println!("TABLES in {:.1} s", t.elapsed().as_secs_f64());
-    Ok(r.passed())
+    Ok(r.passed() && as_base_ok)
 }
 
 /// `size <cache>`: gatekeeper GK-19 measurements on a built cache, without
@@ -661,6 +804,7 @@ fn size_cmd(args: &[String]) -> LibraryResult<bool> {
 fn g2(args: &[String]) -> LibraryResult<bool> {
     let dump = DumpDir::open(positional(args, 0)?)?;
     let dir = positional(args, 1)?;
+    single_library(&dir, "g2")?;
     let plant = if args.iter().any(|a| a == "--plant-exposed") {
         G2Plant::ExposeHiddenValue
     } else if args.iter().any(|a| a == "--plant-exposed-copy") {
@@ -792,6 +936,7 @@ fn parse_name(text: &str) -> Name {
 
 fn measure(args: &[String]) -> LibraryResult<bool> {
     let dir = positional(args, 0)?;
+    single_library(&dir, "measure")?;
     let names_file = positional(args, 1)?;
     let full = args.iter().any(|a| a == "--full");
     let text = std::fs::read_to_string(&names_file)
@@ -873,6 +1018,15 @@ fn header_list(list: &Path, probe_dir: &Path) -> LibraryResult<Vec<(String, Path
 }
 
 fn headers_cmd(args: &[String]) -> LibraryResult<bool> {
+    // the libraries below the cache, lowest first: with them the gate runs over a session
+    let base_caches = arg_values(args, "--base-cache");
+    let session = if base_caches.is_empty() {
+        None
+    } else {
+        let mut dirs = base_caches;
+        dirs.push(positional(args, 0)?);
+        Some(open_session(&dirs)?)
+    };
     let library = Library::open(&positional(args, 0)?, None)?;
     let list = positional(args, 1)?;
     let probe_dir = positional(args, 2)?;
@@ -898,7 +1052,11 @@ fn headers_cmd(args: &[String]) -> LibraryResult<bool> {
         let text = std::fs::read_to_string(&file)
             .map_err(|e| LibraryError::io(&file.display().to_string(), &e))?;
         let t = Instant::now();
-        let r = header_gate(&library, &text, server, &probe_dir.join(&name), plant);
+        let probe = probe_dir.join(&name);
+        let r = match &session {
+            Some(s) => session_header_gate(s, &text, server, &probe, plant),
+            None => header_gate(&library, &text, server, &probe, plant),
+        };
         match r {
             Ok(r) => {
                 println!(
@@ -919,8 +1077,12 @@ fn headers_cmd(args: &[String]) -> LibraryResult<bool> {
         ran += 1;
     }
     println!(
-        "loader gate: {ran} headers, {}",
-        if all { "PASS" } else { "FAIL" }
+        "loader gate{}: {ran} headers, {}",
+        session.as_ref().map_or(String::new(), |s| format!(
+            " ({})",
+            oxilean_library::layered::session_label(s)
+        )),
+        if all && ran > 0 { "PASS" } else { "FAIL" }
     );
     Ok(all && ran > 0)
 }

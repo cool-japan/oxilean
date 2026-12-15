@@ -15,6 +15,13 @@
 //!   imports ([`closure`]: Lean's import closure and module levels;
 //!   [`resolve`]: which copy of a theorem several modules realized is kept),
 //!   decoding a constant at its first lookup.
+//! * [`env`](mod@env) is the layered environment the kernel and the elaborator read
+//!   (Lean's `SMap`): [`env::ModulePart`], one module's constants at one
+//!   `.olean` part, shared by every header that loads it;
+//!   [`env::HeaderBase`], the validated and resolved constants of one
+//!   header; [`env::FileEnv`], a file's own constants over them
+//!   (`KernelEnv`, `KernelEnvMut`); [`env::LibrarySession`], what the files
+//!   of a process share.
 //! * [`exported`] derives a module's exported part from its checked private
 //!   constants and the dump's visibility record (Lean's `AddDecl` rules).
 //! * [`verify`] replays a cache again and compares it with the pin.
@@ -28,6 +35,7 @@ pub mod closure;
 pub mod compare;
 pub mod crosscheck;
 pub mod dump;
+pub mod env;
 pub mod error;
 pub mod exported;
 pub mod gates;
