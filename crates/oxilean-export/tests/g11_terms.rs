@@ -22,7 +22,13 @@
 //! and on any record that differs. `OXILEAN_G11_OUT` receives, per file,
 //! `<stem>.events.tsv` (name, kind, verdict per event, in file order) and
 //! `<stem>.isprop.txt` (the names of the inductive types installed with
-//! `is_prop`), for the per-name comparisons of the gate scripts.
+//! `is_prop`), for the per-name comparisons of the gate scripts. The
+//! verified events during whose check a kernel limit had been reached are
+//! counted and named on stderr.
+//!
+//! No deadline is armed and the fuel budget stands at 2^62, which no
+//! declaration reaches; `OXILEAN_GATE_TIME_LIMIT` (seconds, default 3,600)
+//! bounds the process and names the declaration it ended at.
 
 use std::fmt::Write as _;
 use std::fs::File;
@@ -30,13 +36,63 @@ use std::io::BufReader;
 use std::path::PathBuf;
 
 use oxilean_export::{
-    first_difference, read_streaming, ExportDecl, Limits, ReplayOutcome, Replayer, Sharing,
-    CORPUS_DECL_FUEL,
+    first_difference, limit_reached, read_streaming, ExportDecl, Limits, ReplayOutcome, Replayer,
+    Sharing,
 };
 use oxilean_kernel::ConstantInfo;
 
 /// The checking thread's stack (the command-line tool's default).
 const STACK_BYTES: usize = 512 << 20;
+
+/// The gate's per-declaration budget: armed, at a value no declaration
+/// reaches, so that a verdict never rests on the budget (the deadline stays
+/// unarmed for the same reason). What bounds the run is [`GateClock`].
+const GATE_DECL_FUEL: u64 = 1 << 62;
+
+/// The time limit on the gate process (`OXILEAN_GATE_TIME_LIMIT`, seconds;
+/// default 3,600): when it ends the run, the process says where it stood and
+/// exits with 124.
+struct GateClock {
+    at: std::sync::Arc<std::sync::Mutex<String>>,
+}
+
+impl GateClock {
+    fn start() -> Self {
+        let secs: u64 = std::env::var("OXILEAN_GATE_TIME_LIMIT")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(3_600);
+        let at = std::sync::Arc::new(std::sync::Mutex::new("the first declaration".to_string()));
+        let watched = std::sync::Arc::downgrade(&at);
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            // Ends with the gate: the clock's own handle is then gone.
+            while let Some(at) = watched.upgrade() {
+                if started.elapsed().as_secs() >= secs {
+                    let at = at
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .clone();
+                    let _ = std::io::Write::write_all(
+                        &mut std::io::stderr(),
+                        format!("GATE TIME LIMIT of {secs} s reached at {at}\n").as_bytes(),
+                    );
+                    std::process::exit(124);
+                }
+                drop(at);
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        });
+        Self { at }
+    }
+
+    fn stand_at(&self, what: String) {
+        *self
+            .at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = what;
+    }
+}
 
 /// What one file gave.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +159,8 @@ fn run_gate() {
     std::fs::create_dir_all(&out_dir).unwrap_or_else(|e| panic!("{out_dir:?}: {e}"));
 
     let mut replayer = Replayer::new().unwrap_or_else(|e| panic!("replayer: {e}"));
-    replayer.set_per_decl_fuel(Some(CORPUS_DECL_FUEL));
+    replayer.set_per_decl_fuel(Some(GATE_DECL_FUEL));
+    let clock = GateClock::start();
     replayer.set_sharing(sharing);
     let mut all = Vec::new();
     for path in &files {
@@ -115,11 +172,20 @@ fn run_gate() {
         let mut events = String::new();
         let mut props = String::new();
         let mut first_bad: Vec<String> = Vec::new();
+        let mut at_limit: Vec<String> = Vec::new();
         let file = File::open(path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
         let start = std::time::Instant::now();
         read_streaming(BufReader::new(file), Limits::corpus(), |decl| {
+            clock.stand_at(format!(
+                "event {} of {stem}, '{}'",
+                c.events,
+                decl.primary_name()
+            ));
             let entry = replayer.replay(&decl);
             c.events += 1;
+            if let (true, Some(limit)) = (entry.outcome.is_checked(), limit_reached()) {
+                at_limit.push(format!("{} ({}): {limit}", entry.name, entry.kind));
+            }
             match &entry.outcome {
                 ReplayOutcome::Checked => c.verified += 1,
                 ReplayOutcome::Unsupported { .. } => c.unsupported += 1,
@@ -206,6 +272,10 @@ fn run_gate() {
                 format!("; first: {}", first_bad.join("; "))
             }
         );
+        eprintln!("G11 {stem}: accepted at a limit: {}", at_limit.len());
+        for a in &at_limit {
+            eprintln!("G11 {stem}: accepted at a limit: {a}");
+        }
         all.push(c);
     }
     let total: u64 = all.iter().map(|c| c.events).sum();

@@ -136,9 +136,11 @@ The heaviest declaration of Lean core `Init` takes 6.7 million units.
 
 A declaration that exhausts its budget is reported as **unsupported** with the
 named feature `resource limit exceeded: per-declaration clone-fuel budget` —
-never as rejected (the kernel degrades conservatively once the budget runs out:
-reduction goes stuck, definitional equality decides only syntactic equality, so
-no wrong verdict is possible in either direction). The cutoff is deterministic:
+never as verified and never as rejected. Once the budget runs out the kernel's
+answers are cut answers (reduction goes stuck, definitional equality decides
+only syntactic equality), so nothing is concluded from them: every check ends by
+asking whether the budget is spent, and a declaration for which it is is not
+added to the environment. The cutoff is deterministic:
 the same declaration with the same budget always lands in the same bucket. (The
 feature string keeps the name the unit had through 0.1.3, when it counted cloned
 nodes of terms held as trees.)
@@ -146,28 +148,49 @@ nodes of terms held as trees.)
 The `corpus` preset also arms a wall-clock deadline of 30 seconds per
 declaration, for work that charges nothing (a universe-level comparison can
 take exponential time without building a term). A declaration still running
-then is reported under the same named feature. Unlike the budget this limit
-depends on the machine; no declaration of Lean core `Init` or of the Mathlib
-slice the README reports comes within a factor of a hundred of it.
+then is reported under the same named feature, on the same terms: the clock is
+read once more when the check ends, and a declaration whose time is over is
+unsupported whatever the check answered, a refusal included. (In 0.1.5 to 0.1.7
+this was not so: a deadline that expired during one question of the check could
+let a declaration through that the kernel otherwise rejects, a projection of
+data out of a proof; by a run, 0.1.7 reported a file with a proof of `False`
+verified. See the CHANGELOG under 0.1.8; with those versions use `--limits
+default`, or `--decl-timeout none` where there is one, 0.1.6 on.) Unlike the
+budget this limit depends on the machine; no declaration of Lean core `Init` or
+of the Mathlib slice the README reports comes within a factor of a hundred of
+it.
 
 The reducer has two limits of its own: a cap on the *nesting depth* of
 reduction (a stack guard) and a cap on the *length* of one head-reduction chain
 (10,000 steps). The second is what lets definitional equality give up on a
 reduction that is going nowhere and try another route. A reduction cut short by
 either cap is not a normal form, so a failure that follows it is not a verdict
-on the proof.
+on the proof. A declaration can be accepted although a cap fired: what a cut
+reduction returns is still equal to the term it began with. `--json-full` names
+those (`accepted_at_limit`). Where a cut reduction would decide the shape of a
+recursor — whether a constructor's field is recursive — the block is not
+accepted, and is unsupported.
 
-When the chain cap fired and the declaration then failed, the checker repeats
-the check under a fresh budget with that cap lifted. The budget bounds the chain
+The kernel does not compute `Nat.pow` or `Nat.shiftLeft` with a result of more
+than 2^24 bits (Lean's goes up to 128 MiB, and refuses the declaration beyond).
+The operation stays stuck, and a declaration of any kind that fails after it is
+**unsupported** under `resource limit exceeded: reduction depth or step limit`,
+not rejected. One that is accepted all the same is not named under
+`accepted_at_limit`.
+
+When the chain cap fired and an axiom, definition, theorem or opaque constant
+then failed, the checker repeats the check under a fresh budget with that cap
+lifted. The budget bounds the chain
 instead — every head-reduction step charges it — so a long chain of cheap steps
 (a `decide` proof iterating `Nat.rec` tens of thousands of times) runs to its
 normal form, and the declaration is verified, rejected, or reported as over
 budget on its merits. A declaration that fails after the nesting-depth guard
 fired is reported as **unsupported** with the named feature
 `resource limit exceeded: reduction depth or step limit` — again never as
-rejected, and deterministically. (A library user who arms no budget at all gets
-that verdict for the chain cap too: with no budget nothing else would stop a
-runaway chain, so the check is not repeated without the cap.)
+rejected, and deterministically. The chain cap leads to that verdict too where
+the check is not repeated: for an inductive block and a `quot` record, and for a
+library user who arms no budget at all (with no budget nothing else would stop a
+runaway chain).
 
 ### A small stack: two limits the command-line tool does not set
 
@@ -189,9 +212,13 @@ default.
 | nesting of reductions | `oxilean_kernel::fuel::set_reduction_nesting_limit` | a reduction that would nest deeper is not started; its term comes back unreduced | `resource limit exceeded: reduction depth or step limit` |
 | depth of terms | `oxilean_kernel::fuel::set_term_depth_limit` | a declaration with a deeper term is not read into memory; a term that grows deeper while a declaration is checked spends that declaration's budget | `resource limit exceeded: term depth` |
 
-Neither is ever a verdict: a term returned unreduced is still the same term, so
-nothing can be verified that should not be, and a failure that follows a limit
-is reported as that limit, never as `rejected`. Both are deterministic — they
+Neither is ever a verdict. A term returned unreduced is equal to its normal form
+but is not one, so an answer read off it is a cut answer: the kernel may refuse
+on it or leave a rule unapplied, and a question whose "no" would grant something
+(is this field recursive? is this type a proposition?) does not answer "no" on
+it. A term over the depth limit spends the budget, and nothing is accepted on a
+spent budget. A failure that follows a limit is reported as that limit, never as
+`rejected`. Both are deterministic — they
 depend on the terms, not on how much stack happened to be free. The two
 fixtures `NestedReduction` and `DeepTerm` each carry a false theorem that Lean's
 kernel rejects; the tests replay them under every limit from zero up and
@@ -212,9 +239,11 @@ of stack by default, as in Chrome), a level of nested reduction takes 0.80 KB of
 the engine's stack and a level of a term being compared 0.86 KB; the deepest
 combinations the limits allow ran in 312 KB, and Lean core `Init` and the
 Mathlib slice replay with half the engine's stack and half the module's own.
-Under these limits both corpora get, declaration for declaration, the verdicts
-of the native tool (`Init` keeps its verdicts down to a limit of 64 nested
-reductions, and needs terms between 256 and 512 deep). What the limits cost is
+Under these limits both corpora of v4.32.0-rc1 get, declaration for declaration,
+the verdicts of the native tool (`Init` keeps its verdicts down to a limit of 64
+nested reductions, and needs terms between 256 and 512 deep). Of `Init` of
+v4.37.0-rc1 two of 67,292 declarations are unsupported under them, a theorem with
+a term more than 512 deep and its one dependent. What the limits cost is
 evaluation by structural
 recursion more than about 250 steps deep, and terms more than 512 levels deep —
 a list literal of more than about 500 elements: `unsupported` in a browser,
@@ -321,6 +350,7 @@ platform-independent.
     }
   ],
   "rejected": [],
+  "accepted_at_limit": { /* present only with --json-full */ },
   "decls": [ /* present only with --json-full */ ]
 }
 ```
@@ -351,6 +381,8 @@ pins.)
 | `unsupported_features[].decls_capped` | boolean   | `true` if the `decls` sample was truncated. |
 | `unsupported_features[].decls`    | string[]      | Up to 32 declaration names (a sample; `count` is always exact). |
 | `rejected[].name` / `.reason`     | string        | Each rejected declaration and the kernel's reason. |
+| `accepted_at_limit.count`         | integer       | Present only with `--json-full`: verified declarations during whose check the reducer stopped a reduction at one of its own caps (steps or nesting; not a literal result too large to compute). |
+| `accepted_at_limit.decls[]`       | array         | `{name, limit}` for each of them; `limit` is the named feature. The budget and the deadline never occur here: no declaration is verified with one of them spent. |
 | `decls[]`                         | array         | Present only with `--json-full`: `{name, kind, verdict, micros, detail}` per declaration. |
 
 The `null` values in `pins`/`input` appear when the file could not be read to its

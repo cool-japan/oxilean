@@ -17,7 +17,15 @@
 //! declaration event) and the event list (`events_file`: one JSON name array
 //! and kind per line, in file order). The gate fails on any difference — a
 //! count, a name, a kind, a header field, a non-verified declaration — and
-//! prints the three buckets, the wall time and the peak resident set size.
+//! prints the three buckets, the wall time and the peak resident set size,
+//! and the verified declarations during whose check a kernel limit had been
+//! reached (their count and names). `OXILEAN_REPLAY_EVENTS_OUT=<file>` writes
+//! name, kind and verdict of every event.
+//!
+//! No wall-clock deadline is armed and the fuel budget stands at 2^62, which
+//! no declaration reaches: a verdict of the gate rests on neither. The run is
+//! bounded by a time limit on the process (`OXILEAN_GATE_TIME_LIMIT`,
+//! seconds, default 3,600), which names the declaration it ended at.
 //!
 //! The planted faults of the gate are tests of this file too: a theorem
 //! whose value is replaced by its type, a theorem whose type is replaced
@@ -35,7 +43,7 @@ use std::time::{Duration, Instant};
 
 use oxilean_export::json::{self, JsonValue};
 use oxilean_export::Sharing;
-use oxilean_export::{check_header, read_records, Limits, Meta, CORPUS_DECL_FUEL};
+use oxilean_export::{check_header, read_records, Limits, Meta};
 use oxilean_kernel::{Name, NameView};
 use oxilean_verify::engine::verify_stream_inspect_with;
 use oxilean_verify::sha256::Sha256;
@@ -256,13 +264,63 @@ impl RssSampler {
     }
 }
 
-/// The options of the gate: the corpus budgets, decided before the first
-/// run (the reader's corpus materialization budget and `CORPUS_DECL_FUEL`).
+/// The gate's per-declaration budget: armed, at a value no declaration
+/// reaches, so that a verdict never rests on the budget (the deadline stays
+/// unarmed for the same reason). What bounds the run is [`GateClock`].
+const GATE_DECL_FUEL: u64 = 1 << 62;
+
+/// The time limit on the gate process (`OXILEAN_GATE_TIME_LIMIT`, seconds;
+/// default 3,600): when it ends the run, the process says where it stood and
+/// exits with 124.
+struct GateClock {
+    at: std::sync::Arc<std::sync::Mutex<String>>,
+}
+
+impl GateClock {
+    fn start() -> Self {
+        let secs: u64 = std::env::var("OXILEAN_GATE_TIME_LIMIT")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(3_600);
+        let at = std::sync::Arc::new(std::sync::Mutex::new("the first declaration".to_string()));
+        let watched = std::sync::Arc::downgrade(&at);
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            // Ends with the gate: the clock's own handle is then gone.
+            while let Some(at) = watched.upgrade() {
+                if started.elapsed().as_secs() >= secs {
+                    let at = at
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .clone();
+                    let _ = std::io::Write::write_all(
+                        &mut std::io::stderr(),
+                        format!("GATE TIME LIMIT of {secs} s reached at {at}\n").as_bytes(),
+                    );
+                    std::process::exit(124);
+                }
+                drop(at);
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        });
+        Self { at }
+    }
+
+    fn stand_at(&self, what: String) {
+        *self
+            .at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = what;
+    }
+}
+
+/// The options of the gate, decided before the first run: the reader's
+/// corpus materialization budget, [`GATE_DECL_FUEL`] and no deadline.
 fn gate_options() -> VerifyOptions {
     VerifyOptions {
         limits: Limits::corpus(),
         fail_fast: false,
-        per_decl_fuel: Some(CORPUS_DECL_FUEL),
+        per_decl_fuel: Some(GATE_DECL_FUEL),
         per_decl_time_budget: None,
     }
 }
@@ -272,6 +330,8 @@ struct Event {
     name: Comps,
     kind: &'static str,
     verdict: Verdict,
+    /// Of a verified declaration: the kernel limit reached during its check.
+    accepted_at_limit: Option<&'static str>,
 }
 
 /// Verify a stream on a large-stack thread; returns the events and the
@@ -281,6 +341,7 @@ fn run_verify<R: BufRead + Send + 'static>(reader: R) -> (Vec<Event>, oxilean_ve
         .name("replay-gate".to_string())
         .stack_size(STACK_BYTES)
         .spawn(move || {
+            let clock = GateClock::start();
             let mut events = Vec::new();
             // The Init export is a library dump (shared by `Expr.equal`):
             // the gate holds every record at that strength, by name.
@@ -290,10 +351,15 @@ fn run_verify<R: BufRead + Send + 'static>(reader: R) -> (Vec<Event>, oxilean_ve
                 gate_options(),
                 Sharing::Equal,
                 |decl, ev| {
+                    clock.stand_at(format!(
+                        "the declaration after event {} ('{}')",
+                        ev.index, ev.name
+                    ));
                     events.push(Event {
                         name: Comps::of_name(&decl.primary_name()),
                         kind: ev.kind,
                         verdict: ev.verdict.clone(),
+                        accepted_at_limit: ev.accepted_at_limit,
                     });
                 },
             );
@@ -358,6 +424,37 @@ fn replay_gate() {
         wall.as_secs_f64(),
         peak_kib / 1024
     ));
+
+    // Verified declarations whose check had reached a kernel limit.
+    let at_limit: Vec<&Event> = events
+        .iter()
+        .filter(|e| e.accepted_at_limit.is_some())
+        .collect();
+    report_line(&format!(
+        "replay_gate: accepted at a limit: {}",
+        at_limit.len()
+    ));
+    for ev in &at_limit {
+        report_line(&format!(
+            "accepted at a limit: {} ({}): {}",
+            ev.name,
+            ev.kind,
+            ev.accepted_at_limit.unwrap_or_default()
+        ));
+    }
+    // The verdicts by name, for the comparison with another run.
+    if let Some(path) = std::env::var_os("OXILEAN_REPLAY_EVENTS_OUT") {
+        let mut text = String::new();
+        for ev in &events {
+            let verdict = match &ev.verdict {
+                Verdict::Verified { .. } => "verified".to_string(),
+                Verdict::Unsupported { feature } => format!("unsupported ({feature})"),
+                Verdict::Rejected { reason } => format!("rejected ({reason})"),
+            };
+            text.push_str(&format!("{}\t{}\t{verdict}\n", ev.name, ev.kind));
+        }
+        std::fs::write(&path, text).unwrap_or_else(|e| panic!("cannot write {path:?}: {e}"));
+    }
 
     if summary.verified != want_verified {
         failures.push(format!(

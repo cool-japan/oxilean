@@ -253,11 +253,20 @@ impl Environment {
     ///
     /// Returns an error if a declaration with the same name already exists.
     pub fn add(&mut self, decl: Declaration) -> Result<(), EnvError> {
+        let ci = decl.to_constant_info();
+        self.add_with_info(decl, ci)
+    }
+    /// [`Environment::add`] of a declaration whose constant `ci`
+    /// (`decl.to_constant_info()`) the caller has made already.
+    pub(crate) fn add_with_info(
+        &mut self,
+        decl: Declaration,
+        ci: ConstantInfo,
+    ) -> Result<(), EnvError> {
         let name = decl.name().clone();
         if self.declarations.contains_key(&name) || self.constants.contains_key(&name) {
             return Err(EnvError::DuplicateDeclaration(name));
         }
-        let ci = decl.to_constant_info();
         self.constants.insert(name.clone(), ci);
         self.declarations.insert(name, decl);
         Ok(())

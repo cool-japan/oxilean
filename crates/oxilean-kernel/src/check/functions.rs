@@ -54,14 +54,12 @@ pub fn check_declaration(env: &mut Environment, decl: Declaration) -> Result<(),
             tc.check_type(val, &val_ty, ty)?;
         }
     }
-    env.add(decl).map_err(|e| match e {
-        EnvError::DuplicateDeclaration(_) => {
-            KernelError::Other(format!("duplicate declaration: {}", name))
-        }
-        EnvError::NotFound(_) => KernelError::Other(format!("declaration not found: {}", name)),
-        EnvError::InvalidQuotient(msg) => KernelError::Other(msg),
-        e @ EnvError::StillReferenced { .. } => KernelError::Other(e.to_string()),
-    })
+    // The constant's terms are cloned before the budget is asked: nothing is
+    // charged between that question and the environment.
+    let ci = decl.to_constant_info();
+    crate::fuel::refuse_if_spent()?;
+    env.add_with_info(decl, ci)
+        .map_err(|e| env_error_to_kernel_error(&name, e))
 }
 /// A theorem states a proposition: its declared type must be a type, and
 /// the sort of that type must be `Prop`.
@@ -70,8 +68,8 @@ pub fn check_declaration(env: &mut Environment, decl: Declaration) -> Result<(),
 /// (`theorem t : Nat := 5`, `theorem t : Type := Nat`: "type of theorem 't'
 /// is not a proposition"), and so does this one. The sort is the one the
 /// type's own type reduces to, and it is compared with `Sort 0` up to the
-/// equivalence of universe levels: a type in `Sort (imax u 0)` is a
-/// proposition for every `u`.
+/// equivalence of universe levels ([`crate::level::normalizes_to_zero`]): a
+/// type in `Sort (imax u 0)` is a proposition for every `u`.
 #[allow(clippy::result_large_err)]
 fn check_theorem_type(
     tc: &mut TypeChecker<'_>,
@@ -79,7 +77,7 @@ fn check_theorem_type(
     ty: &crate::Expr,
 ) -> Result<(), KernelError> {
     let sort = tc.ensure_sort(ty)?;
-    if !crate::level::is_equivalent(&sort, &crate::Level::zero()) {
+    if !crate::level::normalizes_to_zero(&sort) {
         return Err(KernelError::Other(format!(
             "type of theorem '{name}' is not a proposition: it is a type in Sort {sort}, not in \
              Prop"
@@ -402,6 +400,7 @@ pub fn check_constant_info(env: &mut Environment, ci: ConstantInfo) -> Result<()
         Some(derived) => ConstantInfo::Recursor(derived),
         None => ci,
     };
+    crate::fuel::refuse_if_spent()?;
     env.add_constant(ci)
         .map_err(|e| env_error_to_kernel_error(&name, e))
 }
@@ -437,6 +436,22 @@ fn is_checked_alone(ci: &ConstantInfo) -> bool {
 /// Before typing, the universe parameters are checked (no duplicate, no
 /// undeclared `Param`, no level metavariable) and a safe declaration may not
 /// use an unsafe constant or a partial definition (Lean's `infer_constant`).
+/// **Limits.** Nothing is accepted on a spent budget: with the fuel of
+/// [`crate::fuel::set_budget`] used up, the deadline of
+/// [`crate::deadline::set_deadline`] passed, or a term over the depth limit,
+/// the answer is an error. A caller that finds [`crate::fuel::is_spent`]
+/// after an error reports a resource limit, whatever the error says. The
+/// budget is the caller's and this function does not reset it: a caller that
+/// checks several declarations calls `set_budget` before each — also one that
+/// sets only [`crate::fuel::set_term_depth_limit`], whose latch nothing else
+/// clears — and, where it uses a deadline, `set_deadline` too, which alone
+/// clears an expired one. Otherwise every declaration after the first one
+/// over a limit is refused.
+///
+/// **Storage.** Nothing is accepted either over an environment that could not
+/// read one of its constants ([`crate::env::refuse_storage_failure`]), for this
+/// declaration or an earlier one; nothing clears that but another
+/// environment.
 ///
 /// # Errors
 /// The checker's error; an inductive type, constructor, recursor or quotient
@@ -479,6 +494,7 @@ pub fn check(env: &dyn KernelEnv, ci: ConstantInfo) -> Result<Checked, KernelErr
         | ConstantInfo::Recursor(_)
         | ConstantInfo::Quotient(_) => {}
     }
+    crate::env::refuse_if_unfinished(env)?;
     Ok(Checked::new(vec![ci]))
 }
 /// The safety a declaration is checked under, as Lean's kernel sets it: a
@@ -519,11 +535,13 @@ fn terms_of(ci: &ConstantInfo) -> Vec<&Expr> {
 /// termination check, `unsafe def loop : False := loop` included — could
 /// stand behind a safe theorem. `terms` are the declaration's terms (see
 /// [`safety_of`] for its safety); a constant the environment does not
-/// declare is left to the type checker, which reports it as unknown. Each
-/// shared subterm is visited once.
+/// declare is left to the type checker, which reports it as unknown; when
+/// the environment could not READ a constant, "not declared" is no answer,
+/// and that is the error. Each shared subterm is visited once.
 ///
 /// # Errors
-/// [`KernelError::Other`] naming the first constant not allowed.
+/// [`KernelError::Other`] naming the first constant not allowed, or the
+/// environment's storage failure.
 #[allow(clippy::result_large_err)]
 pub fn check_reference_safety(
     env: &dyn KernelEnv,
@@ -554,7 +572,7 @@ pub fn check_reference_safety(
             )));
         }
     }
-    Ok(())
+    crate::env::refuse_storage_failure(env)
 }
 
 /// Check multiple `ConstantInfo` declarations, stopping on the first error.
@@ -615,6 +633,10 @@ pub fn check_constant_infos_atomic(
             &installed,
             crate::inductive::installed::DerivedTerms::Recursors,
         )
+        // Each member was refused by `check_constant_info` if the budget was
+        // spent by then; this is for a deadline that passed during the guard,
+        // and for an empty group.
+        .and_then(|()| crate::fuel::refuse_if_spent())
     };
     if let Err(e) = guarded {
         env.remove_constants(&added);

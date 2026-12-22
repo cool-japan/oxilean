@@ -53,9 +53,12 @@ sets two limits on the kernel:
 | reductions nested inside one another | 256 (`reduction_nesting_limit()`) | `resource limit exceeded: reduction depth or step limit` |
 | depth of a term | 512 (`term_depth_limit()`) | `resource limit exceeded: term depth` |
 
-Both are deterministic and neither is ever a rejection. Lean core `Init`
-(57,277 declarations) and the Mathlib slice of the top-level README replay
-under them with the verdicts of the native tool, declaration for declaration.
+Both are deterministic and neither is ever a rejection. Lean core `Init` of
+v4.32.0-rc1 (57,277 declarations) and the Mathlib slice replay under them with
+the verdicts of the native tool, declaration for declaration. Of `Init` of
+v4.37.0-rc1, 67,290 of 67,292 declarations are verified: one theorem
+(`String.fromUTF8Lossy_surrogate_append`) rests on a proof term more than 512
+levels deep, and both are `unsupported` here.
 What they cost: a proof that evaluates a structural recursion more than about
 250 steps deep, or mentions a term more than 512 levels deep (a list literal
 of more than about 500 elements), is `unsupported` here and checked by the

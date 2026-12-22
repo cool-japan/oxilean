@@ -25,8 +25,11 @@
 //!
 //! `pow` and `checked_shl` can materialize astronomically large numbers. When
 //! the result would exceed [`MAX_RESULT_BITS`] they return `None`, and the
-//! kernel leaves the term **stuck** instead of producing a wrong value. Every
-//! other operation is bounded by the size of its inputs and cannot explode.
+//! kernel leaves the term **stuck** instead of producing a wrong value. A
+//! stuck term is not a normal form of the operation, so a question that would
+//! grant something on it, and whoever classifies a failure, asks whether this
+//! happened ([`crate::fuel::literal_size_limit_hit`]). Every other operation is bounded by the
+//! size of its inputs and cannot explode.
 //!
 //! ## Representation
 //!

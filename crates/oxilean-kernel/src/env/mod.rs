@@ -35,7 +35,10 @@ pub use flatsubstitution_traits::*;
 pub use focusstack_traits::*;
 pub use functions::*;
 pub use labelset_traits::*;
-pub use lookup::{unknown_constant, Checked, Extending, KernelEnv, KernelEnvMut};
+pub(crate) use lookup::refuse_if_unfinished;
+pub use lookup::{
+    refuse_storage_failure, unknown_constant, Checked, Extending, KernelEnv, KernelEnvMut,
+};
 pub use minheap_traits::*;
 pub use pathbuf_traits::*;
 pub use prefixcounter_traits::*;

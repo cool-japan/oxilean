@@ -265,14 +265,35 @@ pub fn is_leq(l1: &Level, l2: &Level) -> bool {
 /// This is Lean's notion of an inductive predicate
 /// (`inductive.cpp:470, 588`): an inductive type whose result level
 /// normalizes to zero. `InductiveVal::is_prop` is defined by it.
+///
+/// It is also how the kernel asks whether a sort is `Prop` (a projection out
+/// of a proof, proof irrelevance, the type of a theorem): the answer is that
+/// of [`is_equivalent`]`(l, 0)`, read off the level's form without a
+/// comparison of levels, so no limit cuts it short and it never depends on a
+/// deadline. Each distinct part of `l` is looked at once, however often `l`
+/// shares it (from the 65th part on; a level that small needs no memory).
 #[must_use]
 pub fn normalizes_to_zero(l: &Level) -> bool {
-    match l.view() {
-        LevelView::Zero => true,
-        LevelView::Param(_) | LevelView::MVar(_) | LevelView::Succ(_) => false,
-        LevelView::Max(l1, l2) => normalizes_to_zero(l1) && normalizes_to_zero(l2),
-        LevelView::IMax(_, l2) => normalizes_to_zero(l2),
+    /// Parts looked at before those already seen are remembered.
+    const UNREMEMBERED: usize = 64;
+    let mut seen = std::collections::HashSet::new();
+    let mut pending = vec![l];
+    let mut steps = 0usize;
+    // `l` is zero when every part reached is: a part seen before was, or is
+    // still pending.
+    while let Some(part) = pending.pop() {
+        steps += 1;
+        if steps > UNREMEMBERED && !seen.insert(part.address()) {
+            continue;
+        }
+        match part.view() {
+            LevelView::Zero => {}
+            LevelView::Param(_) | LevelView::MVar(_) | LevelView::Succ(_) => return false,
+            LevelView::Max(l1, l2) => pending.extend([l2, l1]),
+            LevelView::IMax(_, l2) => pending.push(l2),
+        }
     }
+    true
 }
 /// Instantiate level parameters using a substitution.
 ///

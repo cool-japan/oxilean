@@ -1268,6 +1268,11 @@ impl Level {
     pub fn mvar(id: LevelMVarId) -> Self {
         Level::from_kind(LevelKind::MVar(id))
     }
+    /// Where this level's cell lives: two levels with one address are one
+    /// allocation, as long as both are borrowed.
+    pub(crate) fn address(&self) -> usize {
+        std::sync::Arc::as_ptr(&self.0) as *const () as usize
+    }
     /// Check if this is Zero.
     pub fn is_zero(&self) -> bool {
         matches!(&self.0.kind, LevelKind::Zero)

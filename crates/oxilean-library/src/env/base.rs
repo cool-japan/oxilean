@@ -16,9 +16,13 @@
 //! name, so a pair of copies neither of which subsumes the other is an error
 //! of the construction ([`LibraryError::Import`], Lean's
 //! `throwAlreadyImported`). Constants are decoded at their first lookup; a
-//! failure of that decoding after validation is a defect of the decoder: the
-//! base keeps the first such cause ([`HeaderBase::storage_failure`]) and the
-//! lookup answers `None`.
+//! failure of that decoding after validation (a defect of the decoder, or a
+//! cache file that changed or went away under the session) is kept: the base
+//! holds the first such cause for good ([`HeaderBase::storage_failure`]) and
+//! the lookup answers `None`. The kernel accepts nothing over the base from
+//! then on, also not what a later, successful lookup would serve
+//! (`oxilean_kernel::env::refuse_storage_failure`); a new session starts
+//! afresh.
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;

@@ -80,9 +80,8 @@ impl LimitsPreset {
     /// A backstop for whole-corpus reads: some Mathlib `CategoryTheory`
     /// declarations drive a reduction/def-eq loop that never constructs nodes,
     /// so the deterministic [`decl_fuel`](Self::decl_fuel) never catches them
-    /// and they would hang the run. Over-time declarations are degraded like
-    /// fuel-exhausted ones and reported as
-    /// [`oxilean_export::RESOURCE_LIMIT`]. The `Default` (untrusted-input)
+    /// and they would hang the run. Over-time declarations are reported as
+    /// [`oxilean_export::RESOURCE_LIMIT`], like fuel-exhausted ones. The `Default` (untrusted-input)
     /// preset arms no deadline: its small node budgets already bound the work,
     /// and a wall-clock limit would make small verdicts machine-dependent.
     #[must_use]
@@ -493,9 +492,10 @@ OPTIONS:\n    \
 --limits <PRESET>  materialization budget: 'default' (small, untrusted) or\n                       \
 'corpus' (large, for trusted whole-corpus exports); also\n                       \
 sets the per-declaration resource budget (a declaration\n                       \
-exceeding it is reported as unsupported, never rejected);\n                       \
+exceeding it is reported as unsupported, never as\n                       \
+verified or rejected);\n                       \
 'corpus' also arms a 30 s per-declaration wall-clock\n                       \
-deadline (likewise reported as unsupported, never rejected)\n    \
+deadline (likewise reported as unsupported)\n    \
 --stack-size <MiB> stack size of the verification thread in MiB\n                       \
 (default 512; deep reduction chains in real corpora need\n                       \
 far more than the 8 MiB OS default — no ulimit needed)\n    \
@@ -512,7 +512,8 @@ as Lean's replay does, or with Expr.equal (stricter)\n    \
 --decl-fuel <N>    per-declaration resource budget in units of kernel work\n                       \
 (N or 2^K), overriding the preset's (2^24 / 2^26)\n    \
 --decl-timeout <S> per-declaration wall-clock deadline in seconds, or\n                       \
-'none', overriding the preset's (none / 30 s)\n    \
+'none', overriding the preset's (none / 30 s); which\n                       \
+declarations it stops depends on the machine\n    \
 --compare <CHALLENGE.ndjson>\n                       \
 also check that the (single) input proves the statements\n                       \
 of a challenge export, like `lake comparator`: each target\n                       \
@@ -1021,6 +1022,7 @@ mod tests {
             kind: "thm",
             verdict: Verdict::Verified { micros: 900 },
             index: 0,
+            accepted_at_limit: None,
         };
         let line = render_decl_line(&verified, false);
         assert!(line.starts_with('\u{2713}'));
@@ -1034,6 +1036,7 @@ mod tests {
                 feature: "Nat literal reduction",
             },
             index: 1,
+            accepted_at_limit: None,
         };
         let line = render_decl_line(&unsupported, false);
         assert!(line.starts_with('\u{2298}'));
@@ -1046,6 +1049,7 @@ mod tests {
                 reason: "type mismatch\nsecond line".to_string(),
             },
             index: 2,
+            accepted_at_limit: None,
         };
         let line = render_decl_line(&rejected, false);
         assert!(line.starts_with('\u{2717}'));
@@ -1061,6 +1065,7 @@ mod tests {
             kind: "def",
             verdict: Verdict::Verified { micros: 100 },
             index: 0,
+            accepted_at_limit: None,
         };
         let line = render_decl_line(&verified, true);
         assert!(line.contains("\u{1b}[32m"));

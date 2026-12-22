@@ -26,8 +26,8 @@
 //!   A bundle is installed **whole or not at all**.
 //! * A `thm` record must state a proposition: the kernel refuses a theorem
 //!   whose type is not in `Prop`, as Lean's does.
-//! * `quot` records: the first one makes the kernel add the four `#QUOT`
-//!   primitives as Lean's `add_quot` makes them
+//! * `quot` records: with the first one that is accepted the kernel adds the
+//!   four `#QUOT` primitives as Lean's `add_quot` makes them
 //!   (`oxilean_kernel::env::quot_lean`; `Eq` must be the inductive type
 //!   they assume); each record is held against the primitive of its name at
 //!   the input's [`Sharing`], once per primitive, and never installed.
@@ -62,7 +62,8 @@
 //!   resource limit ([`RESOURCE_LIMIT`], [`REDUCTION_LIMIT`],
 //!   [`TERM_DEPTH_LIMIT`], or [`DECL_BUDGET_FEATURE`](crate::DECL_BUDGET_FEATURE)
 //!   when the reader would not materialize it) — a limit is never a verdict
-//!   on the proof; plus [`DEFERRED_DEPENDENCY`] for declarations that only
+//!   on the proof — or that was checked over an environment that could not
+//!   read one of its constants ([`STORAGE_FAILURE`]); plus [`DEFERRED_DEPENDENCY`] for declarations that only
 //!   fail because they depend on an unsupported one.
 //! * `Rejected { reason }` — the kernel judged it ill-typed (or it depends on
 //!   a rejected declaration; the reason names the root cause).
@@ -73,10 +74,11 @@
 //! declarations to the environment — an inductive bundle refused at its
 //! last recursor adds neither its types nor its constructors — and every
 //! name it declares joins the replayer's set of rejected (or deferred)
-//! names. (The first `quot` record makes the kernel install its four
-//! canonical quotient primitives, which are the kernel's own and stay
-//! whatever becomes of the record; a `quot` record that is then refused
-//! still has its name in the rejected set.) A later record that mentions
+//! names. (The kernel's four quotient primitives are installed together, by
+//! the first `quot` record that is accepted; a refused one installs nothing.
+//! Once they are there they stay, whatever becomes of the `quot` records
+//! after it, and the name of a refused one is still in the rejected or
+//! deferred set.) A later record that mentions
 //! such a name, as a constant or as the structure of a projection, is not
 //! handed to the kernel at all: it "depends on rejected declaration" (or on
 //! an unsupported one) whether or not a constant of that name is present.
@@ -103,7 +105,7 @@ mod streaming;
 use std::collections::HashSet;
 
 use oxilean_kernel::check::check;
-use oxilean_kernel::env::KernelEnvMut;
+use oxilean_kernel::env::{refuse_storage_failure, KernelEnv, KernelEnvMut};
 use oxilean_kernel::expr_util::find_mentioned_name;
 use oxilean_kernel::{ConstantInfo, EnvError, Environment, Expr, KernelError, Name};
 
@@ -222,11 +224,17 @@ pub const NESTED_INDUCTIVES: &str = "nested inductives";
 /// `oxilean_kernel::fuel`). The string is part of the report format and
 /// keeps the name the unit had when it counted cloned nodes.
 ///
-/// This is a **named unsupported** verdict, never a rejection: the kernel
-/// degrades conservatively when fuel runs out (stuck reduction, syntactic
-/// def-eq only), so the failure means "this build refused to spend more
-/// resources", not "this is not a proof". Deterministic: the same
-/// declaration with the same budget always lands in the same bucket.
+/// This is a **named unsupported** verdict, never a rejection and never an
+/// acceptance: a declaration during whose check the fuel budget was used up,
+/// or the wall-clock deadline ([`Replayer::set_per_decl_time_budget`])
+/// passed, is not added to the environment and gets this verdict, whatever
+/// the check answered: a refusal the kernel reached before it looked at the
+/// clock is reported so too. (A record that depends on an earlier failed one
+/// has that one's verdict; it is not checked.) It means "this build refused
+/// to spend more resources", not "this is not a proof". For the fuel budget
+/// it is
+/// deterministic: the same declaration with the same budget always lands in
+/// the same bucket; for the deadline it depends on the machine.
 pub const RESOURCE_LIMIT: &str = "resource limit exceeded: per-declaration clone-fuel budget";
 
 /// Named unsupported feature: the kernel's reducer stopped a reduction at one
@@ -236,10 +244,16 @@ pub const RESOURCE_LIMIT: &str = "resource limit exceeded: per-declaration clone
 /// LENGTH of one head-reduction chain. A reduction cut short by either cap
 /// returns a term that is not a normal form, so a comparison that fails
 /// afterwards says nothing about the proof. A [`Replayer`] with a
-/// per-declaration budget repeats such a declaration with the chain cap
-/// lifted — the budget bounds the chain instead (see `oxilean_kernel::fuel`) —
-/// so under a budget only the nesting-depth guard leads here; with no budget
-/// the chain cap does too. Like [`RESOURCE_LIMIT`] this is a **named
+/// per-declaration budget repeats an axiom, definition, theorem or opaque
+/// constant that failed so with the chain cap lifted — the budget bounds the
+/// chain instead (see `oxilean_kernel::fuel`) — so for those only the
+/// nesting-depth guard leads here under a budget; with no budget, and for an
+/// inductive block or a quotient record (which have no second attempt), the
+/// chain cap does too. A declaration of any kind is also reported so when it
+/// failed after `Nat.pow` or `Nat.shiftLeft` of two literals was left stuck
+/// because the result is too large for this kernel
+/// (`oxilean_kernel::bignat::MAX_RESULT_BITS`, 2^24 bits; Lean's kernel
+/// computes up to 128 MiB). Like [`RESOURCE_LIMIT`] this is a **named
 /// unsupported** verdict, never a rejection, and it is deterministic.
 pub const REDUCTION_LIMIT: &str = "resource limit exceeded: reduction depth or step limit";
 
@@ -257,6 +271,20 @@ pub const REDUCTION_LIMIT: &str = "resource limit exceeded: reduction depth or s
 /// rejection, and it is deterministic: it depends on the terms, not on how
 /// much stack happened to be free.
 pub const TERM_DEPTH_LIMIT: &str = "resource limit exceeded: term depth";
+
+/// Named unsupported feature: the environment the record is checked against
+/// could not read one of its constants
+/// (`oxilean_kernel::KernelEnv::storage_failure`: a library's cache file that
+/// is damaged or no longer there).
+///
+/// Such an environment answers "not declared" for a constant that is, so
+/// nothing is accepted over it and no refusal over it is a verdict on the
+/// declaration. The failure stays with the environment: every later record is
+/// reported so too, until the library is opened again. The in-memory
+/// [`Environment`] never has one, so a replay of a file into an empty
+/// environment ([`Replayer::new`], the command line) never reports it.
+pub const STORAGE_FAILURE: &str =
+    "environment storage failure: a constant of the library could not be read";
 
 /// A stateful replayer: a kernel environment `E` (by default an initially
 /// **empty** [`Environment`]; any [`KernelEnvMut`] with
@@ -284,8 +312,9 @@ pub struct Replayer<E: KernelEnvMut = Environment> {
     deferred: HashSet<Name>,
     rejected: HashSet<Name>,
     /// The quotient primitives a `quot` record of this file has declared.
-    /// The kernel installs all four at the first record, so the environment
-    /// cannot say which of them the file has already declared; a second
+    /// The kernel installs all four at the first record it accepts, so the
+    /// environment cannot say which of them the file has already declared; a
+    /// second
     /// record for one of these names is rejected like a second record of
     /// any other name.
     quot_records: HashSet<Name>,
@@ -294,9 +323,8 @@ pub struct Replayer<E: KernelEnvMut = Environment> {
     per_decl_fuel: Option<u64>,
     /// Wall-clock per-declaration deadline (`None` = none). Backstop for
     /// reduction/def-eq loops that make no metered progress; an expired
-    /// declaration is degraded like a fuel-exhausted one and reported as
-    /// [`RESOURCE_LIMIT`]. Machine-dependent, so it never changes a verdict —
-    /// only bounds an otherwise-unbounded declaration.
+    /// declaration is not accepted and is reported as [`RESOURCE_LIMIT`].
+    /// Machine-dependent: which declarations get that verdict varies.
     per_decl_time_budget: Option<std::time::Duration>,
     /// The strength at which records of the kernel's own constants are
     /// compared ([`Sharing`]; default [`Sharing::Equal`]).
@@ -355,11 +383,11 @@ impl<E: KernelEnvMut> Replayer<E> {
     /// kernel work — the subterms the kernel's term builders reach, see
     /// `oxilean_kernel::fuel` (`None` = unlimited, the default).
     ///
-    /// When a declaration exhausts the budget the kernel degrades
-    /// conservatively (stuck reduction, syntactic def-eq only — never a
-    /// wrong accept) and the declaration is reported as *unsupported* with
-    /// the named feature [`RESOURCE_LIMIT`], not as rejected. One
-    /// declaration can therefore never OOM the process.
+    /// When a declaration exhausts the budget the kernel stops reducing and
+    /// comparing, the declaration is not added to the environment, and it is
+    /// reported as *unsupported* with the named feature [`RESOURCE_LIMIT`]:
+    /// neither checked nor rejected. One declaration can therefore never OOM
+    /// the process.
     pub fn set_per_decl_fuel(&mut self, fuel: Option<u64>) {
         self.per_decl_fuel = fuel;
     }
@@ -369,11 +397,9 @@ impl<E: KernelEnvMut> Replayer<E> {
     /// This is a non-deterministic backstop for declarations whose reduction or
     /// def-eq loops make progress without constructing nodes (so the
     /// deterministic fuel never catches them). An over-time declaration is
-    /// degraded exactly like a fuel-exhausted one — a stuck reduction and
-    /// syntactic-only def-eq, never a wrong accept — and reported as
+    /// treated exactly like a fuel-exhausted one: not added, and reported as
     /// [`RESOURCE_LIMIT`]. Because it is wall-clock based, WHICH declarations
-    /// hit it is machine-dependent; it never changes a positive/negative
-    /// verdict.
+    /// hit it is machine-dependent.
     pub fn set_per_decl_time_budget(&mut self, budget: Option<std::time::Duration>) {
         self.per_decl_time_budget = budget;
     }
@@ -537,19 +563,26 @@ impl<E: KernelEnvMut> Replayer<E> {
     /// result is the declaration's result: checked, a genuine rejection, or a
     /// named resource limit. Nothing was added to the environment by the
     /// failed first attempt, so the second starts from the same state.
+    ///
+    /// The other conditions only save that work: with the budget spent (the
+    /// clock is read) or a storage failure in the environment, a second
+    /// attempt would end in refusals of its own, but the declaration has had
+    /// its time, or cannot be accepted any more.
     fn check<F: Fn() -> ConstantInfo>(&mut self, make: F, own_name: &Name) -> ReplayOutcome {
         let first_ci = make();
         if let ConstantInfo::Axiom(av) = &first_ci {
             if let Some(reason) = validate_quot_sound_axiom(&self.env, av) {
-                self.rejected.insert(own_name.clone());
-                return ReplayOutcome::Rejected { reason };
+                // At a limit the comparison was cut short: no rejection.
+                return self
+                    .map_failure(std::slice::from_ref(own_name), SeamFailure::Reason(reason));
             }
         }
         let mut result = check_and_add(&mut self.env, first_ci);
         if let Err(e) = &result {
             let cap_cut_a_chain = oxilean_kernel::fuel::reduction_limit_hit()
-                && !oxilean_kernel::fuel::is_exhausted()
-                && oxilean_kernel::fuel::is_metered();
+                && !oxilean_kernel::fuel::is_spent()
+                && oxilean_kernel::fuel::is_metered()
+                && self.env.storage_failure().is_none();
             if cap_cut_a_chain && !self.has_known_cause(e) {
                 self.arm_budgets();
                 oxilean_kernel::fuel::set_reduction_cap(false);
@@ -585,25 +618,29 @@ impl<E: KernelEnvMut> Replayer<E> {
 
     fn map_failure(&mut self, own_names: &[Name], failure: SeamFailure) -> ReplayOutcome {
         // A failure at a resource limit is a NAMED unsupported verdict, never
-        // a rejection. With the fuel budget or the deadline spent the kernel
-        // degraded conservatively (stuck reduction, syntactic def-eq only),
-        // so the error only means "this build refused to spend more resources
-        // on this declaration". The same holds when the reducer cut a
+        // a rejection. With the fuel budget or the deadline spent the kernel's
+        // answers were cut answers, or it refused for that reason alone, so
+        // the error only means "this build refused to spend more resources
+        // on this declaration". A deadline that has passed counts although
+        // no question of the kernel saw it: the kernel's refusal may then be
+        // a genuine one, but the declaration was over its time, and that is
+        // what is reported. The same holds when the reducer cut a
         // reduction short at one of its own limits — the nesting depth, or
         // the chain length where the check could not be repeated without
         // that cap (no budget armed; see `Self::check`): the term it
         // returned is not a normal form, so the comparison that failed
-        // afterwards is not a verdict either. Genuine kernel verdicts
-        // reached *before* a limit are unaffected (the latches only set when
-        // a limit is actually crossed), and the known-cause outcomes — a
-        // named unsupported feature, a dependency that was itself deferred
-        // or rejected — take precedence.
+        // afterwards is not a verdict either; nor is it after a literal
+        // operation was left stuck for the size of its result. And over an
+        // environment that could not read a constant no failure is one: ANY
+        // lookup may be the one that was answered "not declared", so the
+        // environment is asked, not the error. The known-cause outcomes — a
+        // dependency that was itself deferred or rejected — take precedence.
         let known_cause = match &failure {
             SeamFailure::Kernel(e) => self.has_known_cause(e),
             SeamFailure::Reason(_) => false,
         };
         if !known_cause {
-            if let Some(feature) = resource_limit_feature() {
+            if let Some(feature) = no_verdict_feature(&self.env) {
                 self.defer_all(own_names);
                 return ReplayOutcome::Unsupported { feature };
             }
@@ -760,17 +797,58 @@ pub fn replay_decl<E: KernelEnvMut>(env: &mut E, decl: &ExportDecl) -> ReplayEnt
     }
 }
 
+/// The named feature that accounts for a failure that is no verdict on the
+/// proof, if there is one: [`STORAGE_FAILURE`] when `env` could not read one of
+/// its constants, else the resource limit the check ran into
+/// ([`resource_limit_feature`]).
+fn no_verdict_feature(env: &dyn KernelEnv) -> Option<&'static str> {
+    if env.storage_failure().is_some() {
+        Some(STORAGE_FAILURE)
+    } else {
+        resource_limit_feature()
+    }
+}
+
 /// The named resource-limit feature that accounts for a failure, if the
 /// current declaration ran into one: [`TERM_DEPTH_LIMIT`] when a term was
 /// deeper than the thread allows (which also spends the budget, so it is
-/// asked first), [`RESOURCE_LIMIT`] when the fuel budget or the deadline is
-/// spent, [`REDUCTION_LIMIT`] when the reducer cut a reduction short at one
-/// of its own limits. A failure reached in any of these states is not a
-/// verdict on the proof.
+/// asked first), [`RESOURCE_LIMIT`] when the fuel budget is spent or the
+/// deadline has passed (the clock is read here), [`REDUCTION_LIMIT`] when the
+/// reducer cut a reduction short at one of its own limits or left a literal
+/// operation stuck for the size of its result. A failure reached
+/// in any of these states is not reported as a verdict on the proof.
 fn resource_limit_feature() -> Option<&'static str> {
     if oxilean_kernel::fuel::term_depth_limit_hit() {
         Some(TERM_DEPTH_LIMIT)
-    } else if oxilean_kernel::fuel::is_exhausted() {
+    } else if oxilean_kernel::fuel::is_spent() {
+        Some(RESOURCE_LIMIT)
+    } else if oxilean_kernel::fuel::reduction_limit_hit()
+        || oxilean_kernel::fuel::literal_size_limit_hit()
+    {
+        Some(REDUCTION_LIMIT)
+    } else {
+        None
+    }
+}
+
+/// The limit the current thread's last check had reached when it ended, by
+/// its named feature, or `None`: read from the kernel's latches, without
+/// sampling the clock, so asking changes nothing.
+///
+/// Asked right after [`Replayer::replay`] or [`replay_decl`], it tells of an
+/// ACCEPTED declaration whether a budget was spent ([`TERM_DEPTH_LIMIT`],
+/// [`RESOURCE_LIMIT`]: never, see [`Replayer::set_per_decl_fuel`]) or whether
+/// the reducer cut a reduction short on the way ([`REDUCTION_LIMIT`]: what a
+/// cut reduction returns is equal to the term it began with, so equalities
+/// shown through it hold, and the kernel concludes nothing from its not being
+/// a normal form). Reports count the second kind. A literal operation left
+/// stuck on the way (`oxilean_kernel::fuel::literal_size_limit_hit`) is not
+/// told of here.
+#[must_use]
+pub fn limit_reached() -> Option<&'static str> {
+    if oxilean_kernel::fuel::term_depth_limit_hit() {
+        Some(TERM_DEPTH_LIMIT)
+    } else if oxilean_kernel::fuel::was_exhausted() {
         Some(RESOURCE_LIMIT)
     } else if oxilean_kernel::fuel::reduction_limit_hit() {
         Some(REDUCTION_LIMIT)
@@ -783,18 +861,39 @@ fn resource_limit_feature() -> Option<&'static str> {
 fn check_one<E: KernelEnvMut>(env: &mut E, ci: ConstantInfo) -> ReplayOutcome {
     if let ConstantInfo::Axiom(av) = &ci {
         if let Some(reason) = validate_quot_sound_axiom(env, av) {
-            return ReplayOutcome::Rejected { reason };
+            // At a limit the comparison was cut short: no rejection.
+            return match no_verdict_feature(env) {
+                Some(feature) => ReplayOutcome::Unsupported { feature },
+                None => ReplayOutcome::Rejected { reason },
+            };
         }
     }
     match check_and_add(env, ci) {
         Ok(()) => ReplayOutcome::Checked,
-        Err(e) => match resource_limit_feature() {
+        Err(e) => match no_verdict_feature(env) {
             Some(feature) => ReplayOutcome::Unsupported { feature },
             None => ReplayOutcome::Rejected {
                 reason: render_kernel_error(&e),
             },
         },
     }
+}
+
+/// The driver's own last question before a declaration is reported
+/// `Checked` and added: is the budget spent, or could the environment not read
+/// a constant? The kernel asks it at the end of
+/// every check; what the driver does after that (cloning and comparing
+/// records) charges the same budget, takes time under the same deadline and
+/// looks constants up. The error is mapped to the named feature like any other
+/// ([`no_verdict_feature`]).
+#[allow(clippy::result_large_err)] // KernelError is large; replay is not a hot error path
+fn refuse_if_unfinished(env: &dyn KernelEnv) -> Result<(), KernelError> {
+    if oxilean_kernel::fuel::is_spent() {
+        return Err(KernelError::Other(
+            "per-declaration resource budget exhausted".to_string(),
+        ));
+    }
+    refuse_storage_failure(env)
 }
 
 /// Lean `environment::add_axiom` / `add_definition` / `add_theorem` /
@@ -804,6 +903,7 @@ fn check_one<E: KernelEnvMut>(env: &mut E, ci: ConstantInfo) -> ReplayOutcome {
 fn check_and_add<E: KernelEnvMut>(env: &mut E, ci: ConstantInfo) -> Result<(), KernelError> {
     let name = ci.name().clone();
     let checked = check(&*env, ci)?;
+    refuse_if_unfinished(&*env)?;
     env.add_checked(checked).map_err(|e| match e {
         EnvError::DuplicateDeclaration(_) => {
             KernelError::Other(format!("duplicate declaration: {name}"))
@@ -829,4 +929,123 @@ enum SeamFailure {
     Kernel(KernelError),
     /// A rejection with a pre-rendered reason (no cascade applies).
     Reason(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oxilean_kernel::Checked;
+    use oxilean_kernel::{fuel, BinderInfo, DefinitionSafety, DefinitionVal, Level, Literal};
+    use oxilean_kernel::{ConstantVal, Node, ReducibilityHint};
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    /// An environment that fails during the check, if `fails`: not yet when
+    /// the references are looked at, before anything is reduced, but from the
+    /// second question on. (Another user of the same library met the failure.)
+    struct Stored {
+        env: Environment,
+        fails: bool,
+        asked: Cell<bool>,
+    }
+
+    impl KernelEnv for Stored {
+        fn find(&self, name: &Name) -> Option<&ConstantInfo> {
+            self.env.find(name)
+        }
+        fn quot_initialized(&self) -> bool {
+            self.env.quot_initialized()
+        }
+        fn storage_failure(&self) -> Option<String> {
+            let before = self.asked.replace(true);
+            (self.fails && before).then(|| "gone".to_string())
+        }
+    }
+
+    impl KernelEnvMut for Stored {
+        fn add_checked(&mut self, c: Checked) -> Result<(), EnvError> {
+            self.env.add_checked(c)
+        }
+        fn mark_quot_initialized(&mut self) {
+            KernelEnvMut::mark_quot_initialized(&mut self.env);
+        }
+    }
+
+    /// A second attempt is made while there is time, and not after the
+    /// deadline has passed unseen by the kernel (`is_spent` reads the clock),
+    /// nor over an environment with a storage failure. The verdict is the same
+    /// either way, so the attempts are counted.
+    #[test]
+    fn no_second_attempt_that_cannot_be_accepted() {
+        let app = |f: Expr, a: Expr| Expr::App(Node::new(f), Node::new(a));
+        let cnst = |s: &str| Expr::Const(Name::from_str(s), vec![]);
+        let number = |v| Expr::Lit(Literal::nat(v));
+        let arrow = |d: Expr, c: Expr| {
+            Expr::Pi(
+                BinderInfo::Default,
+                Name::str("_"),
+                Node::new(d),
+                Node::new(c),
+            )
+        };
+        let type0 = || Expr::Sort(Level::succ(Level::zero()));
+        let common = |name: &str, ty: Expr| ConstantVal {
+            name: Name::from_str(name),
+            level_params: vec![],
+            ty,
+        };
+        // d : T (Nat.add 1 1) := t, with t : T 2: the sum is not computed
+        // when no reduction may be nested in another.
+        let sum = app(app(cnst("Nat.add"), number(1)), number(1));
+        let mut env = Environment::new();
+        for (name, ty) in [
+            ("Nat", type0()),
+            (
+                "Nat.add",
+                arrow(cnst("Nat"), arrow(cnst("Nat"), cnst("Nat"))),
+            ),
+            ("T", arrow(cnst("Nat"), type0())),
+            ("t", app(cnst("T"), number(2))),
+        ] {
+            let ci = ConstantInfo::Axiom(oxilean_kernel::AxiomVal {
+                common: common(name, ty),
+                is_unsafe: false,
+            });
+            env.add_constant(ci).expect("a new name");
+        }
+        let attempts = |time: Option<Duration>, fails: bool| {
+            let made = Cell::new(0);
+            let mut r = Replayer::with_env(Stored {
+                env: env.clone(),
+                fails,
+                asked: Cell::new(false),
+            });
+            r.set_per_decl_fuel(Some(1 << 40));
+            r.set_per_decl_time_budget(time);
+            r.arm_budgets();
+            fuel::set_reduction_nesting_limit(Some(0));
+            let outcome = r.check(
+                || {
+                    made.set(made.get() + 1);
+                    ConstantInfo::Definition(DefinitionVal {
+                        common: common("d", app(cnst("T"), sum.clone())),
+                        value: cnst("t"),
+                        hints: ReducibilityHint::Abbrev,
+                        safety: DefinitionSafety::Safe,
+                        all: vec![Name::str("d")],
+                    })
+                },
+                &Name::str("d"),
+            );
+            fuel::set_reduction_nesting_limit(None);
+            fuel::set_budget(None);
+            oxilean_kernel::deadline::set_deadline(None);
+            (outcome, made.get())
+        };
+        let limit = |feature| ReplayOutcome::Unsupported { feature };
+        assert_eq!(attempts(None, false), (limit(REDUCTION_LIMIT), 2));
+        let late = Some(Duration::ZERO);
+        assert_eq!(attempts(late, false), (limit(RESOURCE_LIMIT), 1));
+        assert_eq!(attempts(None, true), (limit(STORAGE_FAILURE), 1));
+    }
 }

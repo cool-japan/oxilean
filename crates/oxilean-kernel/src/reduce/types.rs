@@ -1244,8 +1244,8 @@ impl Reducer {
         }
         // Resource-fuel degradation (C16): once the per-declaration budget
         // is exhausted, reduction stops making progress — a stuck term is
-        // always sound, and it halts the term growth that exhausted the
-        // budget. The caller reports the failure as a named resource limit.
+        // equal to its normal form (and is not one), and it halts the term
+        // growth that exhausted the budget. The caller reports the failure as a named resource limit.
         if crate::fuel::is_exhausted() {
             return expr.clone();
         }

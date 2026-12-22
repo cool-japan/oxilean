@@ -138,6 +138,16 @@ fn decode_failure_after_validation() {
         ),
         other => panic!("expected the storage cause, got {other:?}"),
     }
+    // ... and it accepts nothing over this environment any more, also not a
+    // declaration whose constants are all served: it cannot tell what else is
+    // missing
+    match oxilean_kernel::check::check(&env, axiom_of("k2.c", &nat)) {
+        Err(KernelError::Other(msg)) => assert!(
+            msg.contains("environment storage failure") && msg.contains(cause),
+            "{msg}"
+        ),
+        other => panic!("accepted over a storage failure: {other:?}"),
+    }
     // a name the base does not have is still an unknown constant only when
     // nothing failed: with a failure latched the checker reports the cause
     assert!(base.decode_all().is_err());

@@ -9,7 +9,7 @@ use oxilean_kernel::inductive::lean::{add_inductive, InductiveDecl};
 use oxilean_kernel::{escaped_name, ConstantInfo, KernelError, Name};
 
 use super::compare::{first_difference, Sharing};
-use super::SeamFailure;
+use super::{refuse_if_unfinished, SeamFailure};
 use crate::model::InductiveBundle;
 
 /// Replay one `inductive` bundle (a whole mutual block).
@@ -40,6 +40,8 @@ pub(super) fn replay_inductive_core<E: KernelEnvMut>(
     let decl = InductiveDecl::from_constants(&b.types, &b.ctors).map_err(SeamFailure::Kernel)?;
     let checked = add_inductive(&*env, &decl).map_err(SeamFailure::Kernel)?;
     compare_bundle(b, checked.constants(), sharing)?;
+    // The comparison clones every record: it charges the budget too.
+    refuse_if_unfinished(&*env).map_err(SeamFailure::Kernel)?;
     env.add_checked(checked).map_err(|e| {
         SeamFailure::Kernel(KernelError::Other(format!(
             "inductive bundle '{}': {e:?}",

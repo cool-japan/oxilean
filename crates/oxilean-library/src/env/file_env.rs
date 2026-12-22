@@ -106,8 +106,9 @@ impl KernelEnv for FileEnv {
         self.quot_initialized
     }
 
-    /// The first decode failure a lookup of the base met (K2.b): the checker
-    /// reports it in place of an unknown constant.
+    /// The first decode failure a lookup of the base met (K2.b), by this
+    /// file's environment or another over the same base: the checker reports
+    /// it in place of an unknown constant, and accepts nothing any more.
     fn storage_failure(&self) -> Option<String> {
         self.base.storage_failure().map(str::to_string)
     }

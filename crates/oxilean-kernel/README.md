@@ -33,8 +33,28 @@ oxilean-kernel = "0.1.8"
 `fuel::set_reduction_nesting_limit` / `reduction_nesting_limit` bound how many
 reductions may nest inside one another; `fuel::set_term_depth_limit` /
 `term_depth_limit` / `term_depth_limit_hit` bound term depth (needs the
-`term-depth` feature to be enforced). Over a limit, the check ends as a
-resource limit, never as a type error.
+`term-depth` feature to be enforced). `fuel::set_budget` bounds the work of one
+declaration and `deadline::set_deadline` its time.
+
+Nothing is accepted on a spent budget: with the fuel used up, the deadline
+passed or a term over the depth limit, `check`, `check_constant_info`,
+`check_declaration`, `inductive::lean::add_inductive`, `quot_constants` and the
+family derivation return an error. A caller that finds `fuel::is_spent()` after an
+error reports a resource limit, whatever the error says. A caller that checks
+several declarations calls `set_budget` before each (also when it sets only a
+term-depth limit, whose latch nothing else clears) and, where it uses a deadline,
+`set_deadline` too: `set_budget` does not clear an expired deadline. A failure
+after `fuel::reduction_limit_hit()` is a resource
+limit too: the reducer stopped a reduction at one of its own caps. So is one
+after `fuel::literal_size_limit_hit()`: `Nat.pow` or `Nat.shiftLeft` of two
+literals was left stuck because its result has more than 2^24 bits
+(`bignat::MAX_RESULT_BITS`); Lean's kernel computes results of up to 128 MiB.
+
+Nor is anything accepted over an environment that could not read one of its
+constants (`KernelEnv::storage_failure`, a library's damaged or vanished cache
+file): `check`, `add_inductive` and `quot_constants` then return the cause, for
+this declaration and every later one (`env::refuse_storage_failure`). An
+in-memory `Environment` has no such state.
 
 ## Module Overview
 

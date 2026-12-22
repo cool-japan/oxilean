@@ -122,7 +122,8 @@ fn check_eq_type(env: &dyn KernelEnv) -> Result<(), KernelError> {
 /// environment unchanged).
 ///
 /// # Errors
-/// `check_eq_type` fails, or a name is declared already.
+/// `check_eq_type` fails, a name is declared already, or the budget is spent
+/// ([`crate::fuel::is_spent`]).
 pub fn quot_constants(env: &dyn KernelEnv) -> Result<Checked, KernelError> {
     if env.quot_initialized() {
         return Ok(Checked::new(Vec::new()));
@@ -227,6 +228,7 @@ pub fn quot_constants(env: &dyn KernelEnv) -> Result<Checked, KernelError> {
         pi(&lctx, &[alpha, r, beta], &ind_body)?,
         QuotKind::Ind,
     ));
+    crate::env::refuse_if_unfinished(env)?;
     Ok(Checked::new(out))
 }
 

@@ -77,6 +77,11 @@ pub struct DeclEvent {
     pub verdict: Verdict,
     /// The 0-based index of this declaration in file order.
     pub index: usize,
+    /// Of a **verified** declaration: the kernel limit that had been reached
+    /// when it was accepted, by its named feature
+    /// ([`oxilean_export::limit_reached`]); `None` when none had, and for
+    /// every other verdict (an unsupported one names its limit itself).
+    pub accepted_at_limit: Option<&'static str>,
 }
 
 /// The final three-bucket summary for one file.
@@ -143,10 +148,10 @@ pub struct VerifyOptions {
     pub per_decl_fuel: Option<u64>,
     /// Wall-clock per-declaration deadline (`None` = none). A backstop for
     /// reduction/def-eq loops that make no *metered* progress and so never
-    /// exhaust the deterministic fuel; an over-time declaration is degraded like
-    /// a fuel-exhausted one and reported as [`oxilean_export::RESOURCE_LIMIT`],
-    /// never a hang. Machine-dependent, so it only bounds an otherwise-unbounded
-    /// declaration — it never changes a verdict.
+    /// exhaust the deterministic fuel; an over-time declaration is reported as
+    /// *unsupported* with [`oxilean_export::RESOURCE_LIMIT`], like a
+    /// fuel-exhausted one: neither verified nor rejected, and never a hang.
+    /// Machine-dependent: which declarations get that verdict varies.
     pub per_decl_time_budget: Option<std::time::Duration>,
 }
 
@@ -322,6 +327,10 @@ where
         let decl_start = Instant::now();
         let entry = replayer.replay(&decl);
         let micros = decl_start.elapsed().as_micros() as u64;
+        let accepted_at_limit = match entry.outcome {
+            ReplayOutcome::Checked => oxilean_export::limit_reached(),
+            _ => None,
+        };
 
         let verdict = match entry.outcome {
             ReplayOutcome::Checked => {
@@ -344,6 +353,7 @@ where
             kind: entry.kind,
             verdict,
             index,
+            accepted_at_limit,
         };
         on_event(&decl, &event);
         summary.total += 1;

@@ -113,8 +113,24 @@ impl InductiveDecl {
 /// The result holds, in Lean's order, the types, their constructors and
 /// recursors, and the auxiliary recursors of a nested block (`<main>.rec_<i>`).
 ///
+/// **Limits.** As for [`crate::check::check()`]: nothing is constructed on a
+/// spent budget, and a caller that handles several declarations calls
+/// [`crate::fuel::set_budget`] before each, also one that sets only a
+/// term-depth limit, and [`crate::deadline::set_deadline`] where it uses a
+/// deadline. Beyond the budget, a constructor field whose type the
+/// reducer could not bring to normal form within its own caps (the length of
+/// a chain, the nesting, the size of a literal) is refused when
+/// the recursor's shape depends on it ([`crate::fuel::reduction_limit_hit`],
+/// or for a literal [`crate::fuel::literal_size_limit_hit`], is then set). Of
+/// these Lean's kernel has only bounds on the results of `Nat` operations,
+/// wider ones (128 MiB, and an exponent or shift of 32 bits), over which it
+/// refuses the declaration. Nothing is constructed over an environment that
+/// could not read one of its constants either
+/// ([`crate::env::refuse_storage_failure`]).
+///
 /// # Errors
-/// Lean's kernel exception for the declaration, as a [`KernelError`].
+/// Lean's kernel exception for the declaration, as a [`KernelError`]; or a
+/// resource limit, as above.
 pub fn add_inductive(env: &dyn KernelEnv, decl: &InductiveDecl) -> Result<Checked, KernelError> {
     // Reject metavariables, free variables, and references to auxiliary declarations.
     for ind_type in &decl.types {
@@ -134,6 +150,7 @@ pub fn add_inductive(env: &dyn KernelEnv, decl: &InductiveDecl) -> Result<Checke
         AddInductiveFn::new(env, &res.aux_decl, nnested, NameGenerator::for_inductive())?.run()?;
     if nnested == 0 {
         // `decl` did not contain nested inductive types.
+        crate::env::refuse_if_unfinished(env)?;
         return Ok(aux_env.into_checked());
     }
     restore(env, decl, &mut res, &aux_env)
@@ -227,6 +244,7 @@ fn restore(
             }
         }
     }
+    crate::env::refuse_if_unfinished(env)?;
     Ok(new_env.into_checked())
 }
 

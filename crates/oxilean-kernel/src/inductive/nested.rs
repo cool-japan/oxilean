@@ -760,6 +760,7 @@ pub fn verify_nested_bundle(
         }
     }
 
+    crate::fuel::refuse_if_spent()?;
     Ok(DerivedFamily {
         inductives: renamed.inductives,
         constructors: renamed.constructors,

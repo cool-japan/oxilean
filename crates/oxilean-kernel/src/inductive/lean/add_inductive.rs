@@ -24,7 +24,7 @@ use crate::declaration::{
     ConstantInfo, ConstantVal, ConstructorVal, DefinitionSafety, InductiveVal, RecursorRule,
     RecursorVal,
 };
-use crate::env::{Extending, KernelEnv};
+use crate::env::{refuse_storage_failure, Extending, KernelEnv};
 use crate::level::{is_equivalent, is_geq, normalizes_to_zero};
 use crate::{
     instantiate, BinderInfo, Expr, KernelError, Level, LevelView, Name, Node, TypeChecker,
@@ -466,15 +466,54 @@ impl<'a> AddInductiveFn<'a> {
         find(t, &mut |e, _| self.is_ind_occ(e))
     }
 
-    /// Lean `is_rec_argument` (`:411-418`).
-    fn is_rec_argument(&mut self, t: &Expr) -> Option<usize> {
+    /// Lean `is_rec_argument` (`:411-418`): the type the argument is a
+    /// recursive argument of, or `None` when it is not recursive.
+    ///
+    /// The answer decides the shape of the recursor, so "not recursive" must
+    /// be an answer: when a reduction made for this question was cut short —
+    /// by one of the reducer's own caps, by the bound on the size of a
+    /// literal, by the budget, by the deadline —
+    /// the term it left may still reduce to a type of the block, and the
+    /// question is an error. (For a safe block `check_positivity` has refused
+    /// the same cut term before; for an unsafe one nothing has.) So it is when
+    /// the environment could not read a constant: the term may be one that
+    /// did not unfold for that reason. A cut term that already IS a type of
+    /// the block is recursive, whatever was cut on the way.
+    ///
+    /// The latches of the two kinds of cut are cleared for the question and a
+    /// cut from before it is recorded again after it, so that a later failure
+    /// is still classified by it. The whole block is refused on a spent budget
+    /// and on a storage failure at its end too (`add_inductive`); here the
+    /// question answers for itself.
+    fn is_rec_argument(&mut self, t: &Expr) -> Result<Option<usize>, KernelError> {
+        let cut_before = crate::fuel::reduction_limit_hit();
+        let too_large_before = crate::fuel::literal_size_limit_hit();
+        crate::fuel::clear_reduction_limit();
         let mut t = self.whnf(t);
         while let Some(b) = as_pi(&t) {
             let local = self.mk_local_decl_for(&b);
             let next = instantiate(b.3, &local);
             t = self.whnf(&next);
         }
-        self.is_valid_ind_app(&t)
+        let cut_here = crate::fuel::reduction_limit_hit();
+        let too_large = crate::fuel::literal_size_limit_hit();
+        if cut_before {
+            crate::fuel::note_reduction_limit();
+        }
+        if too_large_before {
+            crate::fuel::note_literal_size_limit();
+        }
+        let found = self.is_valid_ind_app(&t);
+        if found.is_none() {
+            if cut_here || too_large || crate::fuel::is_exhausted() {
+                return Err(KernelError::Other(
+                    "reduction limit: cannot tell whether a field of the constructor is recursive"
+                        .to_string(),
+                ));
+            }
+            refuse_storage_failure(&self.env)?;
+        }
+        Ok(found)
     }
 
     /// Lean `check_positivity` (`:421-440`).
@@ -698,7 +737,11 @@ impl<'a> AddInductiveFn<'a> {
     /// (`b_u`), and those that are recursive arguments (`u`); with the
     /// instantiated result type. Lean `mk_rec_infos` (`:672-684`) and
     /// `mk_rec_rules` (`:741-754`), the same loop.
-    fn constructor_fields(&mut self, cnstr_ty: &Expr) -> (Vec<Expr>, Vec<Expr>, Expr) {
+    #[allow(clippy::type_complexity)]
+    fn constructor_fields(
+        &mut self,
+        cnstr_ty: &Expr,
+    ) -> Result<(Vec<Expr>, Vec<Expr>, Expr), KernelError> {
         let mut b_u = Vec::new();
         let mut u = Vec::new();
         let mut t = cnstr_ty.clone();
@@ -709,7 +752,7 @@ impl<'a> AddInductiveFn<'a> {
             } else {
                 let l = self.mk_local_decl_for(&b);
                 b_u.push(l.clone());
-                if self.is_rec_argument(b.2).is_some() {
+                if self.is_rec_argument(b.2)?.is_some() {
                     u.push(l.clone());
                 }
                 instantiate(b.3, &l)
@@ -717,7 +760,7 @@ impl<'a> AddInductiveFn<'a> {
             t = next;
             i += 1;
         }
-        (b_u, u, t)
+        Ok((b_u, u, t))
     }
 
     /// The telescope of the recursive argument `u_i`'s type: its locals `xs`
@@ -779,7 +822,7 @@ impl<'a> AddInductiveFn<'a> {
             let ind_type_name = &ind_type.name;
             for cnstr in &ind_type.ctors {
                 let cnstr_name = &cnstr.name;
-                let (b_u, u, t) = self.constructor_fields(&cnstr.ty);
+                let (b_u, u, t) = self.constructor_fields(&cnstr.ty)?;
                 let (it_idx, it_indices) = self.get_i_indices(&t)?;
                 let mut c_app = mk_app(self.rec_infos[it_idx].c.clone(), &it_indices);
                 let intro_app = mk_app(
@@ -869,7 +912,7 @@ impl<'a> AddInductiveFn<'a> {
         let lvls = self.get_rec_levels();
         let mut rules = Vec::new();
         for cnstr in &d.ctors {
-            let (b_u, u, _) = self.constructor_fields(&cnstr.ty);
+            let (b_u, u, _) = self.constructor_fields(&cnstr.ty)?;
             let mut v = Vec::new();
             for u_i in &u {
                 let (xs, u_i_ty) = self.rec_arg_telescope(u_i)?;
@@ -1138,5 +1181,70 @@ impl UniformOccs<'_> {
             }
             Expr::Proj(_, _, s) => child(s, offset, seen),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::env::Environment;
+    use crate::fuel;
+
+    /// An environment without constants that could not read one.
+    struct Unreadable;
+
+    impl KernelEnv for Unreadable {
+        fn find(&self, _name: &Name) -> Option<&ConstantInfo> {
+            None
+        }
+        fn quot_initialized(&self) -> bool {
+            false
+        }
+        fn storage_failure(&self) -> Option<String> {
+            Some("planted".to_string())
+        }
+    }
+
+    /// "Is a field of type `C` recursive?" in a block without types, asked
+    /// after `before`: `C` is a constant that does not reduce.
+    fn asked(env: &dyn KernelEnv, before: impl Fn()) -> Result<Option<usize>, KernelError> {
+        let decl = InductiveDecl {
+            lparams: vec![],
+            nparams: 0,
+            types: vec![],
+            is_unsafe: true,
+        };
+        let mut block = AddInductiveFn::new(env, &decl, 0, NameGenerator::for_inductive())?;
+        fuel::set_budget(Some(1_000_000));
+        before();
+        block.is_rec_argument(&Expr::Const(Name::str("C"), vec![]))
+    }
+
+    /// The question answers for itself: "not recursive" is no answer on a
+    /// spent budget, nor when a constant could not be read, whatever is asked
+    /// at the end of the block.
+    #[test]
+    fn a_field_is_not_called_plain_on_a_cut_answer() {
+        let env = Environment::new();
+        assert!(matches!(asked(&env, || ()), Ok(None)));
+        assert!(asked(&env, || fuel::charge(1_000_000)).is_err());
+        assert!(asked(&Unreadable, || ()).is_err());
+        fuel::set_budget(None);
+    }
+
+    /// A cut from before the question neither counts for it nor is forgotten
+    /// by it, for either kind of cut.
+    #[test]
+    fn a_cut_before_the_question_stays_recorded() {
+        let env = Environment::new();
+        assert!(matches!(asked(&env, fuel::note_reduction_limit), Ok(None)));
+        assert!(fuel::reduction_limit_hit() && !fuel::literal_size_limit_hit());
+        assert!(matches!(
+            asked(&env, fuel::note_literal_size_limit),
+            Ok(None)
+        ));
+        assert!(fuel::literal_size_limit_hit() && !fuel::reduction_limit_hit());
+        fuel::set_budget(None);
+        assert!(!fuel::literal_size_limit_hit());
     }
 }

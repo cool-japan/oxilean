@@ -109,9 +109,10 @@ const REDUCTION_NESTING_LIMIT: u32 = 256;
 /// Measured as above: comparing two terms takes 0.86 KB of the engine's
 /// stack per level, so 512 levels take about 440 KB; with the 205 KB of
 /// [`REDUCTION_NESTING_LIMIT`] and what the page itself uses, two thirds of
-/// the 984 KB. Lean core `Init` needs between 256 and 512 levels (three of
-/// its declarations are over a limit of 256, none over 512); the Mathlib
-/// slice less than 256.
+/// the 984 KB. Lean core `Init` of v4.32.0-rc1 needs between 256 and 512
+/// levels (three of its declarations are over a limit of 256, none over
+/// 512); of v4.37.0-rc1 one theorem is over 512 and one more depends on it
+/// (67,290 of 67,292 verified). The Mathlib slice needs less than 512.
 const TERM_DEPTH_LIMIT: u32 = 512;
 
 // The term-depth limit is only enforced by a kernel built to track the depth
@@ -603,6 +604,7 @@ mod tests {
             kind: "def",
             verdict: Verdict::Verified { micros: 1234 },
             index: 0,
+            accepted_at_limit: None,
         };
         let v = decl_verdict_from_event(&verified);
         assert_eq!(v.verdict, "verified");
@@ -617,6 +619,7 @@ mod tests {
                 feature: "quotient replay",
             },
             index: 1,
+            accepted_at_limit: None,
         };
         let u = decl_verdict_from_event(&unsupported);
         assert_eq!(u.verdict, "unsupported");
@@ -630,6 +633,7 @@ mod tests {
                 reason: "type mismatch".to_string(),
             },
             index: 2,
+            accepted_at_limit: None,
         };
         let r = decl_verdict_from_event(&rejected);
         assert_eq!(r.verdict, "rejected");
@@ -663,6 +667,7 @@ mod tests {
             kind: "thm",
             verdict: Verdict::Unsupported { feature: "nested" },
             index: 0,
+            accepted_at_limit: None,
         });
         let bytes = b"some export bytes";
         let json = render_pins_json(&pins, "sample.ndjson", bytes, &summary, &acc);
@@ -727,6 +732,63 @@ mod tests {
             (66, 0, 0)
         );
         assert_eq!(events, 66);
+    }
+
+    /// What the page answers for a file of the caller's, verdict by verdict:
+    /// the page's own engine call with its two stack limits. The term depth
+    /// limit is in force only when the kernel tracks the depth, which a
+    /// native build does with `--features oxilean-kernel/term-depth`; the
+    /// test says which it was. `OXILEAN_PAGE_EXPORTS` lists the exports,
+    /// separated by `:`; `OXILEAN_PAGE_OUT` is a directory that receives
+    /// `<stem>.tsv` (name, kind, verdict, limit reached) for each.
+    #[test]
+    #[ignore = "needs export files: OXILEAN_PAGE_EXPORTS and OXILEAN_PAGE_OUT"]
+    fn page_verdicts_by_name() {
+        let var = |v: &str| std::env::var(v).unwrap_or_else(|_| panic!("{v} is not set"));
+        let out_dir = std::path::PathBuf::from(var("OXILEAN_PAGE_OUT"));
+        std::fs::create_dir_all(&out_dir).unwrap_or_else(|e| panic!("{out_dir:?}: {e}"));
+        for path in var("OXILEAN_PAGE_EXPORTS")
+            .split(':')
+            .map(std::path::PathBuf::from)
+        {
+            let stem = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+            let (summary, text, at_limit) = on_a_large_stack(move || {
+                let mut session = VerifySession::new(LimitsPreset::Corpus);
+                session.push_bytes(&bytes);
+                drop(bytes);
+                let (mut text, mut at_limit) = (String::new(), 0usize);
+                let report = session
+                    .run_engine(&mut |event: &DeclEvent| {
+                        let v = decl_verdict_from_event(event);
+                        at_limit += usize::from(event.accepted_at_limit.is_some());
+                        text.push_str(&format!(
+                            "{}\t{}\t{}\t{}\t{}\n",
+                            v.name,
+                            v.kind,
+                            v.verdict,
+                            v.detail,
+                            event.accepted_at_limit.unwrap_or("-")
+                        ));
+                    })
+                    .unwrap_or_else(|e| panic!("the export is readable: {e}"));
+                (report.summary, text, at_limit)
+            });
+            std::fs::write(out_dir.join(format!("{stem}.tsv")), text)
+                .unwrap_or_else(|e| panic!("{stem}: {e}"));
+            eprintln!(
+                "PAGE {stem}: verified {} unsupported {} rejected {} total {}; accepted at a \
+                 limit {at_limit}; term depth tracked: {}",
+                summary.verified,
+                summary.unsupported,
+                summary.rejected,
+                summary.total,
+                oxilean_kernel::fuel::TERM_DEPTH_TRACKED
+            );
+        }
     }
 
     #[test]

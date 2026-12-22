@@ -11,6 +11,10 @@
 //!   cargo test --release -p oxilean-library --test k2_replay -- --ignored --nocapture
 //! ```
 //!
+//! No deadline is armed and the fuel budget stands at 2^62, which no
+//! declaration reaches; `OXILEAN_GATE_TIME_LIMIT` (seconds, default 3,600)
+//! bounds the process and names the declaration it ended at.
+//!
 //! 1. `g_k2_replay_init`: Init's export replayed through `Replayer<FileEnv>`
 //!    into a `FileEnv` whose base is the empty header (every constant goes
 //!    into the overlay through `add_checked`) and, record by record, through
@@ -34,12 +38,62 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use oxilean_export::{ReplayEntry, ReplayOutcome, Replayer, CORPUS_DECL_FUEL};
+use oxilean_export::{limit_reached, ReplayEntry, ReplayOutcome, Replayer};
 use oxilean_kernel::{KernelEnv, Name};
 use oxilean_library::build::CHECK_STACK_BYTES;
 use oxilean_library::dump::{DumpDir, DumpLevel};
 use oxilean_library::env::{EnvPlant, FileEnv, HeaderBase, LibrarySession};
 use oxilean_library::loader::Library;
+
+/// The gate's per-declaration budget: armed, at a value no declaration
+/// reaches, so that a verdict never rests on the budget (the deadline stays
+/// unarmed for the same reason). What bounds the run is [`GateClock`].
+const GATE_DECL_FUEL: u64 = 1 << 62;
+
+/// The time limit on the gate process (`OXILEAN_GATE_TIME_LIMIT`, seconds;
+/// default 3,600): when it ends the run, the process says where it stood and
+/// exits with 124.
+struct GateClock {
+    at: std::sync::Arc<std::sync::Mutex<String>>,
+}
+
+impl GateClock {
+    fn start() -> Self {
+        let secs: u64 = std::env::var("OXILEAN_GATE_TIME_LIMIT")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(3_600);
+        let at = std::sync::Arc::new(std::sync::Mutex::new("the first declaration".to_string()));
+        let watched = std::sync::Arc::downgrade(&at);
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            // Ends with the gate: the clock's own handle is then gone.
+            while let Some(at) = watched.upgrade() {
+                if started.elapsed().as_secs() >= secs {
+                    let at = at
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .clone();
+                    let _ = std::io::Write::write_all(
+                        &mut std::io::stderr(),
+                        format!("GATE TIME LIMIT of {secs} s reached at {at}\n").as_bytes(),
+                    );
+                    std::process::exit(124);
+                }
+                drop(at);
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        });
+        Self { at }
+    }
+
+    fn stand_at(&self, what: String) {
+        *self
+            .at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = what;
+    }
+}
 
 fn env_path(var: &str) -> PathBuf {
     std::env::var_os(var)
@@ -116,9 +170,9 @@ fn g_k2_replay_init() {
         let out = env_path("OXILEAN_K2_OUT");
         std::fs::create_dir_all(&out).expect("output directory");
         let mut legacy = Replayer::new().expect("replayer");
-        legacy.set_per_decl_fuel(Some(CORPUS_DECL_FUEL));
+        legacy.set_per_decl_fuel(Some(GATE_DECL_FUEL));
         let mut layered = Replayer::with_env(FileEnv::empty());
-        layered.set_per_decl_fuel(Some(CORPUS_DECL_FUEL));
+        layered.set_per_decl_fuel(Some(GATE_DECL_FUEL));
         let mut f_legacy = std::io::BufWriter::new(
             std::fs::File::create(out.join("init.environment.tsv")).expect("create"),
         );
@@ -127,7 +181,9 @@ fn g_k2_replay_init() {
         );
         let (mut counts, mut differing, mut k) = (Counts::new(), 0u64, 0usize);
         let mut out_of_order = 0u64;
+        let clock = GateClock::start();
         dump.stream_space(DumpLevel::Private, |decl, _span| {
+            clock.stand_at(format!("event {k} of Init, '{}'", decl.primary_name()));
             let a = legacy.replay(&decl);
             let b = layered.replay(&decl);
             let (la, lb) = (line(&a), line(&b));
@@ -186,13 +242,18 @@ fn g_k2_replay_std() {
             .expect("the base of `import Init`");
         let base_constants = env.base().len();
         let mut layered = Replayer::with_env(env);
-        layered.set_per_decl_fuel(Some(CORPUS_DECL_FUEL));
+        layered.set_per_decl_fuel(Some(GATE_DECL_FUEL));
         let mut f = std::io::BufWriter::new(
             std::fs::File::create(out.join("std.file_env.tsv")).expect("create"),
         );
         let (mut counts, mut k, mut out_of_order) = (Counts::new(), 0usize, 0u64);
+        let (clock, mut at_limit) = (GateClock::start(), Vec::<String>::new());
         dump.stream_space(DumpLevel::Private, |decl, _span| {
+            clock.stand_at(format!("event {k} of Std, '{}'", decl.primary_name()));
             let e = layered.replay(&decl);
+            if let (true, Some(limit)) = (e.outcome.is_checked(), limit_reached()) {
+                at_limit.push(format!("{} ({}): {limit}", e.name, e.kind));
+            }
             if !e.outcome.is_checked() && counts.unsupported + counts.rejected < 20 {
                 println!("{}", line(&e));
             }
@@ -219,6 +280,10 @@ fn g_k2_replay_std() {
             env.local_len(),
             env.storage_failure()
         );
+        println!("G-K2-REPLAY Std: accepted at a limit: {}", at_limit.len());
+        for a in &at_limit {
+            println!("G-K2-REPLAY Std: accepted at a limit: {a}");
+        }
         assert_eq!(env.storage_failure(), None);
         assert_eq!(out_of_order, 0);
         assert_eq!(
@@ -235,7 +300,7 @@ fn g_k2_replay_planted() {
         let dump = DumpDir::open(env_path("OXILEAN_K2_INIT_DUMP")).expect("Init dump");
         let planted = FileEnv::new(Arc::new(HeaderBase::empty_with(EnvPlant::DropConstructor)));
         let mut layered = Replayer::with_env(planted);
-        layered.set_per_decl_fuel(Some(CORPUS_DECL_FUEL));
+        layered.set_per_decl_fuel(Some(GATE_DECL_FUEL));
         let mut first: Option<String> = None;
         let mut rejected = 0u64;
         let mut seen = 0u64;

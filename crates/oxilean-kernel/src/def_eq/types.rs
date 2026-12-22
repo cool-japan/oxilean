@@ -896,10 +896,12 @@ impl<'env> DefEqChecker<'env> {
             return true;
         }
         // Resource-fuel degradation (C16): with the budget exhausted only
-        // syntactic equality (above) is decided — `false` here is always
-        // conservative (never a wrong accept), and it breaks the
-        // unfold/whnf/compare loops that would otherwise keep growing
-        // terms. The caller reports the failure as a named resource limit.
+        // syntactic equality (above) is decided. `false` here means "not
+        // shown equal", never "different": a caller may refuse on it, or
+        // leave a rule unapplied, and must not grant anything on it. It
+        // breaks the unfold/whnf/compare loops that would otherwise keep
+        // growing terms. The declaration is not accepted after it: the
+        // checks end in `fuel::refuse_if_spent`.
         if crate::fuel::is_exhausted() {
             return false;
         }
@@ -1668,8 +1670,9 @@ impl<'env> DefEqChecker<'env> {
         let ty_ty_t_whnf = self.reducer.whnf_env(&ty_ty_t, self.env);
         // Prop test must be up to universe equivalence, not syntactic: a proof
         // whose sort level is e.g. `imax(u, 0)` normalizes to `0` (Prop) but is
-        // not the literal `Zero`. Use the complete `is_equivalent` check.
-        if !matches!(&ty_ty_t_whnf, Expr::Sort(l) if level::is_equivalent(l, &Level::zero())) {
+        // not the literal `Zero`. `normalizes_to_zero` is complete for this
+        // question and asks no limit (as in `infer::proj_prop`).
+        if !matches!(&ty_ty_t_whnf, Expr::Sort(l) if level::normalizes_to_zero(l)) {
             return false;
         }
         let ty_s = match self.quick_infer_type(s) {
@@ -1681,7 +1684,7 @@ impl<'env> DefEqChecker<'env> {
             None => return false,
         };
         let ty_ty_s_whnf = self.reducer.whnf_env(&ty_ty_s, self.env);
-        if !matches!(&ty_ty_s_whnf, Expr::Sort(l) if level::is_equivalent(l, &Level::zero())) {
+        if !matches!(&ty_ty_s_whnf, Expr::Sort(l) if level::normalizes_to_zero(l)) {
             return false;
         }
         // The two propositions are compared as inferred, as in Lean's

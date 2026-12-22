@@ -51,8 +51,8 @@ pub use engine::{
 };
 pub use pins::{EnvironmentPins, TOOL_NAME};
 pub use report::{
-    render_report, render_report_with_compare, CompareSection, DeclRecord, InputMeta, Rejection,
-    ReportAccumulator, UnsupportedGroup, UNSUPPORTED_DECL_CAP,
+    render_report, render_report_with_compare, AcceptedAtLimit, CompareSection, DeclRecord,
+    InputMeta, Rejection, ReportAccumulator, UnsupportedGroup, UNSUPPORTED_DECL_CAP,
 };
 
 /// This tool's version, from `CARGO_PKG_VERSION` at build time.

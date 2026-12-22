@@ -1628,8 +1628,9 @@ fn oversized_decl_is_named_unsupported_and_cascades_never_rejected() {
 fn tiny_fuel_budget_yields_named_unsupported_never_rejected() {
     // With a deliberately tiny clone-fuel budget, declarations that need any
     // real reduction work land in the NAMED resource-limit bucket (or the
-    // dependency cascade), and NOTHING is rejected: the kernel degrades
-    // conservatively, and a resource cutoff is not an alarm.
+    // dependency cascade), and NOTHING is rejected: a declaration over its
+    // budget is neither accepted nor rejected, and a resource cutoff is not an
+    // alarm.
     let file = read_str(&fixture("simple_add")).unwrap_or_else(|e| panic!("parse: {e}"));
     let mut replayer = eqv_replayer().unwrap_or_else(|e| panic!("replayer: {e}"));
     replayer.set_per_decl_fuel(Some(50));

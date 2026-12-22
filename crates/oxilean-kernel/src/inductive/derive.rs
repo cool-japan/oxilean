@@ -1322,7 +1322,12 @@ pub fn check_and_derive_family(
         }
         ctor_sigs.push(cs);
     }
-    derive_family_core(&mut ctx, &pre, specs, ctor_sigs)
+    let family = derive_family_core(&mut ctx, &pre, specs, ctor_sigs)?;
+    // A field classified on a cut reduction is one the derivation got wrong:
+    // no family is handed out on a spent budget. (At one of the reducer's own
+    // caps `check_positivity` refuses the field first.)
+    crate::fuel::refuse_if_spent()?;
+    Ok(family)
 }
 
 /// Check an inductive family and add its types, constructors, and

@@ -11,7 +11,7 @@ declaration into exactly one of three buckets:
 | Verdict | Meaning | CLI exit code |
 |---|---|---|
 | `verified` | Lean's proof is accepted by the oxilean-kernel | 0 (all verified) |
-| `unsupported` | A named missing feature; the checker conservatively skips | 0 (with count) |
+| `unsupported` | A named missing feature or limit; no verdict on the proof, and the declaration is not added to the environment | 0 (with count) |
 | `rejected` | The checker decided the proof is **wrong** — alarm | 1 |
 
 `rejected` is the alarm: it means "we checked it and it is not a proof."
@@ -67,11 +67,13 @@ oxilean-verify path/to/Mathlib.Something.ndjson
 
 # run on a large corpus with adjusted memory/time limits
 # (`corpus` also arms a 30 s per-declaration wall-clock deadline; a declaration
-# over it is `unsupported`, never `rejected`)
+# over it is `unsupported`, never `verified` or `rejected`, whatever the kernel
+# answered)
 oxilean-verify --limits corpus path/to/Init.ndjson
 
 # machine-readable JSON report to a file (`--json -` writes it to stdout;
-# add --json-full for a per-declaration list)
+# add --json-full for a per-declaration list and the names of the declarations
+# verified although the reducer stopped at one of its own caps)
 oxilean-verify --json report.json path/to/export.ndjson
 
 # check, like `lake comparator`, that the export proves the statements of a

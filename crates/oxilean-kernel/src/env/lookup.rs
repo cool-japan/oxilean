@@ -44,8 +44,19 @@ pub trait KernelEnv {
     /// serving a [`KernelEnv::find`] (a lazily decoded body that failed after
     /// validation, `oxilean-library`'s `FileEnv`). `None` for every in-memory
     /// environment. Lean has no such state because it loads imports eagerly;
-    /// `find` itself stays Lean-shaped (`Option`). The checker consults it
-    /// before it reports an unknown constant ([`unknown_constant`]).
+    /// `find` itself stays Lean-shaped (`Option`).
+    ///
+    /// An implementation records the failure BEFORE `find` answers `None`,
+    /// and keeps it for good, also when the same lookup would succeed later:
+    /// some question of the kernel may have read that `None` as "not
+    /// declared" and granted something on it (a field that does not unfold is
+    /// "not recursive", a name that is not found is "not unsafe"). The kernel
+    /// therefore accepts nothing over an environment with a storage failure
+    /// ([`refuse_storage_failure`], the last question of [`crate::check::check()`],
+    /// [`crate::inductive::lean::add_inductive()`] and
+    /// [`crate::env::quot_lean::quot_constants`]), and names it in place of
+    /// an unknown constant ([`unknown_constant`]). A caller that decides
+    /// something with a [`crate::TypeChecker`] of its own asks it too.
     fn storage_failure(&self) -> Option<String> {
         None
     }
@@ -126,10 +137,40 @@ pub trait KernelEnv {
 /// matches on `KernelError` outside the kernel).
 #[must_use]
 pub fn unknown_constant(env: &dyn KernelEnv, name: &Name) -> KernelError {
-    match env.storage_failure() {
-        Some(cause) => KernelError::Other(format!("environment storage failure: {cause}")),
-        None => KernelError::UnknownConstant(name.clone()),
+    match refuse_storage_failure(env) {
+        Err(cause) => cause,
+        Ok(()) => KernelError::UnknownConstant(name.clone()),
     }
+}
+
+/// Refuse when `env` has met a storage failure ([`KernelEnv::storage_failure`]).
+///
+/// Asked before a declaration is accepted, after the last lookup made for it:
+/// with a failure present, a lookup of this declaration or of an earlier one
+/// answered "not declared" for a constant that is declared, and what was
+/// concluded from that is not known. The error is not a verdict on the
+/// declaration.
+///
+/// # Errors
+/// [`KernelError::Other`] with the environment's cause.
+#[allow(clippy::result_large_err)]
+pub fn refuse_storage_failure(env: &dyn KernelEnv) -> Result<(), KernelError> {
+    match env.storage_failure() {
+        Some(cause) => Err(KernelError::Other(format!(
+            "environment storage failure: {cause}"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The last question of a check against `env`: refuse to accept when the
+/// budget is spent ([`crate::fuel::is_spent`]) or a constant of `env` could
+/// not be read. The entry points that take an in-memory [`Environment`], which
+/// has no storage to fail, ask the budget alone.
+#[allow(clippy::result_large_err)]
+pub(crate) fn refuse_if_unfinished(env: &dyn KernelEnv) -> Result<(), KernelError> {
+    crate::fuel::refuse_if_spent()?;
+    refuse_storage_failure(env)
 }
 
 /// Insertion of checked constants: Lean `environment::add_core`

@@ -293,6 +293,7 @@ pub fn add_derived_family(
         let bundle: Vec<&ConstantInfo> = group.iter().collect();
         check_derived_references(env, &bundle, DerivedTerms::All)?;
     }
+    crate::fuel::refuse_if_spent()?;
     env.add_constants(group)
         .map_err(|e| KernelError::Other(e.to_string()))
 }

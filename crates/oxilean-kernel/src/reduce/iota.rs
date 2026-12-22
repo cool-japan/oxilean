@@ -223,9 +223,11 @@ pub(super) fn to_ctor_when_struct(
     }
     // Do not eta-expand proofs: `(← whnf (← inferType eType)) == .sort .zero`.
     let e_ty_sort = tc.infer_type(&e_ty).ok()?;
-    let e_ty_sort = tc.whnf(&e_ty_sort);
-    if matches!(&e_ty_sort, Expr::Sort(l) if l.is_zero()) {
-        return None;
+    // A sort whose reduction was cut short says nothing: the major may be a
+    // proof, and it is left stuck like every other undecided case here.
+    match tc.whnf(&e_ty_sort) {
+        Expr::Sort(l) if !l.is_zero() => {}
+        _ => return None,
     }
     let iv = env.get_inductive_val(ind_name)?;
     // Structure-like has no indices, so the type's arguments are exactly the
@@ -289,4 +291,118 @@ pub(super) fn apply_recursor_rule(
     // Never drop over-application: re-apply everything past the major.
     r = mk_app_nodes(r, &rec_args[major_idx + 1..]);
     Some(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::declaration::{
+        AxiomVal, ConstantInfo, ConstantVal, ConstructorVal, DefinitionSafety, DefinitionVal,
+        InductiveVal,
+    };
+    use crate::{deadline, BinderInfo, Environment, ReducibilityHint};
+    use core::time::Duration;
+
+    fn common(name: &str, ty: Expr) -> ConstantVal {
+        ConstantVal {
+            name: Name::str(name),
+            level_params: vec![],
+            ty,
+        }
+    }
+
+    fn cnst(name: &str) -> Expr {
+        Expr::Const(Name::str(name), vec![])
+    }
+
+    /// A proof whose type has a sort that reduces to the literal `Sort 0` is
+    /// not eta-expanded, wherever a deadline cuts the question
+    /// "is this type a proposition?" short: a sort that was not reduced to a
+    /// `Sort` is no answer, and the major is left stuck.
+    #[test]
+    fn a_proof_is_not_eta_expanded_on_a_cut_sort() {
+        // def D : Type := Prop; A : Prop; structure S : D := (a : A); h : S
+        let type0 = Expr::Sort(Level::succ(Level::zero()));
+        let mut env = Environment::new();
+        for ci in [
+            ConstantInfo::Definition(DefinitionVal {
+                common: common("D", type0),
+                value: Expr::Sort(Level::zero()),
+                hints: ReducibilityHint::Abbrev,
+                safety: DefinitionSafety::Safe,
+                all: vec![Name::str("D")],
+            }),
+            ConstantInfo::Axiom(AxiomVal {
+                common: common("A", Expr::Sort(Level::zero())),
+                is_unsafe: false,
+            }),
+            ConstantInfo::Inductive(InductiveVal {
+                common: common("S", cnst("D")),
+                num_params: 0,
+                num_indices: 0,
+                all: vec![Name::str("S")],
+                ctors: vec![Name::str("S.mk")],
+                num_nested: 0,
+                is_rec: false,
+                is_unsafe: false,
+                is_reflexive: false,
+                is_prop: true,
+            }),
+            ConstantInfo::Constructor(ConstructorVal {
+                common: common(
+                    "S.mk",
+                    Expr::Pi(
+                        BinderInfo::Default,
+                        Name::str("a"),
+                        Node::new(cnst("A")),
+                        Node::new(cnst("S")),
+                    ),
+                ),
+                induct: Name::str("S"),
+                cidx: 0,
+                num_params: 0,
+                num_fields: 1,
+                is_unsafe: false,
+            }),
+            ConstantInfo::Axiom(AxiomVal {
+                common: common("h", cnst("S")),
+                is_unsafe: false,
+            }),
+        ] {
+            env.add_constant(ci).unwrap_or_else(|e| panic!("env: {e}"));
+        }
+        let rec_val = RecursorVal {
+            common: common("S.rec", Expr::Sort(Level::zero())),
+            all: vec![Name::str("S")],
+            num_params: 0,
+            num_indices: 0,
+            num_motives: 1,
+            num_minors: 1,
+            rules: vec![],
+            k: false,
+            is_unsafe: false,
+        };
+        let locals = crate::local_types::LocalTypes::new();
+        assert!(env.is_structure_like(&Name::str("S")));
+        assert_eq!(
+            to_ctor_when_struct(&rec_val, &cnst("h"), &env, &locals),
+            None
+        );
+        let mut expanded = Vec::new();
+        for asked in 0..1024 {
+            deadline::set_deadline(Some(Duration::ZERO));
+            for _ in 0..asked {
+                let _ = deadline::is_expired();
+            }
+            let made = to_ctor_when_struct(&rec_val, &cnst("h"), &env, &locals);
+            deadline::set_deadline(None);
+            if made.is_some() {
+                expanded.push(1024 - asked);
+            }
+        }
+        assert!(
+            expanded.is_empty(),
+            "the proof `h` was eta-expanded with the deadline expiring at question {expanded:?}"
+        );
+    }
 }

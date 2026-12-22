@@ -36,16 +36,26 @@
 //!
 //! * The counter is thread-local; a checking thread calls
 //!   [`set_budget`](crate::fuel::set_budget)`(Some(n))` before a declaration and inspects
-//!   [`is_exhausted`](crate::fuel::is_exhausted) after.
-//! * When the budget hits zero the flag latches. Reduction, definitional
-//!   equality and type inference then *degrade conservatively*: `whnf`
-//!   returns its input unchanged (a stuck term — always sound), `is_def_eq`
-//!   decides only syntactic equality (never a wrong accept), and
-//!   `infer_type` aborts with a typed error (C16b — terms are never
-//!   truncated; the in-flight substitution completes exactly and the next
-//!   inference step aborts). Positive judgements reached after exhaustion
-//!   are therefore still exact; failures are reported by the caller as a
-//!   **named resource limit**, not as a rejection.
+//!   [`is_spent`](crate::fuel::is_spent) when the check has failed.
+//! * When the budget hits zero the flag latches. The questions of the kernel
+//!   are then cut short: `whnf` returns its input unchanged (a term equal to
+//!   the normal form, but not one), `is_def_eq` decides only syntactic
+//!   equality (its `false` means "not shown equal"), a comparison of
+//!   universe levels under an expired deadline answers `false` ("not
+//!   shown"), and `infer_type` aborts with a typed error (C16b — terms are
+//!   never truncated; the in-flight substitution completes exactly and the
+//!   next inference step aborts).
+//! * **A cut answer is not a "no".** A caller may refuse on it, or leave a
+//!   rule unapplied; it must never grant something on it. (Through 0.1.7
+//!   "is this type a proposition?" was a level comparison that an expired
+//!   deadline answered `false`, and the check that keeps data inside a proof
+//!   was skipped on that.) A question whose "no" grants something either
+//!   asks no limit (`level::normalizes_to_zero`) or is an error when it was
+//!   cut (whether a constructor's field is recursive).
+//! * **Nothing is accepted on a spent budget**: every check of the kernel
+//!   ends by asking [`is_spent`](crate::fuel::is_spent) and refuses if it
+//!   is, whatever the answers were. The caller reports the failure as a
+//!   **named resource limit**, neither an acceptance nor a rejection.
 //! * Determinism: the same declaration checked with the same budget always
 //!   exhausts at the same point — the count depends only on the terms and
 //!   the reduction path taken (which subterms of a term are one allocation
@@ -61,8 +71,18 @@
 //!   normal form, so a failure that follows it is not a verdict: the reducer
 //!   records the event with [`note_reduction_limit`](crate::fuel::note_reduction_limit), and a caller that
 //!   finds [`reduction_limit_hit`](crate::fuel::reduction_limit_hit) set must not report the failure as a
-//!   rejection. Unlike exhaustion this latch degrades nothing; it is only
-//!   read when a failure is classified.
+//!   rejection. This latch by itself stops nothing and refuses nothing: many
+//!   valid checks succeed by another route after a chain was cut. It is read
+//!   when a failure is classified, and by a question that cannot answer "no"
+//!   on a cut reduction (whether a constructor's field is recursive, in
+//!   `inductive::lean`).
+//!
+//!   A literal operation left stuck because its result would be too large
+//!   ([`MAX_RESULT_BITS`](crate::bignat::MAX_RESULT_BITS)) is a cut of the
+//!   same kind with a latch of its own,
+//!   [`literal_size_limit_hit`](crate::fuel::literal_size_limit_hit): the
+//!   same question reads it, and so does whoever classifies a failure. It is
+//!   apart because lifting the chain cap (below) does not help there.
 //!
 //!   The chain cap is also what lets definitional equality give up on a
 //!   reduction that is going nowhere and try another route, so it stays on
@@ -76,6 +96,7 @@
 //! The default is *unlimited* ([`set_budget`](crate::fuel::set_budget)`(None)`): plain kernel users
 //! (tests, embedders) are unaffected unless they opt in.
 
+use crate::error::KernelError;
 use std::cell::Cell;
 
 thread_local! {
@@ -90,6 +111,9 @@ thread_local! {
     /// (nesting depth or chain length) since the last
     /// [`set_budget`](crate::fuel::set_budget).
     static REDUCTION_LIMIT_HIT: Cell<bool> = const { Cell::new(false) };
+    /// Latched: the reducer left a literal operation stuck because its result
+    /// would be too large, since the last [`set_budget`](crate::fuel::set_budget).
+    static LITERAL_SIZE_HIT: Cell<bool> = const { Cell::new(false) };
     /// Whether the reducer applies its own cap to the length of a
     /// head-reduction chain (the default). See
     /// [`set_reduction_cap`](crate::fuel::set_reduction_cap).
@@ -124,14 +148,14 @@ struct Nesting {
 /// Reset the fuel for a new unit of work (typically: one declaration).
 ///
 /// `Some(n)` sets a budget of `n` units; `None` is unlimited. Both
-/// clear the exhaustion latch, the reduction-limit and term-depth latches
-/// and the usage counter, and put the reducer's chain cap back on.
+/// clear the exhaustion latch, the reduction-limit, literal-size and
+/// term-depth latches and the usage counter, and put the reducer's chain cap back on.
 pub fn set_budget(budget: Option<u64>) {
     crate::profile::report_and_reset(used());
     FUEL.with(|f| f.set(budget.unwrap_or(u64::MAX)));
     EXHAUSTED.with(|e| e.set(false));
     USED.with(|u| u.set(0));
-    REDUCTION_LIMIT_HIT.with(|l| l.set(false));
+    clear_reduction_limit();
     TERM_DEPTH_HIT.with(|h| h.set(false));
     REDUCTION_CAP.with(|c| c.set(true));
 }
@@ -306,11 +330,37 @@ pub fn note_reduction_limit() {
     REDUCTION_LIMIT_HIT.with(|l| l.set(true));
 }
 
-/// Clear the reduction-limit latch without touching the fuel budget — for a
+/// Record that a literal operation was left stuck because its result would
+/// have more bits than [`crate::bignat::MAX_RESULT_BITS`]. Latches until the
+/// next [`set_budget`] or [`clear_reduction_limit`].
+#[inline]
+pub(crate) fn note_literal_size_limit() {
+    LITERAL_SIZE_HIT.with(|l| l.set(true));
+}
+
+/// Whether the reducer left `Nat.pow` or `Nat.shiftLeft` of two literals stuck
+/// because the result would have more than [`crate::bignat::MAX_RESULT_BITS`]
+/// bits, since the last [`set_budget`] (or [`clear_reduction_limit`]).
+///
+/// A failure reached with this set may be an artefact of the stuck term, not
+/// a verdict: Lean's kernel computes results of up to 128 MiB, 64 times this
+/// bound (`src/kernel/type_checker.cpp`, `reduce_pow`, `reduce_shiftLeft`;
+/// over ITS bound it refuses the declaration). Callers report it as a
+/// resource limit, never as a rejection. An acceptance is not touched by it:
+/// what was shown through the stuck term holds.
+#[inline]
+#[must_use]
+pub fn literal_size_limit_hit() -> bool {
+    LITERAL_SIZE_HIT.with(|l| l.get())
+}
+
+/// Clear the latches of a cut reduction ([`reduction_limit_hit`],
+/// [`literal_size_limit_hit`]) without touching the fuel budget — for a
 /// caller that starts a new unit of work under a budget it does not own.
 #[inline]
 pub fn clear_reduction_limit() {
     REDUCTION_LIMIT_HIT.with(|l| l.set(false));
+    LITERAL_SIZE_HIT.with(|l| l.set(false));
 }
 
 /// Whether [`note_reduction_limit`] was called since the last [`set_budget`]
@@ -350,16 +400,69 @@ pub fn charge(n: u64) {
 /// either the deterministic node-construction [`fuel`](self) is exhausted, OR
 /// the wall-clock [`deadline`](crate::deadline) has expired.
 ///
-/// Folding the deadline in here means every place the kernel already degrades
-/// conservatively on fuel exhaustion (`whnf` returns its input, `is_def_eq`
-/// decides syntactically, `infer_type` aborts) automatically also honours the
-/// deadline, so a non-fuel-metered runaway loop is cut off and reported as a
-/// named resource limit instead of hanging. The deadline check samples the
+/// Folding the deadline in here means every place where the kernel stops on
+/// fuel exhaustion (`whnf` returns its input, `is_def_eq` decides
+/// syntactically, `infer_type` aborts) also honours the deadline, so a
+/// non-fuel-metered runaway loop is cut off and reported as a named resource
+/// limit instead of hanging. What those places answer then is a cut answer
+/// (see the [module](self) documentation). The deadline check samples the
 /// clock only periodically; with no deadline armed it is a single `Cell` read.
+/// The question before an acceptance is [`is_spent`].
 #[inline]
 #[must_use]
 pub fn is_exhausted() -> bool {
     EXHAUSTED.with(|e| e.get()) || crate::deadline::is_expired()
+}
+
+/// Whether the budget is spent NOW: the fuel (or a term over the depth
+/// limit), or a deadline that has passed, seen or not. [`is_exhausted`] reads
+/// the clock at every 1,024th question only; this one always does.
+///
+/// It is the question asked before a declaration is accepted: every check of
+/// the kernel ends in it, and a caller that does work of its own between the
+/// kernel's answer and its report (a replay that compares records) asks it
+/// once more. It is also the question asked after a failure: with the answer
+/// `true` the failure is reported as a resource limit, whatever the error
+/// says. (The error may name a fault the kernel found before anything was
+/// cut; which of the two happened is not told apart.)
+#[must_use]
+pub fn is_spent() -> bool {
+    EXHAUSTED.with(|e| e.get()) || crate::deadline::expire_if_due()
+}
+
+/// The error of a check whose budget is spent. Not a verdict on the
+/// declaration (see [`is_spent`]).
+pub(crate) fn budget_spent() -> KernelError {
+    KernelError::Other("per-declaration resource budget exhausted".to_string())
+}
+
+/// The last question of every check: refuse to accept when the budget is
+/// spent.
+///
+/// The answers the kernel gives after exhaustion are cut answers, and the
+/// path to an acceptance need not pass an inference step that would notice
+/// (two terms equal as written are equal without a question). So the budget
+/// is asked here, once, between the check and whatever accepts its result.
+/// Only the budget: a reduction cut at one of the reducer's own caps
+/// ([`reduction_limit_hit`]) stands beside many valid acceptances, and a
+/// question that would grant something on such a cut answers for itself.
+#[allow(clippy::result_large_err)]
+pub(crate) fn refuse_if_spent() -> Result<(), KernelError> {
+    if is_spent() {
+        return Err(budget_spent());
+    }
+    Ok(())
+}
+
+/// Whether the budget was found spent since the last [`set_budget`]: the
+/// fuel (or a term over the depth limit), or a deadline some question of the
+/// kernel saw expired. Unlike [`is_exhausted`] this reads the latches only
+/// and never the clock, so asking it changes nothing: it is for reports made
+/// after a check.
+#[inline]
+#[must_use]
+pub fn was_exhausted() -> bool {
+    EXHAUSTED.with(|e| e.get()) || crate::deadline::was_expired()
 }
 
 /// Total units charged since the last [`set_budget`] (for reporting and
@@ -412,6 +515,21 @@ mod tests {
         clear_reduction_limit();
         assert!(!reduction_limit_hit(), "clear_reduction_limit clears it");
         assert!(is_metered(), "clearing the latch leaves the budget armed");
+        set_budget(None);
+    }
+
+    #[test]
+    fn the_literal_size_latch_is_apart_and_cleared_with_the_other() {
+        set_budget(None);
+        assert!(!literal_size_limit_hit());
+        note_literal_size_limit();
+        assert!(literal_size_limit_hit() && literal_size_limit_hit());
+        assert!(!reduction_limit_hit() && !is_exhausted());
+        clear_reduction_limit();
+        assert!(!literal_size_limit_hit());
+        note_literal_size_limit();
+        set_budget(Some(10));
+        assert!(!literal_size_limit_hit(), "set_budget clears the latch");
         set_budget(None);
     }
 

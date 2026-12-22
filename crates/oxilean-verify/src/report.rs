@@ -51,6 +51,16 @@ pub struct UnsupportedGroup {
     pub decls_capped: bool,
 }
 
+/// A verified declaration during whose check a kernel limit had been reached
+/// (`--json-full` only).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcceptedAtLimit {
+    /// The declaration name.
+    pub name: String,
+    /// The limit, by its named feature.
+    pub limit: &'static str,
+}
+
 /// Accumulates the data a JSON report needs from a stream of [`DeclEvent`]s.
 ///
 /// Feeding is O(1) amortised and memory stays bounded even on big corpora
@@ -62,6 +72,8 @@ pub struct ReportAccumulator {
     rejected: Vec<Rejection>,
     /// Populated only when `keep_decls` is set.
     decls: Vec<DeclRecord>,
+    /// Populated only when `keep_decls` is set.
+    accepted_at_limit: Vec<AcceptedAtLimit>,
     keep_decls: bool,
 }
 
@@ -81,6 +93,12 @@ impl ReportAccumulator {
         match &event.verdict {
             Verdict::Verified { micros } => {
                 if self.keep_decls {
+                    if let Some(limit) = event.accepted_at_limit {
+                        self.accepted_at_limit.push(AcceptedAtLimit {
+                            name: event.name.clone(),
+                            limit,
+                        });
+                    }
                     self.decls.push(DeclRecord {
                         name: event.name.clone(),
                         kind: event.kind,
@@ -144,6 +162,14 @@ impl ReportAccumulator {
         &self.unsupported
     }
 
+    /// The verified declarations during whose check a kernel limit had been
+    /// reached, in file order; empty unless the accumulator keeps the full
+    /// per-declaration list.
+    #[must_use]
+    pub fn accepted_at_limit(&self) -> &[AcceptedAtLimit] {
+        &self.accepted_at_limit
+    }
+
     /// The accumulated rejections (in file order).
     #[must_use]
     pub fn rejections(&self) -> &[Rejection] {
@@ -166,7 +192,7 @@ pub struct InputMeta {
 ///
 /// Field order (stable, documented in `docs/VERIFY.md`):
 /// `tool`, `pins`, `input`, `totals`, `unsupported_features`, `rejected`,
-/// and — only when the accumulator kept them — `decls`.
+/// and — only when the accumulator kept them — `accepted_at_limit` and `decls`.
 #[must_use]
 pub fn render_report(
     pins: &EnvironmentPins,
@@ -290,8 +316,18 @@ pub fn render_report_with_compare(
                 .write_json(root.key("compare"), c.challenge_path, c.challenge_sha256);
         }
 
-        // decls (optional)
+        // accepted_at_limit and decls (optional)
         if acc.keep_decls {
+            {
+                let mut section = root.key("accepted_at_limit").object();
+                section.uint_field("count", acc.accepted_at_limit.len() as u64);
+                let mut arr = section.key("decls").array();
+                for a in &acc.accepted_at_limit {
+                    let mut obj = arr.element().object();
+                    obj.str_field("name", &a.name);
+                    obj.str_field("limit", a.limit);
+                }
+            }
             let mut arr = root.key("decls").array();
             for d in &acc.decls {
                 let mut obj = arr.element().object();
@@ -321,6 +357,7 @@ mod tests {
             kind,
             verdict,
             index,
+            accepted_at_limit: None,
         }
     }
 
@@ -433,6 +470,33 @@ mod tests {
         let out = render_report(&pins, &input, &summary, &acc);
         let expected = "{\n  \"tool\": {\n    \"name\": \"oxilean-verify\",\n    \"version\": \"9.9.9\"\n  },\n  \"pins\": {\n    \"lean4export_commit\": \"COMMIT\",\n    \"lean_toolchain\": \"TOOLCHAIN\",\n    \"reader_format_version\": \"3.1.0\",\n    \"file_format_version\": \"3.1.0\",\n    \"file_lean_version\": \"4.32.0-rc1\",\n    \"file_lean_githash\": \"GITHASH\"\n  },\n  \"input\": {\n    \"path\": \"corpus/simple.ndjson\",\n    \"sha256\": \"abc123\",\n    \"size_bytes\": 1024,\n    \"format_version\": \"3.1.0\"\n  },\n  \"totals\": {\n    \"verified\": 2,\n    \"unsupported\": 1,\n    \"rejected\": 1,\n    \"wall_ms\": 3\n  },\n  \"unsupported_features\": [\n    {\n      \"feature\": \"quotient replay\",\n      \"count\": 1,\n      \"decls_capped\": false,\n      \"decls\": [\n        \"C\"\n      ]\n    }\n  ],\n  \"rejected\": [\n    {\n      \"name\": \"D\",\n      \"reason\": \"type mismatch\"\n    }\n  ]\n}\n";
         assert_eq!(out, expected);
+    }
+
+    /// The full report counts and names the verified declarations whose check
+    /// had reached a limit; the plain report says nothing of them.
+    #[test]
+    fn full_report_names_what_was_accepted_at_a_limit() {
+        let mut at_limit = ev("A", "def", Verdict::Verified { micros: 1 }, 0);
+        at_limit.accepted_at_limit = Some("some limit");
+        let plain = ev("B", "def", Verdict::Verified { micros: 1 }, 1);
+        for keep in [true, false] {
+            let mut acc = ReportAccumulator::new(keep);
+            acc.record(&at_limit);
+            acc.record(&plain);
+            let out = render_report(
+                &sample_pins(),
+                &InputMeta {
+                    path: "x".to_string(),
+                    sha256: None,
+                    size_bytes: None,
+                },
+                &Summary::default(),
+                &acc,
+            );
+            let section = "  \"accepted_at_limit\": {\n    \"count\": 1,\n    \"decls\": [\n      {\n        \"name\": \"A\",\n        \"limit\": \"some limit\"\n      }\n    ]\n  },\n  \"decls\": [";
+            assert_eq!(out.contains(section), keep, "{out}");
+            assert_eq!(out.contains("accepted_at_limit"), keep);
+        }
     }
 
     #[test]

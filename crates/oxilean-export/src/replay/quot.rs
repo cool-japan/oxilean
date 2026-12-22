@@ -1,7 +1,7 @@
 //! Quotients: the four primitives of Lean's `add_quot`, a `quot` record held
 //! against them, and the `Quot.sound` axiom.
 
-use oxilean_kernel::env::quot_lean::add_quot_lean;
+use oxilean_kernel::env::quot_lean::quot_constants;
 use oxilean_kernel::env::{
     canonical_quot_sound_level_params, canonical_quot_sound_type, quot_sound_name, KernelEnv,
     KernelEnvMut,
@@ -12,11 +12,11 @@ use oxilean_kernel::{
 };
 
 use super::compare::{first_difference, Sharing};
-use super::SeamFailure;
+use super::{refuse_if_unfinished, SeamFailure};
 
 /// Replay one `quot` record.
 ///
-/// The **first** quot record makes the kernel add the four primitives
+/// The **first** accepted quot record makes the kernel add the four primitives
 /// (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind`) as Lean's `add_quot` makes
 /// them (`oxilean_kernel::env::quot_lean`; it requires `Eq` to be declared
 /// first, with the type `add_quot` assumes). Every quot record — the
@@ -24,27 +24,51 @@ use super::SeamFailure;
 /// at the strength `sharing` (`compare::first_difference`); a record that is
 /// not the kernel's primitive is a rejection. The record itself is never
 /// installed.
+///
+/// **Whole or not at all**: the primitives go into the environment after the
+/// record that makes the kernel add them has been compared and the budget
+/// and the environment's storage have been asked, so a first record that is not accepted leaves nothing.
 #[allow(clippy::result_large_err)] // KernelError is large; replay is not a hot error path
 pub(super) fn replay_quot_core<E: KernelEnvMut>(
     env: &mut E,
     qv: &QuotVal,
     sharing: Sharing,
 ) -> Result<(), SeamFailure> {
-    if !env.quot_initialized() {
-        add_quot_lean(env)
-            .map_err(|e| SeamFailure::Reason(format!("cannot initialize quotients: {e:?}")))?;
+    if env.quot_initialized() {
+        compare_record(env.find(&qv.common.name), qv, sharing)?;
+        return refuse_if_unfinished(&*env).map_err(SeamFailure::Kernel);
     }
-    let made = match env.find(&qv.common.name) {
-        Some(made @ ConstantInfo::Quotient(_)) => made.clone(),
-        _ => {
-            return Err(SeamFailure::Reason(format!(
-                "quot record '{}' does not name a quotient primitive of the kernel",
-                qv.common.name
-            )))
-        }
+    // The kernel's own error, so that an `Eq` that failed earlier in the file
+    // is recognized as the cause (`Replayer::map_failure`).
+    let checked = quot_constants(&*env).map_err(SeamFailure::Kernel)?;
+    let made = checked
+        .constants()
+        .iter()
+        .find(|ci| *ci.name() == qv.common.name);
+    compare_record(made, qv, sharing)?;
+    refuse_if_unfinished(&*env).map_err(SeamFailure::Kernel)?;
+    env.add_checked(checked).map_err(|e| {
+        SeamFailure::Reason(format!("cannot initialize quotients: add_quot: {e:?}"))
+    })?;
+    env.mark_quot_initialized();
+    Ok(())
+}
+
+/// The record `qv` is the primitive `made` of its name.
+#[allow(clippy::result_large_err)]
+fn compare_record(
+    made: Option<&ConstantInfo>,
+    qv: &QuotVal,
+    sharing: Sharing,
+) -> Result<(), SeamFailure> {
+    let Some(made @ ConstantInfo::Quotient(_)) = made else {
+        return Err(SeamFailure::Reason(format!(
+            "quot record '{}' does not name a quotient primitive of the kernel",
+            qv.common.name
+        )));
     };
     let record = ConstantInfo::Quotient(qv.clone());
-    if let Some(diff) = first_difference(&record, &made, sharing) {
+    if let Some(diff) = first_difference(&record, made, sharing) {
         return Err(SeamFailure::Reason(format!(
             "quot record '{}' is not the primitive Lean's kernel makes ({} sharing): {diff}",
             oxilean_kernel::escaped_name(&qv.common.name),

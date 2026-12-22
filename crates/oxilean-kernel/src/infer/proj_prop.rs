@@ -25,9 +25,12 @@
 //! and the def-eq checker's `quick_proj_type` — and both ask the two
 //! questions through the functions of this module.
 //!
-//! "Is a proposition" is decided up to universe equivalence
-//! ([`crate::level::is_equivalent`] with `0`), as proof irrelevance decides
-//! it in the def-eq checker: the two must agree on what a proof is.
+//! "Is a proposition" is decided up to universe equivalence, on the form of
+//! the level ([`crate::level::normalizes_to_zero`]), as proof irrelevance
+//! decides it in the def-eq checker: the two must agree on what a proof is.
+//! The question asks no limit. Through 0.1.7 it was a comparison with `0`
+//! that an expired deadline answered `false`: "not a proposition", which
+//! skipped the side condition and let data out of a proof.
 
 use super::types::TypeChecker;
 use crate::declaration::InductiveVal;
@@ -41,9 +44,10 @@ use crate::{Expr, Level};
 /// to `0`, `Some(false)` for any other `Sort`, and `None` when `sort` is not
 /// a `Sort` at all (a reduction cut short, or an ill-formed term): the
 /// question is then undecided and the caller must not read it as "no".
+/// `Some` is exact whatever limit has fired.
 pub(crate) fn is_prop_sort(sort: &Expr) -> Option<bool> {
     match sort {
-        Expr::Sort(l) => Some(crate::level::is_equivalent(l, &Level::zero())),
+        Expr::Sort(l) => Some(crate::level::normalizes_to_zero(l)),
         _ => None,
     }
 }
@@ -124,5 +128,78 @@ impl TypeChecker<'_> {
              is not; data cannot be projected out of a proof",
             ind_val.common.name, field, field_ty
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::deadline;
+    use crate::Name;
+    use core::time::Duration;
+
+    fn one() -> Level {
+        Level::succ(Level::zero())
+    }
+
+    /// "Is a proposition" has the same answer whether or not the deadline has
+    /// expired: a "no" lets data out of a proof (`infer_proj_field_type`).
+    #[test]
+    fn is_prop_sort_does_not_depend_on_the_deadline() {
+        let u = Level::param(Name::str("u"));
+        let cases = [
+            (Level::zero(), true),
+            (Level::imax(one(), Level::zero()), true),
+            (Level::imax(u.clone(), Level::zero()), true),
+            (Level::max(Level::zero(), Level::zero()), true),
+            (one(), false),
+            (u.clone(), false),
+            (Level::max(u, Level::zero()), false),
+        ];
+        for expired in [false, true] {
+            if expired {
+                deadline::set_deadline(Some(Duration::ZERO));
+                while !deadline::is_expired() {}
+            }
+            let answers: Vec<_> = cases
+                .iter()
+                .map(|(l, _)| is_prop_sort(&Expr::Sort(l.clone())))
+                .collect();
+            let not_a_sort = is_prop_sort(&Expr::Const(Name::str("P"), vec![]));
+            deadline::set_deadline(None);
+            for ((l, want), got) in cases.iter().zip(answers) {
+                assert_eq!(got, Some(*want), "Sort {l}, deadline expired: {expired}");
+            }
+            assert_eq!(not_a_sort, None, "deadline expired: {expired}");
+        }
+    }
+
+    /// A level that shares its parts is answered in the number of its
+    /// distinct parts, not of its paths: a tower of 64 `max x x` over `0`
+    /// (2^64 paths) is an answer, not a run without end.
+    #[test]
+    fn is_prop_sort_answers_on_a_shared_tower() {
+        let (send, answer) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let tower = |base: Level| {
+                (0..64).fold(base, |x, k| {
+                    if k % 2 == 0 {
+                        Level::max(x.clone(), x)
+                    } else {
+                        Level::imax(x.clone(), x)
+                    }
+                })
+            };
+            let _ = send.send((
+                is_prop_sort(&Expr::Sort(tower(Level::zero()))),
+                is_prop_sort(&Expr::Sort(tower(one()))),
+            ));
+        });
+        let got = answer.recv_timeout(Duration::from_secs(60));
+        assert_eq!(
+            got,
+            Ok((Some(true), Some(false))),
+            "no answer within a minute"
+        );
     }
 }

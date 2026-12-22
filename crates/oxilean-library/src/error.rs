@@ -48,7 +48,8 @@ pub enum LibraryError {
     /// lookup (a defect of the decoder, or a cache file that changed under
     /// the session): the cause the layered environment keeps
     /// (`env::HeaderBase::storage_failure`) and the kernel's checker reports
-    /// in place of an unknown constant.
+    /// in place of an unknown constant; it accepts nothing over that
+    /// environment from then on.
     Storage(String),
 }
 

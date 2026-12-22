@@ -35,9 +35,9 @@ The RH / GRH check adds a seventh, independent kernel to the six that Andrew Sut
 Legacy proof assistants were built for interactive human authoring. OxiLean is built for **automated verification at machine scale**:
 
 * **Built for RLVR & Agent Loops:** Embed directly as a lightweight Rust library (`oxilean_verify::verify_stream`) or subprocess (`--json` report, exit codes) without heavyweight C++ runtimes or gigabyte toolchain caches — start-up takes about 5 ms, where Lean's `leanchecker` takes about 200 ms (Apple M3). Its input is the kernel-level export a Lean toolchain writes (lean4export NDJSON): elaboration and export still happen in Lean, wherever that runs, and the check needs no Lean binary.
-* **Never Hangs Your Cluster:** Every declaration runs under a deterministic, work-based **fuel budget** and, with `--decl-timeout` (30 s in the `corpus` preset), a wall-clock deadline. A pathological AI-generated term that exhausts either is reported `unsupported` by name — never `rejected` — and the run moves on to the next declaration.
+* **Never Hangs Your Cluster:** Every declaration runs under a deterministic, work-based **fuel budget** and, with `--decl-timeout` (30 s in the `corpus` preset), a wall-clock deadline. A pathological AI-generated term that exhausts either is reported `unsupported` by name — never `verified`, never `rejected` — and the run moves on to the next declaration.
 * **Honest Three-Bucket Semantics:** Every check resolves explicitly to `verified`, `unsupported` (with strict dependency cascading), or `rejected`. Unimplemented features are quarantined—never silently accepted.
-* **Zero-Install Browser Verification:** Compile the exact same Pure Rust kernel to WASM (~165 KB gzipped) and verify exported proofs client-side, with 0 bytes uploaded; under node it replays all of Lean core `Init` in 54 s with the native binary's verdicts ([details](#kernel-in-a-tab-wasm-165-kb-gzip)).
+* **Zero-Install Browser Verification:** Compile the exact same Pure Rust kernel to WASM (~165 KB gzipped) and verify exported proofs client-side, with 0 bytes uploaded; under node it replays all of Lean core `Init` of v4.32.0-rc1 in 54 s with the native binary's verdicts ([details](#kernel-in-a-tab-wasm-165-kb-gzip)).
 
 ---
 

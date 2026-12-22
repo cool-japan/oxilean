@@ -206,9 +206,10 @@ pub fn replay_streaming_with<R: BufRead>(
 /// axiom/def/thm/opaque replay existed; the bodies are now the real
 /// implementations (the module name is kept for API stability):
 ///
-/// * [`replay_quot`](crate::replay::wave3b::replay_quot) — installs the four
-///   `Quot` primitives Lean's `add_quot` makes and holds each exported record
-///   against the primitive of its name.
+/// * [`replay_quot`](crate::replay::wave3b::replay_quot) — holds each
+///   exported record against the primitive of its name Lean's `add_quot`
+///   makes, and installs the four `Quot` primitives with the first record
+///   that is accepted.
 /// * [`replay_inductive`](crate::replay::wave3b::replay_inductive) — adds the
 ///   block through the port of Lean's `add_inductive`, holds every record
 ///   against the constant the kernel made, and installs the kernel's
@@ -219,21 +220,21 @@ pub fn replay_streaming_with<R: BufRead>(
 pub mod wave3b {
     use super::super::inductive::replay_inductive_core;
     use super::super::quot::replay_quot_core;
-    use super::super::{render_kernel_error, resource_limit_feature, SeamFailure};
+    use super::super::{no_verdict_feature, render_kernel_error, SeamFailure};
     use super::{ReplayOutcome, Sharing};
     use crate::model::ExportDecl;
-    use oxilean_kernel::env::KernelEnvMut;
+    use oxilean_kernel::env::{KernelEnv, KernelEnvMut};
 
     /// Map a stateless seam result onto an outcome (no cascade: an
     /// `UnknownConstant` failure is a plain rejection here). A failure
-    /// reached at a resource limit is a named unsupported verdict, as in
-    /// the stateful replayer.
-    fn stateless_outcome(res: Result<(), SeamFailure>) -> ReplayOutcome {
+    /// reached at a resource limit, or over a storage failure of `env`, is a
+    /// named unsupported verdict, as in the stateful replayer.
+    fn stateless_outcome(env: &dyn KernelEnv, res: Result<(), SeamFailure>) -> ReplayOutcome {
         let failure = match res {
             Ok(()) => return ReplayOutcome::Checked,
             Err(failure) => failure,
         };
-        if let Some(feature) = resource_limit_feature() {
+        if let Some(feature) = no_verdict_feature(env) {
             return ReplayOutcome::Unsupported { feature };
         }
         match failure {
@@ -244,9 +245,10 @@ pub mod wave3b {
         }
     }
 
-    /// Replay a `quot` record: install the four quotient primitives Lean's
-    /// `add_quot` makes on first sight, then hold the record against the
-    /// primitive of its name at the strength `sharing`. (Stateless: it keeps
+    /// Replay a `quot` record: make the four quotient primitives Lean's
+    /// `add_quot` makes, hold the record against the primitive of its name at
+    /// the strength `sharing`, and install the four if they are not there yet
+    /// and the record is accepted. (Stateless: it keeps
     /// no memory of the records it has seen, so a second record for a
     /// primitive is held against it like the first; [`super::Replayer`]
     /// rejects it.) Records are compared at [`Sharing::Equal`].
@@ -264,7 +266,10 @@ pub mod wave3b {
     ) -> ReplayOutcome {
         oxilean_kernel::fuel::clear_reduction_limit();
         match decl {
-            ExportDecl::Quot(qv) => stateless_outcome(replay_quot_core(env, qv, sharing)),
+            ExportDecl::Quot(qv) => {
+                let res = replay_quot_core(env, qv, sharing);
+                stateless_outcome(&*env, res)
+            }
             other => ReplayOutcome::Rejected {
                 reason: format!(
                     "replay_quot called on non-quot declaration '{}'",
@@ -291,7 +296,10 @@ pub mod wave3b {
     ) -> ReplayOutcome {
         oxilean_kernel::fuel::clear_reduction_limit();
         match decl {
-            ExportDecl::Inductive(b) => stateless_outcome(replay_inductive_core(env, b, sharing)),
+            ExportDecl::Inductive(b) => {
+                let res = replay_inductive_core(env, b, sharing);
+                stateless_outcome(&*env, res)
+            }
             other => ReplayOutcome::Rejected {
                 reason: format!(
                     "replay_inductive called on non-inductive declaration '{}'",

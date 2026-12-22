@@ -90,7 +90,8 @@ fn as_nat_lit_ext(e: &Expr) -> Option<std::borrow::Cow<'_, BigNat>> {
 /// [`lit_op_arity`]); `None` means the term stays stuck. `Nat.pow` and
 /// `Nat.shiftLeft` also return `None` when the result would exceed
 /// [`crate::bignat::MAX_RESULT_BITS`] — reduction then stays stuck rather
-/// than producing a wrong or memory-exhausting value. `primitives` says
+/// than producing a wrong or memory-exhausting value, and the event is
+/// recorded (`fuel::note_literal_size_limit`). `primitives` says
 /// whether the environment declares this kernel's own literal primitives
 /// (see [`lit_op_arity`]); without it only Lean's extension is computed.
 pub(super) fn try_reduce_nat_app(head: &Expr, args: &[Expr], primitives: bool) -> Option<Expr> {
@@ -148,6 +149,11 @@ pub(super) fn try_reduce_nat_app(head: &Expr, args: &[Expr], primitives: bool) -
             let b = as_nat_lit_ext(&args[1])?;
             if let Some(r) = eval_nat_binop(op, &a, &b) {
                 return Some(Expr::Lit(Literal::Nat(r)));
+            }
+            if matches!(op, "Nat.pow" | "Nat.shiftLeft") {
+                // Both arguments are literals: only the size of the result
+                // leaves these two without a value.
+                crate::fuel::note_literal_size_limit();
             }
             eval_nat_cmp(op, &a, &b).map(nat_bool_result)
         }
