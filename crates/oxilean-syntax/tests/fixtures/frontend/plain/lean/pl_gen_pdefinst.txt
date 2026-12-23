@@ -1,0 +1,4 @@
+pl_gen_pdefinst.lean:6:4: error: `instReprU` has already been declared
+pl_gen_pdefinst.lean:7:13: error: unknown parser declaration/category/alias `instReprU`
+pl_gen_pdefinst.lean:8:7: error(lean.unknownIdentifier): Unknown identifier `baz`
+rc=1

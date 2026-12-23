@@ -1,0 +1,7 @@
+pl_gen_parentsns.lean:15:8: error: elaboration function for `N.B.x` has not been implemented
+  tokNa
+pl_gen_parentsns.lean:17:8: error: elaboration function for `N.B.free_name` has not been implemented
+  tokNb
+pl_gen_parentsns.lean:18:0: error: invalid declaration name `N.B.y`, structure `N.B` has field `y`
+pl_gen_parentsns.lean:19:8: error(lean.unknownIdentifier): Unknown identifier `tokNc`
+rc=1

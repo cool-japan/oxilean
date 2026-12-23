@@ -1,0 +1,3 @@
+pl_gen_pname.lean:8:13: error: unknown parser declaration/category/alias `instReprT`
+pl_gen_pname.lean:10:7: error(lean.unknownIdentifier): Unknown identifier `foo`
+rc=1

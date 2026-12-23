@@ -1,0 +1,5 @@
+pl_gen_instkind.lean:8:8: error: elaboration function for `ik.free_name` has not been implemented
+  zzkfree
+pl_gen_instkind.lean:9:0: error: `ik.match_1` has already been declared
+pl_gen_instkind.lean:10:8: error(lean.unknownIdentifier): Unknown identifier `zzkmatch`
+rc=1

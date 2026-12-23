@@ -1,0 +1,5 @@
+pl_gen_privgen.lean:9:8: error: elaboration function for `PS.free_name` has not been implemented
+  tokWa
+pl_gen_privgen.lean:10:0: error: a private declaration `PS.casesOn` has already been declared
+pl_gen_privgen.lean:11:8: error(lean.unknownIdentifier): Unknown identifier `tokWb`
+rc=1

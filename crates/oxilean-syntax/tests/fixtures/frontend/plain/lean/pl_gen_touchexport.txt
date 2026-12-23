@@ -1,0 +1,5 @@
+pl_gen_touchexport.lean:10:8: error: elaboration function for `N4.S4.ext` has not been implemented
+  zzE0
+pl_gen_touchexport.lean:17:0: error: `N2.S2.ext` has already been declared
+pl_gen_touchexport.lean:18:8: error(lean.unknownIdentifier): Unknown identifier `zzE2`
+rc=1

@@ -149,6 +149,14 @@ pub trait CommandEnv {
     /// included, and every imported one).
     fn contains(&self, name: &Name) -> bool;
 
+    /// [`CommandEnv::contains`] asked for a new declaration's own name
+    /// (`checkNotAlreadyDeclared`, step S4v): the same answer, but no read of the constant's
+    /// value, so a wrapper that records the constants a handler reads (the text evaluation's
+    /// dependencies) does not record it.
+    fn contains_new_name(&self, name: &Name) -> bool {
+        self.contains(name)
+    }
+
     /// The declarations `resolveGlobalName` reads (protected names, `export` aliases, private
     /// names), when the environment has them (task 4.5: the identifiers of a term). `None`:
     /// resolution sees [`CommandEnv::contains`] only.
@@ -169,6 +177,14 @@ pub trait CommandEnv {
     /// `runTermElabM` puts into the local context of every definition (task 4.5: `withCache` of
     /// `leading_parser`, [`super::pdef::vars`]). `None`: the environment does not know.
     fn section_variables(&self) -> Option<bool> {
+        None
+    }
+
+    /// `Some` when the command is an element of a `mutual` block, whose declarations are
+    /// elaborated in the current namespace whatever their names (`expandMutualElement`,
+    /// `Lean/Elab/Declaration.lean:252-270`: no `expandNamespacedDeclaration` for an element):
+    /// the local declarations of the block's elements (short name, full user name).
+    fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {
         None
     }
 
@@ -253,6 +269,9 @@ pub struct ModuleContextEnv<'a> {
     /// Whether the environment holds a module ([`CommandEnv::has_module`]); `None`: the
     /// environment does not know.
     pub modules: Option<&'a dyn Fn(&Name) -> bool>,
+    /// The local declarations of the `mutual` block of the command
+    /// ([`CommandEnv::mutual_locals`]).
+    pub mutual_locals: Option<Arc<[(Name, Name)]>>,
     /// The planted fault.
     #[cfg(feature = "instrument-faults")]
     fault: Option<super::CommandFault>,
@@ -277,6 +296,7 @@ impl<'a> ModuleContextEnv<'a> {
             module_scope_public: None,
             runtime_only: None,
             modules: None,
+            mutual_locals: None,
             #[cfg(feature = "instrument-faults")]
             fault: None,
         }
@@ -480,6 +500,10 @@ impl CommandEnv for ModuleContextEnv<'_> {
 
     fn section_variables(&self) -> Option<bool> {
         self.section_vars
+    }
+
+    fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {
+        self.mutual_locals.clone()
     }
 
     fn category_needs_public_import(&self, cat: &Name) -> bool {

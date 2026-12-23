@@ -91,6 +91,8 @@ pub mod names;
 pub mod scoped;
 pub mod stack;
 pub mod state;
+pub mod structure_parents;
+pub mod structures;
 pub mod view;
 
 #[cfg(feature = "instrument-faults")]
@@ -201,6 +203,12 @@ pub struct CommandScope {
     pub is_public: bool,
     /// `isMeta`: inside a `meta section` (inherited likewise, line 57).
     pub is_meta: bool,
+    /// Not a field of Lean's `Scope`: `Some` when the command is an element of a `mutual` block,
+    /// with the local declaration of every element of the block (short name, full user name).
+    /// The element is elaborated in the current namespace whatever its name (no
+    /// `expandNamespacedDeclaration`, `Lean/Elab/Declaration.lean:252-270`). Set only in the
+    /// scope of a leaf the tracker gives its observer.
+    pub mutual_locals: Option<Arc<[(Name, Name)]>>,
 }
 
 /// A parser-typed constant the environment knows (a `const` record of the dump, or a

@@ -1,0 +1,2 @@
+pl_gen_mutpsib.lean:13:9: error: unexpected token 'zzinner'; expected '_' or identifier
+rc=1

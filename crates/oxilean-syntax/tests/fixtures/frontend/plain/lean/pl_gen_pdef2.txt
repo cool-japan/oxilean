@@ -1,0 +1,5 @@
+pl_gen_pdef2.lean:4:4: error: `p` has already been declared
+pl_gen_pdef2.lean:6:7: error: elaboration function for `termX_` has not been implemented
+  x aa
+pl_gen_pdef2.lean:7:8: error: unexpected identifier; expected 'aa'
+rc=1

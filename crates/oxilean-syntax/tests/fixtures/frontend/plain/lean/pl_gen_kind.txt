@@ -1,0 +1,5 @@
+pl_gen_kind.lean:7:7: error: elaboration function for `«term[inst|_]»` has not been implemented
+  [inst|Bar5]
+pl_gen_kind.lean:11:7: error: elaboration function for `«term[inst|_]»` has not been implemented
+  [inst|Foo5]
+rc=1

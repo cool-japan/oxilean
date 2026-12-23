@@ -157,6 +157,12 @@ fn mode_n_corpus_run() {
             run.assumed_different.get(mode).copied().unwrap_or(0) as u64,
         );
     }
+    for (cause, n) in &run.assumed_engine_gaps {
+        gate.report(
+            &format!("rows under a real gap: an Assumed state, the command ends in the engine gap `{cause}`"),
+            *n as u64,
+        );
+    }
     eprintln!(
         "THREE FIGURES (assume={}): known {} identical / {} different; assumed {:?} identical / {:?} different; gap {}",
         run.assume,
@@ -172,6 +178,15 @@ fn mode_n_corpus_run() {
         run.summaries_different as u64,
     );
     gate.report("seconds", started.elapsed().as_secs());
+    gate.report(
+        "seconds of the header step, summed over the files",
+        run.header_seconds as u64,
+    );
+    for (figure, (sum, largest, module)) in &run.opens.figures {
+        gate.note(format!(
+            "possible opens: {figure}: sum {sum}, largest {largest} {module}"
+        ));
+    }
     for (cause, n) in run.causes.iter().take(20) {
         gate.note(format!("{n} partial: {cause}"));
     }
@@ -365,4 +380,39 @@ fn source_summary_sizes() {
         "source summaries: {} files, {bytes} bytes of JSON, {decls} declarations, read back in {read:.2} s",
         summaries.len()
     );
+}
+
+/// The orchestrator's ruling of step S4v's third run on the run table (default-run, two
+/// planted rows): an Assumed row whose tree differs from Lean's still counts as different; an
+/// Assumed-state row whose command ends in a named gap of the engine counts as a gap, with its
+/// cause. The other counts are as before (a known row identical, a known row different, a row
+/// under a carried gap).
+#[test]
+fn planted_rows_are_classified() {
+    use mode_n::corpus::{count_row, CorpusRun};
+    let mut t = CorpusRun::default();
+    let mut listed = String::new();
+    let assumed = "UserCodeAssumed { entries: 1 }";
+    for line in [
+        format!("M\t0\tk\tdifferent\t{assumed}\ttree: ours x"),
+        format!("M\t1\tk\tengine-gap\t{assumed}\tgenerated name at parse"),
+        format!("M\t2\tk\tidentical\t{assumed}\t"),
+        "M\t3\tk\tidentical\tknown\t".to_owned(),
+        "M\t4\tk\tdifferent\tknown\ttree: ours y".to_owned(),
+        "M\t5\tk\tidentical\tContextNotPlain\t".to_owned(),
+    ] {
+        count_row(&mut t, "full", &line, &mut listed);
+    }
+    assert_eq!(t.commands, 6);
+    assert_eq!(t.assumed_different.get("full"), Some(&1));
+    assert_eq!(t.assumed_identical.get("full"), Some(&1));
+    assert_eq!(t.gap, 2);
+    assert_eq!(
+        t.assumed_engine_gaps.get("generated name at parse"),
+        Some(&1)
+    );
+    assert_eq!((t.identical, t.different), (1, 1));
+    assert_eq!(t.carried, 4);
+    assert_eq!(listed.lines().count(), 1);
+    assert!(listed.starts_with("M\t0\t"), "{listed}");
 }

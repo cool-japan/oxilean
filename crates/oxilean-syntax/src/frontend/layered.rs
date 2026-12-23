@@ -98,6 +98,32 @@ pub trait ModuleSource: Send + Sync {
     /// Whether the source has the data of `module` (a toolchain module outside the shipped
     /// closure has its edges but not its data).
     fn has_data_of(&self, module: &Name) -> bool;
+    /// Whether what the source says about `module` is the toolchain's own data: the crate ships
+    /// it, or no summary was layered for a module only the toolchain's import graph knows (its
+    /// absence is the header gap `data_not_shipped`). `false` for a summary a caller layers for
+    /// such a module (`Layered::new` allows one for the modules without shipped data): it was
+    /// read from text, like the summary of any module outside the toolchain (step S4v, eighth
+    /// run, finding B-F2).
+    ///
+    /// ```
+    /// use oxilean_syntax::frontend::layered::{Layered, ModuleSource};
+    /// use oxilean_syntax::frontend::summary::ModuleSummary;
+    /// use oxilean_syntax::frontend::toolchain::Toolchain;
+    /// use oxilean_syntax::name::Name;
+    /// let toolchain = Toolchain::shipped().expect("the shipped toolchain builds");
+    /// let lake_all = Name::dotted("Lake.All");
+    /// assert!(toolchain.is_toolchain_module(&Name::dotted("Init.Prelude")));
+    /// assert!(toolchain.is_toolchain_module(&lake_all));
+    /// let summary = ModuleSummary::new(lake_all.clone(), false);
+    /// let layered = Layered::new(toolchain, vec![summary]).expect("the summary layers");
+    /// assert!(!layered.is_toolchain_module(&lake_all));
+    /// ```
+    fn is_toolchain_module(&self, module: &Name) -> bool {
+        let toolchain = self.toolchain();
+        toolchain.has_data_of(module)
+            || (toolchain.graph().get(module).is_some() && self.summary(module).is_none())
+    }
+
     /// The summary of `module`, when the source has one.
     fn summary(&self, module: &Name) -> Option<Arc<ModuleSummary>>;
     /// The namespaces each module registers.
@@ -373,6 +399,9 @@ impl Layered {
             }
             for e in &s.exports {
                 index.add_alias(id, e.alias.clone(), e.target.clone());
+            }
+            for e in &s.possible_exports {
+                index.add_possible_alias(id, e.alias.clone(), e.target.clone());
             }
         }
         Ok(Arc::new(index))

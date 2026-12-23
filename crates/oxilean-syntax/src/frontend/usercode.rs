@@ -81,10 +81,12 @@
 //! `mkInstanceNameOfType` of the delta deriving, `Lean/Elab/DeclNameGen.lean:291-304`) are not
 //! entered, as for every `instance` without a name. Real Lean settled the two inputs (finding
 //! A-F1 / A-F2 of the check of S4s): `syntax (name := instReprS) …` after `deriving Repr` is
-//! refused as already declared (no token), `open instReprS N` opens `N`. Since step S4t a
-//! conclusion from the absence of such a name or namespace is the named gap
-//! `GeneratedNameInDoubt` ([`crate::env::generated`]: the inventory, the sites and the rule;
-//! fixtures `pl_gen_*`); what stays is the wide side (the names are not computed yet). The
+//! refused as already declared (no token), `open instReprS N` opens `N`. Since steps S4t and
+//! S4v a conclusion from the absence of such a name or namespace AT THE SITES UNDER THE RULE
+//! is the named gap `GeneratedNameInDoubt` ([`crate::env::generated`]: the inventory, the list
+//! of the sites under the rule and of those not under it yet, and the rule; fixtures
+//! `pl_gen_*`); what stays is the wide side (the names are not computed yet) and the sites
+//! that module lists as not under the rule. The
 //! hygienic names (the `RpcEncodable` packet type) cannot be written. Every known state also
 //! assumes no `--plugin` / `--load-dynlib` of user code (a plugin's `builtin_initialize` runs
 //! at start-up and can register a deriving handler the text does not show).

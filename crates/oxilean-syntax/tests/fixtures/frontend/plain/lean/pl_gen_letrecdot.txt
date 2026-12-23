@@ -1,0 +1,2 @@
+q.a.b : Nat → Nat
+rc=0

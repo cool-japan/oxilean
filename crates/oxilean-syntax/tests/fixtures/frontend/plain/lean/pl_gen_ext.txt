@@ -1,0 +1,5 @@
+pl_gen_ext.lean:5:8: error: elaboration function for `Rat.ext.ctl` has not been implemented
+  tokQ
+pl_gen_ext.lean:7:0: error: `Rat.ext_iff` has already been declared
+pl_gen_ext.lean:8:8: error(lean.unknownIdentifier): Unknown identifier `tokR`
+rc=1

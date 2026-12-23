@@ -1,0 +1,5 @@
+pl_gen_privmatch.lean:7:8: error: elaboration function for `g.free_name` has not been implemented
+  tokXa
+pl_gen_privmatch.lean:8:0: error: a private declaration `g.match_1` has already been declared
+pl_gen_privmatch.lean:9:8: error(lean.unknownIdentifier): Unknown identifier `tokXb`
+rc=1

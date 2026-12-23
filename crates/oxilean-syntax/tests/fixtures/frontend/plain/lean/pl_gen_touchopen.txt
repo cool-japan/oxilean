@@ -1,0 +1,5 @@
+pl_gen_touchopen.lean:9:8: error: elaboration function for `N4.S4.ext` has not been implemented
+  zzE0
+pl_gen_touchopen.lean:18:0: error: `N1.S.ext` has already been declared
+pl_gen_touchopen.lean:19:8: error(lean.unknownIdentifier): Unknown identifier `zzE1`
+rc=1

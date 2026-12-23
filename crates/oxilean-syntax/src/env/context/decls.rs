@@ -354,8 +354,203 @@ fn members(d: &Syntax, structure: bool) -> Vec<Member> {
     out
 }
 
+/// What step S4v's entry 4 needs of a structure without parents
+/// ([`crate::env::generated`], rule (a)'s closed list): the conditional members of the list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ParentlessStructure {
+    /// `@[ext]` among the structure's own attributes (`Lean/Elab/Tactic/Ext.lean:121-166`:
+    /// `S.ext`, `S.ext_iff`).
+    pub ext: bool,
+    /// A `deriving` clause (`DecidableEq` on a structure without fields, an enumeration:
+    /// `S.ofNat`, `S.ofNat_ctorIdx`, `Lean/Elab/Deriving/DecEq.lean:232,259`).
+    pub deriving: bool,
+}
+
+/// Step S4v, entry 4: the command declares a `structure` or `class` (`Lean.Parser.Command.structure`,
+/// both keywords) with an empty `extends` slot (`structure` = `structureTk|classTk, declId,
+/// optDeclSig, optional extends, optional (where ctor? structFields), optDeriving`), whose fields
+/// section holds only the field forms the tracker's member extraction reads (so that every
+/// field and the constructor are entered as members). `None` for every other command:
+/// `inductive`, `class inductive`, `coinductive`, `class abbrev` (a class with parents), a
+/// structure with parents, a fields section with a child of another kind.
+pub fn parentless_structure(stx: &Syntax) -> Option<ParentlessStructure> {
+    structure_conditionals(stx, false)
+}
+
+/// A `structure` / `class` command as written (third run of step S4v, item 2): what the port
+/// of Lean's parent handling ([`crate::env::structure_parents`]) reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WrittenStructure {
+    /// The written field names in order (a default-value override `a := v` of an inherited
+    /// field included: the elaboration tells it from a new field).
+    pub fields: Vec<String>,
+    /// The parents of the `extends` clause in order: the written projection name (`extends
+    /// h : P`) and the head identifier of the parent type (`None`: a form the port does not
+    /// read).
+    pub parents: Vec<(Option<String>, Option<Name>)>,
+    /// The conditional members of the closed list.
+    pub conditional: ParentlessStructure,
+}
+
+/// The `structure` / `class` command `stx` with its `extends` clause (`structParent`,
+/// `Lean/Parser/Command.lean:306-307`: `atomic(ident " : ")? termParser`) and its fields, under
+/// the conditions of [`parentless_structure`] (every field form is one the member extraction
+/// reads); `None` for every other command, and when a field or parent name is not a plain
+/// one-component identifier.
+pub fn written_structure(stx: &Syntax) -> Option<WrittenStructure> {
+    let conditional = structure_conditionals(stx, true)?;
+    let k = decl_kinds();
+    let d = stx.get_arg(1);
+    let plain = |id: &Syntax| -> Option<String> {
+        let n = id.is_ident().then(|| id.get_id())?;
+        (n.is_atomic() && !n.has_macro_scopes())
+            .then(|| n.last_str().map(str::to_string))
+            .flatten()
+    };
+    // The fields, in order.
+    let mut fields = Vec::new();
+    fn field_binders<'a>(t: &'a Syntax, k: &DeclKinds, out: &mut Vec<&'a Syntax>) {
+        if t.is_of_kind(&k.struct_fields) {
+            out.extend(t.get_arg(0).get_args().iter());
+        } else {
+            for a in t.get_args() {
+                field_binders(a, k, out);
+            }
+        }
+    }
+    let mut binders = Vec::new();
+    field_binders(d.get_arg(4), k, &mut binders);
+    for b in binders {
+        if b.is_of_kind(&k.field_binders[0]) {
+            fields.push(plain(b.get_arg(1))?);
+        } else {
+            for id in b.get_arg(2).get_args() {
+                fields.push(plain(id)?);
+            }
+        }
+    }
+    // The parents, in order.
+    let parent_kind = Name::dotted("Lean.Parser.Command.structParent");
+    fn parent_nodes<'a>(t: &'a Syntax, kind: &Name, out: &mut Vec<&'a Syntax>) {
+        if t.is_of_kind(kind) {
+            out.push(t);
+        } else {
+            for a in t.get_args() {
+                parent_nodes(a, kind, out);
+            }
+        }
+    }
+    let mut nodes = Vec::new();
+    parent_nodes(d.get_arg(3), &parent_kind, &mut nodes);
+    let mut parents = Vec::new();
+    for t in nodes {
+        let name = t.get_arg(0).get_arg(0);
+        let name = if t.get_arg(0).is_none() {
+            None
+        } else {
+            Some(plain(name)?)
+        };
+        parents.push((name, type_head_ident(t.get_arg(1))));
+    }
+    Some(WrittenStructure {
+        fields,
+        parents,
+        conditional,
+    })
+}
+
+/// The head identifier of a parent type: `P`, `P a b` (`Lean.Parser.Term.app`), `(P a)`
+/// (`paren`), `@P a` (`explicit`), `P.{u} a` (`explicitUniv`); `None` for every other form.
+fn type_head_ident(t: &Syntax) -> Option<Name> {
+    if t.is_ident() {
+        return Some(t.get_id().clone());
+    }
+    let term = |s: &str| Name::dotted(&format!("Lean.Parser.Term.{s}"));
+    if t.is_of_kind(&term("app")) || t.is_of_kind(&term("explicitUniv")) {
+        type_head_ident(t.get_arg(0))
+    } else if t.is_of_kind(&term("paren")) || t.is_of_kind(&term("explicit")) {
+        type_head_ident(t.get_arg(1))
+    } else {
+        None
+    }
+}
+
+/// [`parentless_structure`], with a non-empty `extends` slot allowed when `parents` holds.
+fn structure_conditionals(stx: &Syntax, parents: bool) -> Option<ParentlessStructure> {
+    let k = decl_kinds();
+    if !stx.is_of_kind(&k.declaration) {
+        return None;
+    }
+    let d = stx.get_arg(1);
+    if !d.is_of_kind(&k.structure) || (!parents && !d.get_arg(3).is_none()) {
+        return None;
+    }
+    let mut stack = vec![d.get_arg(4)];
+    while let Some(t) = stack.pop() {
+        if t.is_of_kind(&k.struct_fields) {
+            let known = t
+                .get_arg(0)
+                .get_args()
+                .iter()
+                .all(|f| k.field_binders.iter().any(|b| f.is_of_kind(b)));
+            if !known {
+                return None;
+            }
+        } else {
+            stack.extend(t.get_args().iter());
+        }
+    }
+    let mut ext = false;
+    let mut attrs = vec![stx.get_arg(0).get_arg(1)];
+    while let Some(t) = attrs.pop() {
+        if t.is_of_kind(&Name::dotted("Lean.Parser.Term.attrInstance")) {
+            // The attribute's name: the identifier of `Attr.simple`, else the first atom or
+            // identifier of its syntax (`@[ext]` is `Lean.Elab.Tactic.Ext.ext`, atom `ext`).
+            // A name the port cannot read counts as `ext` (the wide side).
+            let mut name = None;
+            let mut first = vec![t.get_arg(1)];
+            while let Some(a) = first.pop() {
+                if a.is_atom() {
+                    name = Some(a.get_atom_val().trim().to_string());
+                    break;
+                }
+                if a.is_ident() {
+                    name = a
+                        .get_id()
+                        .erase_macro_scopes()
+                        .last_str()
+                        .map(str::to_string);
+                    break;
+                }
+                first.extend(a.get_args().iter().rev());
+            }
+            ext |= name.as_deref().is_none_or(|n| n == "ext");
+        } else {
+            attrs.extend(t.get_args().iter());
+        }
+    }
+    let mut deriving = false;
+    let mut nodes = vec![d.get_arg(5)];
+    while let Some(t) = nodes.pop() {
+        deriving |= t.is_atom() && t.get_atom_val().trim() == "deriving";
+        nodes.extend(t.get_args().iter());
+    }
+    Some(ParentlessStructure { ext, deriving })
+}
+
+/// The identifier of a `declId` position as `expandDeclIdCore` reads it
+/// (`Lean/Elab/DeclModifiers.lean:298-304`): an identifier in the place of the node is the name
+/// itself (a macro's expansion puts one there), else the node's first child.
+pub(crate) fn decl_id_ident(d: &Syntax) -> &Syntax {
+    if d.is_ident() {
+        d
+    } else {
+        d.get_arg(0)
+    }
+}
+
 fn decl_id_name(d: &Syntax) -> Option<Name> {
-    let id = if d.is_ident() { d } else { d.get_arg(0) };
+    let id = decl_id_ident(d);
     id.is_ident().then(|| id.get_id().clone())
 }
 
@@ -466,16 +661,35 @@ pub fn declared_names(stx: &Syntax) -> Vec<DeclaredName> {
 /// `registerNamePrefixes` registers the current namespace, its prefixes, and the prefixes inside
 /// `n`.
 pub fn syntax_declaration_prefixes(stx: &Syntax, curr: &Name, out: &mut dyn FnMut(&Name)) {
+    syntax_prefixes_with(stx, curr, false, out);
+}
+
+/// [`syntax_declaration_prefixes`]; `keep_root` is the planted fault `SyntaxRootKept`.
+pub(super) fn syntax_prefixes_with(
+    stx: &Syntax,
+    curr: &Name,
+    keep_root: bool,
+    out: &mut dyn FnMut(&Name),
+) {
     let k = decl_kinds();
     let Syntax::Node(node) = stx else { return };
     if !k.syntax_defining.contains(&node.kind) {
         return;
     }
-    let name = match syntax_declared_constant(stx, curr) {
+    let name = match syntax_declared_constant(stx, curr, keep_root) {
         Some((n, _)) => n,
         None => Name::mk_str(curr, "stx"),
     };
     name_prefixes(&name, out);
+    // The command elaborates `def n`, so `expandNamespacedDeclaration` opens the namespaces of a
+    // name `n` not under `_root_`, also where `registerNamePrefixes` registers none (`Bar._b`;
+    // step S4v, eighth run, finding R2b-F6; real Lean: `pl_gen_syntaxunder`).
+    if let Some((given, _)) = syntax_written_name(stx) {
+        let pre = given.get_prefix();
+        if !pre.is_anonymous() && !Name::mk_simple("_root_").is_prefix_of(&given) {
+            scope_names(curr, &pre, out);
+        }
+    }
 }
 
 /// The parser constant a syntax-defining command declares when the tree names it, and whether
@@ -486,8 +700,28 @@ pub fn syntax_declaration_prefixes(stx: &Syntax, curr: &Name, out: &mut dyn FnMu
 /// gives `None`. The visibility is the one of the generated `meta def`: the abbreviation's
 /// written one (`elabSyntaxAbbrev`, line 489: none inherits the scope's), and
 /// `visibility.ofAttrKind` for `(name := n)` (`Lean/Elab/Command.lean`, lines 1211-1212:
-/// `private` for `local`, `public` otherwise, whatever the scope).
-pub fn syntax_declared_constant(stx: &Syntax, curr: &Name) -> Option<(Name, Visibility)> {
+/// `private` for `local`, `public` otherwise, whatever the scope). A name written under
+/// `_root_` is the full name without it (`mkDeclName`, `Lean/Elab/DeclModifiers.lean`; step S4v,
+/// eighth run, finding R2b-F2; real Lean: `pl_gen_rootname`, `pl_gen_rootabbr`).
+/// `keep_root` is the planted fault `SyntaxRootKept`.
+pub(super) fn syntax_declared_constant(
+    stx: &Syntax,
+    curr: &Name,
+    keep_root: bool,
+) -> Option<(Name, Visibility)> {
+    let root = Name::mk_simple("_root_");
+    let full = |n: &Name| {
+        if !keep_root && root.is_prefix_of(n) {
+            n.replace_prefix(&root, &Name::anonymous())
+        } else {
+            curr.append(n)
+        }
+    };
+    syntax_written_name(stx).map(|(n, visibility)| (full(&n), visibility))
+}
+
+/// The name a syntax-defining command writes, as written, with the visibility of its constant.
+fn syntax_written_name(stx: &Syntax) -> Option<(Name, Visibility)> {
     let k = decl_kinds();
     let Syntax::Node(node) = stx else {
         return None;
@@ -496,9 +730,7 @@ pub fn syntax_declared_constant(stx: &Syntax, curr: &Name) -> Option<(Name, Visi
         // optional docComment, optional visibility, "syntax", ident, ":=", many1 stx
         let id = stx.get_arg(3);
         let visibility = Visibility::of_optional(stx.get_arg(1));
-        return id
-            .is_ident()
-            .then(|| (curr.append(id.get_id()), visibility));
+        return id.is_ident().then(|| (id.get_id().clone(), visibility));
     }
     if !k.syntax_defining.contains(&node.kind) {
         return None;
@@ -524,7 +756,7 @@ pub fn syntax_declared_constant(stx: &Syntax, curr: &Name) -> Option<(Name, Visi
     } else {
         Visibility::Public
     };
-    Some((curr.append(&given), visibility))
+    Some((given, visibility))
 }
 
 /// `getDeclName?` (`Lean/Elab/Declaration.lean`, lines 58-70): the declaration identifier of a
@@ -573,14 +805,7 @@ fn decl_id_core(decl_id: &Syntax) -> Name {
 /// the `declId`); a name with `_root_` as prefix, an atomic name and a nameless instance give
 /// `None` (the `ensureValidNamespace` errors of a `_root_` name are not reported here).
 pub fn expand_decl_namespace(stx: &Syntax) -> Option<(Name, Syntax)> {
-    let (arg, inner) = decl_id_of(stx)?;
-    let decl = stx.get_arg(1);
-    let holder = decl.get_arg(arg);
-    let decl_id = match inner {
-        Some(i) => holder.get_arg(i),
-        None => holder,
-    };
-    let name = decl_id_core(decl_id);
+    let name = declaration_name(stx)?;
     if Name::mk_simple("_root_").is_prefix_of(&name) {
         return None;
     }
@@ -593,7 +818,30 @@ pub fn expand_decl_namespace(stx: &Syntax) -> Option<(Name, Syntax)> {
     }
     let pre = pre.clone();
     view.name = Name::mk_simple(short);
-    let id = Syntax::mk_ident(view.review()).set_info(decl_id.get_head_info());
+    Some((pre, set_declaration_name(stx, view.review())?))
+}
+
+/// `getDeclName?` (`Lean/Elab/Declaration.lean:73-84`): the name of the declaration as written.
+fn declaration_name(stx: &Syntax) -> Option<Name> {
+    let (arg, inner) = decl_id_of(stx)?;
+    let holder = stx.get_arg(1).get_arg(arg);
+    Some(decl_id_core(match inner {
+        Some(i) => holder.get_arg(i),
+        None => holder,
+    }))
+}
+
+/// `setDeclName` with `setDeclIdName` (`Lean/Elab/Declaration.lean:27-71`): the declaration with
+/// another name, the head information of the `declId` kept.
+fn set_declaration_name(stx: &Syntax, name: Name) -> Option<Syntax> {
+    let (arg, inner) = decl_id_of(stx)?;
+    let decl = stx.get_arg(1);
+    let holder = decl.get_arg(arg);
+    let decl_id = match inner {
+        Some(i) => holder.get_arg(i),
+        None => holder,
+    };
+    let id = Syntax::mk_ident(name).set_info(decl_id.get_head_info());
     let new_decl_id = if decl_id.is_ident() {
         id
     } else {
@@ -603,7 +851,41 @@ pub fn expand_decl_namespace(stx: &Syntax) -> Option<(Name, Syntax)> {
         Some(i) => holder.set_arg(i, new_decl_id),
         None => new_decl_id,
     };
-    Some((pre, stx.set_arg(1, decl.set_arg(arg, new_holder))))
+    Some(stx.set_arg(1, decl.set_arg(arg, new_holder)))
+}
+
+/// The renaming of `expandMutualNamespace` (`Lean/Elab/Declaration.lean:245-248`): the
+/// declaration without the prefix `common` of its name (macro scopes kept).
+pub(super) fn without_decl_prefix(stx: &Syntax, common: &Name) -> Option<Syntax> {
+    let mut view = declaration_name(stx)?.extract_macro_scopes();
+    view.name = view.name.replace_prefix(common, &Name::anonymous());
+    set_declaration_name(stx, view.review())
+}
+
+/// Whether `elabMutual` elaborates a block of the elements (`Lean/Elab/Declaration.lean:105-108,
+/// 187-190, 279-289`): every one a definition (`isDefLike`, an `axiom` is none), or every one an
+/// inductive type or a structure; any other block is refused ("invalid mutual block").
+pub(super) fn mutual_elements_agree(elems: &[Syntax]) -> bool {
+    let k = decl_kinds();
+    let all = |kinds: &[&Name]| {
+        elems
+            .iter()
+            .all(|e| e.is_of_kind(&k.declaration) && kinds.contains(&&e.get_arg(1).get_kind()))
+    };
+    let example = Name::dotted("Lean.Parser.Command.example");
+    all(&[
+        &k.abbrev,
+        &k.definition,
+        &k.theorem,
+        &k.opaque,
+        &k.instance,
+        &example,
+    ]) || all(&[
+        &k.inductive,
+        &k.coinductive,
+        &k.class_inductive,
+        &k.structure,
+    ])
 }
 
 /// Whether one of the `macro_rules` of `scoped[NS] cmd` accepts the command. The rules of the

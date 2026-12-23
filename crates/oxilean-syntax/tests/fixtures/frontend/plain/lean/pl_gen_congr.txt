@@ -1,0 +1,8 @@
+pl_gen_congr.lean:6:0: error: `Nat.add.congr_simp` is a reserved name
+pl_gen_congr.lean:8:0: error: `g.hcongr_1` is a reserved name
+pl_gen_congr.lean:9:8: error(lean.unknownIdentifier): Unknown identifier `tkA`
+pl_gen_congr.lean:10:8: error: elaboration function for `Nat.noSuchConst.congr_simp` has not been implemented
+  tkC
+pl_gen_congr.lean:11:8: error: elaboration function for `Nat.add.hcongr_x` has not been implemented
+  tkD
+rc=1

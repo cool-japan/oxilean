@@ -1,0 +1,9 @@
+pl_gen_tblnscert.lean:12:8: error: elaboration function for `R0.Other` has not been implemented
+  zzC0
+pl_gen_tblnscert.lean:18:2: error: Field `a` has already been declared
+pl_gen_tblnscert.lean:23:0: error: invalid declaration name `Meta.R.Glob`, structure `Meta.R` has field `Glob`
+pl_gen_tblnscert.lean:24:8: error(lean.unknownIdentifier): Unknown identifier `zzA1`
+pl_gen_tblnscert.lean:26:8: error: elaboration function for `Meta.R.Other` has not been implemented
+  zzC1
+Meta.R.toConfig : Meta.R → Simp.Config
+rc=1

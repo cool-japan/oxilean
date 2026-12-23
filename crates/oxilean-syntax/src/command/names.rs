@@ -110,18 +110,37 @@ pub fn parser_syntax_text(cat_name: &Name, stx: &Syntax) -> String {
 }
 
 /// `mkUnusedBaseName` (`Lean/Elab/Util.lean`, line 230).
+///
+/// Step S4v (findings A-F4, B-F2): the name it accepts as free is a conclusion from absence
+/// ([`crate::env::generated::AbsentSite::KindName`]): a constant Lean generated under that name
+/// (`instFoo5` of an `instance : Foo5`) makes Lean take the next index.
 pub fn mk_unused_base_name(env: &dyn CommandEnv, base: &Name) -> Name {
     let ns = env.curr_namespace();
-    if !has_decl(env, &ns.append(base)) {
+    let free = |name: &Name| {
+        let full = ns.append(name);
+        let free = !has_decl(env, &full);
+        if free {
+            note_kind_name_absent(env, &full);
+        }
+        free
+    };
+    if free(base) {
         return base.clone();
     }
     let mut idx: u64 = 1;
     loop {
         let name = base.append_index_after(idx);
-        if !has_decl(env, &ns.append(&name)) {
+        if free(&name) {
             return name;
         }
         idx += 1;
+    }
+}
+
+/// Step S4v: a generated kind name taken as free is told to the environment.
+fn note_kind_name_absent(env: &dyn CommandEnv, full: &Name) {
+    if let Some(d) = env.declarations() {
+        d.note_absent(full, crate::env::generated::AbsentSite::KindName);
     }
 }
 
@@ -139,6 +158,7 @@ pub fn syntax_generated_name(env: &dyn CommandEnv, cat_name: &Name, stx: &Syntax
     loop {
         let full = env.curr_namespace().append(&name);
         if !(env.contains(&full) || env.contains(&mk_private_name(env.main_module(), &full))) {
+            note_kind_name_absent(env, &full);
             return name;
         }
         name = base.append_index_after(i);

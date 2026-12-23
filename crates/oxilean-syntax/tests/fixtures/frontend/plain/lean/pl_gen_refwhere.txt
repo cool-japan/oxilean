@@ -1,0 +1,4 @@
+pl_gen_refwhere.lean:4:4: error: `f` has already been declared
+pl_gen_refwhere.lean:6:8: error: elaboration function for `f.g` has not been implemented
+  zzfg
+rc=1

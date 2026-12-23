@@ -15,7 +15,11 @@
 //! `ConstantVal` (so **the alias has the target's type**), names the new constant with
 //! `mkDeclName (← getCurrNamespace) declMods alias.getId` (the modifiers' visibility:
 //! [`super::decl::decl_names`]), checks `checkNotAlreadyDeclared` and adds a definition whose
-//! value is `mkConst target`.
+//! value is `mkConst target`. The check is the port `super::decl` holds for parser definitions
+//! (step S4v, fourth run): in mode N the other form of the name is Lean's refusal and a name the
+//! declaration set lacks is asked of the predicate of generated names
+//! ([`crate::env::generated`], site `AliasName`), so an alias under a name Lean generated, a
+//! reserved name or an inherited field is the named gap (real Lean: `use/u_gen_*.lean`).
 //!
 //! What the parser can see of that: when the target is a `ParserDescr` or
 //! `TrailingParserDescr` constant ([`CommandEnv::parser_const_type`]), the alias is a
@@ -157,8 +161,28 @@ fn alias(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
         ));
     }
     if env.contains(&full) {
-        // `checkNotAlreadyDeclared` (`Lean/Elab/Util.lean`).
+        // `checkNotAlreadyDeclared` (`Lean/Elab/DeclModifiers.lean:29-55`).
         return elab_error(format!("'{full}' has already been declared"));
+    }
+    // The rest of `checkNotAlreadyDeclared declName` (`Batteries/Tactic/Alias.lean`, line 208,
+    // after `mkDeclName` at line 190, which runs `checkIfShadowingStructureField`) where the
+    // declaration set is a lower bound (mode N; step S4v, fourth run): the other form of the
+    // name (a private declaration of that user name, a non-private one for a private alias) is
+    // Lean's refusal, and a name the set lacks is a conclusion from absence
+    // ([`crate::env::generated::AbsentSite::AliasName`]): a name Lean generated (`S.rec`
+    // below a structure, `f.match_1` below a definition), a reserved name (`Nat.pred.eq_def`)
+    // or an inherited field is the named gap, never a known state Lean does not have. Real
+    // Lean: `tests/fixtures/frontend/batteries_alias/use/u_gen_*.lean`.
+    #[cfg(feature = "instrument-faults")]
+    let checked = !super::super::has_fault(env, super::super::CommandFault::AliasNameUnchecked);
+    #[cfg(not(feature = "instrument-faults"))]
+    let checked = true;
+    if checked {
+        super::decl::check_not_already_declared(
+            env,
+            &full,
+            crate::env::generated::AbsentSite::AliasName,
+        )?;
     }
     // `Term.applyAttributes declName declMods.attrs` on the new constant
     // (`Batteries/Tactic/Alias.lean`, line 217): a parser attribute runs `ParserAttribute.add`

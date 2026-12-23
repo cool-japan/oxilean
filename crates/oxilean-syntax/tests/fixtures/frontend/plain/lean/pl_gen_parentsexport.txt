@@ -1,0 +1,5 @@
+pl_gen_parentsexport.lean:13:8: error: elaboration function for `R.free_name` has not been implemented
+  tokEa
+pl_gen_parentsexport.lean:14:0: error: invalid declaration name `R.p`, structure `R` has field `p`
+pl_gen_parentsexport.lean:15:8: error(lean.unknownIdentifier): Unknown identifier `tokEb`
+rc=1

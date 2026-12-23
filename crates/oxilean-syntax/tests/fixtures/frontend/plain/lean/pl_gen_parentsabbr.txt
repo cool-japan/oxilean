@@ -1,0 +1,3 @@
+pl_gen_parentsabbr.lean:11:8: error: elaboration function for `F.free_name` has not been implemented
+  tokVa
+rc=1

@@ -1,0 +1,5 @@
+u_gen_priv.lean:9:0: error: elaboration function for `pvA` has not been implemented
+u_gen_priv.lean:11:0: error: a private declaration `pv` has already been declared
+u_gen_priv.lean:13:36: error: unknown parser declaration/category/alias `pv`
+u_gen_priv.lean:15:0: error: unexpected token '#'; expected command
+rc=1

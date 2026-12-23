@@ -371,6 +371,18 @@ impl ModuleSummary {
             .collect();
         exports.sort_by(|a, b| (&a.alias, &a.target).cmp(&(&b.alias, &b.target)));
         s.exports = exports;
+        // Seventh run of S4v: the targets Lean may have given an alias besides the port's
+        // (`env::context::open`), for the importers' enumeration of what Lean can ask.
+        let mut possible: Vec<SummaryExport> = decls
+            .own
+            .possible_alias_pairs()
+            .map(|(alias, target)| SummaryExport {
+                alias: alias.clone(),
+                target: target.clone(),
+            })
+            .collect();
+        possible.sort_by(|a, b| (&a.alias, &a.target).cmp(&(&b.alias, &b.target)));
+        s.possible_exports = possible;
         // The macro and elaborator entries: the global and scoped ones are the attributes'
         // `newEntries` (`ScopedEnvExtension`, no `exportEntry?`: exported at every level).
         s.command_rules = Some(
@@ -431,6 +443,54 @@ impl ModuleSummary {
             .generated
             .as_ref()
             .map(|g| g.extending_names());
+        if let Some(g) = last.scopes.declarations().generated.as_ref() {
+            let (names, patterns) =
+                g.touched_for_summary(crate::env::generated::EXPANDED_TOUCHED_NAMES);
+            s.touched = Some(names);
+            s.touched_patterns = patterns;
+        }
+        s.parentless = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.parentless_names());
+        s.parentless_extra = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.parentless_extra_names());
+        s.decl_kinds = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.kind_entries());
+        s.decl_structs = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.struct_entries());
+        s.rewritten = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.rewritten_names());
+        s.variable_let_recs = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .and_then(|g| g.variable_let_rec_names());
+        s.stored_tactics = last
+            .scopes
+            .declarations()
+            .generated
+            .as_ref()
+            .map(|g| g.stored_tactic());
         s.text_eval_hatches = Some(log.text_hatches.clone());
         s.text_eval_deps = Some(
             log.text_deps

@@ -1,0 +1,15 @@
+pl_gen_structfree.lean:11:8: error: elaboration function for `L.env_linter` has not been implemented
+  zzenvl
+pl_gen_structfree.lean:12:0: error: `L.casesOn` has already been declared
+pl_gen_structfree.lean:13:8: error(lean.unknownIdentifier): Unknown identifier `zzcases`
+pl_gen_structfree.lean:14:0: error: `L.rec` has already been declared
+pl_gen_structfree.lean:15:8: error(lean.unknownIdentifier): Unknown identifier `zzrec`
+pl_gen_structfree.lean:16:0: error: `L.noConfusion` has already been declared
+pl_gen_structfree.lean:17:8: error(lean.unknownIdentifier): Unknown identifier `zznoconf`
+pl_gen_structfree.lean:18:0: error: `L.ctorIdx` has already been declared
+pl_gen_structfree.lean:19:8: error(lean.unknownIdentifier): Unknown identifier `zzctoridx`
+pl_gen_structfree.lean:20:0: error: `L.congr_simp` is a reserved name
+pl_gen_structfree.lean:21:8: error(lean.unknownIdentifier): Unknown identifier `zzcongr`
+pl_gen_structfree.lean:22:0: error: invalid declaration name `x`, structure `L` has field `x`
+pl_gen_structfree.lean:23:8: error(lean.unknownIdentifier): Unknown identifier `zzfieldx`
+rc=1

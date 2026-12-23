@@ -356,6 +356,10 @@ const KEYED: &[(&str, Is)] = &[
         "Lean.Parser.Category",
         Other("the prefix of category declaration names (Lean/Elab/Syntax.lean:319)"),
     ),
+    (
+        "Lean.Parser.Command.",
+        Other("the namespace prefix `env::generated::DeclKind::of_declaration_kind` strips from the syntax kind of a declaration command: no name (the kinds are told apart by their last component)"),
+    ),
     ("Lean.Parser.Command.InternalSyntax.end_local_scope", Kind),
     ("Lean.Parser.Command.InternalSyntax.without_check_deprecated", Kind),
     ("Lean.Parser.Command.abbrev", Kind),
@@ -388,8 +392,10 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.end", Kind),
     ("Lean.Parser.Command.eoi", Kind),
     ("Lean.Parser.Command.eraseAttr", Kind),
+    ("Lean.Parser.Command.example", Kind),
     ("Lean.Parser.Command.export", Kind),
     ("Lean.Parser.Command.extends", Kind),
+    ("Lean.Parser.Command.genInjectiveTheorems", Kind),
     ("Lean.Parser.Command.identPrec", Kind),
     ("Lean.Parser.Command.in", Kind),
     ("Lean.Parser.Command.inductive", Kind),
@@ -504,6 +510,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.ellipsis", Kind),
     ("Lean.Parser.Term.explicit", Kind),
     ("Lean.Parser.Term.explicitBinder", Kind),
+    ("Lean.Parser.Term.explicitUniv", Kind),
     ("Lean.Parser.Term.falseVal", Kind),
     ("Lean.Parser.Term.forall", Kind),
     ("Lean.Parser.Term.fun", Kind),
@@ -543,6 +550,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.type", Kind),
     ("Lean.Parser.Term.typeAscription", Kind),
     ("Lean.Parser.Term.typeSpec", Kind),
+    ("Lean.Parser.Term.withDeclName", Kind),
     ("Lean.Parser.Token", Other(TYPE_CONST)),
     ("Lean.Parser.TokenTable", Other(LOW_LEVEL)),
     ("Lean.Parser.TrailingParser", Other(TYPE_CONST)),
@@ -974,8 +982,14 @@ const KEYED: &[(&str, Is)] = &[
 /// step S4t: the kinds `Lean.Parser.Term.letRecDecl` (`Lean/Parser/Term.lean:839`) and
 /// `Lean.Parser.Command.computedField` (`Lean/Parser/Command.lean:244`) whose declared names
 /// the tracker records as written auxiliary names (`src/env/context/mod.rs`, `env::generated`
-/// rule (a)) (532).
-const KEYED_COUNT: usize = 532;
+/// rule (a)) (532); step S4v: the kind `Lean.Parser.Command.genInjectiveTheorems`
+/// (`Lean/Parser/Command.lean:1045`) whose target the tracker records as a touched constant
+/// (`src/env/context/mod.rs`, `env::generated` rule (f)) (533); two literals of its later runs
+/// (535); its eighth run: the kind `Lean.Parser.Command.example` (`src/env/context/decls.rs`, an
+/// element of a `mutual` block of definitions) (536), and the kind
+/// `Lean.Parser.Term.withDeclName` (`src/env/context/record.rs`, `Lean/Parser/Term.lean:929`:
+/// the term that sets the declaration name) (537).
+const KEYED_COUNT: usize = 537;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

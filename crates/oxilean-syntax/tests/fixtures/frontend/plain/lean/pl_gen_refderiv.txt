@@ -1,0 +1,4 @@
+pl_gen_refderiv.lean:5:10: error: `T` has already been declared
+pl_gen_refderiv.lean:9:8: error: elaboration function for `instReprT` has not been implemented
+  zzirt
+rc=1

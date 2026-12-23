@@ -1,0 +1,6 @@
+pl_gen_refkind.lean:9:8: error: `Ev.below` has already been declared
+pl_gen_refkind.lean:11:8: error: elaboration function for `Ev.free_name` has not been implemented
+  zzefree
+pl_gen_refkind.lean:12:0: error: `Ev.below.rec` has already been declared
+pl_gen_refkind.lean:13:8: error(lean.unknownIdentifier): Unknown identifier `zzebelow`
+rc=1

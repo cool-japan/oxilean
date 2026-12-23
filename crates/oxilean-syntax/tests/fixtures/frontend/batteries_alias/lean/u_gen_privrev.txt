@@ -1,0 +1,5 @@
+u_gen_privrev.lean:9:0: error: elaboration function for `pbA` has not been implemented
+u_gen_privrev.lean:11:0: error: a non-private declaration `pb` has already been declared
+u_gen_privrev.lean:13:36: error: unknown parser declaration/category/alias `pb`
+u_gen_privrev.lean:15:0: error: unexpected token '#'; expected command
+rc=1

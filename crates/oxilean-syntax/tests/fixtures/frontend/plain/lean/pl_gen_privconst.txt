@@ -1,0 +1,5 @@
+pl_gen_privconst.lean:8:8: error: elaboration function for `fooFree` has not been implemented
+  tokVa
+pl_gen_privconst.lean:9:0: error: a private declaration `foo` has already been declared
+pl_gen_privconst.lean:10:8: error(lean.unknownIdentifier): Unknown identifier `tokVb`
+rc=1

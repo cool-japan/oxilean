@@ -1,0 +1,9 @@
+pl_gen_mutualkind.lean:25:8: error: elaboration function for `ev.free_name` has not been implemented
+  tokMa
+pl_gen_mutualkind.lean:27:8: error: elaboration function for `A.free_name` has not been implemented
+  tokMb
+pl_gen_mutualkind.lean:29:8: error: elaboration function for `B.free_name` has not been implemented
+  tokMc
+pl_gen_mutualkind.lean:30:0: error: `A.below_1` has already been declared
+pl_gen_mutualkind.lean:31:8: error(lean.unknownIdentifier): Unknown identifier `tokMd`
+rc=1

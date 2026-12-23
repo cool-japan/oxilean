@@ -249,8 +249,8 @@ with instance or untyped binders.
   lose their 68 listed gaps of `interpolatedStrNoAntiquot` (commands 1,184 identical / 252 at a
   gap, probes 566 / 14), the W9 edge oracles and edge study theirs (2 and 7: 244 cases and 1,357
   commands identical), and the engine's oracle coverage counts the family's cases for its
-  `Native` primitive. The corpus figures above are those of phase 3d; the pass over the gold
-  dump after this merge is the orchestrator's.
+  `Native` primitive. The pass over the gold dump after the last merge
+  of wave W10 is done; its figures are at the head of this section.
 - The native family `html` (W10 track T-html, step H1; merged 2026-12-08): the six natives of
   `Lean/Data/Html/Syntax.lean` in `native::html`, all ported: `rawSymbol`, `text`, `comment`,
   the private `parseFirstMany`, `contentWith` (its antiquotation `mkAntiquot "content"
@@ -589,8 +589,7 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   token; `c_use`, a scoped `addEntry` run at `open`; and `u_init_let`, `Batteries.Linter.Basic`'s
   form). In the declaring file none of it runs (Lean does not run an `initialize` there, so
   the attribute or extension does not exist in that file). What that code does is not read (it
-  is the gap; the opt-in status Assumed of step S4j assumes it left the parser alone, see
-  below). No caller's answer lifts any of it (step S4m; until then
+  is the gap; the opt-in status Assumed of step S4j assumes that user code left the parser's tables alone AND declared no name or namespace that a later conclusion of the port tests, see below). No caller's answer lifts any of it (step S4m; until then
   `Frontend::with_measured_initializers`, step S4g, took the modules whose initializers a probe
   of real Lean showed adding nothing and lifted their `UserCodeEntry::Initializer` entries:
   the corpus figures "with answers" of S4h (6,507) and S4k (4,120) counted rows as known through
@@ -967,7 +966,11 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     `Lean/Elab/MutualDef.lean:1240`; the command line sets it `true` by default,
     `Lean/Elab/Frontend.lean:292`; real Lean registers a parser definition named by a `syntax`,
     a `@[term_parser]` definition, a category and a `macro` at the same commands with `true`,
-    `false` and without it, `probes7/Async_*.lean`, fixture `pl_async`). Since step S4s
+    `false` and without it, `probes7/Async_*.lean`, fixture `pl_async`). One known exception, a
+    named gap under every value: whether a reserved name BELOW a realized one is refused depends
+    on the option (`pl_gen_reservedreal`: `Nat.pred.eq_1.congr_simp` after a proof used
+    `Nat.pred.eq_1` registers with `true` and is refused with `false`; finding R1b-F7 of the
+    check of S4v's eighth run). Since step S4s
     `maxSynthPendingDepth` is a limit of the list, allowed at a value not below Lean's default
     1 (Mathlib sets 3; the argument in `frontend::plain::option_off_list`, real Lean on every
     plain fixture at 0, 1 and 3 and on `pl_msd_*`; until S4s it stayed off the list). WIDE: any other option (`pl_option`: `backward.synthInstance.canonInstances`
@@ -1428,31 +1431,25 @@ step S4n (above). Still open:
   the narrowing of `deriving` is done by step S4s);
 ### Group R3: the declaration set as a lower bound (step S4t)
 
-A read-only check of this step with real Lean (2026-12-14) found the group NOT closed; step S4v
-repairs what it found. Measured on inputs of our own, all below constants of the TOOLCHAIN, which
-rule (a) leaves out: Lean refuses `syntax (name := Nat.pred.eq_def) …` (a reserved name),
-`syntax (name := Add.ext) …` after `attribute [ext] Add`, and `syntax (name := Monad.pure) …` (an
-inherited field), where the port registers each in a known state; and after `instance : Foo5 :=
-⟨⟩` (Lean's `instFoo5`) the kind of `syntax "Foo5" : inst` is `instFoo5_1` in Lean and `instFoo5`
-in the port (a wrong tree). Read in the sources and not yet run: the parser names inside a
-`syntax`, parser definitions, and `open N hiding x` / `renaming` / `(x)`; and under the opt-in a
-`syntax` named like a generated `T.ofNat` of a toolchain enumeration would be counted Assumed. The
-module documentation of `env::generated` and of `frontend::usercode` still calls the inventory
-complete; it is to be read with this paragraph.
-
 Group R3 (every conclusion the port draws from a constant or a namespace NOT existing while its
 declaration set is incomplete; findings A-F2, B1, A-F4 of the S4b review, B9 of the S4d review,
-A-F1 and A-F2 of the check of S4s) is narrowed, NOT closed, by a gap predicate, `env::generated` (its module
-documentation holds the inventory of Lean's generators with file and line, the sites and the
-rule). The two inputs real Lean settled: after `structure S where x : Nat deriving Repr` (also
+A-F1 and A-F2 of the check of S4s) is put under a gap predicate, `env::generated` (its module
+documentation holds the inventory of Lean's generators with file and line (one row of it is
+untrue, finding R3b-F4: point (11) of step S4v), the sites under the
+rule, the sites NOT under it yet, and the rule). The group is only partly closed: the check of
+S4t found routes outside the rule, step S4v (below) put the settled ones under it, and the
+sites listed as not under the rule stay open. The two inputs real Lean settled: after `structure S where x : Nat deriving Repr` (also
 `deriving instance Repr for S`, `instance : Repr W := …`, the delta deriving of a `def`,
 `DecidableEq` on an enumeration with `E.ofNat`) Lean refuses `syntax (name := instReprS) …` as
 already declared and registers no token, where the port registered it in a known state; and
 `open instReprS N` is accepted by Lean (the auxiliary `instReprS.repr` registered the
 namespace), where the port dropped the whole `open` in a known state. Now the name checks of
 `syntax (name := …)` (and the forms that expand to it), every namespace test that answers
-"absent", and the identifiers of a macro's terms that resolve to nothing (S4b's B1: every
-candidate of `resolveGlobalName`) ask whether Lean may have generated the name: (a) a name under a constant of the file or of a module of the import
+"absent" (by the public name only: the private form is not asked, finding A2 of the check of
+S4v, open), and the identifiers of a macro's terms that resolve to nothing (S4b's B1: the
+namespace candidates `ns'' ++ id` of `resolveGlobalName` and `id`; the candidates of the open
+declarations and of the aliases are not asked there, the state is safe all the same: an
+unknown identifier of a macro's term is the rules error, finding B-F11 of the check of S4t) ask whether Lean may have generated the name: (a) a name under a constant of the file or of a module of the import
 closure outside the toolchain; (b) an `inst…` name in a namespace where the file (the tracker
 records it) or such a module (summary format 16, `instance_namespaces`) ran an instance-name
 generator; (c) a component starting with `_`; (d) the `ext_iff` sibling of such a constant; a
@@ -1475,7 +1472,9 @@ declared name starts with a lowercase letter or `_` (no generator of `Lean/Elab`
 `Lean/Compiler` or `Lean/Server` appends one that starts with an uppercase letter; the
 deriving handlers' quotations are hygienic); the written names Lean propagates below a
 constant without the port entering them (`where` / `let rec` declarations, `extends h : P`,
-computed fields) are recorded by the tracker, and so are the structures with parents, below
+computed fields) are recorded by the tracker where the text shows them (a `let rec` a macro
+makes: since the eighth run of S4v every name below such a definition is in doubt, group R3,
+(9)), and so are the structures with parents, below
 which Lean refuses every inherited field (`checkIfShadowingStructureField`); summaries carry
 both (`aux_names`, `extending`, format 16). So an uppercase component right below a constant
 without parents that is none of the written names is shown free (`pl_gen_free`: `syntax (name
@@ -1488,11 +1487,11 @@ inherited fields are not computed), and every `inst…` name of a namespace wher
 instance-name generator ran; the names Lean's rule computes from the text alone are not
 entered (`mkInstName` for a file-local type, `T.ofNat`, the recursors and their kin), so they
 stay doubts (`pl_gen_b9`: `syntax (name := zzk)` inside `namespace instReprS` is the gap,
-Lean registers it: only `instReprS.repr` exists there). STILL OPEN in group R3 (the sites not
-under the rule yet; their list is in `env::generated`): an identifier that resolves to one
-constant where a generated one would change Lean's answer, the other resolutions (B9's shape
-in `command::macro_code`, attribute, instance, deriving and alias targets), the generated kind
-names (`mk_unused_base_name`), parser definitions and aliases. Asking the predicate in every
+Lean registers it: only `instReprS.repr` exists there). STILL OPEN in group R3 after step S4v
+(the sites not under the rule yet; their list is in `env::generated`): an identifier that
+resolves to one constant where a generated one would change Lean's answer, the other
+resolutions (B9's shape in `command::macro_code`, attribute, instance, deriving and alias
+targets, parser-definition bodies), the forms of `command::toolchain_macros`, aliases. Asking the predicate in every
 `contains` turned known states with Lean's trees into gaps in seven test binaries of the crate
 (lowercase or `_` names under a parser constant or a namespace that is a constant of the
 file): those sites wait for the exact suffixes per kind of constant. The cost in corpus rows,
@@ -1515,6 +1514,1168 @@ file itself, 165 in importers, 18 at the parse-time doubt of `open … in`) and 
 (with the list) and 771 of 3,073 (without it) assumed rows, at uppercase candidates such as
 `Batteries.DList.List`, `Plausible.Random.Rand` and `Aesop.Script.Step.Lean.Elab.Tactic`; the
 narrowing returned all 220 known rows and 319 assumed rows, and no row left.
+
+### Group R3, step S4v (fixtures answered by real Lean; third run: rule (a) per kind of constant, the inherited fields of written parents, rule (g) exact by shipped data and the private form of a declaration name built and pinned by real Lean; fourth run: Batteries' `alias` and the two `def`s of `declare_syntax_cat` under `checkNotAlreadyDeclared`; fifth run: `String.isNat` for the numbered reserved shapes and rule (f)'s touched set by Lean's resolution of the target; seventh run: presence with three values; eighth run: Lean's context of a resolution (`mutual` blocks, locals) and no derived state of a name that entered twice; ninth run: the cost of `open` below a rewritten definition; the four full runs of the corpus on the final library are done, figures below; rule (e) exact for the congruence names, the sites outside the rule and nine routes to a wrong known state found by the checks of this step still open, four of them found by the last check, (11) below, and one more suspected)
+
+**The final library of the step on the pinned corpus** (four full runs, 2026-12-23; 9,332 modules,
+443,238 commands): known 3,558 in all four, identical to Lean, with and without the measured
+command-kind list; with the opt-in, assumed 297 + 5,009 with the list and 297 + 2,743 without it,
+none different from Lean; gap 439,680 without the opt-in, 434,374 / 436,640 with it. Against S4t no
+known row moved; 2,656 rows entered the assumed state with the list and 424 without it, all behind
+`Batteries.Linter.env_linter`, and 5 rows of `ImportGraph/WorkspaceModel/Build.lean` left it in both.
+Against the seventh run's library no row moved. One run takes about 3,200 to 3,300 s of user CPU and
+a peak of 1.28 to 1.54 GB (as the system reports it). The paragraphs below were written run by run: a measurement one of them calls not
+done was not done on the library of that run, and "the landed step", "the landed state" and "landed
+too" mean step S4t (commit 7c0553b1), the state before this step.
+
+The check of S4t (`handover/w11-s4t-check/`, reviewers A and B) found routes to a wrong known
+state outside the rule; real Lean settled three from one- or two-line inputs. Step S4v's
+first instance wrote the code that puts them under the rule, each by a port of Lean's
+predicate where the port holds what it reads, else by the named gap `GeneratedNameInDoubt`
+(never "free", never Assumed). Since the step's third instance every input has real Lean's
+answer recorded (`lean/`, `gold/`, `gold-src/PlGenT.jsonl`;
+`generated_names_fixtures_regenerate` of `tests/frontend_generated_names_lean.rs` answers them
+again) and `s4v_inputs_port_side` compares the trees up to the gap: every
+refusal Lean gives ("is a reserved name", "has already been declared", "invalid declaration
+name … has field", "unknown parser declaration/category/alias", the kind `f.termGo_1`) sits at
+the command where the port's gap is, and the controls are known with Lean's trees. Reviewer
+B's probes `p1.lean` and `p2.lean` ran (outputs beside them): every case as the reviewer read
+the source, except the comment on `open List.headD in`, which Lean answers "unknown
+namespace" (an equation lemma of a toolchain definition is realized on demand, no stored
+constant, no namespace). The full runs of the final library: above. What is checked:
+the port's side of every input of the check (`s4v_inputs_port_side` in
+`tests/frontend_generated_names_lean.rs`, moved there from `tests/frontend_plain_lean.rs` in
+the second run's third instance, the shared helpers in `tests/plain_support/mod.rs`: the named gap where the reviewers' probes and Lean's source
+say Lean refuses or resolves otherwise, known on the controls, `pl_gen_pdef2` known with
+Lean's refusal of the second definition as an error) and the seven planted faults on that
+side (`s4v_planted_faults_are_caught_port_side`); the existing plain and user-code fixtures
+are unchanged (no expectation changed). What the code does:
+
+- names a file generates below a constant it did not declare (the dump is complete only for
+  what the toolchain declared): (e) a reserved name (`isReservedName`,
+  `Lean/ResolveName.lean:69-70`; every `registerReservedNamePredicate` of the pinned source is
+  inventoried in `env::generated` with file, line and what it asks of the prefix) whose prefix
+  is a constant: the gap, as the predicates read the prefix's kind, which the shipped data
+  does not hold (`syntax (name := Nat.pred.eq_def)`; the number of a numbered shape read by
+  `String.isNat`, digit separators included, since the fifth run); (f) names below or beside a
+  constant a
+  declaring attribute or command was applied to (`attribute [ext]`, `gen_constructor_elims`,
+  `method_specs`, `deriving instance … for T`, `gen_injective_theorems%`; recorded by the
+  tracker, carried by summaries as `touched`, `SUMMARY_FORMAT` 17; the target resolved as Lean
+  resolves an identifier since the fifth run): `Add.ext`, `Add.ext_iff`,
+  `Rat.ext_iff`, `T.ofNat` on a toolchain enumeration (also under the opt-in); (g) a
+  declaration name `C.s` below a toolchain inductive type `C` (`Monad.pure`,
+  `checkIfShadowingStructureField`): the gap; wide in the first two runs (every name below a
+  toolchain inductive type), exact since the third run: the gap only for a flattened field of
+  a toolchain structure, read from the shipped structure table (below);
+- the sites: the resolution of a parser name notes every candidate it passes over
+  (`env::names::NotingDecls`; B-F1); the generated kind name notes the name it takes as free
+  (A-F4 = B-F2: Lean's `instFoo5_1`, by reviewer A's probe); a parser definition goes through
+  `checkNotAlreadyDeclared` (a name the set holds: Lean's refusal, the old value stays; a free
+  name is asked; B-F3, A-F7; mode N only, mode G reads its parsers from Lean's tables); the
+  identifier of `open N hiding x` / `renaming` / `(x)` and of `export N (x)` notes every miss
+  (B-F5);
+- planted faults, one per class (caught on the port's side by
+  `s4v_planted_faults_are_caught_port_side`; not yet against Lean's trees):
+  `ReservedNamesUnchecked`, `TouchedConstantsUnchecked`,
+  `ShadowedFieldsUnchecked`, `ParserNameCandidatesUnchecked`, `KindNameLoopUnchecked`,
+  `ParserDefNameUnchecked`, `OpenIdUnchecked`; later runs added `PrivateFormUnchecked`,
+  `InheritedSetDropped`, `DefinitionListEmpty`, `InductiveListEmpty` and (fourth run, caught
+  by `planted_alias_name_unchecked_is_caught` and by the port-side test)
+  `AliasNameUnchecked`, `CategoryDeclsUnchecked`, `DeclarationMembersUnchecked`;
+- every hit names its rule (`env::generated::DoubtRule`) and its site (`AbsentSite`); its
+  text names the command for rules (b) and (f), the prefix for (e), the type for (g); for
+  rules (a) and (d) the declarer of the constant above, with the declaring command when it is
+  the file's (B-F9, step S4v's second instance: "a declaration under `S` of the file
+  (`Lean.Parser.Command.structure`)"; for a constant of a module outside the toolchain only the
+  module, as summaries do not record the command), and for rule (c) the auxiliary component
+  and the name above it.
+
+Expected cost, not measured: the parser-name resolution notes `curr ++ id` inside every
+namespace that is a constant of the file or of a module outside the toolchain (rule (a),
+lowercase), and rule (g) makes every unnamed `syntax` / `notation` inside a namespace that is
+a toolchain inductive type (`namespace List`, `Nat`, `Option`, ...: inductives, not
+structures) the gap: over-width that the shipped flattened fields remove (third run, below).
+
+NOT DONE in step S4v's first instance (the log `handover/w11-s4v.PROGRESS.md` says where it
+stands): the fixtures answered by real Lean (inputs written under
+`tests/fixtures/frontend/plain/use/pl_gen_{reserved,ext,extstruct,field,enumtc,kind,kindwhere,pdef,pdefinst,pdef2,pname,pname_ctl,openid,openrsv,tmod}.lean`
+and `src/PlGenT.lean`, answered by real Lean since the third instance), reviewer B's probes
+(run in the third instance), the four full runs, the exact rules
+of entry 4 (`Batteries.Linter.env_linter`, `WorkspaceModel`). Step S4v's second instance
+(Lean still held by the orchestrator's measurement) added: the reading of entry 4 with the
+file and line of every name a generator puts right below a structure without parents
+(`env::generated`; a reading, not a rule: no row returns before real Lean answers), its
+inputs `pl_gen_structfree` (a free lowercase name against `casesOn`, `rec`, `noConfusion`,
+`ctorIdx`, `congr_simp` and a field), `pl_gen_structaux` (`match_1` / `proof_1` of a default
+value) and `pl_gen_nsparent` (finding B-F8: a namespace below a structure with a subobject
+parent), answered in the third instance: `L.env_linter` and `M.proof_1` register,
+`L.casesOn`, `L.rec`, `L.noConfusion`, `L.ctorIdx` and `M.match_1` are declared (Lean's
+"has already been declared"), `L.congr_simp` is reserved, `Q0.X` is no namespace and is
+refused as a field; reviewer B's case G lists every constant below an `@[ext]` structure
+without parents (`casesOn`, `ctorIdx`, `ext`, `ext_iff`, the fields, `mk`, `noConfusion`,
+`noConfusionType`, `rec`, `recOn` and `_` names; no `below`, `brecOn` or `ctorElim` for a
+structure that is not recursive); the cost of entry 4 while it is not a rule, from the run tables of
+S4s and S4t: with the command-kind list 7,121 assumed rows behind `env_linter` and 28 behind
+`WorkspaceModel`, without it 424 and 28, none in the plain runs; and the examination of every
+other caller of `resolve_global_name` and of every use of the declaration set
+(`env::generated`): the pre-resolution of the toolchain's quotations
+(`frontend::toolchain_macros`) runs in the toolchain module's own, complete set and concludes
+nothing from a name a file adds; the class heads of variables and instances, initializer,
+attribute, simproc and `macro` targets, the layered parser declarations, the bodies and types
+of parser definitions, `command::macro_code`, alias targets and the own name of Batteries'
+`alias` conclude from one or no candidate and are NOT under the rule yet (inputs
+`pl_gen_site_{varclass,attr,pdefbody}`, answered in the third instance; alias targets need Batteries); declaration commands
+(`def`, `initialize`, `unif_hint`, the expanded `register_option`, Lake's macros, ...) enter
+their names without `checkNotAlreadyDeclared`, so where Lean refuses a reserved or inherited
+name the port's set holds a constant Lean's lacks (a conclusion from presence, not examined
+further). Step S4v's third instance (Lean still held by the orchestrator's measurement at
+its start) examined the `private`, `protected` and `_root_` forms (`env::generated`: `_root_`
+is removed before any question, a private name is tested by its user name and by itself,
+`protected` only removes candidates from Lean's resolution, so a doubt there is wider than
+Lean; not narrower as far as the port's hits are Lean's, which the sixth run showed false for
+a constant of the file that Lean refused: the presence class below); tried the noting wrapper
+of the parser-name site at the sites above
+and took it back (at the driver the control `pl_gen_openrsv` became a gap at
+`#check @Nat.min.eq_def`, since the user-code scan resolves every identifier of every
+command; in `command::pdef` an earlier hit hid the planted fault `KindNameLoopUnchecked`):
+those sites need an argument per question, not done; and pinned on the port's side, with the
+planted faults, the settled wrong tree of A-F4 = B-F2 (`pl_gen_kind`: the gap at
+`syntax "Foo5"` on `instFoo5`), the two-module case of entry 1 (`pl_gen_tmod` importing
+`PlGenT`, whose `attribute [ext] Rat.ext` reaches the importer through the summary's
+`touched`), finding A-F5 in both runs (`pl_gen_enumtc`: the foreign instance without the
+opt-in, and under it the doubt on `Std.Format.FlattenBehavior.ofNat`, never Assumed), the
+entry-4 inputs on their wide side and the three site inputs (`pl_gen_site_varclass` and
+`pl_gen_site_attr` known: a generated constant there is never of the kind the site asks for;
+`pl_gen_site_pdefbody` a gap).
+
+Step S4v, second run (fourth and fifth instances). Entry 4 as a rule: the tracker records every `structure` / `class` without
+parents and the conditional members of its closed list (`S.ext`, `S.ext_iff` under `@[ext]`;
+`S.ofNat`, `S.ofNat_ctorIdx` with a `deriving` clause); summaries carry them (`parentless`,
+`parentless_extra`, `SUMMARY_FORMAT` 18); below such a structure a lowercase component is in
+doubt only on the closed list derived from the generators' source (`rec`, `rec_<n>`,
+`casesOn`, `recOn`, `below(_<n>)`, `brecOn(_<n>)`, `ctorIdx`, `ctorElimType`, `ctorElim`,
+`noConfusionType`, `noConfusion`, `mk`, `match_<n>`, `proof_<n>`, and the names
+`isAutoDeclOrPrivate_Internal` lists: `ndrec`, `ndrecOn`, `toCtorIdx`, `ofNat`, `unsafe_…`,
+`grind_…`; file and line in `env::generated`), on rule (c), (e) or (f) as before, or a
+written auxiliary name; a namespace test below a structure with parents drops the extending
+clause (finding B-F8). Real Lean answered the new inputs `pl_gen_structext` (`E.free_name`
+registers, `E.ext` refused under `@[ext]`) and `pl_gen_structattr` (`H.ext` registers without
+`@[ext]`, `G.ext` refused after `attribute [ext] G`); the expectations of `pl_gen_structfree`,
+`pl_gen_structaux` and `pl_gen_nsparent` move to Lean's refusals (`L.casesOn`, `M.match_1`,
+`Q0.X`). This repairs the red `frontend_mapping_lean` test (`Mathlib.Util.Superscript`'s
+`Mapping.superscript`, a free lowercase name below a structure without parents): green again,
+its expectation unchanged. Real Lean also listed every constant below a structure without
+parents after a `deriving Repr, BEq, Hashable, Ord, DecidableEq, Inhabited` clause and an
+instance written inside its namespace (the step's probe, outside the crate): the closed list's
+names, the field, and the instance `SI.instToString`; no `deriving` handler names anything
+right below the structure (instances in the current namespace, auxiliary functions below the
+instance, `Lean/Elab/Deriving/Util.lean:116-122`; the `BEq` / `Ord` matcher is hygienic,
+`Lean/Elab/Deriving/BEq.lean:119`), and the instance name is rule (b)'s gap
+(`pl_gen_structinst`: Lean's "has already been declared" at the port's gap). The two-module
+case: a structure without parents in the import `PlGenP` reaches the importer through the
+summary's `parentless` (`pl_gen_structimp`: `PL.free_name` registers, `PL.casesOn` is the
+gap where Lean refuses it). Point 3: a declaration Lean refuses because its own name (or its other form) exists enters nothing in the
+tracker (the other refusals of `mkDeclName` and of the member checks are not ported: the open list of step S4v) (mode N; real Lean: `pl_gen_refstruct`, `pl_gen_refwhere`, `pl_gen_refderiv`, all
+three free names register in Lean; the port: known, and two named gaps on the wide side;
+`pl_gen_refinst`, a refused `instance` and a refused `@[simp] theorem` with free names below
+them: known with Lean's trees). Rule (e) at the congruence names: `pl_gen_congr` (real Lean:
+`Nat.add.congr_simp` and `g.hcongr_1` "is a reserved name", `Nat.noSuchConst.congr_simp` and
+`Nat.add.hcongr_x` register; the port: the gap at `Nat.add.congr_simp`, the two free names
+before it known; `FrontendFault::ReservedNamesUnchecked` caught by it as well). Lean's predicate
+asks only `env.contains p` (`Lean/Meta/CongrTheorems.lean:408-411`), so its refusal can be
+ported exactly; that is not done (the gap stays, the wide side).
+Planted `FrontendFault::{ParentlessConditionDropped, ClosedListOnTouched,
+RefusedDeclarationsEntered}`, each caught by `s4v_planted_faults_are_caught_port_side` (with
+the seven faults of entries 1 and 2). Measured on the final library (fifth instance): the
+default suite (87 binaries, every one with rc 0), the doc tests, and the regeneration tests
+against real Lean (`plain_fixtures_regenerate`, `limit_defaults_are_leans`,
+`usercode_fixtures_regenerate`, `mapping_fixtures_regenerate`, `classes_table_regenerates`).
+First causes of the opt-in runs (S4s against S4t): the only new
+or larger first causes in S4t are the doubts on `Batteries.Linter.env_linter` and
+`WorkspaceModel`, both of entry 4.
+
+The four full runs of the final library (second run, third instance; tables
+`handover/w11-s4v-work/i5/full-{m,n,am,an}`, comparisons `i5/cmp/`, `i6/entered-check.out`),
+row for row against S4t's and S4s's: 0 known rows differ from Lean in all four; 0 rows
+entered against S4s; against S4t exactly 365 rows entered the assumed set (with and without
+the command-kind list), every one known or assumed in S4s, behind `Batteries.Linter.env_linter`
+in S4t, and identical to Lean (entry 4's closed list); none returned behind `WorkspaceModel`
+(its namespace doubt is gone, B-F8, but the same rows now stop earlier, below). Known 3,541
+in all four runs (S4t 3,558: 17 left); assumed with the opt-in 297 + 1,861 with the list and
+297 + 1,827 without (S4t 189 + 2,466 and 189 + 2,432; 862 assumed rows left in 25 files).
+Two assumed rows end in the parse-time gap `GeneratedNameAtParse` (no tree claimed; the run
+table counts them as "assumed, not identical": `Aesop/Script/UScript.lean` #7 and
+`Aesop/Script/SpecificTactics.lean` #16). Every row that left is a doubt on the WIDE side
+(Lean accepts the name), so the rules below are too wide and their exact forms are the repair
+(open): rule (g) at a kind name inside a toolchain inductive that is no structure
+(`List.«term_<+~_»`, 574 rows; `Float.Model.UnpackedFloat.tacticCases_uf_`, 122: the shipped
+data has no structure flag or flattened fields); rule (a) at the parser-name candidates of
+B-F1 below a definition of the file (`Aesop.Script.UScript.tacticSeq` and
+`Aesop.Script.TacticBuilder.binderIdent` at the parse, 126 rows; `Batteries.Util.LibraryNote.ident`
+of `elab "library_note " name:ident`, 28 rows: Lean generates no such name below a
+definition, the suffix list per kind of constant is not kept); rule (a) below a structure with
+parents at a `def` whose value the port reads (`ImportGraph.Lake.WorkspaceSummary.exeName`, the
+17 known rows and 29 assumed: the parent `BaseWorkspace`'s fields are written in the package,
+no `exeName` among them; the inherited fields are not computed). First causes after entry 4
+(opt-in runs): `Batteries.Util.LibraryNote.ident` is now the first cause of 418,572 imported
+rows with the list (395,196 without), in S4s's place of the toolchain macros not ported and in
+S4t's place of `env_linter`; `List.«term_<+~_»` of 15,995 + 1,502. The whole fault suite:
+the 38 binaries of the fifth instance and the first six of the rest (`i5/f6-suite.log`) with
+rc 0 and no failure; the other 54 were not run in that run of the step (later runs ran the
+whole suite).
+
+Step S4v, third run (first instance): **rule (a) per kind of constant** replaces the wide
+rule below a definition and below an inductive type. The tracker records the kind of the
+constant each declaration command makes (`env::generated::DeclKind`: `def`, `theorem`,
+`abbrev`, `opaque`, `axiom`, a named `instance`, `inductive`, `class inductive`, `structure`;
+the constant's own name, not its members, not a declaration Lean refuses), module summaries
+carry it (`decl_kinds`, `SUMMARY_FORMAT` 19: cached summaries of format 18 are refused and
+rebuilt), and below a constant with a kind a lowercase component is in doubt only when it is on
+the list of the kind, derived from the generators' source (file and line in `env::generated`):
+below a definition the auxiliary declarations of `mkAuxDeclName` (`match_…`, `unsafe_…`,
+`grind_…`, and `proof_…` as Lean's own list `isAutoDeclOrPrivate_Internal` has it), `mutual`,
+`formatter`, `parenthesizer`, `getArgs`, `mdRenderer`, `spec` and the reserved shapes; below
+an inductive type the closed list of entry 4. Real Lean answered the port's own inputs
+(`pl_gen_defkind`: a free name registers below a `def`, a `theorem`, an `abbrev`, an `opaque`
+and an `axiom`, `d.match_1` is refused; `pl_gen_indkind`: `I.free_name` registers,
+`I.casesOn` refused; `pl_gen_instkind`: the same below a named instance of a class of the file, `ik.match_1`
+refused; `pl_gen_defkindimp`: the kind of an imported definition through the summary;
+`pl_gen_defpname`: the parser-name candidate `US.ident` below a definition is absent, the
+shape of `Aesop.Script.UScript.tacticSeq`, `TacticBuilder.binderIdent` and
+`Batteries.Util.LibraryNote.ident`; `pl_gen_refkind`: a declaration whose own name Lean may
+have generated gets no kind, as Lean refuses `theorem Ev.below` after an inductive predicate `Ev`
+and holds `Ev.below.rec`). Planted `FrontendFault::{DefinitionListEmpty,
+InductiveListEmpty}`. The search of the source behind the lists found two classes of
+declaring attributes the inventory of entry 1 lacked, now under rule (f): the documentation
+attributes (`doc_role`, `doc_code_block`, `doc_directive`, `doc_command`: `c.getArgs`;
+`doc_inline_md`, `doc_block_md`: `c.mdRenderer`; with their `builtin_` forms) and the forcing
+parser hooks (`run_parser_attribute_hooks`, `run_builtin_parser_attribute_hooks`:
+`c.formatter`, `c.parenthesizer` below an imported constant). NOT MEASURED YET on the corpus:
+the four full runs, the whole default suite and the whole fault suite of this library are the
+next instance's (the figures above are those of the library before this rule). Still wide
+(open, in this order): the inherited fields of a structure with parents (real Lean's answers
+on a diamond, a named parent, an abbreviation and a toolchain class as parents are recorded
+in `handover/w11-s4v-work/i7/probe/parents.out`: the names Lean refuses below `S` are the
+closed list, the flattened fields of `S` and of every ancestor, and the projection of every
+parent, `h` for `extends h : P`, else `to<P>` of the structure the parent unfolds to); rule
+(g) by shipped data; rule (e) exact for the congruence names; a constant without a kind (a
+constructor, a field, a constant of a `coinductive` declaration; the declarations of a
+`mutual` block have their kinds, as the third instance showed with real Lean); the
+parser definitions a forced parser-hook compilation reaches through the value of its target.
+
+Step S4v, third run (second instance): **rule (g) exact by shipped data** and **the inherited
+fields of written parents**. (1) `data/core.structures.jsonl` (2,657 structures of
+`import Lean, Lake`, 198 with parents, 9,787 flattened fields; 295 KB) holds what Lean's
+structure extension records for every toolchain structure: the direct fields in constructor
+order, the subobject fields, the parents with their subobject flag and projection, and the
+answer of `getStructureFieldsFlattened`; it is written by `tools/lean-grammar-dump`
+(`grammardump structures`, `GD/Structures.lean`), listed in `data/MANIFEST` and `NOTICE`,
+read by `env::structures` and regenerated byte for byte by `tests/structures_table.rs`
+(ignored; its planted run without Lake must differ). Rule (g) now names the gap exactly where
+Lean's `checkIfShadowingStructureField` refuses: a declaration name `C.s` with `C` a toolchain
+structure and `s` one of its flattened fields. Below `List`, `Nat`, `Option`,
+`Float.Model.UnpackedFloat` (inductive types, no structures) and for a name that is no field
+nothing is in doubt by this rule. Real Lean (`pl_gen_tcfield`): free names register below
+`List`, `Prod` and `Monad`, the kind name of an infix declared in `namespace List` is taken,
+`Prod.fst` and `Monad.map` are refused. (2) Below a structure of a file with parents, the
+names Lean refuses are the flattened fields and the projections of the direct parents; the
+port computes them as Lean's structure elaborator does (`env::structure_parents`, a port of
+`withParents`, `withStruct`, `withStructFields` and `withStructField` of
+`Lean/Elab/Structure.lean`: a parent is embedded as a subobject unless one of its fields is
+there already, then its new fields are copied and its projection is a constant of its own)
+from the written field names and the records of the parents: of the file, of an imported
+module (summary record `decl_structs`, `SUMMARY_FORMAT` 20: cached summaries of format 19 are
+refused and rebuilt) or of the toolchain table. Below a structure with such a record a name
+is in doubt only as a flattened field, a parent projection, a name of the closed list of entry
+4, a conditional member or a written auxiliary name, lowercase and uppercase alike. The port
+checks its derivation against Lean's own data: each of the 198 toolchain structures with
+parents, elaborated again from its parents and new fields, gives the record Lean stored. Real
+Lean answered the port's inputs: `pl_gen_parents` (below a diamond a free lowercase and
+uppercase name register, `E.toA` registers below `structure E extends h : A`, a free name
+registers below a structure that extends the toolchain class `ToString`; the inherited `D.a`
+is refused), `pl_gen_parentscopy` (`D.toC`, the projection of a copied parent, is "already
+declared"), `pl_gen_parentsanc` (`D.toA`, an ancestor's subobject projection, is a field),
+`pl_gen_parentstc` (`G.toString` from the toolchain parent), `pl_gen_parentsimp` (the record
+of an imported module's structure through its summary). Planted
+`FrontendFault::InheritedSetDropped`. Found on the way and closed: the sets of entry 4
+(`parentless`, `parentless_extra`) are kept by user name, so a private structure without
+parents of one module and a public constant of the same user name in another shared a key;
+the closed list now answers only where the kind, the record and the extending set of the
+constant itself do not contradict it. A second hole of entry 4, closed: a structure whose own
+name Lean may have generated was given the closed list although Lean refuses it and holds the
+generator's constant (`pl_gen_refparentless`: after an inductive predicate `Ev`, `structure
+Ev.below` is "already declared" and `Ev.below.step` is a constructor of the generated type);
+such a structure now gets no list, no kind and no record. STILL WIDE (open): a structure whose parent the port
+cannot place keeps every name below it in doubt (an abbreviation that unfolds to a structure,
+`pl_gen_parentsabbr`, where Lean registers the name; a local variable, an overloaded or
+possibly generated name, a parent type that is no application of an identifier, a structure
+made by a macro); where Lean refuses a field name the port names the gap and
+does not give Lean's refusal with its message; rule (e) at `congr_simp` / `hcongr_<n>`; the
+records of a declaration Lean refuses (`pl_gen_refwhere`, `pl_gen_refderiv`); a constant
+without a kind. MEASURED on this library: the doc tests (116), the thirteen planted faults of the step, the
+regeneration against real Lean of the structure table and of every S4v input, and the static
+gates; the package is 5.1 MiB compressed. The whole default suite (89 binaries) ran at the
+end of the instance; its totals are in the step's result (`handover/w11-s4v.result.json`). A
+small corpus run (roots `Batteries` and the 49 modules of `ImportGraph`, with the opt-in, 222
+files, 4,964 rows; the library before the wording of one message changed): known 2,164
+identical and 0 different, assumed 2,594 identical and 0 different, gap 206 (toolchain macros
+not ported). Row for row: against the second run 1,754 rows return to the assumed set and 17
+to the known set (behind `List.«term_<+~_»` 925, `Batteries.Util.LibraryNote.ident` 667,
+`Float.Model.UnpackedFloat.tacticCases_uf_` 122, `ImportGraph.Lake.WorkspaceSummary.exeName`
+40 and the 17 known), none leaves; against S4t 1,322 rows enter, every one behind the two
+doubts of entry 4 (`Batteries.Linter.env_linter` 1,294, `WorkspaceModel` 28); against S4s
+every row is in the same class. NOT MEASURED on this library: the four full runs and the
+whole fault suite.
+
+Step S4v, third run (third instance): **the private form of a declaration name**, and items 1
+to 3 attacked with real Lean. (1) A route to a wrong known state, found with real Lean and
+closed. `checkNotAlreadyDeclared` (`Lean/Elab/DeclModifiers.lean:44-55`) asks the other form of
+a declaration name too: the private form `mkPrivateName env declName` of a public name, the
+user name of a private one; and the names Lean generates below a private constant are private
+names. Real Lean (`pl_gen_privconst`, `pl_gen_privgen`, `pl_gen_privmatch`, `pl_gen_privrev`):
+after `private def foo` it refuses `syntax (name := foo)` ("a private declaration `foo` has
+already been declared"); below a private structure `PS` the public `PS.casesOn`; below a
+private definition `g` with a `match` the public `g.match_1`; after `def pubc` the `local
+syntax (name := pubc)` ("a non-private declaration …"); a free name registers in each. The port
+registered every one of the four in a known state (the first run's examination of the private
+forms had looked at the user name of a private name only). The declaration-name sites (the
+name of a `syntax`, of a syntax abbreviation, of a parser definition, the generated kind name)
+now ask the other form as well (`env::decls`, `FileDecls::record_absent`: the constant itself,
+rules (a) to (d) and (f), rule (e)); a hit is the named gap (`DoubtRule::PrivateForm`), never
+a known state; Lean's refusal with its message stays ported at parser definitions only.
+Planted `FrontendFault::PrivateFormUnchecked`. (2) Inputs written against items 1 to 3, each
+answered by real Lean, each as the code has it: the parent of a structure is resolved in the
+scope of its command (`pl_gen_parentsns`: `structure N.B extends C` is elaborated inside
+`namespace N` and takes `N.C`, so `N.B.x` of the root `C` registers and `N.B.y` is refused;
+since the sixth run that input gets no record, see (6), and `pl_gen_parentsnsown` pins this;
+`pl_gen_parentsopen`: through `open X in`; `pl_gen_parentsexport`: through the alias of
+`export X (P)`); the declarations of a `mutual` block have their kinds and a structure there
+its record (`pl_gen_mutualkind`: free names register below a function and both types of a
+block, `A.below_1` is refused; `pl_gen_mutualstruct`: `MS.p`, inherited inside a block, is
+refused). `env::generated` and this file said a constant of a `mutual` block has no kind and a
+structure there no record; the tracker enters the declarations of a block one by one (since the
+eighth run in the namespace of the block, (8) below) and records both, and Lean generates there
+the names of the same lists: the sentences are corrected. Two probes outside the crate (`handover/w11-s4v-work/i9/probe/`, with a checker
+that re-types the lists): real Lean printed every constant of a module of 28 definitions, 22
+theorems, 9 named instances, 9 inductive types and 6 structures written in many forms (503
+constants) and of a module of `mutual` blocks (193); each of the 264 and 116 names right below
+a written constant is on the list of the kind of that constant. (3) MEASURED on the library
+with (1): the unit tests, the S4v inputs (49 with the nine of this instance) with Lean's
+trees, the planted faults of the step, the regeneration of every S4v input against real Lean,
+a small corpus run (`Batteries` and `ImportGraph`, the roots of the second instance's)
+compared row for row with the one before (1), and the static gates; the figures are in the
+step's result (`handover/w11-s4v.result.json`). NOT MEASURED on the library of the third run,
+with or without (1): the four full runs of the corpus (started in this instance on the
+library before (1) and stopped unfinished: under the load of the machine they could not end
+inside the instance), the whole default suite on the library with (1), the whole fault
+suite.
+
+Step S4v, fourth run: **the name of Batteries' `alias` and its siblings**. (1) Found by
+reading in the third run and confirmed by real Lean: Batteries' `alias` of a description
+constant entered its name after a bare `env.contains` (`command::pdef::decl_alias`), though
+Lean runs `mkDeclName` and `checkNotAlreadyDeclared` there (`Batteries/Tactic/Alias.lean:190,
+208`). Real Lean (`tests/fixtures/frontend/batteries_alias/use/u_gen_*.lean`, each with a free
+control that registers) refuses `alias GS.rec` below a structure of the file and `alias
+dm.match_1` below a definition with a `match` ("has already been declared"), `alias
+Nat.pred.eq_def` ("is a reserved name"), `alias GP.x` for a field `GP` inherits ("structure
+`GP` has field `x`"), and the other form both ways ("a private declaration `pv`", "a
+non-private declaration `pb`"). The site now calls the port of `checkNotAlreadyDeclared` that
+the parser definitions use (`command::pdef::decl`; site `AbsentSite::AliasName`): the other
+form of the name is Lean's refusal, every other refused name the named gap
+`GeneratedNameInDoubt`; planted `FrontendFault::AliasNameUnchecked`. (2) The search for its
+siblings (the places that enter a name into the declarations, the kinds or the parser tables
+of a file, found by the uses of `add_const`, `add_alias`, `register_one` and the effects'
+namespaces; the table with the verdict of each place is in `env::generated`; not read one by
+one: `initialize`, `register_option`, `register_simp_attr`, `binder_predicate`,
+`declare_simp_like_tactic`, `declare_config_elab`, the toolchain macros, unexpander names) found one more
+route: `declare_syntax_cat c` registered its quotation parser `c.quot` with no test at all,
+though Lean elaborates `@[term_parser] def c.quot` and `def Lean.Parser.Category.c` as
+commands of their own, each through `checkNotAlreadyDeclared`. Real Lean (`pl_gen_catquot`,
+`pl_gen_catquotpriv`): after `def foocat.quot` (or `private def foocat.quot`) the quotation
+parser is refused, the category stays, and `` `(foocat| x)`` is read by
+`Lean.Parser.Term.dynamicQuot`; the port read it with `foocat.quot`, a wrong tree in a known
+state. Both `def`s now run the same check (`command::category`); planted
+`FrontendFault::CategoryDeclsUnchecked`. The other places ask already, cannot be reached by a
+generated name, or ask what Lean asks, except one: the tracker's entry of every declaration
+(`env::context`, `register_declarations`) asked only the presence of the name and of its other
+form, so a declaration Lean refuses because its name is an inherited field, a generated or a
+reserved name still entered with its members. Real Lean (`pl_gen_trkfield`, `pl_gen_trkrec`,
+`pl_gen_trkreserved`, each with a free control below the same constant): after the refused
+`structure GP.x` (`GP` inherits `x`), `structure GS.rec` or `structure Nat.pred.eq_def`,
+`syntax (name := GP.x.a)` (`GS.rec.b`, `Nat.pred.eq_def.c`) registers; the port refused it in
+a known state. (3) Repaired in the fourth run's second instance: before it enters the members
+of a declaration, the tracker asks the declaration's constant as a declaration name (site
+`AbsentSite::Declaration`: rules (a) to (g) and the other form), and a hit is the named gap
+`GeneratedNameInDoubt` at the declaration; planted `FrontendFault::DeclarationMembersUnchecked`.
+A declaration without members is not asked at that site. (Corrected in the fifth run by finding
+B-G4 of the check of this step:) the tracker enters nothing of a declaration that Lean refuses
+because its own name, its private form or its user name exists. It does not port the other
+refusals of `mkDeclName` and of the member checks (a protected atomic name at the root, a
+constructor or field name already declared, a field written twice, another member of the same
+`mutual` block) and enters such declarations whole: open (the list below). A declaration
+without members whose name is an inherited field is refused by Lean, which holds no constant of
+that name; the port holds one. With it the gap of
+`pl_gen_refparentless` moved from `syntax (name := Ev.below.step)` to the refused `structure
+Ev.below` itself (real Lean: "`Ev.below` has already been declared" at that structure). (4)
+Measured in the fourth run's third instance on the final library: the whole default suite and
+the whole fault suite, every binary green; the whole fault suite showed that the planted
+`FrontendFault::WrittenAuxNamesDropped` no longer reaches `pl_gen_parent` (`S.Hp`) and
+`pl_gen_inherit` (`S.X`): since the third run another source of rule (a) (the record of a
+structure whose parents the port can place) puts the same names in doubt, so the gap stays
+under the fault. The fault is now pinned by `pl_gen_kindwhere` (the `where` auxiliary
+`f.termGo` read as free gives the kind name `f.termGo` where Lean gives `f.termGo_1`), and two
+inputs answered by real Lean pin the refusals below a parent the record cannot place
+(`pl_gen_parentsabbrfield`: "structure `F` has field `a`"; `pl_gen_parentsabbrproj`: the named
+projection `G.h`; both gaps, also under the fault). The four full runs of the
+step's final library are at the head of this section.
+
+(5) The fifth run repaired the two routes to a wrong known state that the read-only check of
+this step (`handover/w11-s4v-check/`, reviewers A and B, probes answered by real Lean) found
+OPENED by the step itself (in S4t every lowercase component below a declared constant of the
+file was in doubt; the step's lists per kind show these names free). Finding A3: the numbered
+reserved shapes (`eq_<n>`, `hcongr_<n>`, `congr_eq_<n>`) were tested with ASCII digits only,
+while Lean tests `String.isNat` (`Lean/Meta/Eqns.lean:58-59`,
+`Lean/Meta/CongrTheorems.lean:396-397`, `Lean/Meta/Match/Basic.lean:316-317`), which admits a
+`_` between two digits (`Init/Data/String/Slice/Numeric.lean:45-60`); `env::decls::string_is_nat`
+ports it and every reserved test uses it (the table of every digit test of `src/` is in
+`env::generated`). Real Lean: `pl_gen_isnat` (`Nat.pred.eq_x`, `eq_1_`, `eq_1__0`, `eq__1`
+register; `Nat.pred.eq_1_0` is reserved), `pl_gen_isnathc` (`Nat.pred.hcongr_1_0`),
+`pl_gen_isnatdef` (`fR.eq_1_0` below a definition of the file); planted
+`FrontendFault::NumberSeparatorsUnchecked`. Finding A1: rule (f)'s touched set recorded the
+target of a declaring attribute or command as `p ++ id` and the simple opens' `N ++ id` only;
+Lean resolves the target as an identifier. The fifth run took every name the port's own
+stopping resolution asks or finds (explicit opens, renamings, `export` aliases, `_root_`,
+private forms); that did not close the finding behind a constant the port holds and Lean
+refused, and the sixth run replaced it by an enumeration that does not read the port's set
+((6) below). Real Lean: `pl_gen_touchopen` (with the control
+`N4.S4.ext`, which registers; also under the opt-in, where the doubt stays the gap),
+`pl_gen_touchopeniff`, `pl_gen_touchexport`, `pl_gen_touchrename`, `pl_gen_touchderiv`
+(`N5.E5.ofNat`; without the opt-in the file's `deriving instance` is the first gap, under it
+the doubt), `pl_gen_touchpriv` (after `attribute [ext] PS` on a private structure Lean refuses
+`syntax (name := PS.ext)`: "a private declaration `PS.ext` has already been declared");
+planted `FrontendFault::TouchedCandidatesDropped`. The table of the recorders that feed a rule
+from an identifier of the text, with the resolution each uses and its verdict, is in
+`env::generated`.
+
+(6) The sixth run repaired what a narrow check of the fifth run
+(`handover/w11-s4v5-check/review.json`, probes Q1, R1, R2, F1 answered by real Lean) found:
+finding A3's repair stands, finding A1's was not closed, and a recorder of the third run had
+the same fault. Their cause was one sentence: "the port's set is a lower bound of Lean's
+environment". It is not: the port holds constants Lean refused (a declaration whose name is an
+inherited field, a type with a member Lean refuses, in general every declaration Lean rejects
+for a reason the port does not port), and the port's resolution, which returns at its first hit
+as Lean's does, stops at such a constant where Lean goes on. The rule of the run: no
+conclusion that makes a state known rests on "the first hit of the port's resolution is
+Lean's" when that hit is a constant declared by the file being read; a hit on a constant of an
+imported module is certain, because the import succeeded (that last sentence is untrue for a
+module read from its text, and the seventh run replaced the rule: (7) below). Finding F1, rule
+(f)'s touched set:
+it is now the enumeration of every name Lean's `resolveGlobalName` can ask for the target, at
+every stage and whatever an earlier stage found, read from the identifier, the current
+namespace, the open declarations and the alias table and never from the declaration set
+(but those two tables were the port's own, built by its stopping resolution: (7) below)
+(`env::names::resolution_asks`, with each stage's line of `Lean/ResolveName.lean`: the
+namespace walk, the exact name and `_root_`, the private forms, simple opens with their
+`hiding` lists, explicit opens and renamings, `export` aliases; only the round without a field
+access, because the declaring attributes and commands filter the others,
+`filterFieldList`, `Lean/ResolveName.lean:376-379`). Real Lean: `pl_gen_touchref` (inside
+`namespace Q`, `theorem Glob` is refused as an inherited field and held by the port;
+`open N2 (Glob)`, `attribute [ext] Glob` declares `N2.Glob.ext`; with the control `N4.S4.ext`,
+which registers), `pl_gen_touchreftwice` (behind a structure with a field written twice),
+`pl_gen_touchrefexport` (the target behind an `export` alias of the root); planted
+`FrontendFault::TouchedStopsAtFirstHit` (the fifth run's set), caught by these three and by
+none of the fifth run's four. Finding F2, the parents of a structure: the record of flattened
+fields is made only when each parent's hit is a constant of an imported module, or a constant
+of the file while no other name of that enumeration (any stage, any round of the projection
+loop) is a constant the port holds or one Lean may hold (generated or reserved); else no
+record, and every component below the structure is in doubt as in step S4t. The argument for
+the remaining case (the file's constant is the only candidate: if Lean refused it, the
+`extends` fails and Lean holds no structure of that name) is in the module documentation of
+`env::context::structs`, conclusion by conclusion. Real Lean: `pl_gen_parentref` (inside
+`namespace M` the refused `M.P` hides the root `P`: `M.R.toP : M.R → P`, `M.R.Glob` is refused,
+`M.R.Other` registers; the port has the gap at the first of them), `pl_gen_parentrefopen` (the
+parent behind `open N (P)`), and the control `pl_gen_parentown` (the file's own parent the only
+candidate: the record is made, `M.R.Other` and `M.R.other_name` register, `M.R.Glob` is the
+gap); planted `FrontendFault::ParentFirstHitTaken`. ONE EXPECTATION OF THE THIRD RUN CHANGED
+with this rule: `pl_gen_parentsns` (`structure N.B extends C` with `N.C` and a root `C` in the
+file) is that shape with nothing refused, so it gets no record any more and its gap moved from
+`N.B.y` to `N.B.x`, a name Lean registers (the cost of the rule: the port cannot tell this
+file from one where Lean refused `N.C`); `pl_gen_parentsnsown` (the same without the root
+`C`, answered by real Lean) keeps its record and pins the resolution inside the namespace of
+the declaration's name. `pl_gen_touchref` and `pl_gen_parentref`
+also run under the opt-in: the same gap, no row Assumed where Lean's tree differs. Of the
+fifth run's inputs, `pl_gen_touchopeniff`, `pl_gen_touchexport`, `pl_gen_touchrename` and
+`pl_gen_touchderiv` gained a free control in the same file (`N4.S4.ext_iff`, `N4.S4.ext`,
+`N4.E4.free_name`: Lean accepts each and the port registers it), regenerated against real
+Lean; `pl_gen_touchderiv` and `pl_gen_touchpriv` are answered by real Lean but pin neither
+fault (`N5.E5.ofNat` is on the inductive list whatever is touched; `PS` is touched by the
+namespace prefixes alone). A default-run test (`touched_set_survives_the_summary`) shows the
+touched set, with the private forms and their user names, written to a module summary and read
+back unchanged; `s4v_sixth_run_faults_are_caught` (fault build) shows the three faults of this
+run on their inputs alone, in a short run. The table of every place that concludes from a hit, with what follows when the
+hit is a constant of the file that Lean refused and with the landed step beside it, is in the
+module documentation of `env::generated`. The tracker's recorders moved to
+`src/env/context/record.rs` (the file limit). The same table showed two more routes OPENED BY
+THIS STEP and not by the landed one, both the refusal of a second declaration concluded from a
+constant of the file; the second instance of the sixth run settled both with real Lean and
+repaired them by the rule of the run. (i) The tracker (`refused_as_declared`, second run):
+`structure X where x : Nat; x : Nat` is refused by Lean and held by the port; Lean ACCEPTS a
+second `structure X where Glob : Nat` and then refuses the name `X.Glob` (a field), where the
+port had refused the second declaration and shown `X.Glob` free in a known state
+(`pl_gen_redecl`). (ii) The port of `checkNotAlreadyDeclared` for parser definitions and for
+the two definitions of `declare_syntax_cat` (first and fourth run): after `protected def p :
+Lean.ParserDescr := …` at the root (refused by Lean, held by the port) a second `def p` is
+accepted and `p` is its value, where the port kept the first (`pl_gen_redeclpdef`: Lean reads
+`x bb`); after a refused `structure foocat.quot`, `declare_syntax_cat foocat` registers its
+quotation parser, where the port registered none (`pl_gen_redeclcat`). The landed step entered
+the second declaration in each case (it has the mirror routes). The text does not tell these
+files from the ones where Lean refuses the second declaration, so since this run a second
+declaration of a name the FILE declared is the named gap (`DoubtRule::Redeclared`: "Lean
+refused one of the two declarations of the name and the text does not show which"), with and
+without the opt-in, and Lean's refusal is concluded only where a module of the TOOLCHAIN declares the
+name (the sixth run said "an imported module"; the seventh corrected it, (7) below;
+`pl_gen_redeclimp`: `structure Prod` is
+refused, `Prod.Glob` registers). A file Lean accepts declares no name twice, so the gap costs
+nothing on a valid file. The rule asks only a name the port read: the handler of definitions
+reads the name of a definition as the anonymous name where a macro's expansion put an
+identifier in the place of the whole `declId` node (`def $x := 1`; Lean's `expandDeclIdCore`
+reads that identifier; the port's `read_def` did not until the seventh run), so two such
+definitions of one expansion meet under one unread name; a hit on the anonymous name is neither
+Lean's refusal nor the gap, as in the landed step, which had no check there (found by
+`g_n0_s2b_fixtures_from_text_alone` on the valid file `files/s2b_c01_cmd_macro`, command
+`two_defs b1 b2`, which was a gap for a moment in this run). Seven expectations changed for it, each where Lean does refuse the
+second declaration and the port now names the gap there instead of a known state:
+`pl_gen_refstruct`, `pl_gen_refinst`, `pl_gen_pdef2`, `pl_gen_catquot`, `pl_gen_catquotpriv`
+(known before), `pl_gen_refwhere`, `pl_gen_refderiv` (their gap moved to the second
+declaration). Planted fault `FrontendFault::RedeclaredUnchecked` (the hits of the rule dropped:
+the fifth run's behaviour), caught by the three inputs where Lean accepts the second
+declaration and not by the control. The same holds for a second declaration by Batteries'
+`alias` (the tracker reads its name as a declaration, and the alias site calls the same port
+of `checkNotAlreadyDeclared`): `batteries_alias/use/u_gen_priv.lean` and `u_gen_privrev.lean`
+(an alias whose other form, private against public, the file declared; Lean refuses it) keep
+Lean's refusal as their message and are named gaps at the alias since this run (two more
+changed expectations, in `tests/frontend_batteries_alias_lean.rs`). NOT DONE in the sixth run
+(its result says exactly what): the reason for a dropped record in the gap's message.
+
+(7) The seventh run repairs the CLASS of the fault four checks in a row found one instance of
+(the check of the sixth run: `handover/w11-s4v6-check/`, two reviewers, probes P1, P2, P3,
+b1mod, B3_nsmacro answered by real Lean). The port holds constants Lean may not hold: every
+constant it entered from TEXT. The sixth run's rule spoke only of the first hit of the port's
+resolution on a constant of the file. **The rule since the seventh run: presence has three
+values.** A constant is CERTAIN only when a module of the toolchain declares it (shipped data,
+written from Lean's own environment; `env::FileDecls::is_certain`). Every constant the port
+entered from text is DOUBTFUL, Lean may hold it or not: the constants of the file being read
+and the constants of the summary of every module outside the toolchain. "The import
+succeeded" does not make the second kind certain: Lean writes the `.olean` whenever no error
+was REPORTED (`Lean/Elab/Frontend.lean:385-392`), and `#guard_msgs in` swallows the refusal of
+a declaration (`Lean/Elab/GuardMsgs.lean:240-242`), so a module that compiles can hold, in the
+port's summary, a constant Lean refused (finding B1-F1; real Lean: `src/PlGenB.lean` with its
+importers `pl_gen_sumparent` and `pl_gen_sumredecl`). What the run changed:
+- *the open table and the alias table* (findings F-a1, F-a2). The port builds the open
+  declarations of `open N (x)`, `open N hiding x`, `open N renaming x → y` and the aliases of
+  `export` with its stopping resolution (`resolveId`, `Lean/Elab/Open.lean:39-44`: `N.x` when
+  the environment holds it, else `resolveGlobalConstNoOverloadCore`), and the namespace of
+  every form with a walk that stops at the first namespace held
+  (`Lean/ResolveName.lean:237-272`). Behind a doubtful constant or namespace Lean's entry is
+  another one. The tracker now keeps, beside its own tables, every entry Lean CAN have and the
+  port did not add, with one exception known today: an `open` or `export` that is a later part
+  of one command and names a namespace an earlier part declared (R3A-3, point (11); by reading,
+  the probe is of a simple `open`). There Lean's entry is in neither the port's table nor the
+  possible ones, and the two readers named below miss it too (`env::context::open`, with the table of the three branching places and
+  the argument why a wider table is the safe side): the namespaces of the walk up to the first
+  certain one, the targets Lean's fallback can ask for `N.x` that the port holds or cannot
+  exclude, for each form the open declaration or alias they give. They are kept for the whole
+  file, the possible alias targets go to the module summary (`possible_exports`,
+  `SUMMARY_FORMAT` 21), and they are read by the step's two readers only: rule (f)'s touched
+  set and the certainty test of a structure's parents. The port's own tables and the stopping
+  resolution of every other consumer are unchanged. Real Lean: `pl_gen_tblopen`,
+  `pl_gen_tblexport` (the two cases of probe P1: `Z.N.Glob.ext` and `W.M.Glob2.ext` 'has
+  already been declared'), `pl_gen_tblparent` (probe P2: `R.Foo` is an inherited field);
+  planted `FrontendFault::TablesReadAsLeans`;
+- *constants of a summary written from text* (finding B1-F1): the refusal of a declaration is
+  concluded only where a toolchain module declares the name; a hit on a constant of such a
+  summary at a declaring site (the tracker, parser definitions, `declare_syntax_cat`,
+  Batteries' `alias`) is the named gap (`DoubtRule::Redeclared`, naming the module), and a
+  parent of a structure that is such a constant gives a record only when no other name Lean's
+  resolution can ask is held or in doubt (the condition the sixth run set for a parent of the
+  file itself); planted `FrontendFault::SummaryConstantsCertain`. The narrower rule (only the
+  declarations under an error-swallowing carrier are doubtful, the summary recording the
+  carrier) is NOT taken: it is the way to win rows back, and it would have to show every
+  carrier of the toolchain that swallows an error and that the port read the declared name as
+  Lean did;
+- *the name of a definition whose `declId` position holds an identifier* (finding B3-F3): read
+  as `expandDeclIdCore` reads it (`Lean/Elab/DeclModifiers.lean:298-304`) in
+  `command::pdef::decl`; before, the definition was entered under the name of the current
+  namespace. Real Lean: `pl_gen_declidns`, `pl_gen_declidpdef`;
+- the round-trip test `step_fields_survive_the_summary` pins `decl_kinds`, `decl_structs`
+  ("no record" apart from "a record without parents") and `possible_exports`.
+**The table of reads** (seventh run, second instance): section 4 of the module doc of
+`env::generated` has one row for every read of port state on the way to a conclusion of the
+step, with its source (toolchain data, presence of a constant entered from text, a table built
+by a branching resolution, the command's own text) and the argument for both readings of what
+it finds, or the word WIDE (since the eighth run also the context of each resolution and every
+place a name can enter twice; the arguments of at least these rows do not hold in every case:
+`below_variable_let_rec`, `check_not_already_declared`, `enter_handler_constants`,
+`record_absent`, `reserved_doubt`, `lean_opens`, `lean_namespaces` and `lean_open_decls`: (11)
+below). The search that makes it is written there, and the test
+`the_table_of_reads_names_every_reader` (`tests/generated_table_of_reads.rs`) runs it. Making the table and reviewing the first
+instance's repairs found five more wrong known states of the same class, each settled by real
+Lean and repaired there:
+- *a toolchain constant reached through a table entry Lean does not have* is not the parent
+  Lean takes. Behind a refused `structure Meta.Simp`, `open Simp (Config)` gives the port
+  `Lean.Meta.Simp.Config` and Lean the root `Simp.Config` (`pl_gen_tblnscert`), and `export
+  Simp (Config)` gives the port an alias that hides the root `Config` Lean takes
+  (`pl_gen_tblalias`). A certain hit now counts only where the text names the constant itself
+  (a prefix of the current namespace and the identifier); otherwise it is judged like a
+  doubtful one. Planted `FrontendFault::CertainHitTrusted`. Nor does it count where the port
+  passed over a constant read from text because that text says `protected`: when Lean refused
+  the protected declaration and another module declares the name without the modifier, Lean
+  stops there (`pl_gen_sumprot`, `src/PlGenE.lean`, `src/PlGenF.lean`). Planted
+  `FrontendFault::ProtectedFlagTrusted`;
+- *a level left out because the port holds its name*: rule (a) did not ask whether `Q.below`
+  can be generated when the port held a `Q.below` from text; behind a refused `structure
+  Q.below` the inductive predicate `Q` makes Lean generate it, with constructors below
+  (`pl_gen_belowbase`: `Q.below.zero` 'has already been declared'). Only a toolchain constant
+  leaves its level out now. The landed step S4t has the route where the constructor's name is
+  uppercase (it shows no other name below a constant of the file free; real Lean:
+  `handover/w11-s4v-work/i17/probes/pl_gen_belowupper`). Planted
+  `FrontendFault::DoubtfulLevelSkipped`;
+- *one name in two modules read from text*: Lean refused one of the declarations and the port
+  took the kind and the record of the wrong one (`pl_gen_sumtwice`, `src/PlGenC.lean`,
+  `src/PlGenD.lean`: `XC.functor_unfold` of a coinductive predicate). The header now drops both,
+  and the closed list of a structure needs a known kind. Planted
+  `FrontendFault::ContestedNamesKept`.
+The message of a gap below a structure without a record now says why there is none (the parent,
+and the other constant Lean may take for it), for a structure of the file being read; one of an
+imported module gets no reason.
+
+(8) The eighth run answers the check of the seventh (`handover/w11-s4v7-check/`): three routes to
+a wrong known state inside files Lean accepts, and seven more of the same three shapes found by
+hunting with real Lean. **The rule of the step now**: a conclusion the step introduced holds for
+every subset of the doubtful constants, AND is drawn in the context Lean has at that place, AND
+reads no derived state of a name whose meaning may have changed; where the code cannot show all
+three, the wide rule (section 4 of the module documentation of `env::generated`, whose table has
+rows for the context since this run). Conclusions about a later part of one command do
+not meet the second condition ((11) below; by reading): the already-declared check of a parser
+definition reads the constants from before the whole command (R3b-F3), and after a later `open`
+that took the wrong namespace every conclusion that reads the open declarations, the touched set
+and the parent test among them, reads some that are not Lean's, and no gap is named (R3A-3).
+- *Shape 1, the context of a resolution is not Lean's.* The elements of a `mutual` block were
+  elaborated in the namespaces of their own names; Lean opens the longest common prefix of ALL
+  elements around the block, or nothing (`expandMutualNamespace`, `expandMutualElement`,
+  `expandMutualPreamble`, `Lean/Elab/Declaration.lean:215-277`; ported in `env::context`'s module
+  `mutual`, mode N only). A parent (`pl_gen_mutns`, `pl_gen_mutcommon`; controls
+  `pl_gen_mutwhole`, `pl_gen_mutinner`; a block or an element made by a macro `pl_gen_mutmacro`,
+  `pl_gen_mutelem2`; `pl_gen_mutelem` ends in the gap `MacroScopeUnknown` at the block and shows
+  nothing after it), an instance name (`pl_gen_mutderiv`) and the body of a parser definition
+  (`pl_gen_mutpdef`) were read in the wrong namespace. A block Lean refuses runs nothing (since
+  (9) below). Planted `FrontendFault::MutualElementsNamespaced`.
+- *Shape 2, Lean resolves the name to a local declaration.* `structure P extends P` skips its
+  parent (`pl_gen_selfparent`; a `protected` one is named `M.P` there and does not,
+  `pl_gen_selfprot`); `extends h.Foo` with a binder, a section variable or a field `h` is a field
+  of `h`'s type (`pl_gen_parentbinder`, `pl_gen_parentvar`, `pl_gen_parentfield`): the first is
+  ported (`resolveLocalName`, `Lean/ResolveName.lean:477-636`), the others give no record.
+  Planted `FrontendFault::ParentLocalsIgnored`. The body of a parser definition or of a macro
+  function that names the definition itself or another element of its block
+  (`pl_gen_selfpdef`, `pl_gen_mutpsib`, `pl_gen_selfmacro`) was evaluated with the global
+  constant of the name; it is not evaluated now. Planted `FrontendFault::PdefLocalsIgnored`.
+- *Shape 3, derived state outlives the meaning of its name.* A refused `structure T.c` and then
+  the constructor `T.c`: the kind and the record of the first stayed (`pl_gen_memberlate`, across
+  an import `pl_gen_memberlateimp`, a field `pl_gen_memberfield`). Every constant of the file now
+  enters at one place (`ContextTracker::enter_const`), which forgets them (`SUMMARY_FORMAT` 22).
+  Planted `FrontendFault::DerivedStateKept`.
+- *The rules compose*: a reserved shape below a name Lean may have generated
+  (`pl_gen_reservedbelow`: `foo_ext_iff.congr_simp`) or realized (`pl_gen_reservedreal`: there
+  Lean's answer depends on `Elab.async`; the command line registers the name, `Elab.async false`
+  refuses it, the port names the gap in both cases) is in doubt; the twin where no proof realized the prefix (`pl_gen_reservedtwice`) registers in Lean
+  and is a gap here. Planted `FrontendFault::ReservedBelowGeneratedFree`.
+- *"Certain" means shipped data*: a summary layered for one of the 37 toolchain modules the crate
+  has no data of was read as the toolchain's own (`ModuleSource::is_toolchain_module`; six places
+  asked the import graph). Planted `FrontendFault::GraphModulesCertain`.
+
+(9) The first check of the eighth run (`handover/w11-s4v8-check/r1/`) found a FOURTH SHAPE of the
+same class, **the text of a declaration is not what Lean elaborates**: Lean expands the macros in
+force in every term, and the conclusions of the step read the text as written. Every route was
+shown first by a run of the port on the tree before the repair.
+- *The parent of a structure* (finding A-M1). A rule `macro_rules | `(Foo $_a) => `(Bar)` makes
+  `structure S extends Foo Nat` extend `Bar`; the port recorded `Foo`. The file itself was
+  guarded at a later `syntax` (gap `ForeignRule`), but not at a later declaration
+  (`pl_gen_rwdecl`), not where the same command adds the rule (`pl_gen_rwsame`), and not in an
+  importer that cannot see the rule: a `local` one (`pl_gen_rwparent`, `pl_gen_rwproj`,
+  `src/PlGenH.lean`) or one of a module it does not load (`pl_gen_rwpriv`, `src/PlGenR.lean`,
+  `src/PlGenS.lean`). A structure with parents has no record while such a rule may be in force.
+- *The `let rec` of a macro* (finding A-M2). `def f : Nat := recm! go` with a term macro that
+  writes `let rec $x …` declares `f.go`. (The tactic an `autoParam` stores is text of
+  another declaration: point (10).) A definition whose text holds a use of a macro or
+  elaborator from outside the toolchain, or that stands where a rule from outside the toolchain
+  may be in force, is recorded as rewritten, and EVERY component below it is in doubt, lowercase
+  and uppercase, also for importers (summary field `rewritten`, `SUMMARY_FORMAT` 23):
+  `pl_gen_rwletrec`, `pl_gen_rwletrecup`, `pl_gen_rwwhere` (below a `where` function; a gap before too),
+  `pl_gen_rwns` (its namespace), `pl_gen_rwtactic` (a tactic macro), `pl_gen_rwletrecimp`,
+  `pl_gen_rwbodyimp` (`src/PlGenI.lean`: a local rule rewrote the body). Nothing below a structure
+  or an inductive type comes from a `let rec`: only `Lean/Elab/MutualDef.lean` lifts them.
+  Planted for both: `FrontendFault::RewrittenTextRead`. A term ELABORATOR of user code, which could
+  add a constant of any name, is user code in force from its definition on (`pl_gen_rwelab`, no
+  change). Cost on 653 modules (23,146 commands, opt-in): no row moves.
+- *The `let rec` of a `variable` command* (found while repairing; the landed step S4t has the
+  route too): `variable (h : Fin (let rec goX … ; goX 1))` and then any definition declare the ROOT
+  constant `goX`, whatever the namespace (`pl_gen_varletrec`; summary field `variable_let_recs`).
+  A macro can make it as well, and then the name can lie below a structure of the file (`S.go`),
+  which made it a route this step opened (found by the third fix round, shown by a run on the
+  tree before the repair). Every `let rec` node a macro gives comes from a text or from code, and
+  code is user code in force; so every quotation is read. A name it writes is recorded (a template
+  under `set_option hygiene false`: `pl_gen_varhyg`, in an import `pl_gen_varhygimp`,
+  `src/PlGenN.lean`). A name it takes from an antiquotation sets a mark, and while the mark holds,
+  in the file or in an import, every command below a `variable` command whose binders a macro can
+  rewrite puts EVERY name in doubt: a definition elaborates the binders again, so a rule added
+  after the `variable` counts (`pl_gen_varlate`, `pl_gen_varlateimp`, `src/PlGenU.lean`)
+  (`pl_gen_varcode`: `$(Lean.mkIdent `S.go)`; `pl_gen_varhyg2`; in an import `pl_gen_varrecimp`,
+  `src/PlGenV.lean`, `src/PlGenO.lean`): `SUMMARY_FORMAT` 25. Mathlib and its packages have one such
+  quotation (`Plausible/DeriveArbitrary.lean:253`), in a function that is code and sets no mark.
+  Planted `FrontendFault::VariableLetRecsDropped`.
+- *A local a macro makes up* (third fix round, opened by this step). A macro in a binder can make
+  the auto-bound `h` that `structure R (x : mkv!) extends h.Foo` reads before the constant `h.Foo`:
+  no record for a structure with parents whose header or `extends` clause holds a use of a macro
+  from outside the toolchain (`pl_gen_parentauto`; caught by `RewrittenTextRead`; a macro in a field
+  changes no parent, `pl_gen_fieldmac`), or that stands below a `variable`
+  command a macro can rewrite (`pl_gen_parentautovar`; caught by `VariableLetRecsDropped`).
+- *The declaration name a term sets* (found while reading this repair again; the landed step has
+  the route too where the name is no constant of the file). `with_decl_name% N e`
+  (`elabWithDeclName`, `Lean/Elab/BuiltinTerm.lean:269-273`) elaborates `e` below the declaration
+  name `N`: `def f : Nat := with_decl_name% Zed (let rec go … ; go 1)` declares `Zed.go`, though
+  `Zed` is no constant and `f` no part of the name (`pl_gen_declname`); with `?N` the name lies in
+  the current namespace, which a namespaced declaration opens (`pl_gen_declnamens`, whose
+  namespace `A.B.Yed` a later `open Yed N` opens); an importer sees it too (`pl_gen_declnameimp`,
+  `src/PlGenJ.lean`). Every name below `N` is in doubt from that command on (the same set
+  `rewritten`, which so holds names that are no constants: `SUMMARY_FORMAT` 24). In a macro's
+  template the use gives the name (`pl_gen_declnamemac`, `pl_gen_declnamenot`), so
+  after such a template EVERY name of the file and of its importers is in doubt, also of those
+  that do not load the template's module (`pl_gen_declnamepriv`, `src/PlGenK.lean`,
+  `src/PlGenL.lean`: the summary passes the mark on). Planted
+  `FrontendFault::DeclNameTermIgnored`. A macro whose code builds the node without writing the term
+  (`mkNode`) is user code in force from its definition on (`pl_gen_codenode`, a control). The corpus writes the term five times, all in
+  `MathlibTest/Perm.lean`.
+- *`mutual`, two faults of the landed state*. A block Lean refuses ("invalid mutual block": an
+  element that is no declaration, elements of two sorts, preamble commands alone) elaborates
+  nothing; the port ran its `open` and `syntax` elements (finding R1b-F2: `pl_gen_mutrefused`,
+  `pl_gen_mutpreonly`; planted `FrontendFault::RefusedBlockRuns`). An element `def Foo._bar`
+  registers no namespace `Foo` (`registerNamePrefixes`, `Lean/AddDecl.lean:59-72`; finding
+  R1b-F1: `pl_gen_mutunder`, planted `FrontendFault::BlockElementNamespaces`); the state after that
+  input was a named gap already (rule (c)), the trees were wrong.
+Which fixture of the eighth run pins what: `pl_gen_mutelem2` pins the expansion of an element
+(planted `MutualElementsNamespaced`); `pl_gen_mutcommon` and `pl_gen_guardprot` are answers of real
+Lean the port agrees with, and no planted fault changes them. `tests/frontend_rewritten_names_lean.rs`
+holds the inputs of this point.
+
+(10) The second check of the eighth run (`handover/w11-s4v8-check/r2/`) found that point (9) read
+too little: **a declaration elaborates text that stands in another one**. The findings' inputs were run
+first on the tree before the repair (`handover/w11-s4v-work/i23/red-run.txt`, `red-run2.txt`);
+`pl_gen_gencat`, `pl_gen_rootboth`, `pl_gen_varletrecns`, `pl_gen_varmatch` and the present form of
+`pl_gen_autodecl` were written during the repair, so only a planted fault shows them wrong, and the
+tree test of `pl_gen_syntaxunder` was never run without the repair.
+- *Stored tactics* (findings R2A-2, R2A-3). The tactic of `(h : T := by tac)`, or of a structure's
+  field, is kept as syntax and elaborated in the declaration that USES the parameter
+  (`Lean/Elab/App.lean:827-854`, `Lean/Elab/StructInst.lean:1137`): after
+  `def foo (h : Nat := by exact recm! go) : Nat := h`, `def f : Nat := foo` declares `f.go`, though
+  no macro stands in its text (`pl_gen_autopar`, `pl_gen_autoparup`, in an importer
+  `pl_gen_autoparimp`, a field `pl_gen_autofield`, in a `variable` binder the root constant `S.go`
+  `pl_gen_autovar`; without any macro `pl_gen_autorec`). The port does not look for the uses. Once a
+  tactic is stored, in the file or an import (summary field `stored_tactics`, `SUMMARY_FORMAT` 26),
+  each recorded `let rec` name is in doubt below every name, and every name is while a macro can
+  name a `let rec` as it likes. `with_decl_name% ?N` in a stored tactic: every name
+  (`pl_gen_autodecl`). A template that stores a tactic can take its text from the use
+  (`pl_gen_autotempl`). Planted `FrontendFault::StoredTacticsIgnored`.
+- *`x_iff` of a `where` or `let rec` theorem* (finding R2A-1): `@[ext]` on it declares `d.go_iff`
+  (`Lean/Elab/Tactic/Ext.lean`), which rule (d) asked only of declared constants. The name is
+  recorded with the written ones, for any attribute (`pl_gen_letrecext`, `pl_gen_letrecextup`,
+  `pl_gen_letrecextvar`, `pl_gen_letrecextimp`). Planted `FrontendFault::LetRecIffFree`.
+- *Constants a syntax command names itself* (findings R2b-F1, F3, F4; the landed step has the
+  routes). `declare_syntax_cat foocat` declares `foocat.quot` and so the namespace `foocat`;
+  `syntax "foo" : term` declares `termFoo`. The tracker, which reads the text, saw neither: it
+  dropped `open foocat Foo` and `open N hiding termFoo`, and called `termFoo.eq_1` free. The driver
+  now hands it what the handlers declared (`ContextTracker::enter_handler_constants`; mode N only):
+  `pl_gen_catns`, `pl_gen_catnsimp`, `pl_gen_genconst`, `pl_gen_genreserved`. The parts of ONE
+  command (a macro that gives two) still do not see each other's. Two cases are named gaps: the
+  constants of a later part that is no `declaration` are asked again over the constants after the
+  command (`pl_gen_gensame`, `pl_gen_macdefs`), and an issue the tracker raises beside such a
+  constant is not taken for Lean's (`pl_gen_gencat`). Two are NOT, and are routes to a wrong known
+  state (point (11)): a later part that is a parser definition is not asked again (R3b-F3), and a
+  later `open` that succeeds with the wrong namespace raises no issue (R3A-3).
+  Planted `FrontendFault::HandlerConstantsHidden`.
+- *`_root_` in the name of a `syntax` command* (finding R2b-F2, landed too): `syntax (name :=
+  _root_.X.y)` and `syntax _root_.X.y := …` in a namespace declare `X.y` (`pl_gen_rootname`,
+  `pl_gen_rootabbr`, `pl_gen_rootboth`; planted `FrontendFault::SyntaxRootKept`); and `syntax (name
+  := Bar._b)` opens the namespace `Bar` (finding R2b-F6, `pl_gen_syntaxunder`; the state after it was
+  a gap already, only the trees were wrong).
+- Found while repairing, both in the landed step too: a `let rec Nq.go` of a `variable` binder
+  registers the namespace `Nq` (`pl_gen_varletrecns`), and the matcher of a `match` there is a
+  private root constant `match_<n>`, so `syntax (name := match_1)` is refused (`pl_gen_varmatch`).
+  The repair covers this one case: `match_` and digits, after a `variable` command of the file.
+  A `variable` binder is not the only place that makes a root matcher (`#guard_expr` does,
+  R3A-1), and the matcher is not the only root constant a binder makes (`unsafe` makes
+  `unsafe_<n>` and `unsafe_impl_<n>`, R3A-2): both are routes to a wrong known state, point (11).
+- Cost on the 653 modules of the small slice (23,146 commands, opt-in): no row moves.
+
+(10a) The ninth run changes the cost of these rules and no outcome. A name at or below a rewritten
+definition is always in doubt, so the list of the open declarations Lean may hold doubled with
+every identifier opened after one entry lay there; `Constructions.Cofix` and `Dual.Lemmas` of
+Mathlib never ended. The entries at or below such a name are now kept as roots and steps
+(`env::context`, module `possible`; `env::generated`, module `absorbed`), in the same order and with
+the same first hit, and the names an attribute touches through them as patterns. For the written
+identifier `id` a pattern holds `S ++ id` for every such entry `S` that does not hide it, its private
+forms, the user name of `S ++ id` where `S` is private itself, and for every `S` the name with
+`_root_` removed from `id`. Touched by name beside it, in the file and in its summary: the targets
+of aliases, and the user name of a private name that `id` itself completes (`_private.M` and `0.x`:
+`TouchedPattern::completed_private_user`). No text gives an identifier with a number, but the
+description answers as the list for those too; for the same reason an entry that ends inside a
+private prefix (`_private.M`) counts as lying below a rewritten definition only when the anonymous
+name is one (`a_rewritten_name_inside_the_private_prefix`). The list algorithm stays as a test-only
+reference (`env::context::open_reference`), and `every_reader_answers_as_the_list_did` (and
+`…_with_numbers`, whose names have numbers at every place) compares every reader's answers with it
+on generated command sequences. `SUMMARY_FORMAT` 27: a pattern that stands for at most 4,096 names
+is written as names into `touched`, any other as itself (`touched_patterns`); a summary of format 26
+is refused and rebuilt. **What still costs as the list did**, each counted for every file by
+`ContextTracker::possible_opens_report` and printed by the corpus run on the file's `DONE` line and,
+at the end, as sum and largest value (the counts are those of files that ENDED: a file that stalls
+shows its `START` line alone):
+- *entries kept one by one that a rule holds in doubt with everything below them* (`plain`): below a
+  constant a component a generator can have made (rule (a) answers by that pair; also below a
+  constant of known kind, `T.below` of an inductive), an `inst…` component (rule (b)), a component
+  that starts with `_` (rule (c)), a recorded `let rec` of a `variable` command. These entries double
+  with each identifier opened later: 17 opened namespaces take about 10 s, 18 over a minute. Pinned
+  at a small size by `below_a_doubtful_component_the_entries_still_double`.
+- *`export N (x)`* and *a reader that resolves the `x` of an earlier `open N (x)` or `open N renaming
+  y → x`* (an attribute or a structure parent named `x`, for example): each compares every namespace `N` can be
+  with every entry, so a few hundred entries are enough. `export N (x)` after 8 opened namespaces
+  (255 entries) takes 20 to 30 s, after 9 over a minute; the reader takes about 10 s after 9 and
+  passes 2.5 GB after 10. Without such a reader an `open N (x)` makes no
+  product, also when the entries are kept one by one: it keeps a snapshot of the file's tables (400 of
+  them: 500 MB; `an_explicit_open_over_plain_entries_is_deferred`). With no simple entry at
+  all it is computed at once (`largest_explicit`).
+- *a structure parent whose first hit comes late or never*: written with macro scopes, or hidden by
+  the `hiding` list of every entry before the hit. All entries up to there are made: with `hiding` on
+  every `open`, 23 of them take 2.6 GB (`a_parent_hidden_by_every_entry_is_counted`,
+  `the_readers_that_read_the_whole_list_are_counted`).
+
+(11) The third check of the eighth run (`handover/w11-s4v8-check/r3/`, reviewers A and B) found
+FOUR ROUTES TO A WRONG KNOWN STATE. **This step does not repair them**: each exists in the
+landed step S4t (commit 7c0553b1) too, none was opened by this step, and they are the first
+entries of the next one. Lean's side of each is settled by a real Lean probe with a control
+(paths below that directory); the port's side is BY READING, the port was not run on these
+inputs and no fixture holds them. They are the opposite of the presence class below: here Lean holds a constant or a
+namespace, and the port concludes without it. The first, second and fourth show at a command
+Lean refuses inside `#guard_msgs (drop error) in` (the exit code is 0); the third needs no
+refused command.
+- *R3A-1 = R3b-F1, a `match` in `#guard_expr`.*
+  ```text
+  #guard_expr (match (3 : Nat) with | 0 => 1 | _ => 2) =~ 2
+  #guard_msgs (drop error) in
+  syntax (name := match_1) "zz1" : term
+  example (zz1 : Nat) : Nat := zz1
+  ```
+  Lean: `evalGuardExprCmd` (`Lean/Elab/Tactic/Guard.lean:147-153`) elaborates the terms with
+  `runTermElabM`, below no declaration and without `withoutModifyingEnv`, so the matcher
+  (`Lean/Elab/Match.lean:1159`) stays as the private root constant `match_1`; the `syntax` is
+  refused and `zz1` stays an identifier. The control `match_x` registers
+  (`b/probes/RootGuard.lean`, `a/probes/RootMatch.lean`, exit code 0). The index depends on the
+  commands before (`a/probes/RootMatchDiag.out`: `match_7`). The port: `frontend::decisions`
+  gives `guardExprCmd` `NoEffect`, and the rule for root matchers
+  (`GeneratedDoubt::below_variable_let_rec`, `src/env/generated.rs`) asks only while the file has
+  a `variable` command (`note_variable_let_recs`, `src/env/context/record.rs`). So `match_1` is
+  called free, `zz1` becomes a token, and the `example` has another tree in a known state. S4t has the same
+  `NoEffect` and no rule for a root name of this shape.
+- *R3A-2 = R3b-F2, `unsafe` in a `variable` binder.*
+  ```text
+  variable (x : Fin (unsafe (3 : Nat)))
+  #guard_msgs (drop error) in
+  syntax (name := unsafe_1) "zz1" : term
+  example (zz1 : Nat) : Nat := zz1
+  ```
+  Lean: `elabUnsafe` (`Lean/Elab/BuiltinNotation.lean:562,565`) declares `unsafe_<n>` and
+  `unsafe_impl_<n>`, private root constants here; the `syntax` is refused and `zz1` stays an
+  identifier. The control `unsafe_x` registers (`b/probes/RootUnsafe2.lean`,
+  `a/probes/VarUnsafeOk.lean`, exit code 0). The index depends on the place in the file: after
+  one such binder `a/probes/VarUnsafe2.out` shows `unsafe_1`, `unsafe_impl_2`, `unsafe_5` and
+  `unsafe_impl_6` refused and the other indices up to 6 free. The port: the `variable` command sets the mark, but
+  `is_matcher` in `below_variable_let_rec` accepts `match_` and digits only, so `unsafe_1` is
+  called free and `zz1` becomes a token in a known state. S4t has no rule for a root name of this shape.
+- *R3A-3, two parts of one command: an `open` that succeeds with the wrong namespace.*
+  ```text
+  namespace Foo
+  scoped syntax "zzq" : term
+  end Foo
+  namespace A
+  macro "gocat " x:ident : command => `(declare_syntax_cat $x  open $x:ident)
+  gocat Foo
+  example (zzq : Nat) : Nat := zzq
+  end A
+  ```
+  Lean elaborates each part in the environment the one before left: `declare_syntax_cat Foo`
+  declares `A.Foo.quot`, so `open Foo` opens `A.Foo` and not the root `Foo` (Lean's own warning
+  says so), and `zzq` stays an identifier. **Lean refuses nothing in this file**
+  (`a/probes/TwoPart.lean`, `TwoPart.out`, exit code 0; the control is a separate file,
+  `a/probes/TwoPartCtl.lean`: with the category named `Other` the same macro opens the root `Foo`
+  and `zzq` is a token). The port: the driver (`src/frontend/driver/mod.rs`) runs
+  `elaborate_expanding` over all parts and hands `A.Foo.quot` to the tracker afterwards, so the
+  `open` resolves to the root `Foo` and activates `zzq`. The miss of `A.Foo` is asked
+  (`src/env/context/open.rs`), but no rule of `namespace_possibly_generated_rule` holds for it;
+  the gap for the parts of one command needs an issue of the tracker, and an `open` that succeeds
+  raises none. S4t runs the parts the same way and never hands the constants over.
+- *R3b-F3, two parts of one command: a parser definition as the later part.*
+  ```text
+  import Lean
+  macro "both! " a:command b:command : command => `($a:command $b:command)
+  #guard_msgs (drop error) in
+  both! syntax "foo" : term @[term_parser] def termFoo.eq_1 : Lean.Parser.Parser := leading_parser "zz2"
+  example (zz2 : Nat) : Nat := zz2
+  ```
+  Lean: `termFoo.eq_1` "is a reserved name" once the first part has declared `termFoo`; the
+  definition is refused and `zz2` stays an identifier. The control `termGoo.free` of the same
+  shape registers (`b/probes/PartPdef2.lean`, exit code 0; the messages in
+  `b/probes/PartPdef3.out`). The same holds for `both! def ff … @[term_parser] def ff.match_1 …`
+  ("has already been declared"). The port: `check_not_already_declared`
+  (`src/command/pdef/decl.rs`) reads the constants from before the whole command, and the driver
+  asks the names of later parts again except those of kind `declaration`
+  (`src/frontend/driver/mod.rs`), which a parser definition is; the tracker does not ask the name
+  of a declaration without members. No doubt is recorded, the parser registers and `zz2` is a
+  token in a known state. S4t has no already-declared check for parser definitions at all.
+- *One row of the inventory is untrue* (finding R3b-F4). The module documentation of
+  `env::generated` (section 1, the row "`mkAuxDeclName` without a declaration") gives these names
+  the shape "a component that starts with `_`". `match_<n>`, `unsafe_<n>` and `unsafe_impl_<n>`
+  are made below no declaration too, and by the source `grind_<n>`
+  (`Lean/Meta/Tactic/Grind/Main.lean:513`): rule (c) does not cover them. In section 4 at least
+  these rows claim more than the code does (by reading): `below_variable_let_rec` (R3A-1, R3A-2);
+  `check_not_already_declared` (R3b-F3); `enter_handler_constants` (R3A-3, R3b-F3);
+  `record_absent`, which says that a name the port lacks and Lean holds was generated below a
+  constant of the set, beside one or in a namespace (all four routes: a root constant
+  `match_<n>` or `unsafe_<n>` is none of these, and a constant or namespace of an earlier part of
+  the command need not be generated at all); `reserved_doubt`, where a prefix the port lacks can
+  also be a constant of an earlier part (`termFoo`, R3b-F3); and `lean_opens`, `lean_namespaces`
+  and `lean_open_decls`, whose entries are computed while the later `open` runs and lack `A.Foo`
+  (R3A-3).
+- *Not settled*: whether `simproc_pattern%` and `builtin_simproc_pattern%` leave a root constant
+  (by the source they elaborate the pattern the way `#guard_expr` does; `NoEffect` in the port, no
+  probe); `omit`; `grind_<n>` at the root (by the source only); the other two-part forms
+  (`export`, `namespace`, `open … in`, `hiding`, `renaming`). `grind_pattern … where guard` with a
+  `match` left `match_1` to `match_3` free (`b/probes/RootGrindPat.lean`; other indices were not
+  asked), and `#discr_tree_key` adds no root constant (`a/probes/RootMatchDiag.out`).
+- *Closed*: each reviewer followed the repairs of the second check's findings of the same side
+  and found them right, by reading (R2A-1, R2A-2, R2A-3, R2b-F1 to F3, R2b-F5; R2b-F6 as far as it was asked;
+  that the suites pass is the builder's log). R2b-F4 is closed for one
+  command per constant; its variation with two parts of one command is R3b-F3.
+
+FAULTS OF THE LANDED STATE repaired by this run, so the landed consumers answer differently from
+commit 7c0553b1 there: the tracker's namespaces inside a `mutual` block and the elements of a
+refused one (`ContextTracker`'s `elab_command`), the `let rec` of a `variable` command, the names
+below the one `with_decl_name%` sets, the constants and namespaces of the syntax commands (point
+(10): `syntax_declared_constant`, `syntax_declaration_prefixes`, and everything that reads the
+tracker's constants after such a command; a later part of the SAME command still reads them
+without, point (11)), `command::pdef::decl` (`decl_names`, `classify_definition`,
+`structure_declaration` for an identifier in the `declId` position), the macro functions of
+`frontend`'s effects, and the test "is it a toolchain module" of the header, the command kinds,
+the simprocs and the user-code facts.
+
+**What mode N can and cannot promise.** The aim: a known state is Lean's state for a file in which
+Lean refuses no command, in it or in the modules it imports. Today this has known exceptions,
+the list below (ROUTES TO A WRONG KNOWN STATE THAT EXIST TODAY). Two of them need no refused
+command: A2 (the namespace of a private constant's auxiliaries) and R3A-3 (an `open` that is a
+later part of one command). The list is not shown to be
+complete: each check of this step found routes that were not on it. Of the second check's of the
+eighth run (point (10), repaired) three were shown without a refused command (findings R2b-F1, F2
+and F3); the others show at a name Lean refuses. Of the third check's four (point (11), on the
+list, NOT repaired) one was shown without a refused command (R3A-3); the other three show at a
+name Lean refuses. "Lean accepts the file" is not enough:
+`#guard_msgs (drop error) in` swallows a refusal inside the file itself and the exit code is 0
+(real Lean, probe `handover/w11-s4v7-check/b/probes/P7.lean`: `#guard_msgs (drop error) in
+protected def pfoo : Nat := 1`, then `syntax (name := pfoo) "ptokA" : term` registers, and the
+port refuses it as already declared). For a file with a refused declaration a reader that executes
+nothing cannot know every refusal: strict positivity, universe levels, the kernel's checks are
+shown by no text. The port then may hold a constant Lean does not hold, and the routes that
+follow from that are the named class of the list below (ROUTES TO A WRONG KNOWN STATE THAT
+EXIST TODAY), each with its smallest input. The conclusions step S4v added (the touched set,
+the closed lists, the structure records, the refusal at a declaring site) are made so that
+they hold whichever of the doubtful constants Lean holds; the landed consumers of a doubtful
+constant (the parser-name site, the syntax-name site and the kind-name loop, the class tables,
+macro code) are not, and they are the next step's. The rule costs rows: every constant of a
+module outside the toolchain is doubtful, although nearly all were accepted. The way to win
+them back is the narrower rule, that only a declaration under a carrier that swallows errors
+(`#guard_msgs in` and its kin) is doubtful and the summary records the carrier. It would have
+to show that the list of such carriers is complete for the toolchain and for user macros, and
+that a declaration outside them that Lean refuses always makes the module fail to compile. It
+could never cover the file being read itself, whose errors nobody has reported yet.
+
+STILL OPEN in step S4v (the next step after the landing starts here; what the third run
+learned about each):
+- FIRST, the four routes to a wrong known state of the third check of the eighth run (point (11);
+  in the list below): R3A-1 = R3b-F1 (`match_<n>` after `#guard_expr`), R3A-2 = R3b-F2
+  (`unsafe_<n>`, `unsafe_impl_<n>` after a `variable` binder), R3A-3 (a later `open` of one command
+  opens the wrong namespace), R3b-F3 (a parser definition as a later part of one command); with
+  them the untrue rows of the inventory and of the table of reads (R3b-F4) and what point (11)
+  lists as not settled;
+- the costs that stay (point (10a), "What still costs as the list did"; besides, an opened identifier with
+  a number in it still lists every entry inside a private prefix, which no text can write);
+- rule (e) exact for `congr_simp` and `hcongr_<n>`: Lean's predicate is
+  `isCongrReservedNameSuffix s && env.contains p` (`Lean/Meta/CongrTheorems.lean:408-411`), so
+  Lean's refusal can be ported where the prefix is in the set and the doubt kept only where the
+  prefix itself may have been generated; real Lean's answers are in
+  `handover/w11-s4v-work/i6/probe/congr.out` (`Nat.add.congr_simp` and `g.hcongr_1` reserved,
+  `Nat.noSuchConst.congr_simp` and `Nat.add.hcongr_x` register); the fixture `pl_gen_congr`
+  (today the gap at `Nat.add.congr_simp`, the wide side) is ready to flip;
+- the records of a declaration Lean refuses (`pl_gen_refwhere`, `pl_gen_refderiv`): the
+  tracker's `register_declarations` notes the instance generators, the written auxiliary names
+  and the touched constants of a command before it skips a refused declaration, so a refused
+  declaration can still widen rules (a) and (b) (wide, never wrong);
+- finding B-F9 for constants of lower-bound modules: the summaries do not record the command
+  that declared a constant, so a hit of rule (a) there names the module only;
+- the concluding resolution sites outside the rule (`frontend::driver::plain_checks`, the
+  attribute and initializer targets, `command::pdef::elab` bodies, `command::pdef::ty`,
+  `command::macro_code`, alias targets): the wrapper of the parser-name site was tried there in
+  the second run and taken back (a reference to `f.eq_def` or `S.rec` cost its file, and a hit
+  in `command::pdef` hid the planted `KindNameLoopUnchecked`); each needs its own argument
+  (whether the resolved constant is of a kind a generated constant never is);
+- Lean's refusal with its message at the syntax-name sites (`command::syntax_cmd`) where the
+  other form of the name is a constant of the file: the port names the gap there, and gives
+  the refusal at parser definitions, Batteries' `alias` and `declare_syntax_cat` only;
+- the two probes of the third run (`handover/w11-s4v-work/i9/probe/kinds.lean`, `mutual.lean`
+  with `check_kinds.py`: every name right below a written constant is on the list of its kind)
+  as a regenerable ignored test of the crate;
+- parents that are abbreviations, and the other parents the port cannot place (a possible
+  local, an overloaded or possibly generated name, a parent type that is no application of
+  an identifier, a structure made by a macro): real Lean (`i7/probe/parents.out`) names the
+  projection of `extends A'` with `abbrev A' := A` `toA`; the port keeps no record there and the
+  doubt stays (wide, never wrong);
+- the parent parts of the written auxiliary names (`extends h : P`, the extending set): no
+  input reaches them alone since the third run's structure records (the planted
+  `FrontendFault::WrittenAuxNamesDropped` leaves `pl_gen_parent`, `pl_gen_inherit`,
+  `pl_gen_parentsabbrfield` and `pl_gen_parentsabbrproj` gaps); whether an input exists where
+  they are the only source of the doubt (an imported summary's `extending` set, a `class
+  abbrev`) is not examined;
+- the cost of the sixth run's rule for a second declaration: a file that declares a name of
+  its own twice (an error in Lean either way) is a named gap from the second declaration on,
+  also where Lean refuses the second one (`pl_gen_refstruct`, `pl_gen_pdef2`,
+  `pl_gen_catquot`); telling the two cases apart needs Lean's reasons to refuse the FIRST
+  declaration (the presence class below). A declaration whose header only fails to elaborate
+  is no member of that class: Lean adds it with `sorry` (probe
+  `handover/w11-s4v-work/i13/probe/declagain`);
+
+ROUTES TO A WRONG KNOWN STATE THAT EXIST TODAY (found by the checks of this step, settled by
+real Lean, present already in the landed step S4t; the first entries of the next step; the port's
+side of all of them is by reading; the inputs, probes and places of the first four are in point (11)):
+- R3A-1 = R3b-F1, a private root matcher without a `variable` command: `#guard_expr` with a
+  `match` leaves `match_<n>`; `syntax (name := match_1)` is refused by Lean and registers in the
+  port. Shown at a refused command. Probes `handover/w11-s4v8-check/r3/b/probes/RootGuard.lean`,
+  `r3/a/probes/RootMatch.lean`;
+- R3A-2 = R3b-F2, the other private root constants of a `variable` binder: `unsafe` leaves
+  `unsafe_<n>` and `unsafe_impl_<n>`, and the port's rule knows `match_<n>` only; `syntax (name :=
+  unsafe_1)` is refused by Lean and registers in the port. Shown at a refused command. Probes
+  `r3/b/probes/RootUnsafe2.lean`, `r3/a/probes/VarUnsafeOk.lean`, `VarUnsafe2.out`;
+- R3A-3, a later part of one command opens the wrong namespace: a macro that gives
+  `declare_syntax_cat Foo` and `open Foo` inside `namespace A` opens `A.Foo` in Lean and the root
+  `Foo`, with its scoped tokens, in the port, and no gap is named. NEEDS NO REFUSED COMMAND. Probe
+  `r3/a/probes/TwoPart.lean`, control `TwoPartCtl.lean`;
+- R3b-F3, a parser definition as a later part of one command: after `syntax "foo" : term` in the
+  same command `@[term_parser] def termFoo.eq_1` is refused by Lean (a reserved name) and registers
+  in the port; the same for `ff.match_1` beside `def ff`. Shown at a refused command. Probes
+  `r3/b/probes/PartPdef2.lean`, `PartPdef3.out`;
+- the presence class (it exists in the landed step S4t: the port entered these constants
+  there too): a declaration Lean refuses and the port enters. Known members: a declaration
+  without members whose name is an inherited field or reserved (reviewer B's
+  `handover/w11-s4v-check/b/probes/q2/Q2C.out`: `def S.Glob` for an inherited field `Glob`);
+  the types of A4 = B-G2, B-G1 and B-G3 below, entered whole; and in general every
+  declaration Lean rejects for a reason the port does not port (a failing `extends`, a type the
+  kernel refuses), which no rule of the text shows today. The sentence "no tree difference
+  found" was untrue: probe R1 case B of the check of the fifth run
+  (`handover/w11-s4v5-check/probes/R1.lean`, `R1.out`; fixture `pl_gen_touchref`) is one. What
+  follows from such a constant AFTER the sixth run: every site that resolves an identifier with
+  the stopping resolution and concludes from its hit can take the refused constant where Lean
+  takes a later candidate or none: the identifiers of `open N (x)`, `open N hiding x`,
+  `open N renaming x → y` and `export` (through the namespace `N` the port resolved), the
+  parser name of a syntax item, the class tables that narrow the instance and section-variable
+  rules, the terms of macros and parser definitions, alias targets; a name the port refuses as
+  already declared where Lean registers it (the syntax-name site `command::syntax_cmd` and the
+  generated kind-name loop, each with the test the landed step has; smallest input:
+  `protected def p : Nat := 1` at the root, then `syntax (name := p) "zz" : term`); a
+  namespace the port opens where Lean reports it unknown. What does NOT follow any more, since
+  the seventh run (the sixth run claimed it and the check of that run refuted it with probes
+  P1, P2 and b1mod): rule (f)'s touched set and the record of a structure with parents, which
+  now read every open declaration and alias Lean can have beside the port's own (NOT where an
+  `open` or `export` is a later part of one command and names a namespace an earlier part
+  declared, R3A-3 above: there Lean's entry is in neither table, and the touched set and the
+  parent test miss it; by reading) and take a
+  constant of a summary written from text as doubtful; and the refusal of a second declaration
+  at the tracker, at parser definitions, at `declare_syntax_cat` and at Batteries' `alias`,
+  concluded only from a constant a toolchain module declares (the conclusions this step had
+  added on top of such a hit, and the alias's landed test with them). The same class ACROSS
+  MODULES (a module that compiles under `#guard_msgs` and whose summary holds a constant Lean
+  refused; `src/PlGenB.lean`) reaches every landed consumer named above in the importer too;
+- A2, a namespace registered by the user name of a private constant's auxiliaries:
+  `private def gA (n : Nat) : Nat := match n with | 0 => 1 | _ => 2`, then `open gA ZA`: Lean
+  opens both (the matcher `_private.….gA.match_1` registers `gA`: `registerNamePrefixes` takes
+  the prefixes of `privateToUserName`, `Lean/AddDecl.lean:59-72`), the port drops the `open`
+  as an unknown namespace in a known state; the same for `open TB.c` below a private
+  constructor and for `open gC` after a private definition with a `where` auxiliary. The
+  namespace test does not ask the private form. Probe `handover/w11-s4v-check/a/probes/P2.lean`
+  and `P2.out`, cases A, B, C and the controls A0, B0;
+- A4 = B-G2, a type whose member name Lean refuses: `def T.c : Nat := 1` then
+  `inductive T where | c | d`; Lean refuses the whole type ("`T.c` has already been declared"),
+  so `syntax (name := T)` registers, the port entered `T` and refuses it; the same for a field
+  `S.x` after `def S.x` and for a field written twice (`structure S2 where x : Nat; x : Nat`).
+  Probes `a/probes/P3.lean`, `P3.out` and `b/probes/P1.lean`, `P1.out`;
+  `Lean/Elab/DeclModifiers.lean:247-254` (`applyVisibility` → `checkNotAlreadyDeclared` for
+  every constructor, field and parent projection), `Lean/Elab/Structure.lean:673, 783`,
+  `Lean/Elab/Inductive.lean:31-79`;
+- B-G1, `protected` on an atomic name at the root: `protected def pfoo : Nat := 1` then
+  `syntax (name := pfoo) "ptokA" : term` (and `protected def _root_.pbar` inside a namespace):
+  Lean refuses the declaration ("protected declarations must be in a namespace", `mkDeclName`,
+  `Lean/Elab/DeclModifiers.lean:286`), the `syntax` registers; the port entered `pfoo` and refuses
+  the `syntax`. Probe `b/probes/P1.lean`, `P1.out` lines 3, 5, 28, 31;
+- B-G3, a `mutual` block with one refused member: `def MB : Nat := 1` then
+  `mutual inductive MA | a; inductive MB | b end` (and the same with `def mda`, `def mdb`):
+  Lean declares nothing of the block, so `syntax (name := MA)` registers; the port enters `MA`
+  (every view of the block is made, its names checked, before any declaration is added:
+  `Lean/Elab/MutualInductive.lean:1709`, `mkInductiveView` for each member;
+  `Lean/Elab/MutualDef.lean:1211`, `expandDeclId` for each view). Probe `b/probes/P1.lean`,
+  `P1.out` lines 36, 39, 44, 47. By reading, these two inputs are named gaps since the sixth run (the
+  member is a second declaration of a name of the file, `DoubtRule::Redeclared`). The route stays where
+  Lean refuses a member and the port names no gap, because a toolchain module declares its name for
+  example (`mutual inductive MA | a; inductive Nat | b end`: no
+  gap is recorded and `MA` enters; by reading, run neither in Lean nor in the port);
+- B-G7 (suspected only): the macro code of a refused `def fm : Macro` (a second definition of
+  the same name) is kept as `fm`'s code (`frontend::driver::effects`, `MacroCode::of_macro_typed_def`
+  → `rules.note_code`), so a later `attribute [macro k] fm` would run the refused body where
+  Lean runs the first one (the second `def fm` is refused by `checkNotAlreadyDeclared`,
+  `Lean/Elab/DeclModifiers.lean:29`, through `expandDeclId`, `Lean/Elab/MutualDef.lean:1211`).
+  Probe `b/probes/P3.lean`, `P3.out` (Lean's side settled: the first body ran); whether the port reaches this branch is not verified.
+  By reading, a second `def fm` of the file is a named gap since the sixth run (`DoubtRule::Redeclared`);
+  the suspicion stays for a `def` Lean refuses without that gap (a toolchain module declares its name,
+  for example).
+
+What neither reviewer of the check examined (their `not_examined` lists): whether each planted
+fault's test fails when its code is removed, in depth; private parents, parents later in a
+`mutual` block, structures redeclared after a refusal, autoParam fields; the opt-in Assumed
+side of A1 to A4 (A1's is pinned since the fifth run: the doubt stays a gap); Lake's constants
+by kind; whether the resolution sites (`MacroIdent`, `ParserName`, `OpenId`) need the private
+form as well; a refused named instance and the class tables of S4p and S4q; `where`, `let rec`
+and `deriving` on refused declarations; the attribute `@[macro k]` on a refused definition
+itself; the member-less inherited-field constant behind `export` or a parser-name resolution
+(behind `open N (Glob)` it changes a tree: probe R1 case B of the check of the fifth run, the
+presence class above); Batteries' `alias` in detail (protected
+and private forms, `alias ⟨a, b⟩`, `setExporting false` in a module file); the completeness of
+the table of places that enter names beyond `add_const`, `add_alias`, `register_one` and the
+effects' namespaces (`initialize`, `register_option`, `register_simp_attr`, `binder_predicate`,
+`declare_simp_like_tactic`, `declare_config_elab`, the toolchain macros, unexpander names); the
+argument of B-F11; the README's open list item by item.
+
+The one name in doubt on the corpus (finding B-G6): `ImportGraph.WorkspaceModel.InferredLibraryGlob`
+(4,498 rows under the opt-in and 33 more against the third run's library). The doubt is Lean's
+own question (reviewer B's probe `handover/w11-s4v-check/b/probes/q2/`: Lean refuses a
+declaration named after an inherited field, private or not), but the record that would place it
+is missing at its source: the tracker of `ImportGraph.WorkspaceModel.Model` made no structure
+record for the three structures whose parents are declared in
+`ImportGraph.WorkspaceModel.Base` (the summaries carry records; `Model`'s `decl_structs` holds
+only `.Module`). The cost is the parent resolution of that module (`Model.lean:75, 90, 157`,
+under `open Lean System ImportGraph Lake Lake Shake`), not the site.
 
 **Premises of every known state.** Besides the data and the rules above, a known state assumes
 the process configuration the corpus runs use: no `--plugin` and no `--load-dynlib` of user
@@ -1580,8 +2741,11 @@ anything else, that the text does not show; finding A-N1 of the check of S4s).
   `UserCodeAssumed { first, count }` (the first user code passed over, and how many), never
   `None`, and any other gap replaces it (the first real gap wins). `FrontendState::status()`
   says `Known`, `Assumed` or `Gap`; the computed state is the same with and without the opt-in.
-  Assumed claims: the port's state equals Lean's IF the user code passed over left the
-  parser's tables alone. It does not claim that it did: in `use_attr` (an attribute whose `add`
+  Assumed claims: the port's state equals Lean's IF the user code passed over left the parser's tables alone AND declared no name or namespace that a later conclusion of the port tests (an attribute of an imported module whose `add`
+  declares `foo_gen` makes Lean refuse a later `syntax (name := foo_gen)` without touching any
+  parser table: the assumption covers the names and namespaces user code declares, finding
+  B-F7 of the check of S4t; the Assumed figures below rest on the assumption in this full
+  form). It does not claim that it did: in `use_attr` (an attribute whose `add`
   adds the token `uctkAttr`) the state is Assumed and the tree of the second `#check uctkAttr`
   differs from Lean's; in `as_inert_attr` (the same attribute with an `add` that does nothing)
   every tree is Lean's (real Lean on both, `tests/frontend_usercode_lean.rs`). A summary made
@@ -1596,6 +2760,8 @@ anything else, that the text does not show; finding A-N1 of the check of S4s).
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4v: the doubt per kind of constant) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |
+  | no measured answers (S4v) | 3,558 / 0 | 297 / 0 | 2,743 / 0 | 436,640 |
   | kind answers (S4t: the declaration set as a lower bound, rule (a) narrowed) | 3,558 / 0 | 189 / 0 | 2,466 / 0 | 437,025 |
   | no measured answers (S4t) | 3,558 / 0 | 189 / 0 | 2,432 / 0 | 437,059 |
   | kind answers (S4s: the `deriving` rule, `maxSynthPendingDepth` by value) | 3,558 / 0 | 738 / 0 | 9,066 / 0 | 429,876 |

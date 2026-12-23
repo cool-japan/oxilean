@@ -1,0 +1,5 @@
+pl_gen_touchpriv.lean:6:8: error: elaboration function for `PS0.ext` has not been implemented
+  zzP0
+pl_gen_touchpriv.lean:10:0: error: a private declaration `PS.ext` has already been declared
+pl_gen_touchpriv.lean:11:8: error(lean.unknownIdentifier): Unknown identifier `zzP1`
+rc=1

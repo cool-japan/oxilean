@@ -1,0 +1,6 @@
+pl_gen_sumredecl.lean:12:8: error: elaboration function for `M.Q.Other` has not been implemented
+  zzQ0
+pl_gen_sumredecl.lean:17:0: error: invalid declaration name `z`, structure `M.P` has field `z`
+pl_gen_sumredecl.lean:18:8: error(lean.unknownIdentifier): Unknown identifier `zz`
+M.P.z : M.P → Nat
+rc=1

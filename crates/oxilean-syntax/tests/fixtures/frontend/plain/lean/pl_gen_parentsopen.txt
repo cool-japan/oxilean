@@ -1,0 +1,5 @@
+pl_gen_parentsopen.lean:13:8: error: elaboration function for `Q.free_name` has not been implemented
+  tokOa
+pl_gen_parentsopen.lean:14:0: error: invalid declaration name `Q.p`, structure `Q` has field `p`
+pl_gen_parentsopen.lean:15:8: error(lean.unknownIdentifier): Unknown identifier `tokOb`
+rc=1

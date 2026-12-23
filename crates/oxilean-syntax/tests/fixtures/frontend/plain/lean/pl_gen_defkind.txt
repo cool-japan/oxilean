@@ -1,0 +1,13 @@
+pl_gen_defkind.lean:15:8: error: elaboration function for `d.free_name` has not been implemented
+  zzdfree
+pl_gen_defkind.lean:16:8: error: elaboration function for `t.free_name` has not been implemented
+  zztfree
+pl_gen_defkind.lean:17:8: error: elaboration function for `a.free_name` has not been implemented
+  zzafree
+pl_gen_defkind.lean:18:8: error: elaboration function for `o.free_name` has not been implemented
+  zzofree
+pl_gen_defkind.lean:19:8: error: elaboration function for `x.free_name` has not been implemented
+  zzxfree
+pl_gen_defkind.lean:20:0: error: `d.match_1` has already been declared
+pl_gen_defkind.lean:21:8: error(lean.unknownIdentifier): Unknown identifier `zzdmatch`
+rc=1

@@ -67,6 +67,11 @@ released under the Apache License, Version 2.0:
     `tools/lean-grammar-dump` (`GD/Classes.lean`): the type classes, instances, default
     instances Lean records there and the definitions `isClass?` may unfold, as raw facts.
 
+  * `data/core.structures.jsonl` is computed from the environment of the Lean 4 toolchain
+    v4.37.0-rc1 after `import Lean, Lake` (Lean, Lake; Apache License, Version 2.0) by
+    `tools/lean-grammar-dump` (`GD/Structures.lean`): the structures with the field and
+    parent names Lean's structure extension records there, as raw facts.
+
   * The files under `tests/fixtures/` whose names end in `.out` are output of
     the real Lean 4 binary for the `.lean` inputs stored next to them. Under
     `tests/fixtures/study/`, `messages.jsonl`, `gold.jsonl`, `grammar.jsonl` and

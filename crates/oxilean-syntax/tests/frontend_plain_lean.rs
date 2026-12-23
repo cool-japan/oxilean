@@ -165,35 +165,14 @@
 
 #[path = "common/mod.rs"]
 mod common;
+#[path = "plain_support/mod.rs"]
+mod plain_support;
 
-use oxilean_syntax::canon::print;
-use oxilean_syntax::frontend::layered::{Layered, ModuleSource};
 use oxilean_syntax::frontend::summary::ModuleSummary;
-use oxilean_syntax::frontend::toolchain::Toolchain;
-use oxilean_syntax::frontend::{FileConfig, FileOutput, Frontend, StateGap};
+use oxilean_syntax::frontend::{FileConfig, Frontend};
 use oxilean_syntax::name::Name;
-use std::path::{Path, PathBuf};
+use plain_support::{check_status, compare_trees, dir, gap_of, layered, read, Expected, NOT_PLAIN};
 use std::sync::Arc;
-
-fn dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frontend/plain")
-}
-
-fn read(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-}
-
-/// The port's expected status of a fixture.
-#[derive(Clone, Copy)]
-enum Expected {
-    /// Every state known.
-    Known,
-    /// The first gap at the command whose source starts with the text, its cause naming every
-    /// word.
-    GapAt(&'static str, &'static [&'static str]),
-}
-
-const NOT_PLAIN: &str = "ContextNotPlain";
 
 /// The modules, in import order: (path below `src/`, module name, expected status).
 const MODULES: &[(&str, &str, Expected)] = &[
@@ -1036,100 +1015,6 @@ fn deriving_is_plain_after_definition_conditions() {
     }
 }
 
-fn layered(summaries: Vec<ModuleSummary>) -> Arc<dyn ModuleSource> {
-    let toolchain = Toolchain::shipped().expect("the shipped toolchain builds");
-    Arc::new(Layered::new(toolchain, summaries).expect("the summaries layer"))
-}
-
-fn gap_of(run: &FileOutput) -> Option<StateGap> {
-    run.commands
-        .last()
-        .map_or(&run.header.after, |c| &c.after)
-        .unknown
-        .clone()
-}
-
-fn index_of(run: &FileOutput, text: &str, prefix: &str) -> Option<usize> {
-    run.commands.iter().position(|c| {
-        c.range.is_some_and(|(start, _)| {
-            text.get(run.clamped_byte_offset(start)..)
-                .is_some_and(|t| t.starts_with(prefix))
-        })
-    })
-}
-
-/// The status of one run against the expectation; the index of the expected gap.
-fn check_status(
-    id: &str,
-    run: &FileOutput,
-    text: &str,
-    exp: Expected,
-    out: &mut Vec<String>,
-) -> Option<usize> {
-    let gap = gap_of(run);
-    match exp {
-        Expected::Known => {
-            if let Some(g) = gap {
-                out.push(format!("{id}: expected known, ours {g:?}"));
-            }
-            None
-        }
-        Expected::GapAt(prefix, words) => {
-            let Some(at) = index_of(run, text, prefix) else {
-                out.push(format!("{id}: no command starts with {prefix:?}"));
-                return None;
-            };
-            let ok = gap.as_ref().is_some_and(|g| {
-                let cause = format!("{:?}", g.cause);
-                g.command_index == Some(at) && words.iter().all(|w| cause.contains(w))
-            });
-            if !ok {
-                out.push(format!(
-                    "{id}: expected the gap at {prefix:?} (c{at}) with {words:?}, ours {gap:?}"
-                ));
-            }
-            Some(at)
-        }
-    }
-}
-
-/// The trees against Lean's up to the gap (inclusive).
-fn compare_trees(
-    id: &str,
-    run: &FileOutput,
-    gold: &Path,
-    upto: Option<usize>,
-    out: &mut Vec<String>,
-) {
-    let records: Vec<serde_json::Value> = read(gold)
-        .lines()
-        .map(|l| serde_json::from_str(l).expect("a gold record"))
-        .collect();
-    let commands = records.get(1..).unwrap_or_default();
-    let ran: Vec<_> = run
-        .commands
-        .iter()
-        .filter(|c| !c.output.syntax.is_of_kind(oxilean_syntax::api::eoi_kind()))
-        .collect();
-    if upto.is_none() && commands.len() != ran.len() {
-        out.push(format!(
-            "{id}: commands: lean {}, ours {}",
-            commands.len(),
-            ran.len()
-        ));
-    }
-    for (i, (c, step)) in commands.iter().zip(ran.iter()).enumerate() {
-        if upto.is_some_and(|u| i > u) {
-            break;
-        }
-        let tree = c["tree"].as_str().unwrap_or_default();
-        let printed = print(&step.output.syntax);
-        if printed != tree {
-            out.push(format!("{id}: c{i}: tree\nours {printed}\nlean {tree}"));
-        }
-    }
-}
-
 /// The runs of the modules and of the files; the differences, each line starting with the
 /// fixture's name.
 fn runs(frontend_of: &dyn Fn(Vec<ModuleSummary>) -> Frontend) -> Vec<String> {
@@ -1461,15 +1346,16 @@ fn planted_plain_faults_are_caught() {
         // a known state where Lean registers it.
         (FrontendFault::GeneratedIdentsUnchecked, &["pl_gen_b1"][..]),
         // Rule (a)'s narrowing without the written auxiliary names: the refused `syntax`
-        // registered in a known state.
+        // registered in a known state. `pl_gen_parent` (`S.Hp`) and `pl_gen_inherit` (`S.X`)
+        // left this list in step S4v (fourth run): since the third run the record of a
+        // structure whose parents are written in the file places its parent projections and
+        // flattened fields in doubt as well, so the fault is not observable there (the gap
+        // stays); with a parent the record cannot place (`pl_gen_parentsabbrfield`,
+        // `pl_gen_parentsabbrproj` in `tests/frontend_generated_names_lean.rs`) the gap stays
+        // under the fault as well. The fault is caught there by `pl_gen_kindwhere`.
         (
             FrontendFault::WrittenAuxNamesDropped,
-            &[
-                "pl_gen_free",
-                "pl_gen_parent",
-                "pl_gen_letrec",
-                "pl_gen_inherit",
-            ][..],
+            &["pl_gen_free", "pl_gen_letrec"][..],
         ),
     ] {
         let mut d = runs(&|s| Frontend::new(layered(s)).with_fault(fault));

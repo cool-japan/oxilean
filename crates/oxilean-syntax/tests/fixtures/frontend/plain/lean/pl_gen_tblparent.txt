@@ -1,0 +1,9 @@
+pl_gen_tblparent.lean:12:8: error: elaboration function for `R0.Other` has not been implemented
+  zzC0
+pl_gen_tblparent.lean:21:2: error: `N.Glob.x` has already been declared
+pl_gen_tblparent.lean:25:0: error: invalid declaration name `R.Foo`, structure `R` has field `Foo`
+pl_gen_tblparent.lean:26:8: error(lean.unknownIdentifier): Unknown identifier `zzA1`
+pl_gen_tblparent.lean:28:8: error: elaboration function for `R.Other` has not been implemented
+  zzC1
+R.toGlob : R → Glob
+rc=1

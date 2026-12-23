@@ -1,0 +1,11 @@
+pl_gen_tblopen.lean:12:8: error: elaboration function for `N4.S4.ext` has not been implemented
+  zzC0
+pl_gen_tblopen.lean:18:8: error: invalid declaration name `N.Glob`, structure `N` has field `Glob`
+pl_gen_tblopen.lean:29:8: error: elaboration function for `Z.N.Glob.Other` has not been implemented
+  zzC1
+pl_gen_tblopen.lean:30:0: error: `Z.N.Glob.ext` has already been declared
+pl_gen_tblopen.lean:31:8: error(lean.unknownIdentifier): Unknown identifier `zzA1`
+pl_gen_tblopen.lean:33:8: error: elaboration function for `Z.N.Glob.other` has not been implemented
+  zzC2
+@Glob.ext : ∀ {x y : Glob}, x.a = y.a → x = y
+rc=1

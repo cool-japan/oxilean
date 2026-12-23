@@ -1,0 +1,7 @@
+pl_gen_refinst.lean:8:9: error: `instReprT` has already been declared
+pl_gen_refinst.lean:10:16: error: `th` has already been declared
+pl_gen_refinst.lean:13:8: error: elaboration function for `th.Zz` has not been implemented
+  zzth
+pl_gen_refinst.lean:14:8: error: elaboration function for `instReprT.Zz` has not been implemented
+  zzinst
+rc=1

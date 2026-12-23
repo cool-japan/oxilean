@@ -1,0 +1,2 @@
+goZ : Nat → Nat
+rc=0

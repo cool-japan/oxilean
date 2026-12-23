@@ -1,0 +1,5 @@
+pl_gen_redecl.lean:6:2: error: Field `x` has already been declared
+pl_gen_redecl.lean:9:0: error: invalid declaration name `Glob`, structure `X` has field `Glob`
+pl_gen_redecl.lean:10:8: error(lean.unknownIdentifier): Unknown identifier `zzD1`
+X.Glob : X → Nat
+rc=1

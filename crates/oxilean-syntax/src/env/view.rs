@@ -197,10 +197,29 @@ impl Declarations for StateEnv {
         self.decls.as_ref().is_some_and(|d| d.is_protected(name))
     }
 
-    fn note_absent(&self, name: &Name, namespace: bool) {
+    fn note_absent(&self, name: &Name, site: crate::env::generated::AbsentSite) {
         if let Some(d) = &self.decls {
-            d.record_absent(name, namespace);
+            d.record_absent(name, site);
         }
+    }
+
+    /// Step S4v, sixth run: a constant of an imported module (never one of the file's own
+    /// declarations or parser-typed constants).
+    fn contains_imported(&self, name: &Name) -> bool {
+        match &self.decls {
+            Some(d) => d.contains_imported(name),
+            None => self.consts.contains(name),
+        }
+    }
+
+    fn note_redeclared(&self, name: &Name, held: &Name, site: crate::env::generated::AbsentSite) {
+        if let Some(d) = &self.decls {
+            d.record_redeclared(name, held, site);
+        }
+    }
+
+    fn is_lower_bound(&self) -> bool {
+        self.decls.as_ref().is_some_and(|d| d.generated.is_some())
     }
 
     fn aliases(&self, alias: &Name, skip_protected: bool) -> Vec<Name> {
@@ -302,8 +321,16 @@ impl ParserEnv for StateEnv {
         if self.state.categories().contains_key(&erased) {
             return vec![ParserResolution::Category(erased)];
         }
+        // Step S4v (finding B-F1): a candidate the resolution passes over may be a constant Lean
+        // generated; in Lean it stops `resolveGlobalName` at its level and, as no parser,
+        // leaves `unknown parser` (`Lean/Parser/Extension.lean:794-825`).
+        let noting = crate::env::names::NotingDecls {
+            inner: self,
+            site: crate::env::generated::AbsentSite::ParserName,
+        };
+        let decls: &dyn Declarations = &noting;
         let resolved: Vec<ParserResolution> =
-            resolve_global_name(self, curr_namespace, open_decls, &id.val)
+            resolve_global_name(decls, curr_namespace, open_decls, &id.val)
                 .into_iter()
                 .filter(|(_, fields)| fields.is_empty())
                 .filter_map(|(name, _)| {
@@ -420,7 +447,7 @@ impl ParserEnv for StateEnv {
         if !found {
             // Step S4t: a namespace the port's set lacks that Lean may have registered.
             if let Some(decls) = &self.decls {
-                decls.record_absent(ns, true);
+                decls.record_absent(ns, crate::env::generated::AbsentSite::Namespace);
             }
         }
         found

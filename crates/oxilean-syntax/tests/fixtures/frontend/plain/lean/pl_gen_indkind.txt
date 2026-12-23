@@ -1,0 +1,5 @@
+pl_gen_indkind.lean:9:8: error: elaboration function for `I.free_name` has not been implemented
+  zzifree
+pl_gen_indkind.lean:10:0: error: `I.casesOn` has already been declared
+pl_gen_indkind.lean:11:8: error(lean.unknownIdentifier): Unknown identifier `zzicases`
+rc=1

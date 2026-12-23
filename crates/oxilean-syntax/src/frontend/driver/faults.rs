@@ -17,12 +17,185 @@ pub enum FrontendFault {
     /// that resolves to nothing is read as unknown without asking whether Lean may have
     /// generated a candidate (`pl_gen_b1`: `instMkNat.f`).
     GeneratedIdentsUnchecked,
+    /// Step S4v (rule (e) of `env::generated`, finding A-F1): a reserved name below a constant
+    /// (`Nat.pred.eq_def`) is taken as free.
+    ReservedNamesUnchecked,
+    /// Step S4v, fifth run (rule (e), finding A3): a numbered reserved shape whose number has
+    /// a digit separator (`Nat.pred.eq_1_0`, `fR.eq_1_0`, `Nat.pred.hcongr_1_0`; `String.isNat`
+    /// admits it) is taken as free, as the test of ASCII digits alone read it.
+    NumberSeparatorsUnchecked,
+    /// Step S4v, fifth run (rule (f), finding A1): the target of a declaring attribute or
+    /// command is recorded as `p ++ id` and `N ++ id` of the simple opens only; the candidates
+    /// of the resolution (explicit opens, renamings, `export` aliases, private forms) are
+    /// dropped (`TrackerFault::TouchedCandidatesDropped`).
+    TouchedCandidatesDropped,
+    /// Step S4v, sixth run (rule (f), finding F1 of the check of the fifth run): the touched
+    /// set is what the port's own stopping resolution asks
+    /// (`TrackerFault::TouchedStopsAtFirstHit`): behind a constant the port holds and Lean
+    /// refused, the name Lean reaches is not touched (`pl_gen_touchref`,
+    /// `pl_gen_touchreftwice`, `pl_gen_touchrefexport`).
+    TouchedStopsAtFirstHit,
+    /// Step S4v, sixth run (finding F2): the record of a structure is made from the first hit
+    /// of the port's resolution of each parent (`TrackerFault::ParentFirstHitTaken`): behind a
+    /// structure the port holds and Lean refused, the fields of the wrong parent are
+    /// flattened (`pl_gen_parentref`, `pl_gen_parentrefopen`).
+    ParentFirstHitTaken,
+    /// Step S4v, sixth run (point 3): the refusal of a second declaration of a name is
+    /// concluded from a constant of the FILE (the hits of
+    /// `env::generated::DoubtRule::Redeclared` are dropped: the behaviour of the fifth run).
+    /// Behind a first declaration the port holds and Lean refused, Lean accepts the second:
+    /// its members exist, a parser definition has the second value, `declare_syntax_cat`
+    /// registers its quotation parser (`pl_gen_redecl`, `pl_gen_redeclpdef`,
+    /// `pl_gen_redeclcat`).
+    RedeclaredUnchecked,
+    /// Step S4v, seventh run (findings F-a1 and F-a2 of the check of the sixth run): the open
+    /// declarations and `export` aliases the port computed are read as Lean's
+    /// (`TrackerFault::TablesReadAsLeans`): behind a constant the port holds and Lean refused,
+    /// `open N (x)` and `export N (x)` have another target in Lean (`pl_gen_tblopen`,
+    /// `pl_gen_tblexport`, `pl_gen_tblparent`, `pl_gen_tblnscert`).
+    TablesReadAsLeans,
+    /// Step S4v, seventh run (finding B1-F1): a constant of the summary of a module read from
+    /// its text is taken as certain (`TrackerFault::SummaryConstantsCertain`): Lean refused it
+    /// under `#guard_msgs` and the module compiled all the same (`pl_gen_sumparent`,
+    /// `pl_gen_sumredecl`).
+    SummaryConstantsCertain,
+    /// Step S4v, seventh run (found in its review): the closed list of a structure without
+    /// parents answers below a constant whose kind is not known
+    /// (`TrackerFault::ContestedNamesKept`): two modules read from text declare the name, Lean
+    /// refused one of the declarations under `#guard_msgs` (`pl_gen_sumtwice`).
+    ContestedNamesKept,
+    /// Step S4v, seventh run (found in its review): a toolchain constant is taken as the parent
+    /// of a structure however the port reached it (`TrackerFault::CertainHitTrusted`): through
+    /// an open declaration or an `export` alias Lean does not have (`pl_gen_tblnscert`,
+    /// `pl_gen_tblalias`).
+    CertainHitTrusted,
+    /// Step S4v, seventh run (found in its review): the `protected` flag of a constant read
+    /// from text is taken as Lean's when a structure's parent is resolved
+    /// (`TrackerFault::ProtectedFlagTrusted`): another module declares the name without
+    /// `protected`, and Lean refused the protected declaration (`pl_gen_sumprot`).
+    ProtectedFlagTrusted,
+    /// Step S4v, seventh run (found in its review): rule (a) skips a level whose name the port
+    /// holds from text (`TrackerFault::DoubtfulLevelSkipped`): Lean refused that declaration
+    /// and a later one generated the name, with constants below it (`pl_gen_belowbase`).
+    DoubtfulLevelSkipped,
+    /// Each element of a `mutual` block is elaborated in the namespace of its own name
+    /// (`TrackerFault::MutualElementsNamespaced`; step S4v, eighth run, findings A-H6a, A-N1).
+    MutualElementsNamespaced,
+    /// A parent of a structure is resolved among the global constants only
+    /// (`TrackerFault::ParentLocalsIgnored`; step S4v, eighth run, finding A-H6b).
+    ParentLocalsIgnored,
+    /// The kind and the record of a name stay when another constant of that name enters
+    /// (`TrackerFault::DerivedStateKept`; step S4v, eighth run, finding B-F1).
+    DerivedStateKept,
+    /// The text of a definition and of a structure's parents is read as what Lean elaborates
+    /// (`TrackerFault::RewrittenTextRead`; step S4v, eighth run, findings A-M1 and A-M2 of its
+    /// check: `pl_gen_rwparent`, `pl_gen_rwletrec` and their siblings).
+    RewrittenTextRead,
+    /// The `let rec` declarations of `variable` commands and templates, and the names a macro
+    /// can make up in such a command, are not recorded
+    /// (`TrackerFault::VariableLetRecsDropped`; step S4v, eighth run, `pl_gen_varletrec`).
+    VariableLetRecsDropped,
+    /// The name a `with_decl_name%` term sets is not recorded
+    /// (`TrackerFault::DeclNameTermIgnored`; step S4v, eighth run, `pl_gen_declname`).
+    DeclNameTermIgnored,
+    /// The tactic of an `autoParam` is not seen as text another declaration elaborates
+    /// (`TrackerFault::StoredTacticsIgnored`; step S4v, eighth run, findings R2A-2 and R2A-3).
+    StoredTacticsIgnored,
+    /// The `x_iff` of an `@[ext]` theorem declared by `where` or `let rec` is not recorded
+    /// (`TrackerFault::LetRecIffFree`; step S4v, eighth run, finding R2A-1).
+    LetRecIffFree,
+    /// The name of a `syntax` command under `_root_` keeps the component
+    /// (`TrackerFault::SyntaxRootKept`; step S4v, eighth run, finding R2b-F2).
+    SyntaxRootKept,
+    /// The constants the handlers of the syntax commands declare are not handed to the tracker
+    /// (step S4v, eighth run, findings R2b-F1, F3 and F4): `pl_gen_catns`, `pl_gen_genconst`.
+    HandlerConstantsHidden,
+    /// An element of a `mutual` block registers the namespaces of a namespaced declaration
+    /// (`TrackerFault::BlockElementNamespaces`; step S4v, eighth run, finding R1b-F1).
+    BlockElementNamespaces,
+    /// The elements of a refused `mutual` block are elaborated
+    /// (`TrackerFault::RefusedBlockRuns`; step S4v, eighth run, finding R1b-F2).
+    RefusedBlockRuns,
+    /// A reserved shape below a name Lean may have generated reads free
+    /// (`TrackerFault::ReservedBelowGeneratedFree`; step S4v, eighth run, finding A-N2).
+    ReservedBelowGeneratedFree,
+    /// The flag "shipped data" of a module is read from the toolchain's import graph, which
+    /// also knows modules without data (step S4v, eighth run, finding B-F2).
+    GraphModulesCertain,
+    /// Step S4v (rule (f), findings A-F2, A-F5): a name below a constant a declaring attribute
+    /// or command was applied to (`Add.ext` after `attribute [ext] Add`) is taken as free.
+    TouchedConstantsUnchecked,
+    /// Step S4v (rule (g), finding A-F3): a flattened field of a toolchain structure
+    /// (`Monad.pure`, `Monad.map`; the shipped structure table) is taken as free.
+    ShadowedFieldsUnchecked,
+    /// Step S4v (third run, third instance): the other form of a declaration name (the private
+    /// form of a public name, the user name of a private one, which
+    /// `checkNotAlreadyDeclared` asks as well) is not asked: `syntax (name := foo)` after
+    /// `private def foo` registers.
+    PrivateFormUnchecked,
+    /// Step S4v (finding B-F1): the candidates the resolution of a parser name passes over are
+    /// taken as absent.
+    ParserNameCandidatesUnchecked,
+    /// Step S4v (findings A-F4, B-F2): the generated kind name is taken as the first free one.
+    KindNameLoopUnchecked,
+    /// Step S4v (findings B-F3, A-F7): the name of a parser definition is taken as free.
+    ParserDefNameUnchecked,
+    /// Step S4v (finding B-F5): the identifier of `open N hiding x` / `renaming` / `(x)` is
+    /// read as an unknown constant.
+    OpenIdUnchecked,
+    /// Step S4v, fourth run: Batteries' `alias` of a description constant enters its name
+    /// after the bare `contains` test (the command fault `AliasNameUnchecked`): an alias under
+    /// a name Lean generated, a reserved name, the other form of a name or an inherited field
+    /// is entered in a known state where Lean refuses it.
+    AliasNameUnchecked,
+    /// Step S4v, fourth run: `declare_syntax_cat` declares its quotation parser `c.quot` and
+    /// `Lean.Parser.Category.c` without `checkNotAlreadyDeclared` (the command fault
+    /// `CategoryDeclsUnchecked`): after `def foocat.quot`, `` `(foocat| x)`` is read by the
+    /// category's own quotation parser where Lean reads `dynamicQuot`.
+    CategoryDeclsUnchecked,
+    /// Step S4v, fourth run: the tracker enters the members of a declaration whose own name
+    /// is in doubt (generated, reserved, an inherited field) without asking the predicate
+    /// (the hits of [`crate::env::generated::AbsentSite::Declaration`] are dropped): after
+    /// `structure GS.rec` below a structure `GS`, which Lean refuses, `syntax (name :=
+    /// GS.rec.b)` is refused in a known state where Lean registers it.
+    DeclarationMembersUnchecked,
     /// Step S4t (rule (a)'s narrowing of `env::generated`): the tracker records no written
     /// auxiliary name (`where` / `let rec` declarations, `extends h : P`, computed fields) and no
     /// extending structure, so an uppercase name below a constant reads free where Lean
-    /// declared it or refuses it (`pl_gen_free`: `S.f.Go`; `pl_gen_parent`: `S.Hp`;
-    /// `pl_gen_letrec`: `g.Loop`; `pl_gen_inherit`: the inherited field `S.X`).
+    /// declared it or refuses it (`pl_gen_free`: `S.f.Go`; `pl_gen_letrec`: `g.Loop`;
+    /// `pl_gen_kindwhere`: the kind name `f.termGo` where Lean gives `f.termGo_1`). Since the
+    /// third run of step S4v the parent projections and inherited fields (`pl_gen_parent`:
+    /// `S.Hp`; `pl_gen_inherit`: `S.X`) are placed in doubt by another source of rule (a) as
+    /// well, so the fault does not reach them (they stay gaps under it).
     WrittenAuxNamesDropped,
+    /// Step S4v, entry 4: the conditional members of the closed list below a structure without
+    /// parents are dropped (`TrackerFault::ParentlessWithoutCondition`): `E.ext` below an
+    /// `@[ext]` structure reads free where Lean declared it (`pl_gen_structext`).
+    ParentlessConditionDropped,
+    /// Step S4v, entry 4: the closed list answers on rule (f)'s pass too
+    /// (`TrackerFault::ClosedListOnTouched`): `S.ext` after `attribute [ext] S` reads free where
+    /// Lean declared it (`pl_gen_structext`).
+    ClosedListOnTouched,
+    /// Step S4v, point 3: a declaration whose name exists is entered all the same
+    /// (`TrackerFault::RefusedDeclarationsEntered`): the field `Foo.y` of a refused second
+    /// `structure Foo` makes the free name `Foo.y` read as declared (`pl_gen_refstruct`).
+    RefusedDeclarationsEntered,
+    /// Step S4v, third run, item 1: rule (a)'s list below a definition is empty
+    /// (`TrackerFault::DefinitionListEmpty`): the matcher `d.match_1` of a definition, of a
+    /// named instance and of an imported definition reads free where Lean declared it
+    /// (`pl_gen_defkind`, `pl_gen_instkind`, `pl_gen_defkindimp`).
+    DefinitionListEmpty,
+    /// Step S4v, third run, item 1: rule (a)'s list below an inductive type is empty
+    /// (`TrackerFault::InductiveListEmpty`): `I.casesOn` reads free where Lean declared it
+    /// (`pl_gen_indkind`).
+    InductiveListEmpty,
+    /// Step S4v, third run, item 2: below a structure with parents the fields and parent
+    /// projections the parents bring are not asked (`TrackerFault::InheritedSetDropped`): an
+    /// inherited field, an ancestor's subobject projection, a copied parent's projection and
+    /// a field of a toolchain or imported parent read free where Lean refuses them
+    /// (`pl_gen_parents`, `pl_gen_parentsanc`, `pl_gen_parentscopy`, `pl_gen_parentstc`,
+    /// `pl_gen_parentsimp`).
+    InheritedSetDropped,
     /// Step S4t, entry 2 (finding A-F3 of the check of S4s): an initializer that registers a
     /// deriving handler (the `reg` row of the door table whose time is `deriving`,
     /// `registerDerivingHandler`, `Lean/Elab/Deriving/Basic.lean:282-288`) gives no user-code
@@ -88,6 +261,10 @@ pub enum FrontendFault {
     /// unevaluated (the command fault `PdefMappingNotEvaluated`): the summary has no mapping
     /// record and a parser naming the constant finds no mapping.
     NoMappingValues,
+    /// The body of a parser definition is read as if the definition itself and the elements of
+    /// its `mutual` block were no locals of it (`CommandFault::PdefLocalsIgnored`; step S4v,
+    /// eighth run).
+    PdefLocalsIgnored,
     /// Batteries' `alias` of a description constant declares nothing the parser reads (the
     /// command fault `AliasOfDescrDropped`): a `syntax` naming the alias finds no parser.
     AliasOfDescrDropped,

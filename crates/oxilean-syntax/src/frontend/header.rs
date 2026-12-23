@@ -142,6 +142,9 @@ pub enum HeaderFault {
     /// Imported parsers compiled with every alias of the source, not the file's alias table
     /// (`mkLazyImportedParser`'s `s.aliases` lost, module `frontend::imported`).
     ImportedEveryAlias,
+    /// FAULT (step S4v, eighth run, finding B-F2): a module the toolchain's import graph knows
+    /// is taken as shipped data, also when the crate has no data of it.
+    GraphModulesCertain,
 }
 
 /// The state after a header: the parser environment, the module order, and what failed.
@@ -546,13 +549,28 @@ fn build(
                 }
                 _ => ModuleView::Hidden,
             };
-            // Step S4t (`env::generated`): the declaration set of a module outside the
-            // toolchain is a lower bound of Lean's (the toolchain's is the dump's, complete).
-            let graph = source.toolchain().graph();
+            // Step S4t (`env::generated`): the declaration set of a module whose data the crate
+            // does not ship is a lower bound of Lean's; a shipped one is the dump's, complete.
+            // Eighth run of S4v (finding B-F2 of the check of the seventh): the question is
+            // whether the toolchain has the module's DATA (`Toolchain::has_data_of`), not
+            // whether its import graph knows the module: the graph also has the modules outside
+            // the shipped closure, and a summary a caller layers for one of them was read from
+            // its text like any other (`Layered::new`).
+            let toolchain = source.toolchain();
+            #[cfg(feature = "instrument-faults")]
+            let by_graph = has_fault(fault, HeaderFault::GraphModulesCertain);
+            #[cfg(not(feature = "instrument-faults"))]
+            let by_graph = false;
             let lower_bound: Vec<bool> = index
                 .modules()
                 .iter()
-                .map(|m| graph.get(m).is_none())
+                .map(|m| {
+                    if by_graph {
+                        toolchain.graph().get(m).is_none()
+                    } else {
+                        !source.is_toolchain_module(m)
+                    }
+                })
                 .collect();
             // Rule (b) for the imports: the namespaces their summaries record (a module of the
             // closure outside the toolchain without the record: every namespace).
@@ -603,6 +621,160 @@ fn build(
                     None => imported_extending = None,
                 }
             }
+            let mut imported_rewritten = Some(std::collections::BTreeSet::new());
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                match source.summary(m).and_then(|s| s.rewritten.clone()) {
+                    Some(names) => {
+                        if let Some(set) = imported_rewritten.as_mut() {
+                            set.extend(names);
+                        }
+                    }
+                    None => imported_rewritten = None,
+                }
+            }
+            let mut imported_variable_let_recs = Some(std::collections::BTreeSet::new());
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                match source.summary(m).and_then(|s| s.variable_let_recs.clone()) {
+                    Some(names) => {
+                        if let Some(set) = imported_variable_let_recs.as_mut() {
+                            set.extend(names);
+                        }
+                    }
+                    None => imported_variable_let_recs = None,
+                }
+            }
+            let mut imported_stored = Some(crate::env::generated::StoredTactic::None);
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                let stored = source.summary(m).and_then(|s| s.stored_tactics);
+                imported_stored = imported_stored.zip(stored).map(|(a, b)| a.max(b));
+            }
+            let mut imported_touched = Some(std::collections::BTreeSet::new());
+            let mut imported_patterns = Vec::new();
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                if let Some(s) = source.summary(m) {
+                    imported_patterns.extend(s.touched_patterns.iter().cloned());
+                }
+                match source.summary(m).and_then(|s| s.touched.clone()) {
+                    Some(names) => {
+                        if let Some(set) = imported_touched.as_mut() {
+                            set.extend(names);
+                        }
+                    }
+                    None => imported_touched = None,
+                }
+            }
+            // Step S4v, entry 4: the structures without parents of the imports and the
+            // conditional members of their closed lists (a module without the record: none
+            // known, the wide side).
+            let mut imported_parentless = Some((
+                std::collections::BTreeSet::new(),
+                std::collections::BTreeSet::new(),
+            ));
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                let summary = source.summary(m);
+                let record = summary
+                    .as_ref()
+                    .and_then(|s| Some((s.parentless.clone()?, s.parentless_extra.clone()?)));
+                match record {
+                    Some((names, extra)) => {
+                        if let Some((set, extra_set)) = imported_parentless.as_mut() {
+                            set.extend(names);
+                            extra_set.extend(extra);
+                        }
+                    }
+                    None => imported_parentless = None,
+                }
+            }
+            // Third run of S4v, item 1: the kinds of the imports' declared constants (a module
+            // without the record: none known, the wide side; one name with two kinds: not
+            // known).
+            let mut imported_kinds = Some(std::collections::BTreeMap::new());
+            let mut kind_conflicts = Vec::new();
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                match source.summary(m).and_then(|s| s.decl_kinds.clone()) {
+                    Some(entries) => {
+                        if let Some(map) = imported_kinds.as_mut() {
+                            for (name, kind) in entries {
+                                if map.insert(name.clone(), kind).is_some_and(|k| k != kind) {
+                                    kind_conflicts.push(name);
+                                }
+                            }
+                        }
+                    }
+                    None => imported_kinds = None,
+                }
+            }
+            if let Some(map) = imported_kinds.as_mut() {
+                for name in &kind_conflicts {
+                    map.remove(name);
+                }
+            }
+            // Third run of S4v, item 2: the structure records of the imports (a module
+            // without the record: none known, the wide side; one name with two different
+            // records: not known).
+            let mut imported_structs = Some(std::collections::BTreeMap::new());
+            let mut struct_conflicts = Vec::new();
+            for (m, lower) in index.modules().iter().zip(&lower_bound) {
+                if !*lower || !file_position.contains_key(m) {
+                    continue;
+                }
+                match source.summary(m).and_then(|s| s.decl_structs.clone()) {
+                    Some(entries) => {
+                        if let Some(map) = imported_structs.as_mut() {
+                            for (name, record) in entries {
+                                if map
+                                    .insert(name.clone(), record.clone())
+                                    .is_some_and(|r| r != record)
+                                {
+                                    struct_conflicts.push(name);
+                                }
+                            }
+                        }
+                    }
+                    None => imported_structs = None,
+                }
+            }
+            if let Some(map) = imported_structs.as_mut() {
+                for name in &struct_conflicts {
+                    map.remove(name);
+                }
+            }
+            // Seventh run of S4v: a name two loaded modules declare, one of them read from its
+            // text: Lean refused one of the declarations, so neither the kind nor the record
+            // a summary gives is known to be Lean's (`ModuleDecls::contested_names`).
+            let loaded_module = |m: u32| {
+                index
+                    .modules()
+                    .get(m as usize)
+                    .is_some_and(|n| file_position.contains_key(n))
+            };
+            let text_module = |m: u32| lower_bound.get(m as usize).copied().unwrap_or(true);
+            for name in index.contested_names(&loaded_module, &text_module) {
+                if let Some(map) = imported_kinds.as_mut() {
+                    map.remove(&name);
+                }
+                if let Some(map) = imported_structs.as_mut() {
+                    map.remove(&name);
+                }
+            }
             Some(FileDecls {
                 imported: ImportedDecls::new(index, &view),
                 main_module: main_module.clone(),
@@ -611,7 +783,15 @@ fn build(
                 generated: Some(
                     crate::env::generated::GeneratedDoubt::new(lower_bound, imported_inst)
                         .with_imported_aux(imported_aux)
-                        .with_imported_extending(imported_extending),
+                        .with_imported_extending(imported_extending)
+                        .with_imported_touched(imported_touched)
+                        .with_imported_touched_patterns(imported_patterns)
+                        .with_imported_parentless(imported_parentless)
+                        .with_imported_kinds(imported_kinds)
+                        .with_imported_structs(imported_structs)
+                        .with_imported_rewritten(imported_rewritten)
+                        .with_imported_variable_let_recs(imported_variable_let_recs)
+                        .with_imported_stored_tactics(imported_stored),
                 ),
                 ..FileDecls::default()
             })

@@ -1,0 +1,5 @@
+pl_gen_structinst.lean:15:8: error: elaboration function for `SI.free_name` has not been implemented
+  zzsifree
+pl_gen_structinst.lean:16:0: error: `SI.instToString` has already been declared
+pl_gen_structinst.lean:17:8: error(lean.unknownIdentifier): Unknown identifier `zzsiinst`
+rc=1

@@ -1,0 +1,2 @@
+B.Yed.match_1 : (motive : Nat → Sort u_1) → (x : Nat) → (Unit → motive 0) → ((x : Nat) → motive x) → motive x
+rc=0

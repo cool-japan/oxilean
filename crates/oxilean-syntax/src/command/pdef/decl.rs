@@ -24,10 +24,10 @@
 //! from source is task 5.2).
 
 use super::super::env::CommandEnv;
-use super::super::names::{mk_private_name, name_prefixes};
+use super::super::names::{mk_private_name, name_prefixes, private_to_user_name};
 use super::super::outcome::{
-    not_implemented, Binder, CommandEffect, ConstValue, DeclaredConst, HandlerResult, Outcome,
-    ParamDefault, ParserClass, ParserDef, ParserSig, SigParam,
+    elab_error, not_implemented, Binder, CommandEffect, ConstValue, DeclaredConst, HandlerError,
+    HandlerResult, Outcome, ParamDefault, ParserClass, ParserDef, ParserSig, SigParam,
 };
 use super::attr::{parser_attrs, parser_registrations, verdict_of_other, ParserOfConstant};
 use super::descr_val::{descr_value, is_ctor_application};
@@ -155,10 +155,16 @@ fn read_def<'s>(env: &dyn CommandEnv, stx: &'s Syntax) -> Option<DefView<'s>> {
     } else {
         None
     };
+    // `expandDeclIdCore` (`Lean/Elab/DeclModifiers.lean:298-304`): an identifier in the place
+    // of the `declId` node is the name itself, with no universe list (a macro's expansion
+    // puts one there: `` `(def $x := $v) `` with `x : ident`); else the node's first child.
+    // Step S4v, seventh run (finding B3-F3): before, the anonymous name was read there and
+    // the definition was entered under the name of the current namespace.
+    let ident = crate::env::context::decl_id_ident(decl_id);
     Some(DefView {
         private,
         partial,
-        ident: decl_id.get_arg(0),
+        ident,
         binders: sig.get_arg(0).get_args(),
         ty: opt(sig.get_arg(1)).map(|spec| spec.get_arg(1)),
         body,
@@ -166,7 +172,8 @@ fn read_def<'s>(env: &dyn CommandEnv, stx: &'s Syntax) -> Option<DefView<'s>> {
 }
 
 /// `expandDeclNamespace?` and `mkDeclName`: the namespace the declaration is elaborated in and
-/// its full name.
+/// its full name. An element of a `mutual` block is elaborated in the current namespace whatever
+/// its name ([`CommandEnv::mutual_locals`]).
 pub fn decl_names(env: &dyn CommandEnv, written: &Name, private: bool) -> (Name, Name) {
     let root = Name::mk_simple("_root_");
     let curr = env.curr_namespace().clone();
@@ -176,7 +183,11 @@ pub fn decl_names(env: &dyn CommandEnv, written: &Name, private: bool) -> (Name,
         let view = written.extract_macro_scopes();
         // `.str pre shortName` with a non-anonymous prefix: `namespace pre … end pre`.
         let ns = match view.name.view() {
-            crate::name::NameView::Str(pre, _) if !pre.is_anonymous() => curr.append(pre),
+            crate::name::NameView::Str(pre, _)
+                if !pre.is_anonymous() && env.mutual_locals().is_none() =>
+            {
+                curr.append(pre)
+            }
             _ => curr.clone(),
         };
         (ns, curr.append(written))
@@ -442,7 +453,44 @@ pub fn classify_definition(
     env: &dyn CommandEnv,
     stx: &Syntax,
 ) -> HandlerResult<(Name, Classified)> {
-    classify_definition_text(env, stx)
+    let classified = classify_definition_text(env, stx);
+    // The body sees the definition itself and the other elements of its `mutual` block as local
+    // declarations, before every constant (step S4v, eighth run; `resolveLocalName`,
+    // `Lean/ResolveName.lean:477-636`). The evaluator resolves global names only: a body that
+    // can name one of them is not evaluated. Real Lean: `pl_gen_mutpsib` (the element declared
+    // after it, where the evaluator took the root constant of the name), `pl_gen_selfpdef` (a
+    // recursion Lean refuses).
+    #[cfg(feature = "instrument-faults")]
+    if super::super::has_fault(env, super::super::CommandFault::PdefLocalsIgnored) {
+        return classified;
+    }
+    let Some(view) = read_def(env, stx) else {
+        return classified;
+    };
+    let block = env.mutual_locals();
+    let locals =
+        crate::env::context::declaration_locals(env.curr_namespace(), stx, block.as_deref());
+    let (ns, full) = decl_names(env, view.ident.get_id(), view.private);
+    let full = private_to_user_name(&full);
+    // Without a written type and with no other element named, a definition the evaluator reads
+    // as no parser is none in Lean either: its own local has no parser type to give.
+    let own_only: Vec<(Name, Name)> = locals.iter().filter(|(_, f)| *f == full).cloned().collect();
+    let other = matches!(classified, Ok((_, Classified::Other)));
+    let names = |locals: &[(Name, Name)]| {
+        view.body
+            .is_some_and(|(body, _)| crate::env::context::body_may_name_local(&ns, locals, body))
+    };
+    let in_doubt = if other {
+        view.ty.is_none() && locals.len() > own_only.len() && names(&locals)
+    } else {
+        names(&locals)
+    };
+    if in_doubt {
+        return not_implemented(format!(
+            "the body of `{full}` names the definition itself or another element of its `mutual` block"
+        ));
+    }
+    classified
 }
 
 fn classify_definition_text(
@@ -768,7 +816,9 @@ fn structure_declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Ou
         return Ok(Outcome::NoParserEffect(CommandEffect::default()));
     }
     let private = is_private_decl(env, stx.get_arg(0).get_arg(2));
-    let written = decl.get_arg(1).get_arg(0).get_id().clone();
+    let written = crate::env::context::decl_id_ident(decl.get_arg(1))
+        .get_id()
+        .clone();
     let (_, full) = decl_names(env, &written, private);
     Ok(Outcome::NoParserEffect(CommandEffect {
         namespaces: namespaces_of(&full),
@@ -778,6 +828,89 @@ fn structure_declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Ou
         }],
         ..CommandEffect::default()
     }))
+}
+
+/// `checkNotAlreadyDeclared declName` (`Lean/Elab/DeclModifiers.lean:29-50`, through
+/// `mkDeclName` / `applyVisibility`, `:244-253`) for the name of a parser-typed definition (step
+/// S4v, findings B-F3, A-F7): the name exists, its private form exists, or (a private name) its
+/// user name exists: Lean refuses the definition and nothing of it enters (the old value of
+/// the name stays). A free name is a conclusion from absence
+/// ([`crate::env::generated::AbsentSite::ParserDef`]): Lean refuses the generated ones as well
+/// (`S.rec`, `instReprU`) and its reserved names (`isReservedName`, `:44-46`), which the
+/// predicate of [`crate::env::generated`] turns into the named gap. Only where the declaration
+/// set is a lower bound (mode N): mode G reads every parser from Lean's recorded tables, and
+/// its constant table is not the environment before the command.
+///
+/// Step S4v, sixth run (point 3), corrected in the seventh: the refusal is Lean's for certain
+/// only where a module of the TOOLCHAIN declares the name (shipped data). The port holds a
+/// constant entered from text, of the file or of the summary of a module outside the
+/// toolchain (it compiles although `#guard_msgs` swallowed a refusal), whether Lean accepted its declaration or refused it (`protected` on an atomic name at the
+/// root, a field written twice, …), and after a refused first declaration Lean accepts the
+/// second: `p` is the second value, `declare_syntax_cat` registers its quotation parser (real
+/// Lean: `pl_gen_redeclpdef`, `pl_gen_redeclcat`). So a hit on such a constant is
+/// recorded as the named gap ([`crate::env::generated::DoubtRule::Redeclared`], through
+/// `Declarations::note_redeclared`) besides the refusal; `pl_gen_pdef2`, `pl_gen_catquot`
+/// and `pl_gen_catquotpriv`, where Lean does refuse, are gaps too (the text does not tell
+/// the two cases apart), and so are the aliases of `batteries_alias/use/u_gen_priv.lean`
+/// and `u_gen_privrev.lean` (the other form of a name of the file; the message is still
+/// Lean's refusal). Planted fault `FrontendFault::RedeclaredUnchecked`.
+///
+/// Step S4v, fourth run: Batteries' `alias` of a description constant runs the same check on
+/// its new name (`super::decl_alias`, site
+/// [`crate::env::generated::AbsentSite::AliasName`]), and `declare_syntax_cat` on the two
+/// constants it declares (`command::category`: the quotation parser `c.quot` and
+/// `Lean.Parser.Category.c`, site [`crate::env::generated::AbsentSite::DeclName`]); `site`
+/// is the site recorded for a free name.
+pub(crate) fn check_not_already_declared(
+    env: &dyn CommandEnv,
+    full: &Name,
+    site: crate::env::generated::AbsentSite,
+) -> HandlerResult<()> {
+    let Some(decls) = env.declarations().filter(|d| d.is_lower_bound()) else {
+        return Ok(());
+    };
+    // Seventh run of S4v (finding B3-F3): no test of an unread name here. The caller asks
+    // only for a name it READ (`declaration`: the identifier of the `declId`, read as
+    // `expandDeclIdCore` reads it); the sixth run's return on an anonymous FULL name fired
+    // only at the root (inside a namespace the full name of an unread identifier is the
+    // namespace).
+    let user = crate::command::names::private_to_user_name(full);
+    // Sixth run of S4v (point 3), corrected in the seventh: the refusal is certain where a
+    // toolchain module declares the name; a constant entered from text is held by the port
+    // whether Lean accepted its declaration or refused it, and then Lean accepts THIS one (real Lean:
+    // `pl_gen_redeclpdef`, `pl_gen_redeclcat`): the hit is told to the environment, which
+    // records the named gap, at every site that calls this function (the alias site too:
+    // the tracker names the same gap at a second declaration by Batteries' `alias`).
+    let in_doubt = |held: &Name| {
+        if !decls.contains_imported(held) {
+            decls.note_redeclared(full, held, site);
+        }
+    };
+    if env.contains_new_name(full) {
+        in_doubt(full);
+        return if user == *full {
+            elab_error(format!("'{full}' has already been declared"))
+        } else {
+            elab_error(format!(
+                "private declaration '{user}' has already been declared"
+            ))
+        };
+    }
+    let private = mk_private_name(env.main_module(), &user);
+    if private != *full && env.contains_new_name(&private) {
+        in_doubt(&private);
+        return elab_error(format!(
+            "a private declaration '{user}' has already been declared"
+        ));
+    }
+    if user != *full && env.contains_new_name(&user) {
+        in_doubt(&user);
+        return elab_error(format!(
+            "a non-private declaration '{user}' has already been declared"
+        ));
+    }
+    decls.note_absent(full, site);
+    Ok(())
 }
 
 fn declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
@@ -800,6 +933,23 @@ fn declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
         return Ok(Outcome::NoParserEffect(CommandEffect::default()));
     };
     let (full, classified) = classify_definition(env, stx)?;
+    // The one case of an unread name that remains: the `declId` position holds neither an
+    // identifier nor a node whose first child is one (a tree after a parse error). Then no
+    // declaration name was read and none is asked (the test is on the name READ).
+    let name_read = view.ident.is_ident();
+    if name_read && !matches!(classified, Classified::Other) {
+        // Lean throws at `mkDeclName`, before anything of the definition is elaborated: the
+        // error is logged (`withLogging`) and nothing enters, so the state stays the one before
+        // the command (not the `sorry` route of a definition whose value fails).
+        if let Err(HandlerError::Elab(message)) =
+            check_not_already_declared(env, &full, crate::env::generated::AbsentSite::ParserDef)
+        {
+            return Ok(Outcome::NoParserEffect(CommandEffect {
+                errors: vec![message],
+                ..CommandEffect::default()
+            }));
+        }
+    }
     // `ParserAttribute.add` for each parser attribute, each under its own error handler: the
     // definition stays whatever its attributes make of it.
     let (parsers, errors) = if attrs.is_empty() {

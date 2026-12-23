@@ -12,6 +12,7 @@ use super::ParserConstInfo;
 use crate::name::{MacroScopesView, Name, NameComponent, NameView};
 use crate::parser::OpenDecl;
 use std::collections::{HashMap, HashSet};
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 /// The namespaces each imported module registers (`namespacesExt`'s exported entries per
@@ -196,11 +197,51 @@ impl NamespaceSet {
             }
     }
 
+    /// The registered namespaces whose name has macro scopes (step S4v, ninth run:
+    /// `env::context::possible`; a file has them only from a macro).
+    pub(crate) fn with_macro_scopes(&self) -> Vec<Name> {
+        let mut out: Vec<Name> = match &self.imported {
+            Imported::Set(set) => set
+                .iter()
+                .filter(|n| n.has_macro_scopes())
+                .cloned()
+                .collect(),
+            Imported::Modules { index, loaded } => index
+                .by_name
+                .keys()
+                .filter(|n| n.has_macro_scopes() && index.contains_loaded(n, loaded))
+                .cloned()
+                .collect(),
+        };
+        out.extend(self.own.iter().filter(|n| n.has_macro_scopes()).cloned());
+        out
+    }
+
     /// `true` when `ns` is a namespace because an imported module registered it.
     pub fn is_imported(&self, ns: &Name) -> bool {
         match &self.imported {
             Imported::Set(set) => set.contains(ns),
             Imported::Modules { index, loaded } => index.contains_loaded(ns, loaded),
+        }
+    }
+
+    /// The loaded modules that registered `ns` (step S4v, seventh run: a namespace is
+    /// certain only when a module of the toolchain registered it); `None` for a set given
+    /// without its modules.
+    pub(crate) fn imported_registrars(&self, ns: &Name) -> Option<Vec<Name>> {
+        match &self.imported {
+            Imported::Set(_) => None,
+            Imported::Modules { index, loaded } => Some(
+                index
+                    .by_name
+                    .get(ns)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|id| loaded.get(**id as usize).copied().unwrap_or(false))
+                    .filter_map(|id| index.modules.get(*id as usize).cloned())
+                    .collect(),
+            ),
         }
     }
 
@@ -276,11 +317,478 @@ pub trait Declarations {
         Vec::new()
     }
     /// Step S4t ([`super::generated`]): a site that concludes from the absence of `name` (or,
-    /// with `namespace`, of the namespace) tells the environment, which records it when Lean may
-    /// have generated the name. The default records nothing (an environment that is complete,
-    /// as mode G's recorded one).
-    fn note_absent(&self, name: &Name, namespace: bool) {
-        let _ = (name, namespace);
+    /// at [`super::generated::AbsentSite::Namespace`], of the namespace) tells the environment,
+    /// which records it when Lean may have generated the name. The default records nothing (an
+    /// environment that is complete, as mode G's recorded one).
+    fn note_absent(&self, name: &Name, site: super::generated::AbsentSite) {
+        let _ = (name, site);
+    }
+    /// Step S4v, sixth and seventh run: the constant `name` is CERTAIN, Lean's environment
+    /// holds it. In a set that may hold refused declarations that is true only for a constant
+    /// of the toolchain's shipped data (written from Lean's own environment); a constant the
+    /// port entered from text, of the file being read or of the summary of a module outside
+    /// the toolchain, is held whether Lean accepted its declaration or refused it (the sixth
+    /// run took every imported constant as certain "because the import succeeded": untrue
+    /// for a module that compiles under `#guard_msgs`, finding B1-F1 of the check of that
+    /// run; `FileDecls::is_certain`). The name of the method is the sixth run's. The
+    /// default is the safe side: every constant of a complete set ([`Self::is_lower_bound`]
+    /// `false`: mode G's recorded environment), none of a set that may hold refused
+    /// declarations (a wrapper that does not forward the question concludes nothing from a
+    /// hit).
+    ///
+    /// ```
+    /// use oxilean_syntax::env::names::Declarations;
+    /// use oxilean_syntax::name::Name;
+    ///
+    /// struct One(bool);
+    /// impl Declarations for One {
+    ///     fn contains(&self, n: &Name) -> bool { *n == Name::dotted("p") }
+    ///     fn contains_decl(&self, n: &Name) -> bool { self.contains(n) }
+    ///     fn is_protected(&self, _: &Name) -> bool { false }
+    ///     fn aliases(&self, _: &Name, _: bool) -> Vec<Name> { Vec::new() }
+    ///     fn private_candidates(&self, _: &Name) -> Vec<Name> { Vec::new() }
+    ///     fn is_lower_bound(&self) -> bool { self.0 }
+    /// }
+    /// // A complete set: every constant it holds is certain.
+    /// assert!(One(false).contains_imported(&Name::dotted("p")));
+    /// assert!(!One(false).contains_imported(&Name::dotted("q")));
+    /// // A set that may hold declarations Lean refused answers for itself; the default
+    /// // concludes nothing.
+    /// assert!(!One(true).contains_imported(&Name::dotted("p")));
+    /// ```
+    fn contains_imported(&self, name: &Name) -> bool {
+        !self.is_lower_bound() && self.contains_decl(name)
+    }
+    /// Step S4v, sixth run: the new declaration `name` meets the constant `held` of the file
+    /// (the name or its other form): Lean refused one of the two declarations and the text
+    /// does not show which, so the environment records the named gap
+    /// ([`super::generated::DoubtRule::Redeclared`]). The default records nothing (a complete
+    /// environment, where the refusal is Lean's).
+    ///
+    /// ```
+    /// use oxilean_syntax::env::generated::AbsentSite;
+    /// use oxilean_syntax::env::names::Declarations;
+    /// use oxilean_syntax::name::Name;
+    /// use std::cell::RefCell;
+    ///
+    /// struct Log(RefCell<Vec<(Name, Name)>>);
+    /// impl Declarations for Log {
+    ///     fn contains(&self, _: &Name) -> bool { true }
+    ///     fn contains_decl(&self, _: &Name) -> bool { true }
+    ///     fn is_protected(&self, _: &Name) -> bool { false }
+    ///     fn aliases(&self, _: &Name, _: bool) -> Vec<Name> { Vec::new() }
+    ///     fn private_candidates(&self, _: &Name) -> Vec<Name> { Vec::new() }
+    ///     fn note_redeclared(&self, name: &Name, held: &Name, _: AbsentSite) {
+    ///         self.0.borrow_mut().push((name.clone(), held.clone()));
+    ///     }
+    /// }
+    /// let log = Log(RefCell::new(Vec::new()));
+    /// let p = Name::dotted("p");
+    /// log.note_redeclared(&p, &p, AbsentSite::ParserDef);
+    /// assert_eq!(log.0.borrow().len(), 1);
+    /// ```
+    fn note_redeclared(&self, name: &Name, held: &Name, site: super::generated::AbsentSite) {
+        let _ = (name, held, site);
+    }
+    /// Step S4v: `true` when the declaration set may lack constants Lean holds (the mode-N
+    /// header set [`super::FileDecls::generated`], called "a lower bound" since step S4t); the
+    /// default `false` is a complete set (mode G's recorded environment, a caller's own). The
+    /// name says less than it seems to: such a set is no lower bound of Lean's environment in
+    /// the strict sense, since it holds the constants of the file that Lean refused (sixth
+    /// run of step S4v; the presence class of the README).
+    fn is_lower_bound(&self) -> bool {
+        false
+    }
+}
+
+/// Step S4v ([`super::generated`], finding B-F1): the declarations of `inner`, with every
+/// `false` answer of `contains` / `contains_decl` told to `inner` as a conclusion from absence at
+/// `site`. Resolving through it records every candidate the resolution passes over that Lean
+/// may have generated (in Lean such a candidate stops `resolveGlobalName` at its level).
+///
+/// ```
+/// use oxilean_syntax::env::generated::AbsentSite;
+/// use oxilean_syntax::env::names::{resolve_global_name, Declarations, NotingDecls};
+/// use oxilean_syntax::name::Name;
+/// use oxilean_syntax::parser::OpenDecl;
+/// use std::cell::RefCell;
+///
+/// struct One(RefCell<Vec<Name>>);
+/// impl Declarations for One {
+///     fn contains(&self, n: &Name) -> bool { *n == Name::dotted("p") }
+///     fn contains_decl(&self, n: &Name) -> bool { self.contains(n) }
+///     fn is_protected(&self, _: &Name) -> bool { false }
+///     fn aliases(&self, _: &Name, _: bool) -> Vec<Name> { Vec::new() }
+///     fn private_candidates(&self, _: &Name) -> Vec<Name> { Vec::new() }
+///     fn note_absent(&self, n: &Name, _: AbsentSite) { self.0.borrow_mut().push(n.clone()) }
+/// }
+/// let one = One(RefCell::new(Vec::new()));
+/// let noting = NotingDecls { inner: &one, site: AbsentSite::ParserName };
+/// let none: Vec<OpenDecl> = Vec::new();
+/// let found = resolve_global_name(&noting, &Name::dotted("A"), &none, &Name::dotted("p"));
+/// assert_eq!(found.len(), 1);
+/// // `A.p` was passed over.
+/// assert_eq!(one.0.borrow().clone(), vec![Name::dotted("A.p")]);
+/// ```
+pub struct NotingDecls<'a> {
+    /// The declarations asked.
+    pub inner: &'a dyn Declarations,
+    /// The site the misses are told as.
+    pub site: super::generated::AbsentSite,
+}
+
+impl Declarations for NotingDecls<'_> {
+    fn contains(&self, name: &Name) -> bool {
+        let found = self.inner.contains(name);
+        if !found {
+            self.inner.note_absent(name, self.site);
+        }
+        found
+    }
+
+    fn contains_decl(&self, name: &Name) -> bool {
+        let found = self.inner.contains_decl(name);
+        if !found {
+            self.inner.note_absent(name, self.site);
+        }
+        found
+    }
+
+    fn is_protected(&self, name: &Name) -> bool {
+        self.inner.is_protected(name)
+    }
+
+    fn aliases(&self, alias: &Name, skip_protected: bool) -> Vec<Name> {
+        self.inner.aliases(alias, skip_protected)
+    }
+
+    fn private_candidates(&self, name: &Name) -> Vec<Name> {
+        self.inner.private_candidates(name)
+    }
+
+    fn rev_aliases(&self, target: &Name) -> Vec<Name> {
+        self.inner.rev_aliases(target)
+    }
+
+    fn note_absent(&self, name: &Name, site: super::generated::AbsentSite) {
+        self.inner.note_absent(name, site);
+    }
+
+    fn contains_imported(&self, name: &Name) -> bool {
+        self.inner.contains_imported(name)
+    }
+
+    fn note_redeclared(&self, name: &Name, held: &Name, site: super::generated::AbsentSite) {
+        self.inner.note_redeclared(name, held, site);
+    }
+
+    fn is_lower_bound(&self) -> bool {
+        self.inner.is_lower_bound()
+    }
+}
+
+/// One name Lean's resolution of an identifier can ask ([`each_asked`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct AskedName {
+    /// The constant asked.
+    pub(crate) name: Name,
+    /// The number of trailing components of the identifier that are field accesses in the
+    /// round of the loop that asks it (`0`: the whole identifier names the constant).
+    pub(crate) fields: usize,
+}
+
+/// Where the enumeration of what Lean's resolution can ask reads open declarations (step S4v,
+/// ninth run: the ones Lean may hold are made as they are read, so a reader that stops at its
+/// first hit does not write out the others).
+pub(crate) trait OpenSource {
+    /// Hands the open declarations over in their order until `visit` breaks. `round`: the
+    /// identifier being resolved; a source may leave out explicit entries whose identifier is
+    /// neither `round` nor a prefix of it, which `resolveOpenDecls` passes over
+    /// (`Lean/ResolveName.lean:192-197`). `None`: the simple entries are read, the explicit
+    /// ones need not be complete.
+    fn each_open(
+        &mut self,
+        round: Option<&Name>,
+        visit: &mut dyn FnMut(&OpenDecl) -> ControlFlow<()>,
+    ) -> ControlFlow<()>;
+}
+
+impl OpenSource for &[OpenDecl] {
+    fn each_open(
+        &mut self,
+        _round: Option<&Name>,
+        visit: &mut dyn FnMut(&OpenDecl) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.iter().try_for_each(visit)
+    }
+}
+
+/// Which rounds of the projection loop [`each_asked`] runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rounds {
+    /// The first one: the names without a field access.
+    Whole,
+    /// All of them.
+    All,
+}
+
+/// **Every name Lean's `resolveGlobalName` can ask for the identifier `id`** in the scope
+/// (`ns`, `open_decls`), at any stage and whatever an earlier stage found (step S4v, sixth
+/// run, findings F1 and F2 of the check of the fifth run).
+///
+/// [`resolve_global_name`] returns at its first hit, as Lean does. A conclusion that must
+/// hold for Lean's hit cannot take the port's: the port holds constants Lean refused (a
+/// declaration whose name is an inherited field, a type with a member Lean refuses, any
+/// declaration whose header fails to elaborate, which no text shows), so the port can stop at
+/// a stage where Lean goes on. This function stops nowhere and tests the presence of no
+/// constant: it reads the text of the identifier, the current namespace, the open
+/// declarations it is GIVEN and the alias table of `decls`, stage by stage as
+/// `Lean/ResolveName.lean` of the pinned toolchain asks them. Whether the result is every
+/// name LEAN can ask depends on those two tables (seventh run, findings F-a1 and F-a2 of the
+/// check of the sixth run, below):
+///
+/// | stage | source | names asked for the round's identifier `id'` |
+/// |---|---|---|
+/// | the loop over the projection prefixes | `:214-231` (`loop p (s::projs)`, `:231`) | every stage below for `id`, then for each proper prefix of `id` with the cut components as the field list |
+/// | the namespace walk | `resolveUsingNamespace`, `:163-168`, called at `:219` | for the current namespace and each of its prefixes down to the first component (`ns@(.str p _)`; the walk ends at a numeric component): the three rows of `resolveQualifiedName` |
+/// | `resolveQualifiedName ns' id'` | `:151-160` | `ns' ++ id'` (`:152,156`); its private forms (`resolvePrivateName`, `:158`); every target of the alias `ns' ++ id'` (`getAliases`, `:154`) |
+/// | the private forms | `resolvePrivateName`, `:135-148` | `mkPrivateName env n` (`:140`) and, in a `module`, `mkPrivateNameCore i.module n` for each `import all` (`:145-148`): [`Declarations::private_candidates`], computed from the module names |
+/// | the exact name and `_root_` | `resolveExact`, `:171-179`, called at `:222` | for an `id'` that is not atomic: `id'` with the prefix `_root_` removed (`:174-175`) and its private forms (`:179`) |
+/// | the identifier itself | `:225-226` | `id'` and its private forms |
+/// | the open declarations | `resolveOpenDecls`, `:182-202`, called at `:227` | a simple `open N` whose `hiding` list does not hold `id'` (`:185`): the rows of `resolveQualifiedName N id'` (`:188`); an explicit one (`open N (x)`, `open N renaming x → y`: `OpenDecl.explicit y N.x`): its constant when `id'` is the opened identifier (`:192-193`), `id'` with that prefix replaced when it is a prefix of `id'` (`:194-197`) |
+/// | the aliases | `getAliases`, `:102-109`, called at `:228` | every target of the alias `id'` (an `export N (x)` in the namespace `B` is the alias `B.x ↦ N.x`, `:72-75`) |
+///
+/// Wider than Lean where a test reads the environment: `skipProtected` (`:106-107,154,228`)
+/// and the `isProtected` test of an atomic identifier (`:155`) are not applied, the exporting
+/// guard of `resolvePrivateName` (`:139`) is not applied, and an alias target that is itself
+/// an alias is followed (Lean's table maps an alias to declarations only, `elabExport`).
+///
+/// **The two tables (seventh run of step S4v).** The port's open declarations and `export`
+/// aliases are built by the port's own stopping resolution (`resolveId`,
+/// `Lean/Elab/Open.lean:39-44`; the namespace walk of `resolveNamespace`), which branches on
+/// constants and namespaces Lean may not hold: behind one, Lean's entry is ANOTHER one, not a
+/// missing or an extra one (real Lean: `pl_gen_tblopen`, `pl_gen_tblexport`,
+/// `pl_gen_tblparent`). The sixth run's sentence here ("one the port holds and Lean lacks
+/// only adds names") missed that case. So the step's readers do not pass the port's tables:
+/// they pass the open declarations of the scope together with every one Lean can have
+/// besides (`env::context::possible`), and a view of the declaration set whose alias
+/// table holds every target Lean can have ([`super::FileDecls::lean_view`]); both are
+/// computed in [`super::context`]'s `open` module, where the argument is. With the port's
+/// own tables alone (the planted fault `TrackerFault::TablesReadAsLeans`) the result is what
+/// the PORT's resolution could ask, not Lean's.
+///
+/// Ninth run: the names are handed to `visit` one by one, each once per round and in the
+/// order of the table, until it breaks.
+pub(crate) fn each_asked(
+    decls: &dyn Declarations,
+    ns: &Name,
+    opens: &mut dyn OpenSource,
+    id: &Name,
+    rounds: Rounds,
+    visit: &mut dyn FnMut(AskedName) -> ControlFlow<()>,
+) {
+    let view = id.extract_macro_scopes();
+    let mut current = view.name.clone();
+    let mut fields = 0usize;
+    while let NameView::Str(prefix, _) = current.view() {
+        let prefix = prefix.clone();
+        let mut with_scopes = view.clone();
+        with_scopes.name = current.clone();
+        let mut round = Round {
+            decls,
+            id: with_scopes.review(),
+            fields,
+            asked: HashSet::new(),
+            names: Vec::new(),
+            visit: &mut *visit,
+        };
+        if round.run(ns, opens).is_break() || rounds == Rounds::Whole {
+            return;
+        }
+        fields += 1;
+        current = prefix;
+    }
+}
+
+/// One round of [`each_asked`]: the names asked so far, each handed over once.
+struct Round<'a> {
+    decls: &'a dyn Declarations,
+    /// The round's identifier, macro scopes included.
+    id: Name,
+    fields: usize,
+    asked: HashSet<Name>,
+    names: Vec<Name>,
+    visit: &'a mut dyn FnMut(AskedName) -> ControlFlow<()>,
+}
+
+impl Round<'_> {
+    fn ask(&mut self, name: Name) -> ControlFlow<()> {
+        if !self.asked.insert(name.clone()) {
+            return ControlFlow::Continue(());
+        }
+        self.names.push(name.clone());
+        (self.visit)(AskedName {
+            name,
+            fields: self.fields,
+        })
+    }
+
+    fn ask_all(&mut self, names: Vec<Name>) -> ControlFlow<()> {
+        names.into_iter().try_for_each(|n| self.ask(n))
+    }
+
+    /// `resolveQualifiedName ns' id'`.
+    fn qualified(&mut self, ns: &Name) -> ControlFlow<()> {
+        let resolved = ns.append(&self.id);
+        self.ask_all(self.decls.private_candidates(&resolved))?;
+        self.ask_all(self.decls.aliases(&resolved, false))?;
+        self.ask(resolved)
+    }
+
+    fn run(&mut self, ns: &Name, opens: &mut dyn OpenSource) -> ControlFlow<()> {
+        let id = self.id.clone();
+        // `resolveUsingNamespace`.
+        let mut walk = ns.clone();
+        while let NameView::Str(up, _) = walk.view() {
+            let up = up.clone();
+            self.qualified(&walk)?;
+            walk = up;
+        }
+        // `resolveExact`.
+        if !id.is_atomic() {
+            let exact = id.replace_prefix(&Name::mk_simple("_root_"), &Name::anonymous());
+            self.ask_all(self.decls.private_candidates(&exact))?;
+            self.ask(exact)?;
+        }
+        // The identifier itself and its private forms.
+        self.ask_all(self.decls.private_candidates(&id))?;
+        self.ask(id.clone())?;
+        // `resolveOpenDecls`.
+        opens.each_open(Some(&id), &mut |decl| match decl {
+            OpenDecl::Simple { ns, except } if !except.contains(&id) => self.qualified(ns),
+            OpenDecl::Simple { .. } => ControlFlow::Continue(()),
+            OpenDecl::Explicit {
+                id: opened,
+                decl_name,
+            } => {
+                if *opened == id {
+                    self.ask(decl_name.clone())
+                } else if opened.is_prefix_of(&id) {
+                    self.ask(id.replace_prefix(opened, decl_name))
+                } else {
+                    ControlFlow::Continue(())
+                }
+            }
+        })?;
+        // `getAliases env id'`.
+        self.ask_all(self.decls.aliases(&id, false))?;
+        // The targets of the targets (wider than Lean's table).
+        let mut next = 0;
+        while next < self.names.len() {
+            self.ask_all(self.decls.aliases(&self.names[next], false))?;
+            next += 1;
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+/// [`each_asked`] over a list of open declarations, all rounds, as a list.
+pub(crate) fn resolution_asks(
+    decls: &dyn Declarations,
+    ns: &Name,
+    open_decls: &[OpenDecl],
+    id: &Name,
+) -> Vec<AskedName> {
+    let mut out = Vec::new();
+    let mut opens = open_decls;
+    each_asked(decls, ns, &mut opens, id, Rounds::All, &mut |a| {
+        out.push(a);
+        ControlFlow::Continue(())
+    });
+    out
+}
+
+/// The fifth run's touched set (step S4v, finding A1), kept for the planted fault
+/// `TrackerFault::TouchedStopsAtFirstHit` only: the names the port's own stopping resolution
+/// ([`resolve_global_name`]) asks or finds for `id`. It is NOT every name Lean can ask: the
+/// port's set holds constants Lean refused, so the port stops where Lean goes on (finding F1
+/// of the check of the fifth run; [`resolution_asks`] is the repair).
+#[cfg(feature = "instrument-faults")]
+pub(crate) fn resolution_candidates(
+    decls: &dyn Declarations,
+    ns: &Name,
+    open_decls: &[OpenDecl],
+    id: &Name,
+) -> Vec<Name> {
+    let asking = AskedDecls {
+        inner: decls,
+        asked: std::cell::RefCell::new(Vec::new()),
+    };
+    let found = resolve_global_name(&asking, ns, open_decls, id);
+    let mut out = asking.asked.into_inner();
+    out.extend(found.into_iter().map(|(n, _)| n));
+    let users: Vec<Name> = out
+        .iter()
+        .filter(|n| crate::command::names::is_private_name(n))
+        .map(crate::command::names::private_to_user_name)
+        .collect();
+    out.extend(users);
+    erase_dups(out)
+}
+
+/// The declarations of `inner`, with every name the resolution asks kept
+/// ([`resolution_candidates`]).
+#[cfg(feature = "instrument-faults")]
+struct AskedDecls<'a> {
+    inner: &'a dyn Declarations,
+    asked: std::cell::RefCell<Vec<Name>>,
+}
+
+#[cfg(feature = "instrument-faults")]
+impl AskedDecls<'_> {
+    fn keep(&self, name: &Name) {
+        self.asked.borrow_mut().push(name.clone());
+    }
+}
+
+#[cfg(feature = "instrument-faults")]
+impl Declarations for AskedDecls<'_> {
+    fn contains(&self, name: &Name) -> bool {
+        self.keep(name);
+        self.inner.contains(name)
+    }
+
+    fn contains_decl(&self, name: &Name) -> bool {
+        self.keep(name);
+        self.inner.contains_decl(name)
+    }
+
+    fn is_protected(&self, name: &Name) -> bool {
+        self.inner.is_protected(name)
+    }
+
+    fn aliases(&self, alias: &Name, skip_protected: bool) -> Vec<Name> {
+        let found = self.inner.aliases(alias, skip_protected);
+        for n in &found {
+            self.keep(n);
+        }
+        found
+    }
+
+    fn private_candidates(&self, name: &Name) -> Vec<Name> {
+        let found = self.inner.private_candidates(name);
+        for n in &found {
+            self.keep(n);
+        }
+        found
+    }
+
+    fn rev_aliases(&self, target: &Name) -> Vec<Name> {
+        self.inner.rev_aliases(target)
+    }
+
+    fn is_lower_bound(&self) -> bool {
+        self.inner.is_lower_bound()
     }
 }
 

@@ -1,0 +1,24 @@
+do
+  let info ← Lean.MonadRef.mkInfoFromRefPos
+  let scp ← Lean.getCurrMacroScope
+  let quotCtx ← Lean.MonadQuotation.getContext
+  pure
+      {
+        raw :=
+          Lean.Syntax.node1 info `barcat_
+            (Lean.Syntax.ident info "x".toRawSubstring' (Lean.addMacroScope quotCtx `x scp)
+              []) } : ?m.33 (Lean.TSyntax `barcat)
+pl_gen_catquot.lean:9:0: error: `foocat.quot` has already been declared
+pl_gen_catquot.lean:15:0: error: elaboration function for `«command#foocat_»` has not been implemented
+do
+  let info ← Lean.MonadRef.mkInfoFromRefPos
+  let scp ← Lean.getCurrMacroScope
+  let quotCtx ← Lean.MonadQuotation.getContext
+  pure
+      {
+        raw :=
+          Lean.Syntax.node1 info `foocat_
+            (Lean.Syntax.ident info "x".toRawSubstring' (Lean.addMacroScope quotCtx `x scp)
+              []) } : ?m.33 (Lean.TSyntax `foocat)
+Lean.Parser.Category.foocat : Lean.Parser.Category
+rc=1

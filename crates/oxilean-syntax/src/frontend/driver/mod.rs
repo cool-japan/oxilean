@@ -291,14 +291,16 @@ impl Frontend {
     /// summary is [`SummaryStatus::Assumed`]) does not stop the reading: the driver records
     /// [`StateGapCause::UserCodeAssumed`] (the first such cause and how many it passed over) in
     /// [`FrontendState::unknown`] and computes on as if that code had left the parser state
-    /// alone; [`FrontendState::status`] is then [`super::CommandStatus::Assumed`]. Any other
+    /// alone (the assumption in full, step S4v: user code left the parser's tables alone AND declared no name or namespace that a later conclusion of the port tests); [`FrontendState::status`] is then [`super::CommandStatus::Assumed`]. Any other
     /// gap (a command the port does not follow, an unported macro, a text evaluation that
     /// differs, a partial import, a summary without rule E's facts, ...) replaces the assumed
     /// cause where it appears: the first real gap wins, and the status is a gap from there.
     ///
     /// **What Assumed claims, and what it does not.** It claims that the state is the one
     /// Lean's toolchain code computes *if* the user code in force did nothing to the parser
-    /// state. The library has **not** shown that: user code can add tokens, parsers, aliases
+    /// state, that is: user code left the parser's tables alone AND declared no name or namespace that a later conclusion of the port tests (an attribute of an imported module whose `add` declares
+    /// `foo_gen` makes Lean refuse a later `syntax (name := foo_gen)` without touching any
+    /// parser table; finding B-F7 of the check of S4t). The library has **not** shown that: user code can add tokens, parsers, aliases
     /// or change any table the parser reads (the decision's attack programs do). It names the
     /// code (the first entry and how many) so that the caller can decide to trust it; trusting
     /// it is the caller's decision. `unknown` is never `None` for it, so a caller that reads
@@ -533,6 +535,19 @@ impl Frontend {
         }
     }
 
+    /// The planted faults that keep the handlers' constants from the tracker.
+    fn hides_handler_constants(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.fault == Some(FrontendFault::HandlerConstantsHidden)
+                || self.drops_generated_decls()
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
     fn drops_generated_decls(&self) -> bool {
         #[cfg(feature = "instrument-faults")]
         {
@@ -655,18 +670,41 @@ impl Frontend {
     /// The planted faults [`FrontendFault::GeneratedNamesUnchecked`] and
     /// [`FrontendFault::GeneratedNamespacesUnchecked`] (step S4t): the conclusions of the class
     /// taken without the check.
-    fn ignores_generated_doubt(&self, namespace: bool) -> bool {
+    ///
+    /// Step S4v: one fault per class of site or rule ([`FrontendFault::ReservedNamesUnchecked`]
+    /// and the six after it) drops the hits of that class only.
+    fn ignores_generated_doubt(&self, hit: &crate::env::generated::DoubtHit) -> bool {
         #[cfg(feature = "instrument-faults")]
         {
-            if namespace {
-                self.fault == Some(FrontendFault::GeneratedNamespacesUnchecked)
-            } else {
-                self.fault == Some(FrontendFault::GeneratedNamesUnchecked)
+            use crate::env::generated::{AbsentSite, DoubtRule};
+            match self.fault {
+                Some(FrontendFault::GeneratedNamespacesUnchecked) => hit.namespace,
+                Some(FrontendFault::GeneratedNamesUnchecked) => !hit.namespace,
+                Some(FrontendFault::ReservedNamesUnchecked) => hit.rule == DoubtRule::Reserved,
+                Some(FrontendFault::NumberSeparatorsUnchecked) => {
+                    crate::env::decls::reserved_only_by_separators(&hit.name)
+                }
+                Some(FrontendFault::TouchedConstantsUnchecked) => hit.rule == DoubtRule::Touched,
+                Some(FrontendFault::ShadowedFieldsUnchecked) => {
+                    hit.rule == DoubtRule::InheritedField
+                }
+                Some(FrontendFault::PrivateFormUnchecked) => hit.rule == DoubtRule::PrivateForm,
+                Some(FrontendFault::RedeclaredUnchecked) => hit.rule == DoubtRule::Redeclared,
+                Some(FrontendFault::ParserNameCandidatesUnchecked) => {
+                    hit.site == AbsentSite::ParserName
+                }
+                Some(FrontendFault::KindNameLoopUnchecked) => hit.site == AbsentSite::KindName,
+                Some(FrontendFault::ParserDefNameUnchecked) => hit.site == AbsentSite::ParserDef,
+                Some(FrontendFault::OpenIdUnchecked) => hit.site == AbsentSite::OpenId,
+                Some(FrontendFault::DeclarationMembersUnchecked) => {
+                    hit.site == AbsentSite::Declaration
+                }
+                _ => false,
             }
         }
         #[cfg(not(feature = "instrument-faults"))]
         {
-            let _ = namespace;
+            let _ = hit;
             false
         }
     }
@@ -718,8 +756,15 @@ impl Frontend {
             &syntax,
             config.main_module.clone(),
             &self.header_cache,
-            (self.fault == Some(FrontendFault::ImportedEveryAlias))
-                .then_some(super::header::HeaderFault::ImportedEveryAlias),
+            match self.fault {
+                Some(FrontendFault::ImportedEveryAlias) => {
+                    Some(super::header::HeaderFault::ImportedEveryAlias)
+                }
+                Some(FrontendFault::GraphModulesCertain) => {
+                    Some(super::header::HeaderFault::GraphModulesCertain)
+                }
+                _ => None,
+            },
         );
         #[cfg(not(feature = "instrument-faults"))]
         let state = HeaderState::build_cached(
@@ -795,9 +840,8 @@ impl Frontend {
         // user code is in force there, so it is a gap (D3.2: what the driver cannot tell is a
         // registration; the precedent is `command_rules: None`, `cmdkinds::ImportedRules`).
         if !ignored && !self.ignores_doors() {
-            let toolchain = self.source.toolchain();
             let unrecorded = state.order.modules().iter().find_map(|m| {
-                if toolchain.graph().get(&m.module).is_some() {
+                if self.source.is_toolchain_module(&m.module) {
                     return None;
                 }
                 // A module of the closure outside the toolchain without a summary records
@@ -932,6 +976,87 @@ impl Frontend {
             }
             Some(FrontendFault::WrittenAuxNamesDropped) => {
                 scopes.with_fault(crate::env::context::TrackerFault::WrittenAuxDropped)
+            }
+            Some(FrontendFault::ParentlessConditionDropped) => {
+                scopes.with_fault(crate::env::context::TrackerFault::ParentlessWithoutCondition)
+            }
+            Some(FrontendFault::ClosedListOnTouched) => {
+                scopes.with_fault(crate::env::context::TrackerFault::ClosedListOnTouched)
+            }
+            Some(FrontendFault::RefusedDeclarationsEntered) => {
+                scopes.with_fault(crate::env::context::TrackerFault::RefusedDeclarationsEntered)
+            }
+            Some(FrontendFault::DefinitionListEmpty) => {
+                scopes.with_fault(crate::env::context::TrackerFault::DefinitionListEmpty)
+            }
+            Some(FrontendFault::InductiveListEmpty) => {
+                scopes.with_fault(crate::env::context::TrackerFault::InductiveListEmpty)
+            }
+            Some(FrontendFault::TouchedCandidatesDropped) => {
+                scopes.with_fault(crate::env::context::TrackerFault::TouchedCandidatesDropped)
+            }
+            Some(FrontendFault::InheritedSetDropped) => {
+                scopes.with_fault(crate::env::context::TrackerFault::InheritedSetDropped)
+            }
+            Some(FrontendFault::TouchedStopsAtFirstHit) => {
+                scopes.with_fault(crate::env::context::TrackerFault::TouchedStopsAtFirstHit)
+            }
+            Some(FrontendFault::ParentFirstHitTaken) => {
+                scopes.with_fault(crate::env::context::TrackerFault::ParentFirstHitTaken)
+            }
+            Some(FrontendFault::TablesReadAsLeans) => {
+                scopes.with_fault(crate::env::context::TrackerFault::TablesReadAsLeans)
+            }
+            Some(FrontendFault::SummaryConstantsCertain) => {
+                scopes.with_fault(crate::env::context::TrackerFault::SummaryConstantsCertain)
+            }
+            Some(FrontendFault::ContestedNamesKept) => {
+                scopes.with_fault(crate::env::context::TrackerFault::ContestedNamesKept)
+            }
+            Some(FrontendFault::CertainHitTrusted) => {
+                scopes.with_fault(crate::env::context::TrackerFault::CertainHitTrusted)
+            }
+            Some(FrontendFault::ProtectedFlagTrusted) => {
+                scopes.with_fault(crate::env::context::TrackerFault::ProtectedFlagTrusted)
+            }
+            Some(FrontendFault::DoubtfulLevelSkipped) => {
+                scopes.with_fault(crate::env::context::TrackerFault::DoubtfulLevelSkipped)
+            }
+            Some(FrontendFault::MutualElementsNamespaced) => {
+                scopes.with_fault(crate::env::context::TrackerFault::MutualElementsNamespaced)
+            }
+            Some(FrontendFault::ParentLocalsIgnored) => {
+                scopes.with_fault(crate::env::context::TrackerFault::ParentLocalsIgnored)
+            }
+            Some(FrontendFault::DerivedStateKept) => {
+                scopes.with_fault(crate::env::context::TrackerFault::DerivedStateKept)
+            }
+            Some(FrontendFault::RewrittenTextRead) => {
+                scopes.with_fault(crate::env::context::TrackerFault::RewrittenTextRead)
+            }
+            Some(FrontendFault::VariableLetRecsDropped) => {
+                scopes.with_fault(crate::env::context::TrackerFault::VariableLetRecsDropped)
+            }
+            Some(FrontendFault::DeclNameTermIgnored) => {
+                scopes.with_fault(crate::env::context::TrackerFault::DeclNameTermIgnored)
+            }
+            Some(FrontendFault::StoredTacticsIgnored) => {
+                scopes.with_fault(crate::env::context::TrackerFault::StoredTacticsIgnored)
+            }
+            Some(FrontendFault::LetRecIffFree) => {
+                scopes.with_fault(crate::env::context::TrackerFault::LetRecIffFree)
+            }
+            Some(FrontendFault::SyntaxRootKept) => {
+                scopes.with_fault(crate::env::context::TrackerFault::SyntaxRootKept)
+            }
+            Some(FrontendFault::BlockElementNamespaces) => {
+                scopes.with_fault(crate::env::context::TrackerFault::BlockElementNamespaces)
+            }
+            Some(FrontendFault::RefusedBlockRuns) => {
+                scopes.with_fault(crate::env::context::TrackerFault::RefusedBlockRuns)
+            }
+            Some(FrontendFault::ReservedBelowGeneratedFree) => {
+                scopes.with_fault(crate::env::context::TrackerFault::ReservedBelowGeneratedFree)
             }
             _ => scopes,
         };
@@ -1068,7 +1193,7 @@ impl Frontend {
             if let Some(hit) = parse_doubt.and_then(|d| {
                 d.take_hits()
                     .into_iter()
-                    .find(|h| !self.ignores_generated_doubt(h.namespace))
+                    .find(|h| !self.ignores_generated_doubt(h))
             }) {
                 output.gap =
                     Some(crate::parser::EngineGap::GeneratedNameAtParse { name: hit.name });
@@ -1103,8 +1228,7 @@ impl Frontend {
             if self.fault == Some(FrontendFault::UndecidedParserCandidatesIgnored) {
                 evals.retain(|e| e.known);
             }
-            let toolchain = self.source.toolchain();
-            let is_toolchain = |m: &Name| toolchain.graph().get(m).is_some();
+            let is_toolchain = |m: &Name| self.source.is_toolchain_module(m);
             let descr_deps = |n: &Name| self.text_deps_at(before, n);
             // A dependency of a description: a compiled parser outside the toolchain when the
             // constant table has it so; when the table lacks it (step S4l, entry 6, finding
@@ -1221,6 +1345,8 @@ impl Frontend {
                 gap: None,
                 assumed: Vec::new(),
                 texts: Vec::new(),
+                declared: Vec::new(),
+                declares: (false, false),
                 option_off_list: None,
                 leaf_vars: None,
             };
@@ -1274,6 +1400,7 @@ impl Frontend {
                 commands: AtomicU64::new(0),
                 #[cfg(feature = "instrument-faults")]
                 nested_unchecked: self.fault == Some(FrontendFault::NestedForeignUnchecked),
+                rules_added: std::sync::atomic::AtomicBool::new(false),
                 gap: std::sync::Mutex::new(None),
                 quot_ctx: std::sync::Mutex::new(quot_ctx),
                 carried_ctxs,
@@ -1367,7 +1494,40 @@ impl Frontend {
             if observed_gap.is_none() {
                 observed_gap = expansions.gap.lock().ok().and_then(|mut g| g.take());
             }
+            let declared = std::mem::take(&mut observer.declared);
             after.scopes = scopes;
+            if !self.hides_handler_constants() {
+                let mut entered = false;
+                for made in &declared {
+                    entered |= after
+                        .scopes
+                        .enter_handler_constants(&made.constants, &made.kind);
+                }
+                // The parts of one command: the handlers read the constants before the command,
+                // the tracker those the text names. So the name of a syntax command
+                // below another part is asked again over the constants after it
+                // (`pl_gen_macdefs`, `pl_gen_gensame`), and a refusal of the tracker beside a
+                // constant it did not see is not known to be Lean's (`pl_gen_gencat`).
+                let declaration = Name::dotted("Lean.Parser.Command.declaration");
+                for made in declared
+                    .iter()
+                    .filter(|m| m.later_part && m.kind != declaration)
+                {
+                    for constant in &made.constants {
+                        after
+                            .scopes
+                            .declarations()
+                            .record_absent(constant, crate::env::generated::AbsentSite::DeclName);
+                    }
+                }
+                if entered && !effects.issues.is_empty() && gap.is_none() {
+                    gap = observed_gap
+                        .take()
+                        .or(Some(StateGapCause::ElabCommandEffectUnknown(
+                            output.syntax.get_kind(),
+                        )));
+                }
+            }
             if !restores {
                 after.next_macro_scope = expansions.next_scope.load(Ordering::Relaxed);
             }
@@ -1426,7 +1586,7 @@ impl Frontend {
     fn generated_gap(&self, hits: Vec<crate::env::generated::DoubtHit>) -> Option<StateGapCause> {
         let hit = hits
             .into_iter()
-            .find(|h| !self.ignores_generated_doubt(h.namespace))?;
+            .find(|h| !self.ignores_generated_doubt(h))?;
         Some(StateGapCause::ContextNotPlain {
             condition: super::plain::PlainCondition::GeneratedNameInDoubt {
                 name: hit.name,

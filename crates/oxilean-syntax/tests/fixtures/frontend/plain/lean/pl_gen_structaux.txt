@@ -1,0 +1,7 @@
+pl_gen_structaux.lean:8:8: error: elaboration function for `M.free_name` has not been implemented
+  zzmfree
+pl_gen_structaux.lean:9:0: error: `M.match_1` has already been declared
+pl_gen_structaux.lean:10:8: error(lean.unknownIdentifier): Unknown identifier `zzmatch`
+pl_gen_structaux.lean:12:8: error: elaboration function for `M.proof_1` has not been implemented
+  zzproof
+rc=1

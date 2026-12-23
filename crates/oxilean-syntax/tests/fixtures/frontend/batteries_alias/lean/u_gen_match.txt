@@ -1,0 +1,5 @@
+u_gen_match.lean:12:0: error: elaboration function for `dmA` has not been implemented
+u_gen_match.lean:14:0: error: `dm.match_1` has already been declared
+u_gen_match.lean:16:36: error: unknown parser declaration/category/alias `dm.match_1`
+u_gen_match.lean:18:0: error: unexpected token '#'; expected command
+rc=1

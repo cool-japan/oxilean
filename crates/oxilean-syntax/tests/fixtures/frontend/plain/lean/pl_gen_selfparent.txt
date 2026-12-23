@@ -1,0 +1,2 @@
+pl_gen_selfparent.lean:8:20: warning: Structure extends itself; skipping
+rc=0

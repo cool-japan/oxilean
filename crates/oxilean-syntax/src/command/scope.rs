@@ -114,6 +114,10 @@ impl CommandEnv for ScopeEnv<'_> {
         self.base.contains(name)
     }
 
+    fn contains_new_name(&self, name: &Name) -> bool {
+        self.base.contains_new_name(name)
+    }
+
     fn declarations(&self) -> Option<&dyn crate::env::Declarations> {
         self.base.declarations()
     }
@@ -133,6 +137,10 @@ impl CommandEnv for ScopeEnv<'_> {
                 ScopeStep::Weak(_) => false,
             }),
         )
+    }
+
+    fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {
+        self.base.mutual_locals()
     }
 
     #[cfg(feature = "instrument-faults")]

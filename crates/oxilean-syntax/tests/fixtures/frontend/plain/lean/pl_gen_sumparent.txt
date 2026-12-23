@@ -1,0 +1,10 @@
+pl_gen_sumparent.lean:12:8: error: elaboration function for `RB.Other` has not been implemented
+  zzC0
+pl_gen_sumparent.lean:17:0: error: invalid declaration name `M.R.Glob`, structure `M.R` has field `Glob`
+pl_gen_sumparent.lean:18:8: error(lean.unknownIdentifier): Unknown identifier `zzR1`
+pl_gen_sumparent.lean:20:8: error: elaboration function for `M.R.Other` has not been implemented
+  zzR0
+M.R.toP : M.R → P
+pl_gen_sumparent.lean:22:8: error(lean.unknownIdentifier): Unknown identifier `M.P`
+okA : Nat
+rc=1

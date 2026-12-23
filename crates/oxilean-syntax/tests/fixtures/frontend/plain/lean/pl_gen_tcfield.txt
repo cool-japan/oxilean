@@ -1,0 +1,12 @@
+pl_gen_tcfield.lean:8:8: error: elaboration function for `List.free_name` has not been implemented
+  tokTa
+pl_gen_tcfield.lean:10:8: error: elaboration function for `Prod.free_name` has not been implemented
+  tokTb
+pl_gen_tcfield.lean:12:8: error: elaboration function for `Monad.free_name` has not been implemented
+  tokTc
+[1] <+~~ [2] : List Nat
+pl_gen_tcfield.lean:17:0: error: invalid declaration name `fst`, structure `Prod` has field `fst`
+pl_gen_tcfield.lean:18:8: error(lean.unknownIdentifier): Unknown identifier `tokTd`
+pl_gen_tcfield.lean:19:0: error: invalid declaration name `Monad.map`, structure `Monad` has field `map`
+pl_gen_tcfield.lean:20:8: error(lean.unknownIdentifier): Unknown identifier `tokTe`
+rc=1

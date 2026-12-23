@@ -1,0 +1,22 @@
+do
+  let info ← Lean.MonadRef.mkInfoFromRefPos
+  let scp ← Lean.getCurrMacroScope
+  let quotCtx ← Lean.MonadQuotation.getContext
+  pure
+      {
+        raw :=
+          Lean.Syntax.node1 info `barcat_
+            (Lean.Syntax.ident info "x".toRawSubstring' (Lean.addMacroScope quotCtx `x scp)
+              []) } : ?m.33 (Lean.TSyntax `barcat)
+pl_gen_catquotpriv.lean:9:0: error: a private declaration `foocat.quot` has already been declared
+do
+  let info ← Lean.MonadRef.mkInfoFromRefPos
+  let scp ← Lean.getCurrMacroScope
+  let quotCtx ← Lean.MonadQuotation.getContext
+  pure
+      {
+        raw :=
+          Lean.Syntax.node1 info `foocat_
+            (Lean.Syntax.ident info "x".toRawSubstring' (Lean.addMacroScope quotCtx `x scp)
+              []) } : ?m.33 (Lean.TSyntax `foocat)
+rc=1

@@ -1,0 +1,3 @@
+pl_gen_pname_ctl.lean:8:7: error: elaboration function for `A.termFoo_` has not been implemented
+  foo zz
+rc=1

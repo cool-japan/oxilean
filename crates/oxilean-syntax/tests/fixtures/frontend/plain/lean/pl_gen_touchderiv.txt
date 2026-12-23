@@ -1,0 +1,5 @@
+pl_gen_touchderiv.lean:10:8: error: elaboration function for `N4.E4.free_name` has not been implemented
+  zzF0
+pl_gen_touchderiv.lean:19:0: error: `N5.E5.ofNat` has already been declared
+pl_gen_touchderiv.lean:20:8: error(lean.unknownIdentifier): Unknown identifier `zzF`
+rc=1

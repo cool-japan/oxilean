@@ -1,0 +1,3 @@
+pl_gen_defpname.lean:9:8: error: elaboration function for `US.termZzus_` has not been implemented
+  zzus x
+rc=1

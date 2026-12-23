@@ -208,7 +208,7 @@ impl ImportedRules {
                 }
                 continue;
             }
-            if toolchain.graph().get(module).is_some() {
+            if source.is_toolchain_module(module) {
                 // A toolchain module whose data is not shipped (`Lake.Load.Manifest`): the
                 // header gap `data_not_shipped` covers it.
                 continue;

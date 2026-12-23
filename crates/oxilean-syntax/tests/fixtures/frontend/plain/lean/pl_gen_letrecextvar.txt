@@ -1,0 +1,14 @@
+pl_gen_letrecextvar.lean:5:34: warning: Variable name `goX` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _goX
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+pl_gen_letrecextvar.lean:5:49: warning: Variable name `h` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _h
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+@goX_iff : ∀ {a b : S}, a = b ↔ a.x = b.x
+rc=0

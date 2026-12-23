@@ -1,0 +1,2 @@
+pl_gen_memberfield.lean:11:11: error: unexpected token 'zzI'; expected '_' or identifier
+rc=1

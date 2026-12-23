@@ -1,0 +1,2 @@
+S.toRaw : S → String.Pos.Raw
+rc=0

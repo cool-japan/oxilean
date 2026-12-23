@@ -212,6 +212,10 @@ impl CommandEnv for LayerEnv<'_> {
         self.constants.contains_key(name) || self.base.contains(name)
     }
 
+    fn contains_new_name(&self, name: &Name) -> bool {
+        self.constants.contains_key(name) || self.base.contains_new_name(name)
+    }
+
     /// The base's declarations (the layer's own constants are not among them: a command whose
     /// sub-commands declare constants is not a declaration).
     fn declarations(&self) -> Option<&dyn Declarations> {
@@ -224,6 +228,10 @@ impl CommandEnv for LayerEnv<'_> {
 
     fn section_variables(&self) -> Option<bool> {
         self.base.section_variables()
+    }
+
+    fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {
+        self.base.mutual_locals()
     }
 
     /// A category the layer declared is the file's own (its declaration is public, as

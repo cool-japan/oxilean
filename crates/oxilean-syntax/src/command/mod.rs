@@ -182,6 +182,9 @@ pub enum CommandFault {
     /// FAULT (task 4.5): `leading_parser` without its `withAntiquot` wrapper (and so without
     /// the antiquotation it adds).
     PdefDropAntiquot,
+    /// FAULT (step S4v, eighth run): the body of a definition is read as if the definition itself
+    /// and the other elements of its `mutual` block were no locals of it.
+    PdefLocalsIgnored,
     /// FAULT (task 4.5): the priority of a parser attribute (`@[term_parser 500]`) is dropped
     /// (the default 1000).
     PdefPrioDropped,
@@ -198,6 +201,13 @@ pub enum CommandFault {
     /// parser reads (the target's type not carried over): a `syntax` naming the alias finds no
     /// parser.
     AliasOfDescrDropped,
+    /// FAULT (step S4v, fourth run): Batteries' `alias` enters its name after the bare
+    /// `contains` test, without the rest of `checkNotAlreadyDeclared` (the other form of the
+    /// name, the predicate of generated names), as before the repair.
+    AliasNameUnchecked,
+    /// FAULT (step S4v, fourth run): `declare_syntax_cat` declares its quotation parser and its
+    /// category constant without `checkNotAlreadyDeclared`, as before the repair.
+    CategoryDeclsUnchecked,
     /// FAULT (step S4n, entry 5 (c)): a name of an evaluated term that resolves to several
     /// globals is taken for the one candidate of the expected kind (a parser, a known value),
     /// as before step S4n: real Lean elaborates every reading and fails with "Ambiguous term"

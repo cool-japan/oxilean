@@ -1,0 +1,5 @@
+u_gen_reserved.lean:7:0: error: elaboration function for `rsA` has not been implemented
+u_gen_reserved.lean:9:0: error: `Nat.pred.eq_def` is a reserved name
+u_gen_reserved.lean:11:36: error: unknown parser declaration/category/alias `Nat.pred.eq_def`
+u_gen_reserved.lean:13:0: error: unexpected token '#'; expected command
+rc=1

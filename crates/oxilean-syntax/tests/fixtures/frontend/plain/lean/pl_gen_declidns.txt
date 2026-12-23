@@ -1,0 +1,6 @@
+Foo.b1 : Nat
+Foo.b2 : Nat
+Nat.a1 : Nat
+pl_gen_declidns.lean:17:8: error: elaboration function for `Foo.other` has not been implemented
+  zzD0
+rc=1

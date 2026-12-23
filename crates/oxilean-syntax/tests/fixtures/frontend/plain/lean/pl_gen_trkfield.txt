@@ -1,0 +1,5 @@
+pl_gen_trkfield.lean:10:0: error: invalid declaration name `a`, structure `GP.free` has field `a`
+pl_gen_trkfield.lean:12:10: error: invalid declaration name `GP.x`, structure `GP` has field `x`
+pl_gen_trkfield.lean:17:7: error: elaboration function for `GP.x.a` has not been implemented
+  tokPa
+rc=1

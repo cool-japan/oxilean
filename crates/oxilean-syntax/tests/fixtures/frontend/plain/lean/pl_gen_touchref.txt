@@ -1,0 +1,6 @@
+pl_gen_touchref.lean:12:8: error: elaboration function for `N4.S4.ext` has not been implemented
+  zzC0
+pl_gen_touchref.lean:22:8: error: invalid declaration name `Q.Glob`, structure `Q` has field `Glob`
+pl_gen_touchref.lean:26:0: error: `N2.Glob.ext` has already been declared
+pl_gen_touchref.lean:27:8: error(lean.unknownIdentifier): Unknown identifier `zzB1`
+rc=1

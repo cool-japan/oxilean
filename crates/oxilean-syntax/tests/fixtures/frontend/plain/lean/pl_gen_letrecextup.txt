@@ -1,0 +1,2 @@
+@D.Go_iff : ∀ {a b : S}, a = b ↔ a.x = b.x
+rc=0

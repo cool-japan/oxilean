@@ -1,0 +1,5 @@
+Nat.min.eq_def : ∀ (n m : Nat), n.min m = min n m
+pl_gen_openrsv.lean:4:5: error: unknown namespace `Nat.min`
+1 : Nat
+2 : Nat
+rc=1

@@ -1,0 +1,2 @@
+@R.toFoo : {h : Nat} → R → h.Foo
+rc=0

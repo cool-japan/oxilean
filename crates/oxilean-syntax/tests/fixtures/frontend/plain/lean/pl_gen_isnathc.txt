@@ -1,0 +1,5 @@
+pl_gen_isnathc.lean:4:8: error: elaboration function for `Nat.pred.hcongr_1_` has not been implemented
+  zzH0
+pl_gen_isnathc.lean:5:0: error: `Nat.pred.hcongr_1_0` is a reserved name
+pl_gen_isnathc.lean:6:8: error(lean.unknownIdentifier): Unknown identifier `zzR2`
+rc=1

@@ -1,0 +1,5 @@
+pl_gen_trkreserved.lean:4:0: error: invalid declaration name `c`, structure `Nat.pred.freeName` has field `c`
+pl_gen_trkreserved.lean:6:10: error: `Nat.pred.eq_def` is a reserved name
+pl_gen_trkreserved.lean:11:7: error: elaboration function for `Nat.pred.eq_def.c` has not been implemented
+  tokEc
+rc=1

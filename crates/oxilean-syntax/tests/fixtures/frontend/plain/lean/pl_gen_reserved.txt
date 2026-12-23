@@ -1,0 +1,5 @@
+pl_gen_reserved.lean:5:8: error: elaboration function for `Nat.pred.freeName` has not been implemented
+  tokA
+pl_gen_reserved.lean:6:0: error: `Nat.pred.eq_def` is a reserved name
+pl_gen_reserved.lean:7:8: error(lean.unknownIdentifier): Unknown identifier `tokB`
+rc=1

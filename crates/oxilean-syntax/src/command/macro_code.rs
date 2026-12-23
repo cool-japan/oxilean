@@ -337,6 +337,8 @@ impl MacroCode {
 /// `def f : Macro := body` without binders, universe parameters or `where`.
 fn compile_def(def: &Syntax, resolve: &Resolver<'_>) -> Result<MacroTerm, String> {
     // `"def" declId optDeclSig declVal (deriving)?`
+    // `expandDeclIdCore`: an identifier in the place of the node has no universe list
+    // (`get_arg(1)` of an identifier is the missing node).
     let decl_id = def.get_arg(1);
     if !decl_id.get_arg(1).get_args().is_empty() {
         return Err("a macro definition with universe parameters".to_owned());

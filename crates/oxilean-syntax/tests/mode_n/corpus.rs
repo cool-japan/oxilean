@@ -71,19 +71,26 @@
 //! Under the feature `instrument-faults`, `OXILEAN_MODE_N_FAULT=export-local` runs every file
 //! with the planted fault `ExportLocalEntries` (gate G-B2's fault).
 //!
+//! **Progress** (step S4v, ninth run): one line on stderr when a file starts (`START module worker
+//! w at s`) and one when it ends (`DONE …`, with the figures of its open declarations that are not
+//! 0), in seconds since the workers started, so a file that stalls is named (its figures are not
+//! known: they are those of files that ended); at the end the summed wall time of the header step and the figures of
+//! `ContextTracker::possible_opens_report` (sum, largest, its module).
+//!
 //! Memory: the peak of the whole process is what `/usr/bin/time -l` prints; a figure per worker
 //! is not measured (no per-thread figure on this platform without a new dependency).
 
 use crate::gold;
 use crate::gold::reader::GoldFile;
 use crate::mode_n::headers::Inputs;
-use oxilean_syntax::api::CommandParser;
+use oxilean_syntax::api::{is_terminal_command, CommandParser};
 use oxilean_syntax::canon::print;
+use oxilean_syntax::env::context::PossibleOpensReport;
 use oxilean_syntax::frontend::imports::HeaderSyntax;
 use oxilean_syntax::frontend::layered::Layered;
 use oxilean_syntax::frontend::summary::{ModuleSummary, SummaryScope, SummaryStatus};
 use oxilean_syntax::frontend::toolchain::Toolchain;
-use oxilean_syntax::frontend::{FileConfig, Frontend};
+use oxilean_syntax::frontend::{CommandStep, FileConfig, FileOutput, Frontend};
 use oxilean_syntax::name::Name;
 use oxilean_syntax::parser::InputContext;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -189,6 +196,128 @@ pub struct CorpusRun {
     pub gap: usize,
     /// Summaries with an `Assumed` status.
     pub assumed_summaries: usize,
+    /// Rows in an Assumed state whose command ends in a named gap of the engine, by the gap's
+    /// name: gap rows (part of [`CorpusRun::gap`]; [`count_row`]).
+    pub assumed_engine_gaps: std::collections::BTreeMap<String, usize>,
+    /// The wall time of the header step (the state of the imports), summed over the files run.
+    pub header_seconds: f64,
+    /// What the possible open declarations were kept as and cost.
+    pub opens: OpensTotal,
+}
+
+/// The figures of `PossibleOpensReport` over the files of a run: the sum and the largest value
+/// with its module.
+#[derive(Debug, Default, Clone)]
+pub struct OpensTotal {
+    /// Figure → (sum, largest, the module of the largest).
+    pub figures: std::collections::BTreeMap<&'static str, (usize, usize, String)>,
+}
+
+impl OpensTotal {
+    /// The figures of one file by name.
+    fn of(r: &PossibleOpensReport) -> [(&'static str, usize); 11] {
+        [
+            ("steps", r.steps),
+            ("roots", r.roots),
+            ("plain entries", r.plain),
+            ("touched patterns", r.patterns),
+            ("deferred opens", r.deferred),
+            ("deferred evaluations", r.evaluations),
+            ("predicate questions", r.questions),
+            ("list read by an export", r.largest_export),
+            ("list read by a deferred open", r.largest_deferred),
+            ("list read by a computed open", r.largest_explicit),
+            ("list read by a structure parent", r.largest_parent),
+        ]
+    }
+
+    fn add(&mut self, module: &Name, r: &PossibleOpensReport) {
+        for (figure, n) in OpensTotal::of(r) {
+            let e = self.figures.entry(figure).or_default();
+            e.0 += n;
+            if n > e.1 {
+                e.1 = n;
+                e.2 = module.to_string();
+            }
+        }
+    }
+}
+
+/// `Frontend::parse_file`, its loop written out over the same public steps, with the wall time
+/// of the header step.
+fn parse_file_timed(frontend: &Frontend, text: &str, config: &FileConfig) -> (FileOutput, f64) {
+    let text = oxilean_syntax::module::crlf_to_lf(text);
+    let input = InputContext::new(&text, &config.file_name);
+    let t = Instant::now();
+    let header = frontend.header(&input, config);
+    let seconds = t.elapsed().as_secs_f64();
+    let mut commands: Vec<CommandStep> = Vec::new();
+    while header.header_messages.is_empty() {
+        let before = commands.last().map_or(&header.after, |c| &c.after);
+        let step = frontend.command(&input, before, config);
+        let terminal = is_terminal_command(&step.output.syntax);
+        commands.push(step);
+        if terminal {
+            break;
+        }
+    }
+    let out = FileOutput {
+        header,
+        commands,
+        text_len: text.len(),
+    };
+    (out, seconds)
+}
+
+/// **One row of a file's table into the totals** (`file, i, kind, outcome, state, detail`;
+/// `mode`: the mode of the file's gold record; `assumed_different`: the listing of the Assumed
+/// rows that differ).
+///
+/// A row in a known state is identical or different (the gate); a row in an Assumed state
+/// (`UserCodeAssumed…`) is identical or different by the mode of the gold record; every other
+/// row is under a real gap. The orchestrator's ruling of step S4v's third run: a command that
+/// ends in a named gap of the engine (outcome `engine-gap`) claims no tree, so in an Assumed
+/// state it is a GAP row (counted in [`CorpusRun::gap`] and, with its cause, in
+/// [`CorpusRun::assumed_engine_gaps`]), not an Assumed row that differs: nobody claimed its
+/// tree. No other count changes.
+pub fn count_row(t: &mut CorpusRun, mode: &str, line: &str, assumed_different: &mut String) {
+    let cols: Vec<&str> = line.split('\t').collect();
+    let (outcome, state) = (cols.get(3).copied(), cols.get(4).copied());
+    t.commands += 1;
+    let assumed_state = state.is_some_and(|st| st.starts_with("UserCodeAssumed"));
+    if state != Some("known") {
+        t.carried += 1;
+    }
+    if assumed_state && outcome == Some("engine-gap") {
+        t.gap += 1;
+        let cause = cols.get(5).copied().unwrap_or_default().to_owned();
+        *t.assumed_engine_gaps.entry(cause).or_default() += 1;
+    } else if assumed_state {
+        if outcome == Some("identical") {
+            *t.assumed_identical.entry(mode.to_owned()).or_default() += 1;
+        } else {
+            *t.assumed_different.entry(mode.to_owned()).or_default() += 1;
+            // file, i, kind, mode, the first entry in force, the first difference.
+            assumed_different.push_str(&format!(
+                "{}\t{}\t{}\t{mode}\t{}\t{}\t{}\n",
+                cols.first().copied().unwrap_or_default(),
+                cols.get(1).copied().unwrap_or_default(),
+                cols.get(2).copied().unwrap_or_default(),
+                state.unwrap_or_default(),
+                outcome.unwrap_or_default(),
+                cols.get(5).copied().unwrap_or_default(),
+            ));
+        }
+    } else if state != Some("known") {
+        t.gap += 1;
+    } else if outcome == Some("identical") {
+        t.identical += 1;
+    } else {
+        t.different += 1;
+        if t.samples.len() < 50 {
+            t.samples.push(line.to_owned());
+        }
+    }
 }
 
 struct Entry {
@@ -487,6 +616,7 @@ pub fn corpus_run(
     let sched = Mutex::new(sched);
     let wake = Condvar::new();
     let total = Mutex::new(total);
+    let began = Instant::now();
     let causes: Mutex<HashMap<String, usize>> = Mutex::new(HashMap::new());
     let compare_rows = Mutex::new(String::new());
     let deps = &deps;
@@ -495,7 +625,11 @@ pub fn corpus_run(
     let used_from_dump: Mutex<HashSet<Name>> = Mutex::new(HashSet::new());
     std::thread::scope(|scope| {
         for w in 0..cfg.threads {
-            let worker = || loop {
+            let began = &began;
+            let (sched, wake, store, total, causes) = (&sched, &wake, &store, &total, &causes);
+            let (compare_rows, assumed_rows) = (&compare_rows, &assumed_rows);
+            let (used_from_dump, toolchain, measured) = (&used_from_dump, &toolchain, &measured);
+            let worker = move || loop {
                 let module = {
                     let mut s = sched.lock().unwrap_or_else(|p| p.into_inner());
                     loop {
@@ -517,6 +651,11 @@ pub fn corpus_run(
                     wake.notify_all();
                     return;
                 };
+                eprintln!(
+                    "START {module} worker {w} at {:.1} s",
+                    began.elapsed().as_secs_f64()
+                );
+                let mut opens = None;
                 let entry = &entries[&module];
                 let rows_file = rows_path(cfg, &module);
                 let summary_file = summary_path(cfg, &module);
@@ -571,7 +710,9 @@ pub fn corpus_run(
                     config.main_module = module.clone();
                     config.options = gold::context::initial_options(&entry.key, &entry.mode);
                     config.max_depth = CORPUS_MAX_DEPTH;
-                    let out = frontend.parse_file(&text, &config);
+                    let (out, header_seconds) = parse_file_timed(&frontend, &text, &config);
+                    let last = out.commands.last().map_or(&out.header.after, |c| &c.after);
+                    opens = Some((last.scopes.possible_opens_report(), header_seconds));
                     let rows = compare(entry, &inputs.gold_root, &out);
                     let summary = ModuleSummary::of_run(&out);
                     let json = summary
@@ -589,48 +730,16 @@ pub fn corpus_run(
                     } else {
                         t.run += 1;
                     }
-                    t.import_failed += usize::from(entry.failed);
-                    for line in rows.lines() {
-                        let cols: Vec<&str> = line.split('\t').collect();
-                        let (outcome, state) = (cols.get(3).copied(), cols.get(4).copied());
-                        t.commands += 1;
-                        let assumed_state =
-                            state.is_some_and(|st| st.starts_with("UserCodeAssumed"));
-                        if state != Some("known") {
-                            t.carried += 1;
-                        }
-                        if assumed_state {
-                            let mode = entry.mode.clone();
-                            if outcome == Some("identical") {
-                                *t.assumed_identical.entry(mode).or_default() += 1;
-                            } else {
-                                *t.assumed_different.entry(mode.clone()).or_default() += 1;
-                                // file, i, kind, mode, the first entry in force, the first
-                                // difference.
-                                assumed_rows
-                                    .lock()
-                                    .unwrap_or_else(|p| p.into_inner())
-                                    .push_str(&format!(
-                                        "{}\t{}\t{}\t{mode}\t{}\t{}\t{}\n",
-                                        cols.first().copied().unwrap_or_default(),
-                                        cols.get(1).copied().unwrap_or_default(),
-                                        cols.get(2).copied().unwrap_or_default(),
-                                        state.unwrap_or_default(),
-                                        outcome.unwrap_or_default(),
-                                        cols.get(5).copied().unwrap_or_default(),
-                                    ));
-                            }
-                        } else if state != Some("known") {
-                            t.gap += 1;
-                        } else if outcome == Some("identical") {
-                            t.identical += 1;
-                        } else {
-                            t.different += 1;
-                            if t.samples.len() < 50 {
-                                t.samples.push(line.to_owned());
-                            }
-                        }
+                    if let Some((report, header_seconds)) = &opens {
+                        t.header_seconds += header_seconds;
+                        t.opens.add(&module, report);
                     }
+                    t.import_failed += usize::from(entry.failed);
+                    let mut assumed = assumed_rows.lock().unwrap_or_else(|p| p.into_inner());
+                    for line in rows.lines() {
+                        count_row(&mut t, &entry.mode, line, &mut assumed);
+                    }
+                    drop(assumed);
                     if matches!(summary.status, SummaryStatus::Assumed { .. }) {
                         t.assumed_summaries += 1;
                     }
@@ -664,6 +773,17 @@ pub fn corpus_run(
                             ));
                     }
                 }
+                // The file's own figures: a file that ends slowly names its cause.
+                let figures: String = opens.iter().flat_map(|(r, _)| OpensTotal::of(r)).fold(
+                    String::new(),
+                    |line, (figure, n)| {
+                        if n == 0 {
+                            line
+                        } else {
+                            format!("{line}; {figure} {n}")
+                        }
+                    },
+                );
                 store
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
@@ -671,6 +791,11 @@ pub fn corpus_run(
                 let mut s = sched.lock().unwrap_or_else(|p| p.into_inner());
                 s.running -= 1;
                 s.finished.push(module.clone());
+                eprintln!(
+                    "DONE {module} worker {w} at {:.1} s{}{figures}",
+                    began.elapsed().as_secs_f64(),
+                    if resumed { " (resumed)" } else { "" }
+                );
                 if let Some(ds) = s.dependants.get(&module).cloned() {
                     for d in ds {
                         if let Some(n) = s.indeg.get_mut(&d) {

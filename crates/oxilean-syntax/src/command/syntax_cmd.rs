@@ -299,7 +299,7 @@ pub fn syntax_registration(
         // Step S4t (finding A-F1): the name is taken as free; Lean refuses it when a generator
         // made it (`env::generated`).
         if let Some(d) = env.declarations() {
-            d.note_absent(&decl, false);
+            d.note_absent(&decl, crate::env::generated::AbsentSite::DeclName);
         }
     }
     let (leading, tree) = match descr.lhs_prec {
@@ -359,7 +359,7 @@ pub fn syntax_abbrev_const(
     }
     // Step S4t (finding A-F1): the name is taken as free (`env::generated`).
     if let Some(d) = env.declarations() {
-        d.note_absent(&decl, false);
+        d.note_absent(&decl, crate::env::generated::AbsentSite::DeclName);
     }
     let tree = DescrTree::NodeWithAntiquot {
         name: id.to_string(),

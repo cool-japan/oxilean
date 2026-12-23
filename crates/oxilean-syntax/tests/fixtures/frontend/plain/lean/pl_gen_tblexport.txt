@@ -1,0 +1,11 @@
+pl_gen_tblexport.lean:13:8: error: elaboration function for `N4.S4.ext` has not been implemented
+  zzC0
+pl_gen_tblexport.lean:19:8: error: invalid declaration name `M.Glob2`, structure `M` has field `Glob2`
+pl_gen_tblexport.lean:32:8: error: elaboration function for `W.M.Glob2.Other` has not been implemented
+  zzC1
+pl_gen_tblexport.lean:33:0: error: `W.M.Glob2.ext` has already been declared
+pl_gen_tblexport.lean:34:8: error(lean.unknownIdentifier): Unknown identifier `zzB1`
+pl_gen_tblexport.lean:36:8: error: elaboration function for `W.M.Glob2.other` has not been implemented
+  zzC2
+@W.M.Glob2.ext : ∀ {x y : M.Glob2}, x.a = y.a → x = y
+rc=1

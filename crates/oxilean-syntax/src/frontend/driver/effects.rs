@@ -17,6 +17,16 @@ fn is_macro_definer(kind: &Name) -> bool {
     MACRO_DEFINERS.iter().any(|k| *kind == Name::dotted(k))
 }
 
+/// The constants one handler of a command declared.
+pub(super) struct HandlerConstants {
+    /// The kind of the command the handler ran on.
+    pub(super) kind: Name,
+    pub(super) constants: Vec<Name>,
+    /// An earlier part of the same command declares a constant (`a b` of one macro, `… in …`):
+    /// the handler read the constants from before the whole command.
+    pub(super) later_part: bool,
+}
+
 /// The observer that applies a command's scope operations to the snapshot.
 pub(super) struct Effects<'a> {
     pub(super) frontend: &'a Frontend,
@@ -31,6 +41,12 @@ pub(super) struct Effects<'a> {
     /// The user-code causes passed over under [`Frontend::assume_user_code`] (step S4j).
     pub(super) assumed: Vec<crate::frontend::AssumedUserCode>,
     pub(super) texts: Vec<String>,
+    /// The constants the handlers of this command declared, for the tracker
+    /// (`ContextTracker::enter_handler_constants`).
+    pub(super) declared: Vec<HandlerConstants>,
+    /// Whether a part of the command before the current leaf declares a constant, and whether
+    /// one up to it does.
+    pub(super) declares: (bool, bool),
     /// Entry 5 (b) of the plain elaboration context (step S4n): the first option set in the
     /// leaf command's scope that is off the allow-list ([`crate::frontend::plain::option_off_list`]),
     /// set at each leaf.
@@ -181,7 +197,7 @@ impl Effects<'_> {
             for m in imported.order.modules() {
                 // A toolchain module's constants were answered above (`contains_const`); its
                 // summary records no simprocs (`None`) and says nothing about others' constants.
-                if source.toolchain().graph().get(&m.module).is_some() {
+                if source.is_toolchain_module(&m.module) {
                     continue;
                 }
                 // A module outside the toolchain without a summary: not known (step S4l,
@@ -200,7 +216,11 @@ impl Effects<'_> {
         };
         // `@[macro k] def f : Macro := …` with a body the port runs itself, or `attribute
         // [macro k] f` naming such a constant (D3.2: exempt).
+        let locals = self.body_locals(innermost, scope);
         let macro_resolve = |id: &Name| {
+            if crate::env::context::may_name_local(&scope.curr_namespace, &locals, id) {
+                return None;
+            }
             Some(crate::env::resolve_global_name(
                 decls,
                 &scope.curr_namespace,
@@ -658,7 +678,10 @@ impl Effects<'_> {
             | "Lean.Parser.Command.axiom" => (decl.get_arg(1), decl.get_arg(2), false),
             _ => return,
         };
-        // `declId := ident (".{" … "}")?`.
+        // `declId := ident (".{" … "}")?`. An identifier in the place of the node (a macro's
+        // expansion, `expandDeclIdCore`) is not read here on purpose: the declaration is then
+        // not noted as "certainly no parser", the wide side (a named door or an undecided
+        // parser name where Lean has none).
         let name = id.get_arg(0);
         if !name.is_ident() {
             return;
@@ -802,6 +825,12 @@ impl Effects<'_> {
             let mut names = (*self.state.handler_consts).clone();
             names.extend(effect.constants.iter().map(|c| c.name.clone()));
             self.state.handler_consts = Arc::new(names);
+            self.declared.push(HandlerConstants {
+                kind: kind.clone(),
+                constants: effect.constants.iter().map(|c| c.name.clone()).collect(),
+                later_part: self.declares.0,
+            });
+            self.declares.1 = true;
         }
         if effect.constants.is_empty() && effect.categories.is_empty() && effect.parsers.is_empty()
         {
@@ -900,6 +929,9 @@ impl ScopeObserver for Effects<'_> {
     fn leaf(&mut self, stx: &Syntax, scope: &CommandScope) {
         self.option_off_list = crate::frontend::plain::option_off_list(&scope.options);
         self.leaf_vars = Some(self.classified_vars(scope));
+        let part = self.frontend.registry.innermost(stx);
+        self.declares.0 = self.declares.1;
+        self.declares.1 |= !crate::env::context::declared_names(part).is_empty();
         // The planted fault `LimitsByName` (step S4o): the limits allowed at any value again.
         #[cfg(feature = "instrument-faults")]
         if self.frontend.fault == Some(FrontendFault::LimitsByName) {
@@ -935,6 +967,21 @@ impl ScopeObserver for Effects<'_> {
 }
 
 impl Effects<'_> {
+    /// The locals the body of a macro function `innermost` sees for itself and the elements of
+    /// its `mutual` block (step S4v, eighth run; real Lean: `pl_gen_selfmacro`): a body that can
+    /// name one of them is not followed.
+    fn body_locals(&self, innermost: &Syntax, scope: &CommandScope) -> Vec<(Name, Name)> {
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::PdefLocalsIgnored) {
+            return Vec::new();
+        }
+        crate::env::context::declaration_locals(
+            &scope.curr_namespace,
+            innermost,
+            scope.mutual_locals.as_deref(),
+        )
+    }
+
     /// The effect of a leaf command ([`ScopeObserver::leaf`] without step S4n's entry 4).
     fn leaf_effect(&mut self, stx: &Syntax, scope: &CommandScope) {
         let registry = &self.frontend.registry;
@@ -1121,6 +1168,7 @@ impl Effects<'_> {
                     .with_declarations(&decls)
                     .with_consts(&consts)
                     .with_section_variables(vars);
+            handler_env.mutual_locals = scope.mutual_locals.clone();
             if export_view.is_some() {
                 handler_env = handler_env.with_exporting(&public_contains);
             }
@@ -1175,6 +1223,11 @@ impl Effects<'_> {
                     .with_fault(Some(crate::command::CommandFault::PdefDescrNotEvaluated));
             }
             #[cfg(feature = "instrument-faults")]
+            if self.frontend.fault == Some(FrontendFault::PdefLocalsIgnored) {
+                handler_env =
+                    handler_env.with_fault(Some(crate::command::CommandFault::PdefLocalsIgnored));
+            }
+            #[cfg(feature = "instrument-faults")]
             if self.frontend.fault == Some(FrontendFault::NoMappingValues) {
                 handler_env = handler_env
                     .with_fault(Some(crate::command::CommandFault::PdefMappingNotEvaluated));
@@ -1193,6 +1246,16 @@ impl Effects<'_> {
             if self.frontend.fault == Some(FrontendFault::AliasOfDescrDropped) {
                 handler_env =
                     handler_env.with_fault(Some(crate::command::CommandFault::AliasOfDescrDropped));
+            }
+            #[cfg(feature = "instrument-faults")]
+            if self.frontend.fault == Some(FrontendFault::AliasNameUnchecked) {
+                handler_env =
+                    handler_env.with_fault(Some(crate::command::CommandFault::AliasNameUnchecked));
+            }
+            #[cfg(feature = "instrument-faults")]
+            if self.frontend.fault == Some(FrontendFault::CategoryDeclsUnchecked) {
+                handler_env = handler_env
+                    .with_fault(Some(crate::command::CommandFault::CategoryDeclsUnchecked));
             }
             // Every constant the handler asks about (step S4h, S-U0: what its evaluation from
             // text reads, at any depth; [`crate::frontend::text_eval`]).
@@ -1305,7 +1368,13 @@ impl Effects<'_> {
                         self.frontend.fault == Some(FrontendFault::GeneratedIdentsUnchecked);
                     #[cfg(not(feature = "instrument-faults"))]
                     let idents_unchecked = false;
+                    let locals = self.body_locals(innermost, scope);
                     let resolve = |id: &Name| {
+                        // The definition itself and the elements of its block are locals of the
+                        // body (step S4v, eighth run): not followed.
+                        if crate::env::context::may_name_local(&ns, &locals, id) {
+                            return None;
+                        }
                         let found =
                             crate::command::pdef::elab::resolve_global_in(&recording, &ns, id);
                         if found.is_empty() && !idents_unchecked {
@@ -1315,7 +1384,10 @@ impl Effects<'_> {
                             // namespace, and `id`) Lean may have generated is a doubt.
                             let mut p = ns.clone();
                             loop {
-                                decls.record_absent(&p.append(id), false);
+                                decls.record_absent(
+                                    &p.append(id),
+                                    crate::env::generated::AbsentSite::MacroIdent,
+                                );
                                 if p.is_anonymous() {
                                     break;
                                 }
@@ -1645,7 +1717,7 @@ fn unknown_parser_name(message: &str) -> Option<Name> {
 /// The full name a declaration command declares (`declaration`'s `declId`, in `ns`), for the
 /// declarations in doubt for their section variables whose evaluation the port rejected.
 fn doubt_decl_names(stx: &Syntax, ns: &Name) -> Vec<Name> {
-    let id = stx.get_arg(1).get_arg(1).get_arg(0);
+    let id = crate::env::context::decl_id_ident(stx.get_arg(1).get_arg(1));
     if id.is_ident() {
         vec![ns.append(&id.get_id().erase_macro_scopes())]
     } else {

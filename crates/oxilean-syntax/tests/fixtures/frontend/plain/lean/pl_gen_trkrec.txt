@@ -1,0 +1,5 @@
+pl_gen_trkrec.lean:7:0: error: invalid declaration name `b`, structure `GS.free` has field `b`
+pl_gen_trkrec.lean:9:10: error: `GS.rec` has already been declared
+pl_gen_trkrec.lean:14:7: error: elaboration function for `GS.rec.b` has not been implemented
+  tokRb
+rc=1

@@ -318,24 +318,12 @@ impl Effects<'_> {
     /// no tactic block occurs in what E1 to E3 elaborate (`pl_rule_tactic`: Lean registers). For
     /// E4 every category counts: a deriving handler may generate tactic blocks.
     fn foreign_rule(&self, tactics: bool) -> Option<String> {
-        let imported = &self.state.imported_rules;
-        let own_kinds = &self.state.own_kinds;
-        let own = |k: &Name| own_kinds.contains_key(k);
-        for r in self.state.own_rules.added() {
-            match &r.kind {
-                None => return Some("a rule of the file whose kind is not named".to_owned()),
-                Some(k) => {
-                    if own(k)
-                        || imported.registered_outside_toolchain(k)
-                        || (!tactics && imported.is_toolchain_tactic_kind(k))
-                    {
-                        continue;
-                    }
-                    return Some(format!("a rule of the file on `{k}`"));
-                }
-            }
-        }
-        imported.foreign_rule(tactics).map(str::to_owned)
+        expansions::foreign_rule(
+            &self.state.own_rules,
+            &self.state.own_kinds,
+            &self.state.imported_rules,
+            tactics,
+        )
     }
 
     /// **E4 at a command of the file** (step S4n, entry 3; finding C7): a `deriving` command or
@@ -443,7 +431,7 @@ impl Effects<'_> {
             return self.section_var_doubt_name(id, scope);
         }
         let decls = self.state.scopes.declarations();
-        let toolchain = self.frontend.source.toolchain();
+        let source = &self.frontend.source;
         let found =
             crate::env::resolve_global_name(decls, &scope.curr_namespace, &scope.open_decls, id);
         found.into_iter().find_map(|(c, fields)| {
@@ -452,7 +440,7 @@ impl Effects<'_> {
             }
             let undecided = decls.declaring_modules(&c).iter().any(|m| match m {
                 None => !self.state.not_parsers.contains(&c),
-                Some(m) => toolchain.graph().get(m).is_none(),
+                Some(m) => !source.is_toolchain_module(m),
             });
             undecided.then_some(c)
         })

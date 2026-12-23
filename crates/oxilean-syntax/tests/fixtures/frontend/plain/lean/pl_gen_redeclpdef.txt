@@ -1,0 +1,5 @@
+pl_gen_redeclpdef.lean:4:14: error: protected declarations must be in a namespace
+pl_gen_redeclpdef.lean:7:7: error: elaboration function for `termX_` has not been implemented
+  x bb
+pl_gen_redeclpdef.lean:8:8: error: unexpected identifier; expected 'bb'
+rc=1

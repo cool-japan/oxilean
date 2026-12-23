@@ -1,0 +1,5 @@
+u_gen_rec.lean:10:0: error: elaboration function for `gsA` has not been implemented
+u_gen_rec.lean:12:0: error: `GS.rec` has already been declared
+u_gen_rec.lean:14:36: error: unknown parser declaration/category/alias `GS.rec`
+u_gen_rec.lean:16:0: error: unexpected token '#'; expected command
+rc=1

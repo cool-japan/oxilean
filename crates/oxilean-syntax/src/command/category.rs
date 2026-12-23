@@ -10,6 +10,10 @@
 //!    cat c 0 >> ")"))`, declared in the current namespace, registered globally at the default
 //!    priority (only when the last component of `c` is a string);
 //! 3. `public meta def _root_.Lean.Parser.Category.c : Lean.Parser.Category := {}`.
+//!
+//! Steps 2 and 3 are `def` commands of their own (`elabCommand`): each runs
+//! `checkNotAlreadyDeclared`, and a refused one logs its error and leaves the rest of the
+//! command in force (step S4v, fourth run; `declares`).
 
 use super::env::CommandEnv;
 use super::names::name_prefixes;
@@ -87,6 +91,34 @@ pub fn quot_parser(env: &dyn CommandEnv, cat_name: &Name) -> Option<ParserRegist
     })
 }
 
+/// Whether a `def` that `declare_syntax_cat` elaborates as a command of its own declares its
+/// name: `checkNotAlreadyDeclared` (`Lean/Elab/DeclModifiers.lean:29-55`, the port of
+/// `super::pdef::decl`; where the declaration set is a lower bound, mode N). A refusal is
+/// Lean's error, logged by the `elabCommand` that runs the `def` (`Lean/Elab/Command.lean`),
+/// so the command goes on; a free name is asked of the predicate of generated names
+/// ([`crate::env::generated::AbsentSite::DeclName`]). Step S4v, fourth run (real Lean:
+/// `pl_gen_catquot`, `pl_gen_catquotpriv`: after `def foocat.quot` or `private def
+/// foocat.quot`, `declare_syntax_cat foocat` refuses the quotation parser and `` `(foocat| x)``
+/// is read by `Lean.Parser.Term.dynamicQuot`).
+fn declares(env: &dyn CommandEnv, name: &Name, effect: &mut CommandEffect) -> HandlerResult<bool> {
+    #[cfg(feature = "instrument-faults")]
+    if super::has_fault(env, super::CommandFault::CategoryDeclsUnchecked) {
+        return Ok(true);
+    }
+    match super::pdef::decl::check_not_already_declared(
+        env,
+        name,
+        crate::env::generated::AbsentSite::DeclName,
+    ) {
+        Ok(()) => Ok(true),
+        Err(super::outcome::HandlerError::Elab(message)) => {
+            effect.errors.push(message);
+            Ok(false)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// The registrations of `declare_syntax_cat`.
 pub fn syntax_cat_effect(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<CommandEffect> {
     if !(stx.is_of_kind(&syntax_cat_kind()) && stx.get_num_args() == 4) {
@@ -106,19 +138,29 @@ pub fn syntax_cat_effect(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Co
     };
     let mut effect = CommandEffect::default();
     if let Some(quot) = quot_parser(env, &cat_name) {
-        effect.constants.push(DeclaredConst {
-            name: quot.decl.clone(),
-            value: ConstValue::Descr {
-                trailing: false,
-                tree: quot.tree.clone(),
-            },
-        });
-        effect.parsers.push(quot);
+        // `elabCommand` of the quotation parser's `def` (line 306) runs
+        // `checkNotAlreadyDeclared` (step S4v, fourth run): a refused name logs Lean's error,
+        // the attribute `term_parser` is never applied (a quotation of the category is then
+        // read by `Lean.Parser.Term.dynamicQuot`), and the command goes on.
+        if declares(env, &quot.decl, &mut effect)? {
+            effect.constants.push(DeclaredConst {
+                name: quot.decl.clone(),
+                value: ConstValue::Descr {
+                    trailing: false,
+                    tree: quot.tree.clone(),
+                },
+            });
+            effect.parsers.push(quot);
+        }
     }
-    effect.constants.push(DeclaredConst {
-        name: category.decl_name.clone(),
-        value: ConstValue::Category,
-    });
+    // The category's constant (`elabCommand cmd`, line 323): the same check; the category
+    // registered at line 320 stays.
+    if declares(env, &category.decl_name, &mut effect)? {
+        effect.constants.push(DeclaredConst {
+            name: category.decl_name.clone(),
+            value: ConstValue::Category,
+        });
+    }
     for c in &effect.constants {
         for ns in name_prefixes(&c.name).into_iter().rev() {
             if !effect.namespaces.contains(&ns) {

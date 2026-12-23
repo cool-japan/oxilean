@@ -1,0 +1,2 @@
+instClBool.go : Nat → Nat
+rc=0

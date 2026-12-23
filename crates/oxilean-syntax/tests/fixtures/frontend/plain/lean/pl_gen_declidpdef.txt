@@ -1,0 +1,5 @@
+pl_gen_declidpdef.lean:8:8: error: elaboration function for `termZzE0__` has not been implemented
+  zzE0 aaQ bbQ
+pl_gen_declidpdef.lean:14:8: error: elaboration function for `Foo.termZzE1__` has not been implemented
+  zzE1 ccQ ddQ
+rc=1

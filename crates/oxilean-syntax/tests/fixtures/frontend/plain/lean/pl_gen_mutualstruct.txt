@@ -1,0 +1,7 @@
+pl_gen_mutualstruct.lean:15:8: error: elaboration function for `MS.free_name` has not been implemented
+  tokSa
+pl_gen_mutualstruct.lean:17:8: error: elaboration function for `MT.free_name` has not been implemented
+  tokSb
+pl_gen_mutualstruct.lean:18:0: error: invalid declaration name `MS.p`, structure `MS` has field `p`
+pl_gen_mutualstruct.lean:19:8: error(lean.unknownIdentifier): Unknown identifier `tokSc`
+rc=1

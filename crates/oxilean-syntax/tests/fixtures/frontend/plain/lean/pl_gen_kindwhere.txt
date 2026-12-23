@@ -1,0 +1,3 @@
+pl_gen_kindwhere.lean:8:7: error: elaboration function for `f.termGo_1` has not been implemented
+  go
+rc=1

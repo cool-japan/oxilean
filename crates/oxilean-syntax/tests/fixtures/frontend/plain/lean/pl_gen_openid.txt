@@ -1,0 +1,3 @@
+pl_gen_openid.lean:11:7: error: elaboration function for `termFooN_` has not been implemented
+  fooN zzN
+rc=1

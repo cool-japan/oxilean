@@ -1,0 +1,9 @@
+pl_gen_site_pdefbody.lean:10:29: error: Type mismatch
+  instReprT
+has type
+  Repr T
+but is expected to have type
+  Lean.ParserDescr
+pl_gen_site_pdefbody.lean:14:8: error: elaboration function for `termZzw_` has not been implemented
+  zzw zzv
+rc=1

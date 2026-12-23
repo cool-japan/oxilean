@@ -16,7 +16,9 @@
 //! them; the importers `use/u_use.lean` (the aliases named from another module, `#check` of
 //! their types), `use/u_ns.lean` (an alias of an imported alias, an unknown target: Lean's
 //! error) and `use/u_attr.lean` (a parser attribute on an alias: a named gap of the port, step
-//! S4c, generator `handover/w11-s4c-work/alias/gen-alias-attr.sh`). Real Lean built the three modules with `lean -o` and answered every file with
+//! S4c, generator `handover/w11-s4c-work/alias/gen-alias-attr.sh`); `use/u_gen_*.lean`, aliases
+//! under names Lean refuses although the port's declaration set lacks them (step S4v, fourth
+//! run, generator `handover/w11-s4v-work/i10/gen-alias-gen.sh`). Real Lean built the three modules with `lean -o` and answered every file with
 //! `goldparse` of `gold-tools-v2` (`gold-src/…`, `gold/<id>.jsonl`, `stats.seconds` removed) and
 //! with `lean` (`lean/<id>.txt`). The generator is `handover/w11-s4b-work/alias/gen-alias.sh` of
 //! the corpus directory; [`alias_fixtures_regenerate`] runs the same commands when
@@ -65,6 +67,80 @@ const GAP_IMPORTERS: &[&str] = &["u_attr"];
 /// description, of a `meta` one, and one inside `public meta section`, each named by a
 /// `syntax`) and `use/u_meta_mod.lean` (`public meta alias` of a run-time description).
 const META_IMPORTERS: &[&str] = &["u_meta", "u_meta_mod"];
+
+/// Step S4v, fourth run: the alias site's `checkNotAlreadyDeclared` (`Batteries/Tactic/Alias.lean`,
+/// lines 190 and 208: `mkDeclName`, then the check). Each importer declares a free alias first
+/// (real Lean registers it: the `#`-command naming it parses) and then an alias that real Lean
+/// refuses (`lean/<id>.txt`): `GS.rec` below a structure of the file and `dm.match_1` below a
+/// definition with a match ("has already been declared"), the reserved name `Nat.pred.eq_def`
+/// ("is a reserved name"), the inherited field `GP.x` ("structure `GP` has field `x`"), and the
+/// other form of a name both ways ("a private declaration `pv`", "a non-private declaration
+/// `pb`"). Run under the opt-in, the declaring modules too (the closure's
+/// `@[code_action_provider]` makes the header rule E's gap otherwise, [`rule_e_gap`]). The port: the named gap `GeneratedNameInDoubt` at the
+/// refused alias where Lean's answer rests on a name the port's set lacks, Lean's refusal
+/// (nothing entered, every tree Lean's) where the other form is a constant of the file.
+/// `None`: no gap (under the opt-in: no gap but the assumption `UserCodeAssumed`), every tree
+/// Lean's. The third field: the command (by its first characters) where the port must give
+/// Lean's refusal as its message. CHANGED in the sixth run of the step (point 3): in
+/// `u_gen_priv` and `u_gen_privrev` the refusal rests on a constant of the FILE (`private def
+/// pv`, `def pb`), which the port holds whether Lean accepted it or refused it; after a
+/// refused first declaration Lean accepts the second (real Lean:
+/// `plain/use/pl_gen_redecl.lean`), so the alias is the named gap
+/// (`DoubtRule::Redeclared`) with Lean's refusal as its message. Before that run
+/// `u_gen_priv` had its gap at the later `syntax` (`UndecidedParserName`) and
+/// `u_gen_privrev` had none.
+type GenRow = (
+    &'static str,
+    Option<(&'static str, &'static [&'static str])>,
+    Option<(&'static str, &'static str)>,
+);
+/// The words of the gap of a second declaration of a name of the file.
+const REDECLARED: &str = "Lean refused one of the two declarations";
+
+const GEN_IMPORTERS: &[GenRow] = &[
+    (
+        "u_gen_rec",
+        Some(("alias GS.rec", &["GeneratedNameInDoubt", "GS.rec"])),
+        None,
+    ),
+    (
+        "u_gen_match",
+        Some(("alias dm.match_1", &["GeneratedNameInDoubt", "dm.match_1"])),
+        None,
+    ),
+    (
+        "u_gen_reserved",
+        Some((
+            "alias Nat.pred.eq_def",
+            &["GeneratedNameInDoubt", "Nat.pred.eq_def", "reserved"],
+        )),
+        None,
+    ),
+    (
+        "u_gen_field",
+        Some(("alias GP.x", &["GeneratedNameInDoubt", "GP.x"])),
+        None,
+    ),
+    (
+        "u_gen_priv",
+        Some(("alias pv :=", &["GeneratedNameInDoubt", "pv", REDECLARED])),
+        Some((
+            "alias pv :=",
+            "a private declaration 'pv' has already been declared",
+        )),
+    ),
+    (
+        "u_gen_privrev",
+        Some((
+            "private alias pb :=",
+            &["GeneratedNameInDoubt", "pb", REDECLARED],
+        )),
+        Some((
+            "private alias pb :=",
+            "a non-private declaration 'pb' has already been declared",
+        )),
+    ),
+];
 
 fn layered(summaries: Vec<ModuleSummary>) -> Arc<dyn ModuleSource> {
     let toolchain = Toolchain::shipped().expect("the shipped toolchain builds");
@@ -426,6 +502,144 @@ fn an_unknown_target_is_leans_error() {
     assert!(found, "no message with {expected}");
 }
 
+/// The differences of [`GEN_IMPORTERS`] from their expectation and from real Lean's trees (up
+/// to the expected gap, inclusive), under the frontends `frontend_of` makes (the opt-in on).
+fn gen_differences(frontend_of: &dyn Fn(Vec<ModuleSummary>) -> Frontend) -> Vec<Difference> {
+    // The declaring modules under the opt-in as well: their summaries are partial behind rule
+    // E's gap otherwise.
+    let assumed = |s| frontend_of(s).assume_user_code(true);
+    let (summaries, _, _) = runs(&assumed);
+    let frontend = assumed(summaries);
+    let mut out = Vec::new();
+    for &(id, expected, refusal) in GEN_IMPORTERS {
+        let text = read(&dir().join("use").join(format!("{id}.lean")));
+        let mut config = FileConfig::plain(&format!("{id}.lean"));
+        config.main_module = Name::mk_simple(id);
+        let run = frontend.parse_file(&text, &config);
+        let gap = run
+            .commands
+            .last()
+            .map_or(&run.header.after, |c| &c.after)
+            .unknown
+            .clone();
+        let index_of = |prefix: &str| {
+            run.commands.iter().position(|c| {
+                c.range.is_some_and(|(start, _)| {
+                    text.get(run.clamped_byte_offset(start)..)
+                        .is_some_and(|t| t.starts_with(prefix))
+                })
+            })
+        };
+        if let Some((prefix, message)) = refusal {
+            let found = index_of(prefix)
+                .is_some_and(|i| messages_of(&run, i).iter().any(|m| m.contains(message)));
+            if !found {
+                out.push((
+                    id.to_owned(),
+                    format!("expected Lean's refusal {message:?} at {prefix:?}"),
+                ));
+            }
+        }
+        let upto = match expected {
+            None => {
+                if let Some(g) = gap
+                    .as_ref()
+                    .filter(|g| !format!("{:?}", g.cause).starts_with("UserCodeAssumed"))
+                {
+                    out.push((id.to_owned(), format!("expected no gap, ours {g:?}")));
+                }
+                None
+            }
+            Some((prefix, words)) => {
+                let at = index_of(prefix);
+                let ok = gap.as_ref().is_some_and(|g| {
+                    let cause = format!("{:?}", g.cause);
+                    at.is_some() && g.command_index == at && words.iter().all(|w| cause.contains(w))
+                });
+                if !ok {
+                    out.push((
+                        id.to_owned(),
+                        format!(
+                            "expected the gap at {prefix:?} ({at:?}) with {words:?}, ours {gap:?}"
+                        ),
+                    ));
+                }
+                at
+            }
+        };
+        let gold: Vec<serde_json::Value> = read(&dir().join("gold").join(format!("{id}.jsonl")))
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("a gold record"))
+            .collect();
+        let commands = gold.get(1..).unwrap_or_default();
+        let ran: Vec<_> = run
+            .commands
+            .iter()
+            .filter(|c| !c.output.syntax.is_of_kind(oxilean_syntax::api::eoi_kind()))
+            .collect();
+        if upto.is_none() && commands.len() != ran.len() {
+            out.push((
+                id.to_owned(),
+                format!("commands: lean {}, ours {}", commands.len(), ran.len()),
+            ));
+        }
+        for (i, (c, step)) in commands.iter().zip(ran.iter()).enumerate() {
+            if upto.is_some_and(|u| i > u) {
+                break;
+            }
+            let tree = c["tree"].as_str().unwrap_or_default();
+            let printed = print(&step.output.syntax);
+            if printed != tree {
+                out.push((
+                    id.to_owned(),
+                    format!("c{i}: tree\nours {printed}\nlean {tree}"),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// **Step S4v, fourth run: the name of an alias** ([`GEN_IMPORTERS`]): Lean's refusal or the
+/// named gap at every alias real Lean refuses, the free controls registered (their
+/// `#`-commands parse as in Lean), every tree Lean's up to the gap.
+#[test]
+fn alias_names_follow_check_not_already_declared() {
+    let d = gen_differences(&|s| Frontend::new(layered(s)));
+    assert!(d.is_empty(), "{d:#?}");
+    // Real Lean's refusals of the two inputs whose other form is a constant of the file.
+    for (id, text) in [
+        (
+            "u_gen_priv",
+            "a private declaration `pv` has already been declared",
+        ),
+        (
+            "u_gen_privrev",
+            "a non-private declaration `pb` has already been declared",
+        ),
+    ] {
+        let lean = read(&dir().join("lean").join(format!("{id}.txt")));
+        assert!(lean.contains(text), "{id}: {lean}");
+    }
+}
+
+/// The planted fault `AliasNameUnchecked` (the alias's name entered after the bare `contains`
+/// test, as before the repair): every input of [`GEN_IMPORTERS`] differs (the alias Lean
+/// refuses is entered in a state counted as assumed, and the `syntax` naming it registers).
+#[cfg(feature = "instrument-faults")]
+#[test]
+fn planted_alias_name_unchecked_is_caught() {
+    use oxilean_syntax::frontend::FrontendFault;
+    let d = gen_differences(&|s| {
+        Frontend::new(layered(s)).with_fault(FrontendFault::AliasNameUnchecked)
+    });
+    eprintln!("AliasNameUnchecked: {d:#?}");
+    let caught: std::collections::BTreeSet<&str> = d.iter().map(|(id, _)| id.as_str()).collect();
+    for (id, _, _) in GEN_IMPORTERS {
+        assert!(caught.contains(id), "{id} not caught: {d:#?}");
+    }
+}
+
 /// The planted fault `AliasOfDescrDropped` (the alias declares nothing the parser reads): the
 /// `syntax` commands naming an alias differ from real Lean.
 #[cfg(feature = "instrument-faults")]
@@ -513,7 +727,13 @@ fn alias_fixtures_regenerate() {
             &build.join("gold").join(format!("{path}.jsonl")),
         );
     }
-    for id in IMPORTERS.iter().chain(GAP_IMPORTERS).chain(META_IMPORTERS) {
+    let gen_ids: Vec<&str> = GEN_IMPORTERS.iter().map(|(id, _, _)| *id).collect();
+    for id in IMPORTERS
+        .iter()
+        .chain(GAP_IMPORTERS)
+        .chain(META_IMPORTERS)
+        .chain(gen_ids.iter())
+    {
         let output = std::process::Command::new(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)

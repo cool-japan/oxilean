@@ -1,0 +1,4 @@
+pl_gen_redeclimp.lean:4:10: error: `Prod` has already been declared
+pl_gen_redeclimp.lean:7:8: error: elaboration function for `Prod.Glob` has not been implemented
+  zzP1
+rc=1

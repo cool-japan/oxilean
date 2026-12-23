@@ -1,0 +1,4 @@
+pl_gen_refstruct.lean:6:10: error: `Foo` has already been declared
+pl_gen_refstruct.lean:9:8: error: elaboration function for `Foo.y` has not been implemented
+  zzfooy
+rc=1

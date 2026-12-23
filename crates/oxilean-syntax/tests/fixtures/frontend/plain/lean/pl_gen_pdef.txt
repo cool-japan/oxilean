@@ -1,0 +1,6 @@
+pl_gen_pdef.lean:8:7: error: elaboration function for `termAa_` has not been implemented
+  aa zzfree
+pl_gen_pdef.lean:9:4: error: `S.rec` has already been declared
+pl_gen_pdef.lean:10:11: error: unknown parser declaration/category/alias `S.rec`
+pl_gen_pdef.lean:11:7: error(lean.unknownIdentifier): Unknown identifier `a`
+rc=1

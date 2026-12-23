@@ -1,0 +1,13 @@
+pl_gen_site_varclass.lean:8:18: error: Application type mismatch: The argument
+  Nat
+has type
+  Type
+of sort `Type 1` but is expected to have type
+  S
+of sort `Type` in the application
+  casesOn Nat
+pl_gen_site_varclass.lean:8:10: error: failed to elaborate eliminator, insufficient number of arguments, expected type:
+  Sort ?u.1
+1 : Nat
+2 : Nat
+rc=1

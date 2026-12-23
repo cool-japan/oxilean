@@ -1,0 +1,2 @@
+g.goT : Nat → Nat
+rc=0

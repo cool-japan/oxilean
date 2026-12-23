@@ -91,6 +91,13 @@ pub const CORE_CMDKINDS: &str = include_str!("../../data/core.cmdkinds.jsonl");
 /// `frontend::classes` (step S4p: the harmless-instance rule of the plain elaboration context).
 pub const CORE_CLASSES: &str = include_str!("../../data/core.classes.jsonl");
 
+/// `data/core.structures.jsonl`: every structure of the toolchain (`isStructure`) with its direct
+/// fields, its subobject fields, its parents and its flattened fields, as Lean's structure
+/// extension records them, from `tools/lean-grammar-dump` (`grammardump structures`, the format
+/// in `GD/Structures.lean`). Read by [`crate::env::structures`] (step S4v: the exact rule (g) of
+/// [`crate::env::generated`], `checkIfShadowingStructureField`).
+pub const CORE_STRUCTURES: &str = include_str!("../../data/core.structures.jsonl");
+
 /// `data/doors.tsv`: the door table of the user-code rule (W11 user-code decision D1.3, step
 /// S4i): the toolchain syntax kinds whose elaborator or macro evaluates code taken from the
 /// command (`kind K C site`, one with the test `optconfig-native`), one row per toolchain
@@ -105,7 +112,7 @@ pub const DOORS: &str = include_str!("../../data/doors.tsv");
 
 /// Every shipped file: (name in `data/`, text), in the order of the checksums of
 /// [`MANIFEST`].
-pub const FILES: [(&str, &str); 17] = [
+pub const FILES: [(&str, &str); 18] = [
     ("core.aliases.jsonl", CORE_ALIASES),
     ("core.builtin-tokens.txt", CORE_BUILTIN_TOKENS),
     ("core.classes.jsonl", CORE_CLASSES),
@@ -120,6 +127,7 @@ pub const FILES: [(&str, &str); 17] = [
     ("core.modules.txt", CORE_MODULES),
     ("core.namespaces.jsonl", CORE_NAMESPACES),
     ("core.signatures.jsonl", CORE_SIGNATURES),
+    ("core.structures.jsonl", CORE_STRUCTURES),
     ("core.tokens.tsv", CORE_TOKENS_TSV),
     ("core.tokens.txt", CORE_TOKENS),
     ("doors.tsv", DOORS),

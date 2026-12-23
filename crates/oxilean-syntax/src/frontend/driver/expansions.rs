@@ -2,6 +2,7 @@
 //! the driver's module by content (step S4e); see the parent module for the rules.
 
 use super::*;
+use crate::env::context::TextRead;
 
 /// The macro step of `elabCommand` for the file's own command macros
 /// ([`crate::command::cmd_macro`]): the commands of a kind whose only rule is the template of a
@@ -37,6 +38,10 @@ pub(super) struct Expansions {
     /// The planted fault `NestedForeignUnchecked`: the nested-node check is off.
     #[cfg(feature = "instrument-faults")]
     pub(super) nested_unchecked: bool,
+    /// An earlier part of the command may have added a rule (an attribute, `macro_rules`, …):
+    /// the driver applies rules only after the command, so [`CommandExpander::rewrites`] reads
+    /// this (step S4v, eighth run; real Lean: `pl_gen_rwsame`).
+    pub(super) rules_added: std::sync::atomic::AtomicBool,
     /// The gap [`CommandExpander::expand_first`] found (read by the driver after the command).
     pub(super) gap: std::sync::Mutex<Option<StateGapCause>>,
     /// The quotation context (`<main module>.<idx>._hygCtx`, or the main module when the
@@ -161,6 +166,9 @@ impl CommandExpander for Expansions {
                 }
             }
             ElabStep::Elaborated(kind) => {
+                if !adds_no_rule(kind) {
+                    self.rules_added.store(true, Ordering::Relaxed);
+                }
                 if !crate::frontend::hygiene::elaborator_takes_no_scope(kind) {
                     self.forget_scopes();
                 }
@@ -224,6 +232,70 @@ impl CommandExpander for Expansions {
         Some(found)
     }
 
+    fn rewrites(&self, stx: &Syntax, read: TextRead) -> Option<String> {
+        let added = self.rules_added.load(Ordering::Relaxed);
+        // An attribute of a declaration (`@[macro k] def f`) adds a rule for what follows it.
+        if stx.is_of_kind(&Name::dotted("Lean.Parser.Command.declaration"))
+            && !stx.get_arg(0).get_arg(1).is_none()
+        {
+            self.rules_added.store(true, Ordering::Relaxed);
+        }
+        if added {
+            return Some("a rule an earlier part of the same command may have added".to_string());
+        }
+        let foreign = match &self.imported {
+            Some(imported) => foreign_rule(
+                &self.rules,
+                &self.own_kinds,
+                imported,
+                read == TextRead::Definition,
+            ),
+            None => None,
+        };
+        if foreign.is_some() {
+            return foreign;
+        }
+        // For the parents the header (`optDeclSig`) and the `extends` clause: a macro in a binder
+        // or an argument leaves the head of a parent as it is written, but can bind the local the
+        // head then names (an auto-bound `h` it makes up: `extends h.Foo` is a field of `h`; real
+        // Lean: `pl_gen_parentauto`). The fields come after the parents (`withParents`, then
+        // `withFields`, `Lean/Elab/Structure.lean:1527-1528`; `pl_gen_fieldmac`).
+        let structure = stx.get_arg(1);
+        let header = [structure.get_arg(2), structure.get_arg(3)];
+        let parts = if read == TextRead::Parents
+            && structure.is_of_kind(&Name::dotted("Lean.Parser.Command.structure"))
+        {
+            &header[..]
+        } else {
+            std::slice::from_ref(&stx)
+        };
+        parts.iter().flat_map(|p| p.top_down(false)).find_map(|t| {
+            let kind = t.get_kind();
+            self.is_from_outside(&kind).then(|| {
+                format!("a use of `{kind}`, whose macro or elaborator is not the toolchain's")
+            })
+        })
+    }
+
+    fn refused_block(&self, elems: &[Syntax]) {
+        let may_expand = |e: &Syntax| {
+            let kind = e.get_kind();
+            kind != Name::dotted("Lean.Parser.Command.declaration")
+                && (self.is_from_outside(&kind)
+                    || !crate::frontend::cmdkinds::toolchain_macro_decls(&kind).is_empty()
+                    || self.rules_added.load(Ordering::Relaxed)
+                    || self.imported.as_ref().is_some_and(|i| {
+                        foreign_rule(&self.rules, &self.own_kinds, i, false).is_some()
+                    }))
+        };
+        if elems.iter().any(may_expand) {
+            self.set_gap(StateGapCause::ElabCommandEffectUnknown(Name::dotted(
+                "Lean.Parser.Command.mutual",
+            )));
+            self.forget_scopes();
+        }
+    }
+
     fn expand_in(
         &self,
         stx: &Syntax,
@@ -270,7 +342,55 @@ pub(super) fn top_level_contexts(
     }
 }
 
+/// Whether the elaborator of the command kind adds no macro or elaborator rule: the kinds the
+/// decision table says have no effect, are carriers, or are followed by the tracker (the
+/// attributes of a `declaration` are read by [`CommandExpander::rewrites`]; `attribute` adds
+/// rules). Every other kind may add one.
+fn adds_no_rule(kind: &Name) -> bool {
+    use crate::frontend::decisions::Decision;
+    match crate::frontend::decisions::decision(kind) {
+        Some(Decision::NoEffect(_) | Decision::Carrier { .. }) => true,
+        Some(Decision::Tracker(_)) => *kind != Name::dotted("Lean.Parser.Command.attribute"),
+        _ => false,
+    }
+}
+
+/// The first macro or elaborator rule from outside the toolchain that may be in force for a
+/// toolchain kind (the rule's scope and its uses:
+/// [`super::plain_checks`]'s `foreign_rule`, which calls this).
+pub(super) fn foreign_rule(
+    rules: &OwnRules,
+    own_kinds: &HashMap<Name, Name>,
+    imported: &crate::frontend::cmdkinds::ImportedRules,
+    tactics: bool,
+) -> Option<String> {
+    for r in rules.added() {
+        match &r.kind {
+            None => return Some("a rule of the file whose kind is not named".to_owned()),
+            Some(k) => {
+                if own_kinds.contains_key(k)
+                    || imported.registered_outside_toolchain(k)
+                    || (!tactics && imported.is_toolchain_tactic_kind(k))
+                {
+                    continue;
+                }
+                return Some(format!("a rule of the file on `{k}`"));
+            }
+        }
+    }
+    imported.foreign_rule(tactics).map(str::to_owned)
+}
+
 impl Expansions {
+    /// Whether the file or an import from outside the toolchain registered the kind.
+    fn is_from_outside(&self, kind: &Name) -> bool {
+        self.own_kinds.contains_key(kind)
+            || self
+                .imported
+                .as_ref()
+                .is_some_and(|i| i.registered_outside_toolchain(kind))
+    }
+
     /// The imports' entries for a command node of `kind` that the file did not register, asked
     /// where the node is elaborated, nested or not (`elabCommand` tries the macro entries and
     /// then the elaborator entries of the environment for every command it elaborates,

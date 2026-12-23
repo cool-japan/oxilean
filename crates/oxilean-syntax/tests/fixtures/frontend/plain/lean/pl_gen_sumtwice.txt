@@ -1,0 +1,7 @@
+pl_gen_sumtwice.lean:9:8: error: elaboration function for `XC.Other` has not been implemented
+  zzC0
+pl_gen_sumtwice.lean:10:0: error: `XC.functor_unfold` has already been declared
+pl_gen_sumtwice.lean:11:8: error(lean.unknownIdentifier): Unknown identifier `zzA1`
+XC.functor_unfold : ∀ (r : Nat → Nat → Prop) (a : Nat), XC r a = XC._functor r (XC r) a
+XC.step : ∀ (r : Nat → Nat → Prop) (a b : Nat), r a b → XC r b → XC r a
+rc=1

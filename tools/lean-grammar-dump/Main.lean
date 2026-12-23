@@ -89,6 +89,13 @@ never freed, so a process that loops over files grows by a few GB per file):
       class (`GD/Classes.lean`, the format); `--import Lean,Lake` is shipped as
       `data/core.classes.jsonl`. Exit code 4 when an instance's type could not be read.
 
+  grammardump structures --import M1,M2 --out FILE.jsonl
+      every structure (`isStructure`) with its direct fields, its subobject fields, its parents
+      and its flattened fields, as Lean's structure extension records them
+      (`GD/Structures.lean`, the format); `--import Lean,Lake` is shipped as
+      `data/core.structures.jsonl`. Exit code 4 when a field or projection name is not a
+      one-component string name.
+
   grammardump doors --import Lean,Lake --seeds doors/doors.seeds.tsv --sites doors/doors.sites.tsv
                     --regs doors/doors.reg.tsv --out FILE.tsv --report REPORT.tsv
                     [--reg-search bounded|fixpoint] [--value-edges off|on] [--why C1,C2] [--why-file F]
@@ -127,6 +134,7 @@ import GD.Signatures
 import GD.Imports
 import GD.CmdKinds
 import GD.Classes
+import GD.Structures
 import GD.DoorsProbe
 import GD.Doors
 open Lean GD
@@ -232,6 +240,8 @@ def main (argv : List String) : IO UInt32 := do
                    command := " ".intercalate argv }
   | "classes" =>
     dumpClasses { imports := a.imports, out := a.out, command := " ".intercalate argv }
+  | "structures" =>
+    dumpStructures { imports := a.imports, out := a.out, command := " ".intercalate argv }
   | "doorsprobe" => doorsProbe a.imports (a.files.map fun f => if f.startsWith "~" then Name.mkSimple f else f.toName)
   | "doors" =>
     GD.Doors.run { imports := a.imports, out := a.out, seeds := a.seeds, sites := a.sites,

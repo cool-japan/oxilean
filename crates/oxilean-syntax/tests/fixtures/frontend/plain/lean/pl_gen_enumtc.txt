@@ -1,0 +1,3 @@
+pl_gen_enumtc.lean:5:0: error: `Std.Format.FlattenBehavior.ofNat` has already been declared
+pl_gen_enumtc.lean:6:8: error(lean.unknownIdentifier): Unknown identifier `tokD`
+rc=1

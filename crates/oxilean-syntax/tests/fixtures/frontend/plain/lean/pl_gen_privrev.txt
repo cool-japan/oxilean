@@ -1,0 +1,5 @@
+pl_gen_privrev.lean:7:8: error: elaboration function for `_private.pl_gen_privrev.0.pubcFree` has not been implemented
+  tokYa
+pl_gen_privrev.lean:8:0: error: a non-private declaration `pubc` has already been declared
+pl_gen_privrev.lean:9:8: error(lean.unknownIdentifier): Unknown identifier `tokYb`
+rc=1

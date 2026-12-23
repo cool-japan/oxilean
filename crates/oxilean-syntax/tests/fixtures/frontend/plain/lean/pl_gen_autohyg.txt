@@ -1,0 +1,2 @@
+f.goH : Nat → Nat
+rc=0

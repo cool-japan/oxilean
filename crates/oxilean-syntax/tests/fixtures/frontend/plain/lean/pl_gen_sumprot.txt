@@ -1,0 +1,8 @@
+pl_gen_sumprot.lean:12:8: error: elaboration function for `R0.Other` has not been implemented
+  zzC0
+pl_gen_sumprot.lean:17:0: error: invalid declaration name `XP.R.Glob`, structure `XP.R` has field `Glob`
+pl_gen_sumprot.lean:18:8: error(lean.unknownIdentifier): Unknown identifier `zzA1`
+pl_gen_sumprot.lean:20:8: error: elaboration function for `XP.R.Other` has not been implemented
+  zzC1
+XP.R.toChar : XP.R → XP.Char
+rc=1

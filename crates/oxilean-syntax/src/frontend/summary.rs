@@ -71,7 +71,54 @@ use std::fmt;
 /// parent / computed-field names, and `extending`, its structures with parents; a summary of format 15 has none, which an importer
 /// reads as "every namespace" (the wide side), refused all the same so that a cached summary is
 /// rebuilt.
-pub const SUMMARY_FORMAT: u32 = 16;
+/// Format 17 (step S4v, `env::generated` rule (f)): `touched`, the constants a declaring
+/// attribute or command of the module was applied to (`attribute [ext] C`, `deriving instance
+/// … for T`, `gen_injective_theorems% T`); a summary without it is read as "every constant"
+/// (the wide side), refused all the same so that a cached summary is rebuilt.
+/// Format 18 (step S4v, entry 4): `parentless`, the module's structures without parents, and
+/// `parentless_extra`, the conditional members of their closed lists (`S.ext`, `S.ext_iff`
+/// under `@[ext]`; `S.ofNat`, `S.ofNat_ctorIdx` with a `deriving` clause); a summary without
+/// them is read as "no structure known to be without parents" (the wide side), refused all
+/// the same so that a cached summary is rebuilt.
+/// Format 19 (step S4v, third run, item 1): `decl_kinds`, the kind of each constant a
+/// declaration command of the module made (`def`, `theorem`, `abbrev`, `opaque`, `axiom`,
+/// `instance`, `inductive`, `class inductive`, `structure`); a summary without it is read as
+/// "no constant of a known kind" (the wide side), refused all the same so that a cached summary
+/// is rebuilt.
+/// Format 20 (step S4v, third run, item 2): `decl_structs`, what Lean's structure extension
+/// holds for each structure of the module whose parents the port could follow (direct fields,
+/// subobjects, parents, flattened fields); a summary without it is read as "no structure with
+/// a record" (the wide side), refused all the same so that a cached summary is rebuilt.
+/// Format 21 (step S4v, seventh run): `possible_exports`, the targets an `export` alias of
+/// the module may have in Lean besides the port's; and the meaning of `touched` and
+/// `decl_structs` changed in the sixth and seventh run (the touched set is the enumeration
+/// over the open declarations and aliases Lean may hold; a record is made only when every
+/// parent is certain or the only candidate), so a summary of format 20 is refused and rebuilt.
+/// Format 22 (step S4v, eighth run): no new field; the meaning of `decl_kinds`, `decl_structs`
+/// and `instance_namespaces` changed. A name that entered again has neither a kind nor a
+/// record, an element of a `mutual` block is elaborated in the namespace of the block, and a
+/// parent that a local declaration may answer gives no record; a summary of format 21 is
+/// refused and rebuilt.
+/// Format 23 (step S4v, eighth run, the findings of its check): `rewritten`, the definitions a
+/// macro or elaborator from outside the toolchain can have rewritten, and `variable_let_recs`,
+/// the `let rec` names of `variable` commands; and `decl_structs` has no record of a structure
+/// whose parents such a rule can have rewritten. A summary of format 22 is refused and rebuilt.
+/// Format 24 (step S4v, eighth run, its second fix round): `rewritten` also holds the names a
+/// `with_decl_name%` term sets, constants or not, and the anonymous name when a macro may set
+/// any. A summary of format 23 is refused and rebuilt.
+/// Format 25 (step S4v, eighth run, its third fix round): `variable_let_recs` also holds the
+/// names the module's templates write, the anonymous name when a template names a `let rec` by an
+/// antiquotation, and the names of the module's imports; it no longer holds the other
+/// identifiers of a `variable` command. A summary of format 24 is refused and rebuilt.
+/// Format 26 (step S4v, eighth run, its fourth fix round): `stored_tactics`; `variable_let_recs`
+/// also holds the `let rec` names of stored tactics and the `x_iff` of a `let rec x` with an
+/// attribute, `aux_names` the latter too, `rewritten` the anonymous name for a `with_decl_name%`
+/// of a stored tactic; `decl_kinds` and `namespaces` include the constants the handlers of the
+/// syntax commands declare. A summary of format 25 is refused and rebuilt.
+/// Format 27 (step S4v, ninth run): `touched_patterns`, for a touched set that stands for more
+/// names than the writer lists in `touched`; every other field is as in format 26. A summary of
+/// format 26 is refused and rebuilt.
+pub const SUMMARY_FORMAT: u32 = 27;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -625,6 +672,14 @@ pub struct ModuleSummary {
     /// Its `export` aliases.
     #[serde(default)]
     pub exports: Vec<SummaryExport>,
+    /// The targets an `export` alias of the module may have in Lean besides the one of
+    /// [`Self::exports`] (format 21, step S4v, seventh run): the identifier of the `export`
+    /// resolved through a constant the port entered from text, which Lean may not hold
+    /// (`env::context::open`). Read only by the enumeration of the names Lean's resolution
+    /// can ask (`env::names::resolution_asks` over `FileDecls::lean_view`), never by the
+    /// resolution itself. Sorted; empty for a producer that reads Lean's own alias table.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub possible_exports: Vec<SummaryExport>,
     /// The macro and command elaborator entries it adds ([`SummaryCommandRule`]); `None` when
     /// the producer does not record them (the grammar dump's records, the toolchain's summaries:
     /// the toolchain's entries are `data/core.cmdkinds.jsonl`). An importer of a module whose
@@ -703,6 +758,64 @@ pub struct ModuleSummary {
     /// component right below one (an inherited field). Sorted; `None` when not recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extending: Option<Vec<Name>>,
+    /// The constants a declaring attribute or command of the module was applied to (format 17,
+    /// step S4v, rule (f) of `env::generated`): an importer doubts the names a generator of the
+    /// attribute or command can have made below or beside one. Sorted; `None` when not
+    /// recorded (then every constant is in doubt as touched).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touched: Option<Vec<Name>>,
+    /// The touched constants of [`Self::touched`] that the module reached through open
+    /// declarations at or below a rewritten definition, where they are more than 4,096 (format
+    /// 27, step S4v, ninth run): a pattern stands for its names as if they were listed. Empty
+    /// when all are listed, and when `touched` is `None`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub touched_patterns: Vec<crate::env::generated::TouchedPattern>,
+    /// The module's structures without parents (format 18, step S4v, entry 4 of
+    /// `env::generated`): below one an importer doubts a lowercase component only when it is on
+    /// rule (a)'s closed list. Sorted; `None` when not recorded (the wide side).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parentless: Option<Vec<Name>>,
+    /// The conditional members of those structures' closed lists (format 18): `S.ext`,
+    /// `S.ext_iff` under `@[ext]`, `S.ofNat`, `S.ofNat_ctorIdx` with a `deriving` clause.
+    /// Sorted; `None` when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parentless_extra: Option<Vec<Name>>,
+    /// The kind of each constant a declaration command of the module made (format 19, step
+    /// S4v, third run: rule (a) of `env::generated` per kind of constant): below one an
+    /// importer doubts a lowercase component only when it is on the list of the kind. The
+    /// constant's own name (private form included), sorted; `None` when not recorded (the
+    /// wide side).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decl_kinds: Option<Vec<(Name, crate::env::generated::DeclKind)>>,
+    /// What Lean's structure extension holds for each structure of the module whose parents
+    /// the port could follow (format 20, step S4v, third run, item 2:
+    /// `env::structure_parents`): below a structure with parents an importer doubts a
+    /// component only as a flattened field, a parent projection or a generated name; a
+    /// structure that extends one reads its fields here. The constant's own name (private
+    /// form included), sorted; `None` when not recorded (the wide side).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decl_structs: Option<Vec<(Name, crate::env::structures::StructureRecord)>>,
+    /// The module's definitions that a macro or elaborator from outside the toolchain can have
+    /// rewritten (format 23, step S4v, eighth run, finding A-M2 of its check): an importer, who
+    /// may not see the rule (a `local` one, one of a module it does not load), doubts every
+    /// component below one, which can be a `let rec` of the expansion. Since format 24 also the
+    /// names `with_decl_name%` sets (the anonymous one: every name). User names, sorted;
+    /// `None` when not recorded (then every constant of the module counts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rewritten: Option<Vec<Name>>,
+    /// The names of the `let rec` declarations in binders of the module's `variable` commands
+    /// (format 23, step S4v, eighth run): constants of the root namespace once a definition
+    /// follows. Since format 25 also those its templates write, the anonymous name when a
+    /// template takes one from an antiquotation, and those of its imports. Sorted; `None` when
+    /// not recorded (then every name is in doubt).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variable_let_recs: Option<Vec<Name>>,
+    /// Whether the module or one of its imports stores a tactic (an `autoParam`) that the
+    /// declaration using it elaborates (format 26, step S4v, eighth run, finding R2A-2): then
+    /// the names of `variable_let_recs` can lie below any declaration. `None` when not recorded
+    /// (the wide side).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored_tactics: Option<crate::env::generated::StoredTactic>,
     /// Whether the producer followed the whole module. A JSON summary without the key reads
     /// [`SummaryStatus::Complete`], and one without `text_eval_differs` reads "no difference"
     /// (finding R2A-N1 of the second review of S4i to S4k): the driver trusts these two keys
@@ -772,6 +885,7 @@ impl ModuleSummary {
             namespaces: Vec::new(),
             decls: Vec::new(),
             exports: Vec::new(),
+            possible_exports: Vec::new(),
             command_rules: None,
             macro_codes: None,
             user_code: None,
@@ -782,6 +896,15 @@ impl ModuleSummary {
             instance_namespaces: None,
             aux_names: None,
             extending: None,
+            touched: None,
+            touched_patterns: Vec::new(),
+            parentless: None,
+            parentless_extra: None,
+            decl_kinds: None,
+            decl_structs: None,
+            rewritten: None,
+            variable_let_recs: None,
+            stored_tactics: None,
             simprocs: None,
             attributes_defined: None,
             user_types: None,

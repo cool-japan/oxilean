@@ -1,0 +1,8 @@
+pl_gen_parentref.lean:12:2: error: `M.P.x` has already been declared
+pl_gen_parentref.lean:16:0: error: invalid declaration name `M.R.Glob`, structure `M.R` has field `Glob`
+pl_gen_parentref.lean:17:8: error(lean.unknownIdentifier): Unknown identifier `zzR1`
+pl_gen_parentref.lean:19:8: error: elaboration function for `M.R.Other` has not been implemented
+  zzR0
+M.R.toP : M.R → P
+pl_gen_parentref.lean:21:8: error(lean.unknownIdentifier): Unknown constant `M.R.x`
+rc=1

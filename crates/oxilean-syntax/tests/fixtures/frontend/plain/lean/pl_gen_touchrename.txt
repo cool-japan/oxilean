@@ -1,0 +1,5 @@
+pl_gen_touchrename.lean:10:8: error: elaboration function for `N4.S4.ext` has not been implemented
+  zzE0
+pl_gen_touchrename.lean:19:0: error: `N3.S3.ext` has already been declared
+pl_gen_touchrename.lean:20:8: error(lean.unknownIdentifier): Unknown identifier `zzE3`
+rc=1

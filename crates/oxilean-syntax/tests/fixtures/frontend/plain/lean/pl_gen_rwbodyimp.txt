@@ -1,0 +1,2 @@
+u.go : Nat → Nat
+rc=0

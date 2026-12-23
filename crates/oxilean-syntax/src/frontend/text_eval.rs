@@ -111,8 +111,20 @@ impl Declarations for RecordingDecls<'_> {
         self.inner.rev_aliases(target)
     }
 
-    fn note_absent(&self, name: &Name, namespace: bool) {
-        self.inner.note_absent(name, namespace);
+    fn is_lower_bound(&self) -> bool {
+        self.inner.is_lower_bound()
+    }
+
+    fn note_absent(&self, name: &Name, site: crate::env::generated::AbsentSite) {
+        self.inner.note_absent(name, site);
+    }
+
+    fn contains_imported(&self, name: &Name) -> bool {
+        self.inner.contains_imported(name)
+    }
+
+    fn note_redeclared(&self, name: &Name, held: &Name, site: crate::env::generated::AbsentSite) {
+        self.inner.note_redeclared(name, held, site);
     }
 }
 
@@ -202,6 +214,10 @@ impl CommandEnv for RecordingEnv<'_> {
         self.inner.contains(name)
     }
 
+    fn contains_new_name(&self, name: &Name) -> bool {
+        self.inner.contains_new_name(name)
+    }
+
     fn declarations(&self) -> Option<&dyn Declarations> {
         self.decls.as_ref().map(|d| d as &dyn Declarations)
     }
@@ -213,6 +229,10 @@ impl CommandEnv for RecordingEnv<'_> {
 
     fn section_variables(&self) -> Option<bool> {
         self.inner.section_variables()
+    }
+
+    fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {
+        self.inner.mutual_locals()
     }
 
     fn category_needs_public_import(&self, cat: &Name) -> bool {
@@ -310,6 +330,9 @@ fn declared(stx: &Syntax) -> Vec<Name> {
             .filter(|n| !n.is_anonymous())
             .collect();
     }
+    // A command of a declaration's shape (Mathlib's `lemma`) with an identifier in the place of
+    // its `declId` node names nothing here: its hatch then stands for any constant (the wide
+    // side, `hatches_of`).
     decl_body(stx)
         .and_then(|b| child_of_kind(b, "Lean.Parser.Command.declId"))
         .map(|id| id.get_arg(0))

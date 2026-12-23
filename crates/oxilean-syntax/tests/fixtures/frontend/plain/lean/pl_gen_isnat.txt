@@ -1,0 +1,11 @@
+pl_gen_isnat.lean:5:8: error: elaboration function for `Nat.pred.eq_x` has not been implemented
+  zzR0
+pl_gen_isnat.lean:7:8: error: elaboration function for `Nat.pred.eq_1_` has not been implemented
+  zzR4
+pl_gen_isnat.lean:9:8: error: elaboration function for `Nat.pred.eq_1__0` has not been implemented
+  zzR5
+pl_gen_isnat.lean:11:8: error: elaboration function for `Nat.pred.eq__1` has not been implemented
+  zzR6
+pl_gen_isnat.lean:12:0: error: `Nat.pred.eq_1_0` is a reserved name
+pl_gen_isnat.lean:13:8: error(lean.unknownIdentifier): Unknown identifier `zzR1`
+rc=1

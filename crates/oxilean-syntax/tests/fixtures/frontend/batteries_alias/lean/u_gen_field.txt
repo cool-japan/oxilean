@@ -1,0 +1,5 @@
+u_gen_field.lean:13:0: error: elaboration function for `gpA` has not been implemented
+u_gen_field.lean:15:0: error: invalid declaration name `GP.x`, structure `GP` has field `x`
+u_gen_field.lean:17:36: error: unknown parser declaration/category/alias `GP.x`
+u_gen_field.lean:19:0: error: unexpected token '#'; expected command
+rc=1

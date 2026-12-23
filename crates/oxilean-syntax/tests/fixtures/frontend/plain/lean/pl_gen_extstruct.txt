@@ -1,0 +1,5 @@
+pl_gen_extstruct.lean:4:0: error: `Add.ext` has already been declared
+pl_gen_extstruct.lean:5:8: error(lean.unknownIdentifier): Unknown identifier `tokC`
+pl_gen_extstruct.lean:6:0: error: `Add.ext_iff` has already been declared
+pl_gen_extstruct.lean:7:8: error(lean.unknownIdentifier): Unknown identifier `tokC2`
+rc=1

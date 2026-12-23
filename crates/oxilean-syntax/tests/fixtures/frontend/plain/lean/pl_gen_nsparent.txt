@@ -1,0 +1,7 @@
+pl_gen_nsparent.lean:14:5: error: unknown namespace `Q0.X`
+pl_gen_nsparent.lean:15:8: error(lean.unknownIdentifier): Unknown identifier `zzq`
+pl_gen_nsparent.lean:19:8: error: elaboration function for `Z.termZzq` has not been implemented
+  zzq
+pl_gen_nsparent.lean:21:0: error: invalid declaration name `Q0.X`, structure `Q0` has field `X`
+pl_gen_nsparent.lean:22:8: error(lean.unknownIdentifier): Unknown identifier `zzq0x`
+rc=1

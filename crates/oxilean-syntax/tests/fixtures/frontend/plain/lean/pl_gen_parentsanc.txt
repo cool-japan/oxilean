@@ -1,0 +1,5 @@
+pl_gen_parentsanc.lean:10:8: error: elaboration function for `D.toE` has not been implemented
+  tokRa
+pl_gen_parentsanc.lean:11:0: error: invalid declaration name `D.toA`, structure `D` has field `toA`
+pl_gen_parentsanc.lean:12:8: error(lean.unknownIdentifier): Unknown identifier `tokRb`
+rc=1

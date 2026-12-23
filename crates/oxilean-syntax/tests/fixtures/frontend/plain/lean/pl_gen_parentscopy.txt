@@ -1,0 +1,5 @@
+pl_gen_parentscopy.lean:15:8: error: elaboration function for `D.toD` has not been implemented
+  tokQa
+pl_gen_parentscopy.lean:16:0: error: `D.toC` has already been declared
+pl_gen_parentscopy.lean:17:8: error(lean.unknownIdentifier): Unknown identifier `tokQb`
+rc=1

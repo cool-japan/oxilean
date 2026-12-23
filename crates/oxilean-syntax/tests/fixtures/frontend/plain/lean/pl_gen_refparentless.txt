@@ -1,0 +1,6 @@
+pl_gen_refparentless.lean:9:10: error: `Ev.below` has already been declared
+pl_gen_refparentless.lean:12:8: error: elaboration function for `Ev.free_name` has not been implemented
+  tokWa
+pl_gen_refparentless.lean:13:0: error: `Ev.below.step` has already been declared
+pl_gen_refparentless.lean:14:8: error(lean.unknownIdentifier): Unknown identifier `tokWb`
+rc=1

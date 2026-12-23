@@ -21,7 +21,7 @@
 //! | `Lean.Elab.Command.commandWith_weak_namespace__` | Mathlib's `withWeakNamespace` and its `elab` (`Mathlib/Util/WithWeakNamespace.lean`, lines 36-45): the same function as the toolchain's |
 //! | `choice` | `elabChoice`, `elabChoiceAux` (`Elab/BuiltinCommand.lean`, lines 275-286): only the first alternative is elaborated (`elabCommand` logs every exception, so the next alternative is never tried; fixture `tests/fixtures/with_weak_namespace_choice.lean`) |
 //! | `Mathlib.Tactic.scopedNS` | the `macro_rules` of `Mathlib/Tactic/ScopedNS.lean` and `Mathlib/Util/Notation3.lean` (to `with_weak_namespace`) |
-//! | `Lean.Parser.Command.mutual` | its declarations, in order |
+//! | `Lean.Parser.Command.mutual` | its declarations, in order, in the namespace of the block (the module `mutual`) |
 //! | declarations (`declaration`, Mathlib's `lemma`, `classAbbrev`, Batteries' `alias`) | the namespaces their names register: `expandNamespacedDeclaration`, `registerNamePrefixes` (`AddDecl.lean`), see [`DeclRegistration`]; the constants they add (`mkDeclName`, `mkPrivateName`) |
 //! | the syntax-defining commands | the prefixes of the declarations they add ([`syntax_declaration_prefixes`]) |
 //!
@@ -68,24 +68,37 @@
 //!   accepts every other option with the value as written.
 
 mod decls;
+mod locals;
+mod mutual;
 mod open;
+#[cfg(test)]
+mod open_reference;
 mod options;
+mod possible;
+#[cfg(test)]
+mod possible_tests;
+mod record;
+mod structs;
 #[cfg(test)]
 mod tests;
 
 pub use crate::parser::resolve_namespace;
+pub(crate) use decls::decl_id_ident;
 pub use decls::{
-    declared_names, full_declared_name, is_namespace_name, name_prefixes, scope_names,
-    syntax_declaration_prefixes, DeclRegistration, DeclaredName, LeanRegistration, Member,
-    StructureLike, Visibility,
+    declared_names, full_declared_name, is_namespace_name, name_prefixes, parentless_structure,
+    scope_names, syntax_declaration_prefixes, written_structure, DeclRegistration, DeclaredName,
+    LeanRegistration, Member, ParentlessStructure, StructureLike, Visibility, WrittenStructure,
 };
+pub(crate) use locals::{body_may_name_local, declaration_locals, may_name_local};
 pub use options::{
     doc_comment_is_verso, module_doc_is_verso, option_value_to_data_value, set_option_value,
     verso_module_name, verso_name, VERSO, VERSO_MODULE,
 };
+pub use possible::PossibleOpensReport;
 
 use super::decls::FileDecls;
 use super::names::NamespaceSet;
+#[cfg(test)]
 use super::view::mk_private_name;
 use super::CommandScope;
 use crate::name::{Name, NameView};
@@ -141,6 +154,112 @@ pub enum TrackerFault {
     /// not recorded for rule (a)'s narrowing of [`crate::env::generated`] (step S4t): an
     /// uppercase name below a constant is read as free where Lean declared it.
     WrittenAuxDropped,
+    /// FAULT (step S4v, entry 4): the conditional members of the closed list below a structure
+    /// without parents (`ext`, `ext_iff` under `@[ext]`; `ofNat_ctorIdx` with a `deriving`
+    /// clause) are not recorded.
+    ParentlessWithoutCondition,
+    /// FAULT (step S4v, entry 4): the closed list below a structure without parents also
+    /// answers on rule (f)'s pass (`attribute [ext] S` after the structure adds `S.ext`).
+    ClosedListOnTouched,
+    /// FAULT (step S4v, point 3): a declaration whose name exists is entered all the same
+    /// (members included), as if Lean accepted it.
+    RefusedDeclarationsEntered,
+    /// FAULT (step S4v, third run, item 1): rule (a)'s list below a definition answers "free"
+    /// for every component (`f.match_1` below a definition reads free).
+    DefinitionListEmpty,
+    /// FAULT (step S4v, third run, item 1): the same for the list below an inductive type
+    /// (`T.casesOn` reads free).
+    InductiveListEmpty,
+    /// FAULT (step S4v, third run, item 2): below a structure with parents the flattened
+    /// fields and the parent projections are not asked (`D.a`, inherited, reads free).
+    InheritedSetDropped,
+    /// FAULT (step S4v, fifth run, finding A1): the touched set of a declaring attribute or
+    /// command keeps only `p ++ id` and the simple opens' `N ++ id`; the candidates of the
+    /// identifier's resolution (explicit opens, renamings, `export` aliases, private forms)
+    /// are dropped.
+    TouchedCandidatesDropped,
+    /// FAULT (step S4v, sixth run, finding F1): the touched set takes the names the port's own
+    /// stopping resolution asks (the fifth run's behaviour): behind a constant the port holds
+    /// and Lean refused, the explicit open, the alias or the root name Lean reaches is not
+    /// touched.
+    TouchedStopsAtFirstHit,
+    /// FAULT (step S4v, sixth run, finding F2): the record of a structure is made from the
+    /// first hit of the port's resolution of each parent, whatever else can resolve (the
+    /// third run's behaviour).
+    ParentFirstHitTaken,
+    /// FAULT (step S4v, seventh run, findings F-a1 and F-a2 of the check of the sixth run):
+    /// the open declarations and the `export` aliases the port computed are read as Lean's
+    /// (the sixth run's behaviour): the targets Lean can have where the port resolved the
+    /// identifier of an `open N (x)`, a renaming, a hiding list or an `export` through a
+    /// constant Lean may not hold are not asked.
+    TablesReadAsLeans,
+    /// FAULT (step S4v, ninth run): no entry counts as absorbed when `open` stores it: all of
+    /// them are kept one by one (the eighth run's cost; the outcomes are the same).
+    AbsorbedKeptOneByOne,
+    /// FAULT (step S4v, ninth run): the names touched through absorbed open declarations are
+    /// not recorded.
+    TouchedPatternsDropped,
+    /// FAULT (step S4v, seventh run, finding B1-F1): a constant of the summary of a module
+    /// read from its text is taken as certain (the sixth run's behaviour: "the import
+    /// succeeded"), as the parent of a structure and as Lean's refusal of a declaration.
+    SummaryConstantsCertain,
+    /// FAULT (step S4v, seventh run, found in its review): below a constant without a known
+    /// kind the closed list of a structure without parents answers all the same: what the
+    /// summary of a module that Lean refused the declaration in says is taken for the
+    /// constant another module declares.
+    ContestedNamesKept,
+    /// FAULT (step S4v, seventh run, found in its review): a toolchain constant is taken as
+    /// the parent of a structure however the port's resolution reached it (the first
+    /// instance's behaviour): also through an open declaration or an alias Lean does not have.
+    CertainHitTrusted,
+    /// FAULT (step S4v, seventh run): the `protected` flag of a constant read from text is
+    /// taken as Lean's: a name the port's resolution passed over as protected is no other
+    /// candidate for the parent of a structure.
+    ProtectedFlagTrusted,
+    /// FAULT (step S4v, seventh run, found in its review): rule (a) does not ask a level whose
+    /// name the port holds from text (the behaviour since step S4t): behind a refused
+    /// declaration of that name the generator's constant is not seen.
+    DoubtfulLevelSkipped,
+    /// FAULT (step S4v, eighth run, findings A-H6a and A-N1 of the check of the seventh): each
+    /// element of a `mutual` block is elaborated in the namespace of its own name, as a
+    /// declaration outside a block is (the behaviour since step S4g).
+    MutualElementsNamespaced,
+    /// FAULT (step S4v, eighth run, finding A-H6b): a parent identifier is resolved among the
+    /// global constants only: neither the structure's own local (`structure P extends P`,
+    /// which Lean skips) nor another local is seen.
+    ParentLocalsIgnored,
+    /// FAULT (step S4v, eighth run, finding B-F1): the kind and the record of a name stay when
+    /// another constant of that name enters.
+    DerivedStateKept,
+    /// FAULT (step S4v, eighth run, findings A-M1 and A-M2 of its check): the text of a
+    /// definition and of a structure's parents is read as what Lean elaborates, whatever macros
+    /// and rules from outside the toolchain are in force.
+    RewrittenTextRead,
+    /// FAULT (step S4v, eighth run, found by its fix round): the `let rec` declarations in the
+    /// binders of a `variable` command, and what a macro can make in them, are not recorded.
+    VariableLetRecsDropped,
+    /// FAULT (step S4v, eighth run, found by its second fix round): the name a
+    /// `with_decl_name%` term sets is not recorded.
+    DeclNameTermIgnored,
+    /// FAULT (step S4v, eighth run, findings R2A-2 and R2A-3): the tactic of an `autoParam` is
+    /// not seen as text another declaration elaborates.
+    StoredTacticsIgnored,
+    /// FAULT (step S4v, eighth run, finding R2A-1): the `x_iff` of an `@[ext]` theorem `x`
+    /// declared by `where` or `let rec` is not recorded.
+    LetRecIffFree,
+    /// FAULT (step S4v, eighth run, finding R2b-F2): the name of a `syntax` command written under
+    /// `_root_` keeps the component below the current namespace (the behaviour since step S4g).
+    SyntaxRootKept,
+    /// FAULT (step S4v, eighth run, finding R1b-F1): an element of a `mutual` block registers
+    /// the namespaces `expandNamespacedDeclaration` would open outside a block (the behaviour
+    /// since step S4g).
+    BlockElementNamespaces,
+    /// FAULT (step S4v, eighth run, finding R1b-F2): the elements of a `mutual` block Lean
+    /// refuses are elaborated (the behaviour since step S4g).
+    RefusedBlockRuns,
+    /// FAULT (step S4v, eighth run, finding A-N2): a reserved shape is asked for only below a
+    /// constant the port holds, not below a name Lean may have generated.
+    ReservedBelowGeneratedFree,
 }
 
 /// A namespace activated by a command (`activateScoped`).
@@ -275,6 +394,9 @@ pub struct CommandEffects {
 struct Level {
     scope: CommandScope,
     active: Arc<BTreeSet<Name>>,
+    /// The names written in the `variable` commands in force (eighth run of step S4v): each can
+    /// be a local of a declaration's header (`structs.rs`). Kept in mode N only.
+    variables: Arc<locals::HeaderNames>,
     id: u64,
 }
 
@@ -537,6 +659,59 @@ pub trait CommandExpander {
         let _ = stx;
         None
     }
+
+    /// **Why the text of the declaration (or `variable` command) `stx` need not be what Lean
+    /// elaborates** (step S4v, eighth run, findings A-M1 and A-M2 of its check): a part of it is
+    /// the use of a macro or elaborator from outside the toolchain, or a rule from outside the
+    /// toolchain may be in force on a toolchain kind, also one that an earlier part of the same
+    /// command added. `None`: the text is what Lean elaborates (the default: mode G concludes
+    /// nothing from the text of a declaration).
+    ///
+    /// ```
+    /// use oxilean_syntax::env::{context::TextRead, CommandExpander, CommandScope};
+    /// use oxilean_syntax::syntax::Syntax;
+    /// struct Never;
+    /// impl CommandExpander for Never {
+    ///     fn expand(&self, _stx: &Syntax, _scope: &CommandScope) -> Option<Syntax> {
+    ///         None
+    ///     }
+    /// }
+    /// assert!(Never.rewrites(&Syntax::Missing, TextRead::Definition).is_none());
+    /// ```
+    fn rewrites(&self, stx: &Syntax, read: TextRead) -> Option<String> {
+        let _ = (stx, read);
+        None
+    }
+
+    /// `elabMutual` refuses the `mutual` block of the elements `elems` ("invalid mutual block",
+    /// `Lean/Elab/Declaration.lean:279-289`) as far as the tracker sees; an expander that knows an
+    /// element the tracker could not expand records its gap. By default nothing.
+    ///
+    /// ```
+    /// use oxilean_syntax::env::{CommandExpander, CommandScope};
+    /// use oxilean_syntax::syntax::Syntax;
+    /// struct Never;
+    /// impl CommandExpander for Never {
+    ///     fn expand(&self, _stx: &Syntax, _scope: &CommandScope) -> Option<Syntax> {
+    ///         None
+    ///     }
+    /// }
+    /// Never.refused_block(&[Syntax::Missing]);
+    /// ```
+    fn refused_block(&self, elems: &[Syntax]) {
+        let _ = elems;
+    }
+}
+
+/// What a caller of [`CommandExpander::rewrites`] reads from the text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TextRead {
+    /// Everything a definition's elaboration can make constants from: its type and value.
+    Definition,
+    /// The parents of a structure: each a term whose head identifier names it. No tactic rule
+    /// chooses the head of a term.
+    Parents,
 }
 
 /// **A step of `elabCommand` that takes macro scopes** (step S4d, entry 1), as the tracker
@@ -599,6 +774,18 @@ pub struct ContextTracker {
     namespaces: NamespaceSet,
     registration: Arc<dyn DeclRegistration>,
     decls: FileDecls,
+    /// Step S4v, seventh run: the open declarations LEAN may hold where the port's `open`
+    /// added another one or none ([`open`]'s module documentation), kept for the whole file
+    /// (never popped: an entry only widens what the enumeration of
+    /// [`crate::env::names::each_asked`] asks). Read only by the step's own readers
+    /// ([`ContextTracker::lean_opens`]); the resolution of every other consumer reads the
+    /// open declarations of the scope as before.
+    ///
+    /// Ninth run: kept as a description ([`possible`]).
+    possible_opens: possible::PossibleOpens,
+    /// The list of the eighth run beside it, for the differential test.
+    #[cfg(test)]
+    shadow: Option<Vec<OpenDecl>>,
     #[cfg(feature = "instrument-faults")]
     fault: TrackerFault,
     next_id: u64,
@@ -609,6 +796,8 @@ pub struct ContextTracker {
     ops: Option<Vec<ScopeOp>>,
     /// The macro step of the command being elaborated ([`ContextTracker::elaborate_expanding`]).
     expander: Option<Arc<dyn CommandExpander + Send + Sync>>,
+    /// The `mutual` block whose element is being elaborated (`mutual.rs`).
+    mutual: Option<Arc<mutual::MutualBlock>>,
     /// Nested expansions of the command being elaborated (`withIncRecDepth`).
     expansion_depth: usize,
 }
@@ -637,11 +826,15 @@ impl ContextTracker {
                     ..CommandScope::default()
                 },
                 active: Arc::new(BTreeSet::new()),
+                variables: Arc::default(),
                 id: 0,
             }],
             namespaces,
             registration,
             decls,
+            possible_opens: possible::PossibleOpens::default(),
+            #[cfg(test)]
+            shadow: None,
             #[cfg(feature = "instrument-faults")]
             fault: TrackerFault::None,
             next_id: 1,
@@ -649,6 +842,7 @@ impl ContextTracker {
             activated: Vec::new(),
             ops: None,
             expander: None,
+            mutual: None,
             expansion_depth: 0,
         }
     }
@@ -657,6 +851,24 @@ impl ContextTracker {
     #[cfg(feature = "instrument-faults")]
     pub fn with_fault(mut self, fault: TrackerFault) -> ContextTracker {
         self.fault = fault;
+        if let Some(g) = self.decls.generated.as_mut() {
+            g.fault_contested_names_kept = fault == TrackerFault::ContestedNamesKept;
+            g.fault_doubtful_level_skipped = fault == TrackerFault::DoubtfulLevelSkipped;
+            g.fault_derived_state_kept = fault == TrackerFault::DerivedStateKept;
+            g.fault_reserved_below_generated_free =
+                fault == TrackerFault::ReservedBelowGeneratedFree;
+        }
+        if fault == TrackerFault::ClosedListOnTouched {
+            if let Some(g) = self.decls.generated.as_mut() {
+                g.fault_closed_list_on_touched = true;
+            }
+        }
+        #[cfg(feature = "instrument-faults")]
+        if let Some(g) = self.decls.generated.as_mut() {
+            g.fault_definition_list_empty = fault == TrackerFault::DefinitionListEmpty;
+            g.fault_inherited_set_dropped = fault == TrackerFault::InheritedSetDropped;
+            g.fault_inductive_list_empty = fault == TrackerFault::InductiveListEmpty;
+        }
         self
     }
 
@@ -1026,26 +1238,7 @@ impl ContextTracker {
         } else if *kind == k.scoped_ns {
             self.elab_scoped_ns(stx);
         } else if *kind == k.mutual {
-            let elems = stx.get_arg(1).get_args();
-            match self.mutual_preamble(elems) {
-                Some(_) => {
-                    // `expandMutualPreamble` (`Lean/Elab/Declaration.lean`, lines 279-286):
-                    // `section`, the preamble, `mutual` with the rest, `end`, so the preamble's
-                    // `open` and `set_option` end with the block. The tracker does not count the
-                    // scopes of `mutual` (above): none are told here either.
-                    let ns = self.curr_namespace().clone();
-                    self.add_scope(false, String::new(), ns);
-                    for cmd in elems {
-                        self.elab_command(cmd);
-                    }
-                    self.elab_end(None);
-                }
-                None => {
-                    for decl in elems {
-                        self.elab_command(decl);
-                    }
-                }
-            }
+            self.elab_mutual(stx.get_arg(1).get_args());
         } else if *kind == k.export {
             self.elab_export(stx);
         } else if let Some((ns, decl)) = self
@@ -1080,16 +1273,7 @@ impl ContextTracker {
         } else {
             // No macro expanded it: the toolchain's macros of the kind were all tried, then
             // its elaborator runs.
-            self.step(ElabStep::MacrosTried {
-                kind,
-                expanding: None,
-            });
-            self.step(ElabStep::Elaborated(kind));
-            self.record(|t| ScopeOp::Leaf {
-                stx: stx.clone(),
-                scope: t.head().scope.clone(),
-            });
-            self.register_declarations(stx);
+            self.elab_leaf(stx);
         }
     }
 
@@ -1114,10 +1298,6 @@ impl ContextTracker {
     /// Followed only with an expander (mode N; mode G reads gold's deltas for `mutual`).
     fn mutual_preamble(&self, elems: &[Syntax]) -> Option<usize> {
         self.expander.as_ref()?;
-        #[cfg(feature = "instrument-faults")]
-        if self.fault == TrackerFault::MutualPreambleUnscoped {
-            return None;
-        }
         let k = kinds();
         let preamble = |stx: &Syntax| {
             let kind = stx.get_kind();
@@ -1408,197 +1588,6 @@ impl ContextTracker {
         };
         self.with_weak_namespace(&root, &made);
     }
-
-    /// Step S4t ([`crate::env::generated`], rule (b)): the namespaces in which the command runs
-    /// an instance-name generator: an `instance` without a name (`mkInstanceName`,
-    /// `Lean/Elab/DeclNameGen.lean:270-278`), a `deriving` clause or command and the delta
-    /// deriving (`mkInstName`, `Lean/Elab/Deriving/Util.lean:103-109`; `mkInstanceNameOfType`,
-    /// `Lean/Elab/DeclNameGen.lean:291-304`): the current namespace, and for a namespaced
-    /// declaration (`structure A.S … deriving C`) the namespace `expandNamespacedDeclaration`
-    /// opens around it.
-    fn note_instance_generators(&mut self, stx: &Syntax, curr: &Name, declared: &[DeclaredName]) {
-        let anonymous_instance = declared.iter().any(|d| d.name.is_anonymous());
-        let deriving = has_deriving_node(stx);
-        if !anonymous_instance && !deriving {
-            return;
-        }
-        let what = if anonymous_instance {
-            "an instance without a name"
-        } else {
-            "a deriving"
-        };
-        let mut spaces = vec![curr.clone()];
-        for d in declared {
-            if let Some(full) = full_declared_name(curr, d) {
-                let pre = full.get_prefix();
-                if !spaces.contains(&pre) {
-                    spaces.push(pre);
-                }
-            }
-        }
-        if let Some(g) = self.decls.generated.as_mut() {
-            for ns in &spaces {
-                g.note_instance_generator(ns, what);
-            }
-        }
-    }
-
-    /// Step S4t ([`crate::env::generated`], rule (a)'s narrowing): the auxiliary names the
-    /// command's text gives below a constant, which Lean declares and the port does not enter:
-    /// the name of every `let rec` and `where` declaration (`letRecDecl`,
-    /// `Lean/Parser/Term.lean:839-844, 864-865`: `letDecl`'s `letIdDecl` / `letEqnsDecl`, whose
-    /// `letId` holds the `binderIdent`, `:568-601`; Lean names it `declName ++ id`,
-    /// `Lean/Elab/LetRec.lean:50`) and of every named parent (`structParent`,
-    /// `Lean/Parser/Command.lean:306-307`: `extends h : P` declares the projection `S.h`).
-    ///
-    /// Also the structures whose fields Lean flattens from parents (a declaration with an
-    /// `extends` clause, and Mathlib's `class abbrev`, which expands to a `class` with
-    /// parents): `checkIfShadowingStructureField` (`Lean/Elab/DeclModifiers.lean:256-264`,
-    /// called by `mkDeclName`) refuses `S.X` for every field `X` of
-    /// `getStructureFieldsFlattened`, the inherited ones included, which the port does not
-    /// enter (fixture `pl_gen_inherit`); and the computed fields of an inductive
-    /// (`computedField`, `Lean/Parser/Command.lean:244-245`; `declName ++ fieldId`,
-    /// `Lean/Elab/MutualInductive.lean:1643`).
-    fn note_written_aux_names(&mut self, stx: &Syntax, curr: &Name, declared: &[DeclaredName]) {
-        #[cfg(feature = "instrument-faults")]
-        if self.fault == TrackerFault::WrittenAuxDropped {
-            return;
-        }
-        static KINDS: OnceLock<[Name; 4]> = OnceLock::new();
-        let kinds = KINDS.get_or_init(|| {
-            [
-                Name::dotted("Lean.Parser.Term.letRecDecl"),
-                Name::dotted("Lean.Parser.Command.structParent"),
-                Name::dotted("Lean.Parser.Command.computedField"),
-                Name::dotted("Lean.Parser.Command.extends"),
-            ]
-        });
-        let mut found: Vec<Name> = Vec::new();
-        let mut extends = false;
-        let mut stack = vec![stx];
-        while let Some(t) = stack.pop() {
-            let kind = t.get_kind();
-            let id = if kind == kinds[0] {
-                // letRecDecl: docComment?, attributes?, letDecl, suffix; letDecl: the declaration;
-                // its first child the `letId` node (a pattern declaration: the pattern's first
-                // child, wider than Lean, never narrower).
-                Some(t.get_arg(2).get_arg(0).get_arg(0).get_arg(0))
-            } else if kind == kinds[1] {
-                Some(t.get_arg(0).get_arg(0))
-            } else if kind == kinds[2] {
-                Some(t.get_arg(1))
-            } else {
-                extends |= kind == kinds[3];
-                None
-            };
-            if let Some(id) = id.filter(|id| id.is_ident()) {
-                found.push(id.get_id().clone());
-            }
-            stack.extend(t.get_args().iter());
-        }
-        let extending: Vec<Name> = declared
-            .iter()
-            .filter(|d| match d.structure_like {
-                StructureLike::ClassAbbrev => true,
-                StructureLike::Type => extends,
-                StructureLike::No => false,
-            })
-            .filter_map(|d| full_declared_name(curr, d))
-            .collect();
-        if let Some(g) = self.decls.generated.as_mut() {
-            for n in &found {
-                g.note_written_aux(n);
-            }
-            for n in &extending {
-                g.note_extending(n);
-            }
-        }
-    }
-
-    /// The namespaces the declarations of a command register (and those of the declarations
-    /// a syntax-defining command adds), and the constants it declares (`mkDeclName`: the full
-    /// name, `mkPrivateName env n` for a `private` one).
-    fn register_declarations(&mut self, stx: &Syntax) {
-        let curr = self.curr_namespace().clone();
-        let exporting = self.head().scope.is_public;
-        let is_module = self.decls.is_module;
-        #[cfg(feature = "instrument-faults")]
-        let is_module = is_module && self.fault != TrackerFault::OwnRegularPublic;
-        let mut names = Vec::new();
-        let declared = declared_names(stx);
-        if self.decls.generated.is_some() {
-            self.note_instance_generators(stx, &curr, &declared);
-            self.note_written_aux_names(stx, &curr, &declared);
-        }
-        for d in declared {
-            self.registration
-                .namespaces_of(&curr, &d, &mut |n| names.push(n.clone()));
-            if let Some(full) = full_declared_name(&curr, &d) {
-                let main = &self.decls.main_module;
-                let private = |n: Name, p: bool| if p { mk_private_name(main, &n) } else { n };
-                let visibility = if d.private {
-                    Visibility::Private
-                } else if d.public {
-                    Visibility::Public
-                } else {
-                    Visibility::Regular
-                };
-                let is_private = !visibility.is_inferred_public(exporting, is_module);
-                // A member is `parent ++ m` with the member's own `applyVisibility` under
-                // `withExporting (isExporting := !isPrivateName parent)`
-                // (`Lean/Elab/Inductive.lean`, lines 35 and 79; `Lean/Elab/Structure.lean`,
-                // lines 237-241, 282, 389, 424): private when the parent is, else when `private`.
-                let members: Vec<(Name, bool)> = d
-                    .members
-                    .iter()
-                    .map(|m| {
-                        let p = is_private || m.private;
-                        (private(full.append(&m.name), p), m.protected)
-                    })
-                    .collect();
-                let constant = private(full, is_private);
-                self.decls.own.add_const(constant, d.protected);
-                for (m, protected) in members {
-                    self.decls.own.add_const(m, protected);
-                }
-            }
-        }
-        decls::syntax_declaration_prefixes(stx, &curr, &mut |n| names.push(n.clone()));
-        if let Some((constant, visibility)) = decls::syntax_declared_constant(stx, &curr) {
-            // `elabSyntaxAbbrev` (`Lean/Elab/Syntax.lean`, lines 487-494) and the `meta def` of
-            // `elabSyntax` (lines 473-478) go through `elabDeclaration` (exporting the scope's).
-            let constant = if !visibility.is_inferred_public(exporting, is_module) {
-                mk_private_name(&self.decls.main_module, &constant)
-            } else {
-                constant
-            };
-            self.decls.own.add_const(constant, false);
-        }
-        for n in names {
-            self.register_one(&n);
-        }
-    }
-}
-
-/// Step S4t: the command has a `deriving` clause or is the `deriving instance` command (a node
-/// of kind `Lean.Parser.Command.deriving` or `Lean.Parser.Command.derivingClass`).
-fn has_deriving_node(stx: &Syntax) -> bool {
-    static KINDS: OnceLock<[Name; 2]> = OnceLock::new();
-    let kinds = KINDS.get_or_init(|| {
-        [
-            Name::dotted("Lean.Parser.Command.deriving"),
-            Name::dotted("Lean.Parser.Command.derivingClass"),
-        ]
-    });
-    let mut stack = vec![stx];
-    while let Some(t) = stack.pop() {
-        let kind = t.get_kind();
-        if kinds.contains(&kind) {
-            return true;
-        }
-        stack.extend(t.get_args().iter());
-    }
-    false
 }
 
 /// The first child of an `optional` node that is present (`$[$x $[…]?]?` in a quotation
