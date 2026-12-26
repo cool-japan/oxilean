@@ -118,7 +118,18 @@ use std::fmt;
 /// Format 27 (step S4v, ninth run): `touched_patterns`, for a touched set that stands for more
 /// names than the writer lists in `touched`; every other field is as in format 26. A summary of
 /// format 26 is refused and rebuilt.
-pub const SUMMARY_FORMAT: u32 = 27;
+/// Format 28 (step S4w): `possible_export_sets`, for an `export` alias with more targets than
+/// the writer lists in `possible_exports`; and a pattern of `touched_patterns` may hold such a set
+/// (`targets`: what an attribute touches through an alias, or through an `open N (x)`, with too
+/// many targets to list). Every other field is as in format 27, and both forms say the same names.
+/// A reader of format 27 would pass over the sets, so a summary of either format is refused by the
+/// other's reader and rebuilt.
+/// Format 29 (step S4w, the third fix of part A): the fields of format 28 with the same meaning. The
+/// automaton of a set is written in its smallest form (`TargetBuilder::finish`), and an alias whose
+/// `export` adds no target to its list keeps the list (`possible_exports`) where the writer of
+/// format 28 wrote a set: the same names in fewer bytes, so the two writers differ in the bytes of
+/// a summary with a set. A summary of format 28 is refused and rebuilt.
+pub const SUMMARY_FORMAT: u32 = 29;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -598,6 +609,21 @@ pub struct SummaryExport {
     pub target: Name,
 }
 
+/// The targets an `export` alias of the module may have in Lean, as a set (step S4w).
+///
+/// ```
+/// use oxilean_syntax::frontend::summary::SummaryExportSet;
+/// // A set always comes with the alias it belongs to.
+/// assert!(serde_json::from_str::<SummaryExportSet>("{}").is_err());
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SummaryExportSet {
+    /// The alias.
+    pub alias: Name,
+    /// The declarations it can stand for.
+    pub targets: crate::env::generated::TargetSet,
+}
+
 /// Whether the producer followed the whole module.
 ///
 /// `#[non_exhaustive]` since format 10 (step S4j): a match needs a wildcard arm.
@@ -680,6 +706,11 @@ pub struct ModuleSummary {
     /// resolution itself. Sorted; empty for a producer that reads Lean's own alias table.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub possible_exports: Vec<SummaryExport>,
+    /// The same targets for an alias that has more than 4,096 of them (format 28, step S4w; none of its
+    /// targets is in [`Self::possible_exports`] then): a set stands for its names as if they were
+    /// listed. Sorted by alias.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub possible_export_sets: Vec<SummaryExportSet>,
     /// The macro and command elaborator entries it adds ([`SummaryCommandRule`]); `None` when
     /// the producer does not record them (the grammar dump's records, the toolchain's summaries:
     /// the toolchain's entries are `data/core.cmdkinds.jsonl`). An importer of a module whose
@@ -886,6 +917,7 @@ impl ModuleSummary {
             decls: Vec::new(),
             exports: Vec::new(),
             possible_exports: Vec::new(),
+            possible_export_sets: Vec::new(),
             command_rules: None,
             macro_codes: None,
             user_code: None,
@@ -935,7 +967,22 @@ impl ModuleSummary {
                 expected: SUMMARY_FORMAT,
             });
         }
-        serde_json::from_str(text).map_err(|e| SummaryError::Json(e.to_string()))
+        let summary: ModuleSummary =
+            serde_json::from_str(text).map_err(|e| SummaryError::Json(e.to_string()))?;
+        let sets = &summary.possible_export_sets;
+        if let Some(s) = sets.iter().find(|s| !s.targets.is_well_formed()) {
+            return Err(SummaryError::Json(format!(
+                "possible_export_sets: the set of {} was not written by this format",
+                s.alias
+            )));
+        }
+        let mut patterns = summary.touched_patterns.iter();
+        if patterns.any(|p| p.targets.as_ref().is_some_and(|t| !t.is_well_formed())) {
+            return Err(SummaryError::Json(
+                "touched_patterns: a set of targets was not written by this format".to_string(),
+            ));
+        }
+        Ok(summary)
     }
 
     /// The records of the summary as lines of the grammar dump (`parser`, `def`, `const`,

@@ -82,13 +82,17 @@
 //! Every command boundary takes a snapshot ([`crate::parser::EnvRef`]) and every `section`,
 //! `namespace` and `… in` copies the top state. All large parts are therefore behind [`Arc`]
 //! and are copied on write: a snapshot costs a few reference counts, and a change copies the
-//! one map or category it touches.
+//! one map or category it touches. The tables that grow with every command (the file's own
+//! constants, aliases, namespaces and what `env::generated` records of them) are trees whose
+//! copies share their nodes (`env::shared`): there a change copies the path to its key.
 
 pub mod context;
 pub mod decls;
 pub mod generated;
+pub(crate) mod known;
 pub mod names;
 pub mod scoped;
+pub(crate) mod shared;
 pub mod stack;
 pub mod state;
 pub mod structure_parents;

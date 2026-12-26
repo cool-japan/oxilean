@@ -48,7 +48,7 @@ use super::driver::FileOutput;
 use super::exporting::is_private_name;
 use super::summary::{
     ModuleSummary, SummaryAlias, SummaryCategory, SummaryCommandRule, SummaryConst, SummaryDecl,
-    SummaryExport, SummaryImport, SummaryParser, SummaryScope, SummaryStatus,
+    SummaryExport, SummaryExportSet, SummaryImport, SummaryParser, SummaryScope, SummaryStatus,
 };
 use crate::command::cmd_macro::CommandMacro;
 use crate::command::outcome::{AttrKind, CommandEffect, ConstValue};
@@ -373,16 +373,14 @@ impl ModuleSummary {
         s.exports = exports;
         // Seventh run of S4v: the targets Lean may have given an alias besides the port's
         // (`env::context::open`), for the importers' enumeration of what Lean can ask.
-        let mut possible: Vec<SummaryExport> = decls
+        let (possible, sets) = decls
             .own
-            .possible_alias_pairs()
-            .map(|(alias, target)| SummaryExport {
-                alias: alias.clone(),
-                target: target.clone(),
-            })
-            .collect();
-        possible.sort_by(|a, b| (&a.alias, &a.target).cmp(&(&b.alias, &b.target)));
-        s.possible_exports = possible;
+            .possible_aliases_for_summary(crate::env::generated::EXPANDED_TOUCHED_NAMES);
+        let pair = |(alias, target)| SummaryExport { alias, target };
+        s.possible_exports = possible.into_iter().map(pair).collect();
+        // Step S4w: an alias with more of them than are listed.
+        let set = |(alias, targets)| SummaryExportSet { alias, targets };
+        s.possible_export_sets = sets.into_iter().map(set).collect();
         // The macro and elaborator entries: the global and scoped ones are the attributes'
         // `newEntries` (`ScopedEnvExtension`, no `exportEntry?`: exported at every level).
         s.command_rules = Some(

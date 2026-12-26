@@ -68,7 +68,9 @@
 //!   accepts every other option with the value as written.
 
 mod decls;
+mod deferred;
 mod locals;
+mod moment;
 mod mutual;
 mod open;
 #[cfg(test)]
@@ -79,6 +81,7 @@ mod possible;
 mod possible_tests;
 mod record;
 mod structs;
+mod targets;
 #[cfg(test)]
 mod tests;
 
@@ -196,9 +199,53 @@ pub enum TrackerFault {
     /// FAULT (step S4v, ninth run): no entry counts as absorbed when `open` stores it: all of
     /// them are kept one by one (the eighth run's cost; the outcomes are the same).
     AbsorbedKeptOneByOne,
+    /// FAULT (step S4w): the doubt of rule (a) about a component below a declared constant
+    /// counts as lasting whatever answers it (`env::generated`, module `cones`).
+    EveryPairLasts,
     /// FAULT (step S4v, ninth run): the names touched through absorbed open declarations are
     /// not recorded.
     TouchedPatternsDropped,
+    /// FAULT (step S4w): the set of the targets of an `export` ([`targets`]) is made without the
+    /// `hiding` lists of the open declarations.
+    TargetsHidingIgnored,
+    /// FAULT (step S4w, second review): the same without the `hiding` list of the last opened
+    /// identifier behind an entry.
+    TargetsStepHidingIgnored,
+    /// FAULT (step S4w): the same set without the private forms of the names asked.
+    TargetsPrivateDropped,
+    /// FAULT (step S4w, second fix of part A): an earlier set is read for names in doubt without
+    /// asking whether what it rests on still holds (`TargetSet::rests_on`).
+    TargetsRestNotAsked,
+    /// FAULT (step S4w, third fix of part A): a set of targets is written with its states as they
+    /// were made: a copy of an earlier set inside it shares nothing, and an `export` that takes in
+    /// the sets of its own alias doubles them (`env::generated`, module `targets`).
+    TargetsCopiesKept,
+    /// FAULT (step S4w, third fix of part A): a target that the alias of an `export` lists already
+    /// counts against the length up to which targets are listed, so a list that would not grow is
+    /// left for a set.
+    ListedTargetsCounted,
+    /// FAULT (step S4w, third fix of part A): a set of targets that is given up is read to the end
+    /// of its part and finished all the same, as before that fix (`targets`: `Build::part`,
+    /// `Parts::finish`). The answers are the same; the work behind that moment is counted.
+    GivenUpSetReadOn,
+    /// FAULT (step S4w): what the port opened itself stays in the set of what an `open N (x)`
+    /// can open ([`deferred`]).
+    OpenSetKeepsThePorts,
+    /// FAULT (step S4w): a touched name `x.r` below an `x` opened as a set touches the targets
+    /// of `x` without `r`.
+    OpenSetRestDropped,
+    /// FAULT (step S4w): a later `open` or `export` does not follow the sets of the opened
+    /// identifiers its names begin with.
+    OpenSetsNotFollowed,
+    /// FAULT (step S4w): an `open N (x)` whose result is found later reads the open declarations
+    /// that the command of that kind before it kept.
+    KeptScopeStale,
+    /// FAULT (step S4w): an identifier that shows the first of the entries kept ends the search
+    /// for a parent although entries were left out before it.
+    LateShownForgotten,
+    /// FAULT (step S4w): the constants with macro scopes the file holds are not among the names
+    /// for which an entry matters.
+    ScopedHeldForgotten,
     /// FAULT (step S4v, seventh run, finding B1-F1): a constant of the summary of a module
     /// read from its text is taken as certain (the sixth run's behaviour: "the import
     /// succeeded"), as the parent of a structure and as Lean's refusal of a declaration.
@@ -853,6 +900,7 @@ impl ContextTracker {
         self.fault = fault;
         if let Some(g) = self.decls.generated.as_mut() {
             g.fault_contested_names_kept = fault == TrackerFault::ContestedNamesKept;
+            g.fault_every_pair_lasts = fault == TrackerFault::EveryPairLasts;
             g.fault_doubtful_level_skipped = fault == TrackerFault::DoubtfulLevelSkipped;
             g.fault_derived_state_kept = fault == TrackerFault::DerivedStateKept;
             g.fault_reserved_below_generated_free =

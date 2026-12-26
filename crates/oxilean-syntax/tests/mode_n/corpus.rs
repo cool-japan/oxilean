@@ -215,11 +215,12 @@ pub struct OpensTotal {
 
 impl OpensTotal {
     /// The figures of one file by name.
-    fn of(r: &PossibleOpensReport) -> [(&'static str, usize); 11] {
+    fn of(r: &PossibleOpensReport) -> [(&'static str, usize); 18] {
         [
             ("steps", r.steps),
             ("roots", r.roots),
             ("plain entries", r.plain),
+            ("unsettled entries", r.unsettled),
             ("touched patterns", r.patterns),
             ("deferred opens", r.deferred),
             ("deferred evaluations", r.evaluations),
@@ -228,6 +229,12 @@ impl OpensTotal {
             ("list read by a deferred open", r.largest_deferred),
             ("list read by a computed open", r.largest_explicit),
             ("list read by a structure parent", r.largest_parent),
+            ("entries written out for a number", r.largest_numbered),
+            ("sets of targets", r.sets),
+            ("states of a set of targets", r.largest_set),
+            ("entries followed one by one for a set", r.largest_followed),
+            ("walks behind the first entries", r.narrowed),
+            ("names read out of an imported set", r.largest_walked),
         ]
     }
 

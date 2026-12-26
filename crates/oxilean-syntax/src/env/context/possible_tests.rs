@@ -6,10 +6,18 @@ use super::open_reference::ListReference;
 use super::*;
 use crate::canon::read_tree;
 use crate::env::decls::{DeclFlags, ModuleDecls, ModuleView};
-use crate::env::generated::{AbsorbedSet, GeneratedDoubt, StoredTactic, TouchedPattern};
+use crate::env::generated::{
+    AbsorbedSet, Cone, DeclKind, GeneratedDoubt, StoredTactic, TouchedPattern,
+};
 use crate::env::names::{ModuleNamespaces, OpenSource};
 use std::collections::{BTreeSet, HashSet};
 use std::ops::ControlFlow;
+
+pub(super) mod deferred_tests;
+mod narrowed_tests;
+mod reviewed_tests;
+mod snapshots_tests;
+pub(super) mod targets_tests;
 
 fn tree(text: &str) -> Syntax {
     read_tree(text)
@@ -242,7 +250,13 @@ struct Words {
     structures: &'static [&'static str],
     /// The targets no text writes.
     unusual: &'static [&'static str],
+    /// What else can change the predicate between two commands; `None`: only a definition that
+    /// becomes rewritten.
+    event: Option<Event>,
 }
+
+/// Changes the predicate of a tracker and says how.
+type Event = fn(&mut ContextTracker, &mut Random) -> String;
 
 const WORDS: Words = Words {
     ids: &IDS,
@@ -274,6 +288,7 @@ const WORDS: Words = Words {
     target: &["Tgt.a", "Tgt.d"],
     structures: &["x", "A.x", "T.x", "W.x"],
     unusual: &["", "_root_", "x.1", "_root_.1"],
+    event: None,
 };
 
 /// Names with a NUMBER at every place: no text makes one, but a private name has one, and an
@@ -364,7 +379,101 @@ const NUMBERS: Words = Words {
         "_root_._private.Main.0.x",
         "x.0",
     ],
+    event: None,
 };
+
+/// Names for the rules of `env::generated` below which everything is in doubt (step S4w,
+/// module `cones`): a component below a constant with and without a kind (`T.low`, `D.match_1`,
+/// `P.ext`, `P.casesOn`), a touched constant (`F`), `_…`, `inst…`, the `let rec` and the matcher of a
+/// `variable` command, and names inside a private prefix.
+const CONES: Words = Words {
+    ids: &[
+        "A",
+        "B",
+        "T",
+        "low",
+        "P",
+        "ext",
+        "D.match_1",
+        "_aux",
+        "instQ",
+        "Nq.go",
+        "F.low",
+        "T.low",
+        "_private",
+        "match_2",
+        "0.A",
+    ],
+    consts: &[
+        "x",
+        "y",
+        "low.x",
+        "A.x",
+        "T.low.x",
+        "_root_.x",
+        "ext",
+        "x._@.Main._hyg.7",
+        "0.x",
+        "casesOn",
+    ],
+    rewritten: [&[], &["W"], &["A.B"], &[], &["T.A"], &[]],
+    tool_namespaces: &["A", "B", "A.B"],
+    text_namespaces: &["T", "P", "P.ext", "D", "_private.Main.0.T", "T.A"],
+    text_constants: &["T", "P", "D", "T.x", "A.x", "_private.Main.0.T", "_private"],
+    aliases: &[
+        ("T.low.x", "Tgt.a"),
+        ("Tgt.a", "Tgt.b"),
+        ("P.ext.A.y", "Tgt.c"),
+    ],
+    possible_aliases: &[("_aux.x", "Tgt.d"), ("Tgt.d", "Tgt.e")],
+    spaces: &["A", "T", "P", "_private.Main.0"],
+    defs: &["x", "A", "T.low", "P.ext", "D", "F", "A.x"],
+    later: &["A", "T.low"],
+    alias: &["T.low.A.x", "A.low.x", "F.low.x", "x"],
+    target: &["Tgt.a", "Tgt.d"],
+    structures: &["x", "A.x", "T.x", "T"],
+    unusual: &["", "_root_", "low.A", "0.x"],
+    event: Some(change_the_predicate),
+};
+
+/// The kinds and the structure sets the import `Text` of [`CONES`] records.
+fn with_kinds(mut t: ContextTracker) -> ContextTracker {
+    if let Some(g) = t.decls.generated.as_mut() {
+        let kinds = [("P", DeclKind::Structure), ("D", DeclKind::Definition)];
+        *g = g
+            .with_imported_kinds(Some(kinds.map(|(n, k)| (name(n), k)).into()))
+            .with_imported_parentless(Some((
+                [name("P")].into(),
+                [name("P.ext"), name("P.ext_iff")].into(),
+            )));
+    }
+    t
+}
+
+/// One of the later events that write what the rules read.
+fn change_the_predicate(t: &mut ContextTracker, r: &mut Random) -> String {
+    let form = r.next(9);
+    if form == 0 {
+        t.elaborate(&attribute("F"));
+        return "touched F".to_string();
+    }
+    let constant = r.pick(&["T", "P", "D", "T.low", "P.ext", "A", "_private.Main.0.P"]);
+    let Some(g) = t.decls.generated.as_mut() else {
+        return String::new();
+    };
+    match form {
+        1 => g.note_rewritten(&name(constant), "a macro"),
+        2 => g.note_variable_let_rec(&name("Nq.go")),
+        3 => g.note_variable_matchers(),
+        4 => g.note_stored_tactic(StoredTactic::Written),
+        5 => g.note_instance_generator(&Name::anonymous(), "an instance"),
+        6 => g.note_written_aux(&name("ext")),
+        7 => g.note_extending(&name(constant)),
+        // A private structure of the user name, or a refused declaration.
+        _ => g.note_parentless(&name(constant), Default::default()),
+    }
+    format!("event {form} {constant}")
+}
 
 /// What one run of the differential test met, so that the test can show it met everything.
 #[derive(Debug, Default)]
@@ -602,6 +711,10 @@ fn sequence(
             }
             17 => {
                 // A definition becomes rewritten after it may have been opened.
+                if let Some(event) = words.event {
+                    log.push_str(&format!("{}; ", event(&mut t, &mut r)));
+                    continue;
+                }
                 let n = r.pick(words.later);
                 log.push_str(&format!("rewritten {n}; "));
                 if let Some(g) = t.decls.generated.as_mut() {
@@ -886,6 +999,7 @@ fn the_first_command_gives_the_text() {
         id: names(&[id])[0].clone(),
         privates: Vec::new(),
         set: set.clone(),
+        targets: None,
     };
     let mut g = GeneratedDoubt::new(vec![true], Some(Default::default()));
     g.note_touched_pattern(pattern(""), "first");
@@ -916,6 +1030,7 @@ fn patterns_of_unusual_identifiers() {
             id: id.clone(),
             privates: names(&["Main", "Text"]),
             set: set.clone(),
+            targets: None,
         };
         let expected = pattern.names_up_to(usize::MAX).expect("no limit");
         assert!(expected.len() > 4, "{id}");
@@ -950,33 +1065,245 @@ fn the_planted_faults_are_seen() {
     };
     assert!(!red(TrackerFault::None));
     assert!(red(TrackerFault::TouchedPatternsDropped));
+    // The lemma of `cones` taken for a pair whose doubt can end.
+    let below = |fault: TrackerFault| {
+        let mut t = with_kinds(tracker(&World {
+            tool_namespaces: &SPACES,
+            text_constants: &["P"],
+            ..World::default()
+        }))
+        .with_fault(fault);
+        t.elaborate(&open(&simple("P.ext")));
+        if let Some(g) = t.decls.generated.as_mut() {
+            g.note_parentless(&name("_private.Main.0.P"), Default::default());
+        }
+        t.elaborate(&open(&simple("N1")));
+        list(&t, false) == shadow(&t)
+    };
+    assert!(below(TrackerFault::None));
+    assert!(!below(TrackerFault::EveryPairLasts));
     let mut t = opened(0, true).with_fault(TrackerFault::AbsorbedKeptOneByOne);
     t.elaborate(&open(&simple("N1 N2 N3 N4 N5 N6 N7")));
     assert_eq!(list(&t, false), shadow(&t));
     assert!(t.possible_opens_report().plain > 100);
 }
 
-/// **A second family that doubles** (found in the ninth run, not repaired): below a constant
-/// without a kind a lowercase component is in doubt, and so is every name below that one. The
-/// outcome is the list's; the entries are kept one by one and counted.
+/// The same over the rules below whose names everything is in doubt (step S4w), with every event
+/// that can change an answer between two commands.
 #[test]
-fn below_a_doubtful_component_the_entries_still_double() {
-    let mut t = tracker(&World {
-        tool_namespaces: &["low", "N1", "N2", "N3", "N4", "N5"],
-        text_namespaces: &["T"],
-        text_constants: &["T"],
-        ..World::default()
-    });
-    t.elaborate(&open(&simple("T")));
-    t.elaborate(&open(&simple("low")));
-    let mut plain = Vec::new();
-    for n in &SPACES[..5] {
-        t.elaborate(&open(&simple(n)));
-        assert_eq!(list(&t, false), shadow(&t));
-        plain.push(t.possible_opens_report().plain);
+fn every_reader_answers_as_the_list_did_below_doubtful_names() {
+    cones(1..=200, 10);
+}
+
+/// The same over many more sequences.
+#[test]
+#[ignore = "long: 5,000 sequences"]
+fn every_reader_answers_as_the_list_did_below_doubtful_names_long() {
+    cones(201..=5_200, 200);
+}
+
+fn cones(seeds: std::ops::RangeInclusive<u64>, least: usize) {
+    let mut met = Met::default();
+    for seed in seeds {
+        sequence(seed, &CONES, &with_kinds, &mut met);
     }
-    assert_eq!(t.possible_opens_report().roots, 0);
-    assert_eq!(plain, [2, 4, 8, 16, 32]);
+    println!("{met:?}");
+    for n in [
+        met.commands,
+        met.entries,
+        met.absorbed,
+        met.plain,
+        met.deferred,
+        met.evaluated,
+        met.dropped,
+        met.patterns,
+        met.alias_targets,
+        met.parents,
+        met.exports,
+        met.private,
+    ] {
+        assert!(n >= least, "{met:?}");
+    }
+}
+
+/// **The claims of `env::generated`, module `cones`**: below a name whose cone is lasting every
+/// name is in doubt, as a namespace and as a constant, and stays so whatever the file does.
+#[test]
+fn a_lasting_cone_lasts() {
+    let mut lasting = BTreeSet::new();
+    let mut unsettled = BTreeSet::new();
+    let mut until_number = BTreeSet::new();
+    for seed in 1..=150u64 {
+        let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut t = with_kinds(tracker(&World {
+            text_constants: CONES.text_constants,
+            rewritten: CONES.rewritten[r.next(6)],
+            ..World::default()
+        }));
+        let mut held: BTreeSet<Name> = BTreeSet::new();
+        for _ in 0..8 {
+            if r.next(2) == 0 {
+                change_the_predicate(&mut t, &mut r);
+            } else {
+                t.elaborate(&def(r.pick(CONES.defs)));
+            }
+            for (a, b) in (0..15).flat_map(|a| (0..15).map(move |b| (a, b))) {
+                let s = name(CONES.ids[a]).append(&name(CONES.ids[b]));
+                for s in [name(CONES.ids[a]), s] {
+                    match t.decls.cone(&s) {
+                        Cone::Lasting => {
+                            held.insert(s);
+                        }
+                        Cone::Unsettled => {
+                            unsettled.insert(s);
+                        }
+                        Cone::UntilNumber => {
+                            // The claims for identifiers without a number.
+                            for id in ["A", "low", "x.y"] {
+                                let n = s.append(&name(id));
+                                assert!(t.decls.namespace_in_doubt(&n), "seed {seed}: {n}");
+                                assert!(t.decls.resolution_in_doubt(&n), "seed {seed}: {n}");
+                                assert_ne!(t.decls.cone(&n), Cone::None, "seed {seed}: {n}");
+                            }
+                            until_number.insert(s);
+                        }
+                        Cone::None => {}
+                    }
+                }
+            }
+            for s in &held {
+                assert_eq!(t.decls.cone(s), Cone::Lasting, "seed {seed}: {s}");
+                for id in ["A", "low", "ext", "0.A", "x.y", "Zz"] {
+                    let n = s.append(&name(id));
+                    assert!(t.decls.namespace_in_doubt(&n), "seed {seed}: {n}");
+                    assert!(t.decls.resolution_in_doubt(&n), "seed {seed}: {n}");
+                    assert_eq!(t.decls.cone(&n), Cone::Lasting, "seed {seed}: {n}");
+                }
+            }
+        }
+        lasting.extend(held);
+    }
+    // Every rule was met.
+    for n in [
+        "T.low",
+        "P.ext",
+        "D.match_1",
+        "_aux",
+        "instQ",
+        "Nq.go",
+        "F.low",
+        "match_2",
+        "A._aux",
+    ] {
+        assert!(lasting.contains(&name(n)), "{n}");
+    }
+    assert!(unsettled.contains(&name("P.ext")));
+    assert!(until_number.contains(&name("_private")));
+}
+
+/// `open _private` (a text can write it): one root and one step per identifier until one has a
+/// number; then the entries are written out, counted, and described again afterwards.
+#[test]
+fn inside_a_private_prefix_until_a_number() {
+    for (k, with_list) in [(4, true), (20, false)] {
+        let mut t = tracker(&World {
+            tool_namespaces: &SPACES,
+            ..World::default()
+        });
+        if !with_list {
+            t.shadow = None;
+        }
+        t.elaborate(&open(&simple("_private")));
+        for n in &SPACES[..k] {
+            t.elaborate(&open(&simple(n)));
+        }
+        let r = t.possible_opens_report();
+        assert_eq!((r.plain, r.unsettled, r.largest_numbered), (0, 0, 0));
+        assert_eq!((r.roots, r.steps), (1, k));
+        if with_list {
+            for n in ["0.N9", "N8", "N7 1.N6 N5"] {
+                t.elaborate(&open(&simple(n)));
+                assert_eq!(list(&t, false), shadow(&t), "after {n}");
+                compare_members(&t, n);
+            }
+            assert!(t.possible_opens_report().largest_numbered >= 1 << k);
+        }
+    }
+}
+
+/// Below each kind of doubtful name one root and one step per identifier (step S4w; the ninth
+/// run kept 2^k entries there): the outcome is the list's.
+#[test]
+fn below_a_doubtful_component_nothing_doubles() {
+    let world = World {
+        tool_namespaces: &SPACES,
+        text_constants: &["T", "D"],
+        ..World::default()
+    };
+    for first in [
+        "T.low",
+        "D.match_1",
+        "instQ",
+        "_aux",
+        "Nq.go",
+        "F.low",
+        "A._aux.B",
+    ] {
+        for (k, with_list) in [(5, true), (20, false)] {
+            let mut t = with_kinds(tracker(&world));
+            if !with_list {
+                t.shadow = None;
+            }
+            if let Some(g) = t.decls.generated.as_mut() {
+                g.note_instance_generator(&Name::anonymous(), "an instance");
+                g.note_variable_let_rec(&name("Nq.go"));
+                g.note_touched(&name("F"), "an attribute");
+            }
+            t.elaborate(&open(&simple(first)));
+            for n in &SPACES[..k] {
+                t.elaborate(&open(&simple(n)));
+            }
+            let r = t.possible_opens_report();
+            assert!(r.roots >= 1 && r.roots <= k + 1, "{first} {k}: {r:?}");
+            assert_eq!((r.plain, r.steps, r.unsettled), (0, k, 0), "{first} {k}");
+            if with_list {
+                assert_eq!(shadow(&t).len(), 1 << k, "{first}");
+                assert_eq!(list(&t, false), shadow(&t), "{first}");
+            }
+        }
+    }
+}
+
+/// What still doubles (step S4w): a conditional member of an imported structure without
+/// parents, whose doubt ends when the file notes a structure of the user name. The outcome is
+/// the list's, and the entries are counted.
+#[test]
+fn an_unsettled_cone_still_doubles_and_is_counted() {
+    {
+        let (first, ends) = ("P.ext", true);
+        let mut t = with_kinds(tracker(&World {
+            tool_namespaces: &SPACES,
+            text_constants: &["P"],
+            ..World::default()
+        }));
+        t.elaborate(&open(&simple(first)));
+        let mut unsettled = Vec::new();
+        for n in &SPACES[..5] {
+            t.elaborate(&open(&simple(n)));
+            assert_eq!(list(&t, false), shadow(&t), "{first}");
+            unsettled.push(t.possible_opens_report().unsettled);
+        }
+        assert_eq!(unsettled, [2, 4, 8, 16, 32], "{first}");
+        assert_eq!(t.possible_opens_report().roots, 0, "{first}");
+        // The event that ends the doubt.
+        if let Some(g) = t.decls.generated.as_mut() {
+            g.note_parentless(&name("_private.Main.0.P"), Default::default());
+        }
+        let below = name(first).append(&name("N9"));
+        assert_eq!(t.decls.namespace_in_doubt(&below), !ends, "{first}");
+        t.elaborate(&open(&simple("N9")));
+        assert_eq!(list(&t, false), shadow(&t), "{first}: after the event");
+    }
 }
 
 /// The three readers that cost as the list did, at a small size: the same outcome, and their
@@ -1020,6 +1347,7 @@ fn both_forms_agree(set: &AbsorbedSet, id: &str) {
         id: names(&[id])[0].clone(),
         privates: names(&["Main"]),
         set: set.clone(),
+        targets: None,
     };
     let expected = pattern.names_up_to(usize::MAX).expect("no limit");
     for n in expected
@@ -1141,18 +1469,17 @@ fn a_deferred_open_read_below_its_identifier() {
     assert!(g.is_touched(&Name::dotted("A.x.y")));
 }
 
-/// `open N (x)` where entries are kept one by one and nothing is absorbed (finding B1): no
-/// product is made before a reader resolves `x`; then it is counted.
+/// `open N (x)` where entries are kept one by one and nothing is absorbed (finding B1; since step
+/// S4w the entries below `P.ext`, the unsettled pair): no product is made before a reader
+/// resolves `x`; then it is counted.
 #[test]
 fn an_explicit_open_over_plain_entries_is_deferred() {
-    let mut t = tracker(&World {
-        tool_namespaces: &["low", "N1", "N2", "N3", "N4", "N5"],
-        text_namespaces: &["T"],
-        text_constants: &["T"],
+    let mut t = with_kinds(tracker(&World {
+        tool_namespaces: &["N1", "N2", "N3", "N4", "N5"],
+        text_constants: &["P"],
         ..World::default()
-    });
-    t.elaborate(&open(&simple("T")));
-    t.elaborate(&open(&simple("low")));
+    }));
+    t.elaborate(&open(&simple("P.ext")));
     for n in &SPACES[..5] {
         t.elaborate(&open(&simple(n)));
     }

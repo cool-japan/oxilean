@@ -206,10 +206,10 @@ impl GeneratedDoubt {
         match self.kinds.get(name) {
             Some(k) if *k == kind => {}
             Some(_) => {
-                Arc::make_mut(&mut self.kinds).remove(name);
+                self.kinds.remove(name);
             }
             None => {
-                Arc::make_mut(&mut self.kinds).insert(name.clone(), kind);
+                self.kinds.insert(name.clone(), kind);
             }
         }
     }
@@ -224,7 +224,7 @@ impl GeneratedDoubt {
             return;
         }
         if !self.entered_again.contains(name) {
-            Arc::make_mut(&mut self.entered_again).insert(name.clone());
+            self.entered_again.insert(name.clone());
         }
     }
 
@@ -295,9 +295,9 @@ impl GeneratedDoubt {
     /// happen for a declaration Lean accepts).
     pub fn note_structure(&mut self, name: &Name, record: StructureRecord) {
         if self.structs.contains_key(name) {
-            Arc::make_mut(&mut self.structs).remove(name);
+            self.structs.remove(name);
         } else {
-            Arc::make_mut(&mut self.structs).insert(name.clone(), record);
+            self.structs.insert(name.clone(), Arc::new(record));
         }
     }
 
@@ -306,7 +306,7 @@ impl GeneratedDoubt {
         self.structs
             .iter()
             .filter(|(n, _)| !self.entered_again.contains(n))
-            .map(|(n, r)| (n.clone(), r.clone()))
+            .map(|(n, r)| (n.clone(), StructureRecord::clone(r)))
             .collect()
     }
 
@@ -364,7 +364,7 @@ impl GeneratedDoubt {
     pub fn note_rewritten(&mut self, name: &Name, why: &str) {
         let user = crate::command::names::private_to_user_name(name);
         if !self.rewritten.contains_key(&user) {
-            Arc::make_mut(&mut self.rewritten).insert(user, why.to_string());
+            self.rewritten.insert(user, why.to_string());
         }
     }
 
@@ -373,7 +373,7 @@ impl GeneratedDoubt {
     /// ([`Self::let_rec_of_any_name`]).
     pub fn note_variable_let_rec(&mut self, name: &Name) {
         if !self.variable_let_recs.contains(name) {
-            Arc::make_mut(&mut self.variable_let_recs).insert(name.clone());
+            self.variable_let_recs.insert(name.clone());
         }
     }
 
@@ -409,7 +409,8 @@ impl GeneratedDoubt {
     /// summary), sorted, with those of the imports: the file may have used a template of a module
     /// its importers do not load. `None` when an import does not record them.
     pub fn variable_let_rec_names(&self) -> Option<Vec<Name>> {
-        let mut names = (*self.variable_let_recs).clone();
+        let mut names: std::collections::BTreeSet<Name> =
+            self.variable_let_recs.iter().cloned().collect();
         match &self.imported_variable_let_recs {
             None if self.any_lower_bound_import() => return None,
             None => {}
@@ -423,7 +424,7 @@ impl GeneratedDoubt {
     pub fn note_parentless(&mut self, name: &Name, info: crate::env::context::ParentlessStructure) {
         let user = crate::command::names::private_to_user_name(name);
         if !self.parentless.contains(&user) {
-            Arc::make_mut(&mut self.parentless).insert(user);
+            self.parentless.insert(user);
         }
         self.note_conditional_members(name, info);
     }
@@ -449,7 +450,7 @@ impl GeneratedDoubt {
         }
         for e in extra {
             if !self.parentless_extra.contains(&e) {
-                Arc::make_mut(&mut self.parentless_extra).insert(e);
+                self.parentless_extra.insert(e);
             }
         }
     }
@@ -468,7 +469,7 @@ impl GeneratedDoubt {
     pub fn note_extending(&mut self, name: &Name) {
         let user = crate::command::names::private_to_user_name(name);
         if !self.extending.contains(&user) {
-            Arc::make_mut(&mut self.extending).insert(user);
+            self.extending.insert(user);
         }
     }
 
@@ -484,7 +485,7 @@ impl GeneratedDoubt {
         while !n.is_anonymous() {
             if let NameView::Str(_, s) = n.view() {
                 if !self.written_aux.contains(s) {
-                    Arc::make_mut(&mut self.written_aux).insert(s.to_string());
+                    self.written_aux.insert(s.to_string());
                 }
             }
             n = n.get_prefix();
@@ -506,7 +507,7 @@ impl GeneratedDoubt {
     /// Records that the file ran an instance-name generator in `ns` (`what`: the command).
     pub fn note_instance_generator(&mut self, ns: &Name, what: &str) {
         if !self.inst_namespaces.contains_key(ns) {
-            Arc::make_mut(&mut self.inst_namespaces).insert(ns.clone(), what.to_string());
+            self.inst_namespaces.insert(ns.clone(), what.to_string());
         }
     }
 
@@ -514,7 +515,7 @@ impl GeneratedDoubt {
     /// constant `c` of the file; the first command wins.
     pub(crate) fn note_declarer(&mut self, c: &Name, what: &str) {
         if !self.declarers.contains_key(c) {
-            Arc::make_mut(&mut self.declarers).insert(c.clone(), what.to_string());
+            self.declarers.insert(c.clone(), what.to_string());
         }
     }
 
@@ -538,7 +539,7 @@ impl GeneratedDoubt {
     /// ```
     pub fn note_touched(&mut self, c: &Name, what: &str) {
         if self.touched_here(c).is_none() {
-            Arc::make_mut(&mut self.touched).insert(c.clone(), what.to_string());
+            self.touched.insert(c.clone(), what.to_string());
         }
     }
 
@@ -587,7 +588,7 @@ impl GeneratedDoubt {
     /// Records why the structure `name` of the file got no record
     /// (`ContextTracker::structure_record`); message text only.
     pub(crate) fn note_no_record(&mut self, name: &Name, why: String) {
-        Arc::make_mut(&mut self.no_record).insert(name.clone(), why);
+        self.no_record.insert(name.clone(), why);
     }
 
     /// The clause of a gap's message below the structure `p` of the file that got no record;

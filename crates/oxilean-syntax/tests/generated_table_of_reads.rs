@@ -10,7 +10,26 @@ fn read(path: &std::path::Path) -> String {
 
 /// The accessors of port state the search of the table of reads looks for (the `grep` in
 /// section 4 of the module doc of `env::generated`).
-const READ_CALLS: [&str; 47] = [
+const READ_CALLS: [&str; 64] = [
+    // What is in doubt with everything below it (step S4w).
+    "cone",
+    "is_below_set_name",
+    "every_name_in_doubt",
+    "user_name_in_doubt",
+    "pair_above",
+    "lasting_pair",
+    "release",
+    // The targets of an `export` as a set (step S4w).
+    "is_above_a_known_name",
+    "is_settled",
+    "every_name_below",
+    "every_name_below_in_doubt",
+    "each_rule_name",
+    "begins_a_touched_name",
+    "let_recs_below_any_name",
+    "possible_alias_sets",
+    "lean_view_listed",
+    "known_constants",
     // The absorbed names and the patterns of touched ones (ninth run).
     "is_absorbed",
     "namespace_possible",
@@ -157,12 +176,17 @@ fn the_table_of_reads_names_every_reader() {
         "env/context/structs.rs",
         "env/context/open.rs",
         "env/context/possible.rs",
+        "env/context/targets.rs",
+        "env/context/deferred.rs",
+        "env/context/moment.rs",
+        "env/context/possible/narrowed.rs",
         "env/context/mod.rs",
         "env/context/decls.rs",
         "env/context/mutual.rs",
         "env/context/locals.rs",
         "env/generated/records.rs",
         "env/generated/absorbed.rs",
+        "env/generated/cones.rs",
         "env/names.rs",
         "env/structure_parents.rs",
         "frontend/export.rs",

@@ -2339,24 +2339,162 @@ is refused and rebuilt. **What still costs as the list did**, each counted for e
 `ContextTracker::possible_opens_report` and printed by the corpus run on the file's `DONE` line and,
 at the end, as sum and largest value (the counts are those of files that ENDED: a file that stalls
 shows its `START` line alone):
-- *entries kept one by one that a rule holds in doubt with everything below them* (`plain`): below a
-  constant a component a generator can have made (rule (a) answers by that pair; also below a
-  constant of known kind, `T.below` of an inductive), an `inst…` component (rule (b)), a component
-  that starts with `_` (rule (c)), a recorded `let rec` of a `variable` command. These entries double
-  with each identifier opened later: 17 opened namespaces take about 10 s, 18 over a minute. Pinned
-  at a small size by `below_a_doubtful_component_the_entries_still_double`.
-- *`export N (x)`* and *a reader that resolves the `x` of an earlier `open N (x)` or `open N renaming
-  y → x`* (an attribute or a structure parent named `x`, for example): each compares every namespace `N` can be
-  with every entry, so a few hundred entries are enough. `export N (x)` after 8 opened namespaces
-  (255 entries) takes 20 to 30 s, after 9 over a minute; the reader takes about 10 s after 9 and
-  passes 2.5 GB after 10. Without such a reader an `open N (x)` makes no
-  product, also when the entries are kept one by one: it keeps a snapshot of the file's tables (400 of
-  them: 500 MB; `an_explicit_open_over_plain_entries_is_deferred`). With no simple entry at
-  all it is computed at once (`largest_explicit`).
-- *a structure parent whose first hit comes late or never*: written with macro scopes, or hidden by
-  the `hiding` list of every entry before the hit. All entries up to there are made: with `hiding` on
-  every `open`, 23 of them take 2.6 GB (`a_parent_hidden_by_every_entry_is_counted`,
-  `the_readers_that_read_the_whole_list_are_counted`).
+- *entries that are in doubt with everything below them where that is not shown to last*
+  (`unsettled`): since step S4w the names below a generator's component (rule (a)), an `inst…`
+  component (rule (b)), a component that starts with `_` (rule (c)) and a recorded `let rec` of a
+  `variable` command are roots and steps too (`env::generated`, module `cones`, with the lemma of
+  each): 30 opened namespaces take under 2 s, where 17 took about 10 s. One pair is left out,
+  because its doubt can END: `ext` or `ext_iff` below an imported structure of which it is not known
+  whether it has parents, until the file notes a structure of that user name. Its entries double
+  with each identifier opened later, as the list did (`an_unsettled_cone_still_doubles_and_is_counted`);
+  the corpus prints them as `unsettled entries`. An entry inside a private prefix (`open _private`)
+  is described until an identifier with a number is opened, which no text gives
+  (`largest_numbered`; `inside_a_private_prefix_until_a_number`).
+- *a set of targets that follows names one by one.* `export N (x)` and the reader of the `x` of an
+  earlier `open N (x)` or `open N renaming y → x` (an attribute or a structure parent named `x`)
+  compared every namespace `N` can be with every entry: 9 opened namespaces took over a minute, 10
+  passed 2.5 GB. Since step S4w an identifier with many possible targets keeps them as a set once the
+  list has passed the lengths of `Tables::targets` (below) and the set follows few enough names one by
+  one; below those lengths the list is kept, also where a set would be the cheaper form (see *What the
+  rules of lengths cost*) (an automaton: `env::context`, modules `targets` and `deferred`; in a summary `possible_export_sets` and the
+  `targets` of a touched pattern, `SUMMARY_FORMAT` 28; 29 since the third fix of part A, which writes the
+  same fields: see below), and either takes about 2 s after 30 opened
+  namespaces. The set still follows names one by one, and can double, while a constant, a touched
+  name or a name some rule reads begins with them, while they are in doubt themselves though what
+  is below them need not be (`P.foo_iff`, `x.eq_1`), below an `unsettled` name, and inside a private prefix when
+  an identifier has a number (`largest_followed`, printed as `entries followed one by one for a
+  set`; `largest_set` is the number of states). **The case that doubles from plain text**: a module
+  outside the toolchain touches `x` below a rewritten definition and after `k` opened namespaces, and
+  its importer opens the same `k` identifiers and exports a namespace. Every name that begins what
+  the import's pattern stands for is followed, one for each choice of the shared steps: at 8 of them
+  the list is kept (it stays below the 49,152 targets of the first attempt) and no set is made, at 12
+  4,152 names are followed, at 14 16,448
+  (about 2, 2 and 4 s of user CPU on a loaded machine, 28 to 29, 29 and 57 to 59 billion instructions;
+  the list of step S4v
+  took 4.2 s at 8 and passed 2,500 MB at 12). `shared_steps_are_followed_one_by_one_and_counted` holds the
+  growth at 2, 4 and 6; no file of the corpus makes such a set.
+- *which of the two it is* no answer depends on (`Tables::targets`). The first set of a file is tried once
+  49,152 different targets are listed (it costs some 6 MB besides, more where it is given up; after seven opened namespaces, with 33,025
+  targets, a set took more instructions than this code's list on the input measured; not every list below 49,152
+  is the cheaper form, see *What the rules of lengths cost*), a later one once
+  16,384 are (4,096 where a set took the place of the list the last time). It is given up when it follows
+  too many names one by one for a list of that length (`PossibleOpens::may_follow`: a quarter as many below 65,536 names, twice as
+  many there and more with the square); then the same list goes on, and the next attempt comes at twice its length (four times below 32,768).
+  A set that is given up reads nothing more and is not finished
+  (`a_set_that_is_given_up_reads_nothing_more`, a count of work; planted `TrackerFault::GivenUpSetReadOn`).
+  **What the rules of lengths cost**: a file whose first set is the cheaper form from the start
+  still lists 49,152 targets before it. With the 14 shared steps of the case above that is 57 to 59 billion
+  instructions and 338 to 356 MB, where an attempt behind 4,096 targets (the first fix of part A) took 44
+  to 45 billion and 301 to 304 MB (the late first attempt is only a part of that difference: with the first
+  set of a file tried as early as a later one, once 16,384 targets are listed, 49 billion and 317 to 319
+  MB). The rules of lengths as a whole have a price on other inputs too, measured against the same code
+  where a set is tried once 4,096 targets are listed and is never given up. After 8 opened namespaces, on
+  five inputs for which this code makes a set (one run each), it takes 25 to 34 billion instructions and
+  341 to 355 MB instead of 22 to 26 billion and 312 to 323 MB (step S4v ends on three of the five, with
+  116 to 148 billion and 420 to 779 MB); the case above at 8 shared steps takes 29 billion instead of 24
+  and 304 MB instead of 302. After 30 opened
+  namespaces, on three inputs with many `open N (x)` or mixed commands, it takes up to 6 % more
+  instructions and 20 to 30 MB more (against the first fix itself: up to 4 % and 16 MB). A file that
+  sets a name `Q` by `with_decl_name%`, declares `Q.Ni.v` and structures `Q.Ni.Nj.S` (`i < j`) for five
+  namespaces `N1` to `N5`, opens `Q` and the five, and repeats in turn exports, renamings, hidings and opens
+  of their names, the last three each followed by an attribute on a name they open, makes no set: with 24,
+  30 and 36 of them it takes 83, 144 and 222 billion instructions and
+  779, 1,095 and 1,700 MB (step S4v: 218, 503 and 953 billion and 848, 1,317 and 1,863 MB; the first
+  fix of part A, with sets: 57, 70 and 86 billion and 374, 392 and 409 MB; one run each), and at 48
+  of them this code passes 2,500 MB, where the first fix ends with 431 MB (step S4v had not ended
+  after 120 s of user CPU). The rules are kept; whether they stay at this price is open.
+  Behind 4,096 to 32,768 targets the first set of a file put the peak after six and
+  seven opened namespaces 5 to 40 MB above the list of step S4v (measured in the second fix), which this
+  part may not do. It was measured again after the third fix, four rounds in turn: on the input after
+  seven opened namespaces where the attempt is given up, a first attempt as early as a later one (once
+  16,384 targets are listed) is above the list of step S4v in every round, by 4 to 13 MB over the largest of
+  that list's four rounds; with the rules of lengths taken back together, two of the four rounds there are
+  6 to 9 MB above it and two are not. On the two inputs after six opened namespaces the peak stays at that
+  list's when the rules are taken back together (with the early first attempt alone, the largest round is 5
+  to 6 MB over that list's largest; one round on each input is below it).
+  So a file whose names below the opened ones are declared one by one is
+  read with the list, as before the step, and an equal set of one alias is kept once
+  (`an_equal_set_of_an_alias_is_kept_once`). **A target the alias lists already does not count** against
+  these lengths (the third fix of part A): the list of an alias does not grow by it, so an `export` whose
+  targets its alias has one by one already leaves the list as it is and makes no set, as the list of
+  step S4v did (`a_list_that_does_not_grow_is_not_left_for_a_set`; planted
+  `TrackerFault::ListedTargetsCounted`). **The automaton of a set is written in its smallest form**
+  (`TargetBuilder::finish`, module `targets` of `env::generated`: for an automaton without a cycle, states
+  from which the same is read are one state, a state with free edges only is passed through, the
+  numbering reads nothing but the components and that structure). A set made of the same parts as an
+  earlier one of the alias is then equal to it and is kept once, and the set a summary writes for an
+  alias is as large as what its sets read (`a_copy_shares_the_states_of_the_original`,
+  `a_set_among_its_own_targets_does_not_double`; planted `TrackerFault::TargetsCopiesKept`).
+  A summary with a set so has other bytes than the second fix wrote for the same names (the smallest
+  automaton; the list where it does not grow), with the same fields and the same meaning:
+  **`SUMMARY_FORMAT` is 29**, and a summary of format 28 is refused and rebuilt. Where no set is
+  written, a summary is the one of step S4v but for the format number.
+  **What these two repair**, the input: constants `x` below one, two or three of the opened names under
+  `W`, `open W`, six opened namespaces, then `n` times `namespace N1; export Nj (x); end N1` (an alias
+  among its own targets: every sixth `export` asks its own alias, and its targets are all the alias has).
+  Before the third fix that `export` left a list of 49,926 targets, all listed by the alias, for a set,
+  and every later one of them copied all sets of the alias into a new one: 8,746, 61,219 and 550,967
+  states in the summary at `n` = 10, 20 and 40 for the same 49,926 names, and a peak of 368, 388 and
+  519 MB against 351, 356 and 365 MB of step S4v's list. Now no set is made there: the summary is the
+  one of step S4v but for the format number (3,593,715 bytes at every `n`), the peak is 347 to 352 MB
+  at every `n` (depth 2: 345 to 349 MB; three or four rounds each before the last change of the third
+  fix, which counts work for a test and plants a fault, and one round of the final binary) against
+  351 to 365 MB of S4v's list in the same hour, and the run retires 26 to 27, 30 to 31 and 38 to 40
+  billion instructions against 81 to 82, 182 to 183 and 344 to 346 billion. After seven opened
+  namespaces and `n` = 20 the same input takes 58 to 60 billion instructions and 520 to 525 MB (84
+  billion and 551 MB before the third fix); S4v's list does not end there within 400 s of user CPU
+  (494 MB by then), so the peaks at seven are not compared.
+- *a set that rests on what can end.* Below a structure with parents every name is in doubt (an
+  inherited field) until the file declares it. A set keeps the names it was asked for because of
+  that, and a later `open` or `export` that reads it asks them again
+  (`what_ends_the_doubt_below_a_structure_with_parents_is_seen_behind_a_set`, planted
+  `TrackerFault::TargetsRestNotAsked`). Where one of them is held by then, the names of the earlier set are
+  followed one by one, and double: 79, 122, 197 and 603 of them after 2, 3, 4 and 6 later identifiers, 30 to 46
+  behind any other declaration (`largest_followed`;
+  `a_set_that_rests_on_what_ended_is_followed_one_by_one_and_counted`; no file of the corpus makes such a set).
+- *a set without its cause.* An importer that has no name in doubt with everything below it reads the
+  whole set another module wrote, name by name (`largest_walked`, printed as `names read out of an
+  imported set`): 8,320 names after 6 opened namespaces (2 s), 131,584 after 8 (5 s), about four times
+  as many with each one more (9: 17 s; 30 do not end). With a name in doubt of its own the
+  importer reads the set as a set. `an_imported_set_without_its_cause_is_read_whole_and_counted`.
+- *many sets, deep constants.* After 30 opened namespaces each further `export N (x)` with another `x`
+  costs about 0.1 s (100: 10 s, 400: 35 to 38 s and 350 MB (492 billion instructions)), and so does each `open N (x)` with
+  an attribute on `x` (40 pairs 6 s, 100 pairs 15 s; 400 with one attribute 36 s). Constants
+  that begin like many of the names a set stands for cost more: with every constant
+  `W.Ni.Nj.x` for `j - i` up to 4, one export takes 14 s and 1,350 to 1,450 MB after 30
+  (96,600 names followed, 184 billion instructions; 37 s, 1,650 MB and 415 billion before the third
+  fix of part A, when a name read into a state was compared with the component of every edge of that
+  state and a set that was given up was still read to its end; 17 s after 24 namespaces then, not
+  measured again); one constant 30 components deep 7 s, two such readers and
+  an export 25 s. With step S4v's list one such `export` or attribute took over a minute after 9
+  or 10 opened namespaces, or passed 2.5 GB.
+- *an `open N (x)` that no reader asks for* makes no product
+  (`an_explicit_open_over_plain_entries_is_deferred`). With no simple entry at all it is computed at
+  once (`largest_explicit`), unless a target list is kept as a set; then it is kept like the
+  others.
+- *the snapshot of an `open N (x)`*: it keeps the file's tables of its moment. Since step S4w the
+  copies of a table share their nodes (`env::shared`; `kept_copies_share_their_nodes`), so a kept
+  moment costs the nodes that change until the next one, `log n` per declaration, where the next
+  declaration copied whole tables before: 1,600 such commands with two theorems each take 530 MB
+  (1.4 GB before), as much as the same theorems without them, for the driver keeps the state after
+  every command too. What stays is a copy of the steps and roots of the simple `open`s for each
+  snapshot between two of them (40 bytes each). Counted as `deferred opens`.
+- *a structure parent whose first hits are the structure itself or settled*: the entries hidden by
+  their `hiding` list, or that no name with macro scopes can come from, are no longer made (step S4w:
+  module `possible::narrowed`; `hiding` on every one of 30 `open`s takes under 2 s where 23 took
+  2.6 GB; `walks behind the first entries` counts the readers that needed it, `largest_parent`
+  the entries made).
+
+**What the descriptions cost an ordinary file** (step S4w, part A; instructions retired, summed over ten
+modules, each read alone with one thread and its imports' summaries on disk; eight of the ten have
+the most plain entries of the corpus run of step S4v; the smaller of two rounds): step S4t 291 billion, step
+S4v 318 billion (+9.6 %), this part 313 billion (1.7 % below S4v, 7.7 % above S4t). About 20 billion
+of each run are the start of the program, so the shares of the reading itself are larger. Two rounds
+of ONE binary differ by up to 6.9 % on a module, so the differences of single modules (5.9 % below to
+0.3 % above S4v) say nothing by themselves. Most of what S4v added is still there: these figures do not
+say which rule it belongs to. The run over all 9,332 modules retires as many instructions as with
+S4v (26.1 and 26.0 trillion); no file of it makes a set of targets, so its equality says nothing about
+the sets, for which the unit and differential tests speak.
 
 (11) The third check of the eighth run (`handover/w11-s4v8-check/r3/`, reviewers A and B) found
 FOUR ROUTES TO A WRONG KNOWN STATE. **This step does not repair them**: each exists in the

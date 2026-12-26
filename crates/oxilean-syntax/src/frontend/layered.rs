@@ -403,6 +403,9 @@ impl Layered {
             for e in &s.possible_exports {
                 index.add_possible_alias(id, e.alias.clone(), e.target.clone());
             }
+            for e in &s.possible_export_sets {
+                index.add_possible_alias_set(id, e.alias.clone(), e.targets.clone());
+            }
         }
         Ok(Arc::new(index))
     }

@@ -7,19 +7,19 @@
 //! applied to (rule (f)).
 
 use super::possible::PlainPart;
+use super::targets::{followed, without_prefix};
 #[cfg(feature = "instrument-faults")]
 use super::TrackerFault;
 use super::{
     declared_names, decls, full_declared_name, parentless_structure, ContextTracker, DeclaredName,
     ParentlessStructure, StructureLike, TextRead, Visibility,
 };
-use crate::env::generated::{StoredTactic, TouchedPattern};
-use crate::env::names::{each_asked, AskedName, Declarations, OpenSource, Rounds};
+use crate::env::generated::{StoredTactic, TargetSet, TouchedPattern};
+use crate::env::names::{each_asked, AskedName, OpenSource, Rounds};
 use crate::env::view::mk_private_name;
-use crate::name::Name;
+use crate::name::{Name, NameView};
 use crate::parser::OpenDecl;
 use crate::syntax::Syntax;
-use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::{Arc, OnceLock};
 
@@ -170,7 +170,7 @@ impl ContextTracker {
         let asks = candidates && !first_hit;
         // What the absorbed open declarations give (`env::generated`, module `absorbed`).
         let absorbed = self.possible_opens.absorbed();
-        let patterns: Vec<TouchedPattern> = if tables_as_lean || absorbed.is_empty() {
+        let mut patterns: Vec<TouchedPattern> = if tables_as_lean || absorbed.is_empty() {
             Vec::new()
         } else {
             targets
@@ -183,6 +183,7 @@ impl ContextTracker {
                         Vec::new()
                     },
                     set: absorbed.clone(),
+                    targets: None,
                 })
                 .collect()
         };
@@ -194,7 +195,8 @@ impl ContextTracker {
                     .iter()
                     .filter_map(TouchedPattern::completed_private_user),
             );
-            let view = self.decls.lean_view(tables_as_lean);
+            // The targets that are kept as a set are touched as one, below.
+            let view = self.decls.lean_view_listed(tables_as_lean);
             let mut round: Vec<Name> = Vec::new();
             for id in &targets {
                 let mut keep = |a: AskedName| {
@@ -207,25 +209,42 @@ impl ContextTracker {
                 };
                 each_asked(&view, curr, &mut opens, id, Rounds::Whole, &mut keep);
             }
-            // The aliases of the names only a pattern stands for: their targets, and the
-            // targets of those, are touched by name.
-            if !patterns.is_empty() {
-                let mut asked: HashSet<Name> = round.iter().cloned().collect();
-                let keys: Vec<&Name> = self
-                    .decls
-                    .alias_keys()
-                    .filter(|k| patterns.iter().any(|p| p.asks(k)))
-                    .collect();
-                let mut next: Vec<Name> = keys
-                    .into_iter()
-                    .flat_map(|k| view.aliases(k, false))
-                    .collect();
-                while let Some(t) = next.pop() {
-                    if asked.insert(t.clone()) {
-                        next.extend(view.aliases(&t, false));
-                        round.push(t);
+            // What the deferred `open N (x)` keep as sets (module `deferred`): `c ++ r` for `id =
+            // x ++ r` and every target `c` of `x`.
+            let mut opened_sets: Vec<TargetSet> = Vec::new();
+            // An identifier that ends in a number is not resolved (`each_asked`).
+            let is_resolved = |id: &&Name| {
+                let of = id.extract_macro_scopes().name;
+                matches!(of.view(), NameView::Str(..))
+            };
+            if !tables_as_lean {
+                for id in targets.iter().filter(is_resolved) {
+                    for (to, set) in PlainPart(&self.possible_opens).sets(id) {
+                        let rest = without_prefix(id, &to).unwrap_or_default();
+                        #[cfg(feature = "instrument-faults")]
+                        let rest = if self.fault == TrackerFault::OpenSetRestDropped {
+                            Name::anonymous()
+                        } else {
+                            rest
+                        };
+                        // Many `open N (x)` can have the same targets.
+                        let set = set.followed_by(&rest);
+                        if !opened_sets.contains(&set) {
+                            opened_sets.push(set);
+                        }
                     }
                 }
+            }
+            // The aliases of the names only a pattern stands for: their targets, and the
+            // targets of those, are touched by name; and the targets of every alias that has
+            // them as a set, as a pattern (step S4w, `super::targets`).
+            let (targets, sets) =
+                followed(&self.decls, tables_as_lean, round.clone(), true, &|k| {
+                    patterns.iter().any(|p| p.asks(k)) || opened_sets.iter().any(|s| s.holds(k))
+                });
+            round.extend(targets);
+            for set in sets.into_iter().chain(&opened_sets) {
+                patterns.push(TouchedPattern::of_targets(set));
             }
             for name in round {
                 if crate::command::names::is_private_name(&name) {

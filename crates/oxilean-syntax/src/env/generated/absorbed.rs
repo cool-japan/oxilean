@@ -1,37 +1,40 @@
-//! **Names below a rewritten definition, kept as a description** (step S4v, ninth run).
+//! **Names in doubt with everything below them, kept as a description** (step S4v, ninth run;
+//! step S4w for the rules besides the rewritten names).
 //!
-//! A name is **absorbed** when it has no macro scopes and its user name, or a name above that
-//! (the anonymous one included), is a rewritten definition or a set declaration name
-//! (`GeneratedDoubt::is_absorbed`, over the same sets as rule (a)'s `below_set_name`). A name
-//! that ends INSIDE a private prefix (`_private.M`) is absorbed with the anonymous name only:
-//! an identifier with a number (`0.W`) completes the prefix, and the user name `W` it then has
-//! lies below nothing that `_private.M` lies below. (No text gives such an identifier; the
-//! description is the list's for it all the same.) Once a name `S` is absorbed, every `S ++ id`
-//! is absorbed too, is possible as a namespace, and stays so to the end of the file. So the
-//! open declarations Lean may hold below such a name need not be written out: `open A B` after
-//! an absorbed `S` gives `S.A`, `S.B` and `S.A.B`, and k identifiers give 2^k names, but it is
-//! enough to keep where the absorbed names START (the roots) and which identifiers were opened
-//! AFTERWARDS (the steps). [`AbsorbedSet`] is that description; [`TouchedPattern`] is what a
-//! declaring attribute or command touches through it (rule (f)). Nothing here is a bound or a
-//! guess: both answer for exactly the names the lists of the eighth run held (the differential
-//! test `env::context::possible_tests` compares them).
+//! A name is **absorbed** when it has no macro scopes and one of the rules of
+//! [`super`] holds it in doubt together with every name below it, to the end of the file
+//! (`FileDecls::is_absorbed`, over `GeneratedDoubt::cone`; the rules, the lemma of each and why
+//! the doubt lasts: module `cones`). Once a name `S` is absorbed, every `S ++ id` is absorbed
+//! too, is possible as a namespace, and stays so. (A name that ends INSIDE a private prefix,
+//! `_private.M`, is absorbed only until an identifier with a number, `0.W`, completes the
+//! prefix: [`AbsorbedSet::release`]. No text gives such an identifier; the description is the
+//! list's for it all the same.) So the open declarations Lean may hold below such a name need
+//! not be written out: `open A B` after an absorbed `S` gives `S.A`, `S.B` and `S.A.B`, and k
+//! identifiers give 2^k names, but it is enough to keep where the absorbed names START (the
+//! roots) and which identifiers were opened AFTERWARDS (the steps). [`AbsorbedSet`] is that
+//! description; [`TouchedPattern`] is what a declaring attribute or command touches through it
+//! (rule (f)). Nothing here is a bound or a guess: both answer for exactly the names the lists
+//! of the eighth run held (the differential test `env::context::possible_tests` compares them).
 
+use super::targets::TargetSet;
 use super::GeneratedDoubt;
 use crate::command::names::{is_private_name, private_to_user_name};
+use crate::env::shared::SharedMap;
 use crate::env::view::mk_private_name;
 use crate::name::{MacroScopesView, Name, NameComponent, NameView};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 /// Whether `n` is a proper part of a private prefix (`_private`, `_private.M`): a further
 /// identifier with a number can make a private name of it.
-fn inside_private_prefix(n: &Name) -> bool {
+pub(crate) fn inside_private_prefix(n: &Name) -> bool {
     n.get_root() == Name::mk_simple("_private") && !is_private_name(n)
 }
 
 /// Whether `id` has a number, without which it completes no private prefix.
-fn has_number(id: &Name) -> bool {
+pub(crate) fn has_number(id: &Name) -> bool {
     id.components()
         .iter()
         .any(|c| matches!(c, NameComponent::Num(_)))
@@ -86,7 +89,7 @@ struct AbsorbedRecord {
 }
 
 /// The entries a command made and did not keep: command and name → their hiding lists.
-type Dropped = HashMap<(u32, Name), Vec<Vec<Name>>>;
+type Dropped = SharedMap<(u32, Name), Vec<Vec<Name>>>;
 
 /// **The absorbed simple open declarations Lean may hold** (see the
 /// [module documentation](self)): every root, extended by any subsequence of the steps from
@@ -103,7 +106,7 @@ pub(crate) struct AbsorbedSet {
     roots: Arc<Vec<AbsorbedRoot>>,
     steps: Arc<Vec<AbsorbedStep>>,
     /// (command, name) → the hiding lists.
-    dropped: Arc<Dropped>,
+    dropped: Dropped,
 }
 
 impl From<AbsorbedRecord> for AbsorbedSet {
@@ -111,7 +114,7 @@ impl From<AbsorbedRecord> for AbsorbedSet {
         let mut out = AbsorbedSet {
             roots: Arc::new(r.roots),
             steps: Arc::new(r.steps),
-            dropped: Arc::default(),
+            dropped: Dropped::default(),
         };
         for d in r.dropped {
             out.drop_entry(d.command, d.name, d.hiding);
@@ -163,6 +166,21 @@ impl AbsorbedSet {
         (self.roots.len(), self.steps.len(), self.dropped.len())
     }
 
+    /// The roots.
+    pub(crate) fn roots(&self) -> &[AbsorbedRoot] {
+        &self.roots
+    }
+
+    /// The steps.
+    pub(crate) fn steps(&self) -> &[AbsorbedStep] {
+        &self.steps
+    }
+
+    /// The names of the dropped entries.
+    pub(crate) fn dropped_names(&self) -> impl Iterator<Item = &Name> {
+        self.dropped.keys().map(|(_, n)| n)
+    }
+
     /// Adds the step of one opened identifier; without a root there is nothing to extend.
     ///
     /// A private entry the step makes out of one that is not private becomes a root as well,
@@ -170,15 +188,19 @@ impl AbsorbedSet {
     /// name there. Such a step starts from the anonymous name or from one that ends inside a
     /// private prefix (`_private.M`), and only an identifier with a number can complete the
     /// prefix.
-    pub(crate) fn push_step(&mut self, id: &Name, command: u32, hiding: &[Name]) {
+    ///
+    /// The answer: how many entries were written out for a number.
+    pub(crate) fn push_step(&mut self, id: &Name, command: u32, hiding: &[Name]) -> usize {
         if self.roots.is_empty() {
-            return;
+            return 0;
         }
+        let mut read = 0;
         let mut private: Vec<Name> = Vec::new();
         if has_number(id) {
             let inside = |n: &Name| n.is_anonymous() || inside_private_prefix(n);
             // An entry inside a private prefix is made from such entries only.
-            self.each_entry_within(&inside, &mut |s, _| {
+            self.each_entry_within(&inside, &mut |s, _, _| {
+                read += 1;
                 let name = s.append(id);
                 if is_private_name(&name) {
                     private.push(name);
@@ -202,6 +224,30 @@ impl AbsorbedSet {
                 Arc::make_mut(&mut self.roots).push(root);
             }
         }
+        read
+    }
+
+    /// Takes the roots `weak` accepts out of the set, before a step they are not extended by:
+    /// the entries only they gave, each with its command and its hiding list.
+    pub(crate) fn release(&mut self, weak: &dyn Fn(&Name) -> bool) -> Vec<(Name, u32, Vec<Name>)> {
+        let (taken, kept): (Vec<_>, Vec<_>) =
+            self.roots.iter().cloned().partition(|r| weak(&r.name));
+        if taken.is_empty() {
+            return Vec::new();
+        }
+        let taken = AbsorbedSet {
+            roots: Arc::new(taken),
+            ..self.clone()
+        };
+        self.roots = Arc::new(kept);
+        let mut out = Vec::new();
+        taken.each_entry_within(&|_| true, &mut |name, command, hiding| {
+            if !self.holds(name, false, &|h| h == hiding) {
+                out.push((name.clone(), command, hiding.to_vec()));
+            }
+            true
+        });
+        out
     }
 
     /// Adds the absorbed entry `name` of the command `command`, extended by the steps after
@@ -221,12 +267,11 @@ impl AbsorbedSet {
 
     /// Records that the port itself had the entry open at the end of the command that made it.
     pub(crate) fn drop_entry(&mut self, command: u32, name: Name, hiding: Vec<Name>) {
-        let lists = Arc::make_mut(&mut self.dropped)
-            .entry((command, name))
-            .or_default();
-        if !lists.contains(&hiding) {
-            lists.push(hiding);
-        }
+        self.dropped.update((command, name), |lists| {
+            if !lists.contains(&hiding) {
+                lists.push(hiding);
+            }
+        });
     }
 
     /// Whether the entry the command `command` made is no member after it.
@@ -333,12 +378,61 @@ impl AbsorbedSet {
         false
     }
 
+    /// Whether an entry with one of `ids` behind it can begin with `n`, the entry by its name or,
+    /// with `user`, a private one by its user name. Never a wrong no: the hiding lists and the
+    /// dropped entries are not looked at. For each length of an entry that `n` begins with only the
+    /// earliest step that can follow is kept, so the work is at most the length of `n` times the
+    /// steps, for each root.
+    fn begins(&self, n: &Name, user: bool, ids: &[Name]) -> bool {
+        let parts = n.components();
+        let ids: Vec<_> = ids.iter().map(Name::components).collect();
+        let steps: Vec<_> = self.steps.iter().map(|s| s.id.components()).collect();
+        self.roots.iter().any(|root| {
+            if user && !is_private_name(&root.name) {
+                return false;
+            }
+            let form = if user {
+                private_to_user_name(&root.name)
+            } else {
+                root.name.clone()
+            };
+            let form = form.components();
+            if form.starts_with(&parts) {
+                return true;
+            }
+            if !parts.starts_with(&form) {
+                return false;
+            }
+            let mut next: Vec<Option<usize>> = vec![None; parts.len() + 1];
+            next[form.len()] = Some(root.from);
+            for at in form.len()..=parts.len() {
+                let Some(from) = next[at] else {
+                    continue;
+                };
+                let rest = &parts[at..];
+                if ids.iter().any(|id| id.starts_with(rest)) {
+                    return true;
+                }
+                for (j, step) in steps.iter().enumerate().skip(from) {
+                    if step.starts_with(rest) {
+                        return true;
+                    }
+                    if rest.starts_with(step) {
+                        let of = &mut next[at + step.len()];
+                        *of = Some(of.map_or(j + 1, |k| k.min(j + 1)));
+                    }
+                }
+            }
+            false
+        })
+    }
+
     /// Hands every entry (name, hiding list) to `visit` until it answers `false`; each once.
     /// The entries are made step by step from the ones already made, never by walking the
     /// subsequences, so the work is at most entries times steps. The order is no one's: the
     /// order of the whole list is `env::context::possible`'s.
     pub(crate) fn each_entry(&self, visit: &mut dyn FnMut(&Name, &[Name]) -> bool) {
-        self.each_entry_within(&|_| true, visit);
+        self.each_entry_within(&|_| true, &mut |name, _, hiding| visit(name, hiding));
     }
 
     /// [`Self::each_entry`] for the entries that `within` accepts and that are made from
@@ -346,7 +440,7 @@ impl AbsorbedSet {
     fn each_entry_within(
         &self,
         within: &dyn Fn(&Name) -> bool,
-        visit: &mut dyn FnMut(&Name, &[Name]) -> bool,
+        visit: &mut dyn FnMut(&Name, u32, &[Name]) -> bool,
     ) {
         struct Made<'a> {
             name: Name,
@@ -377,7 +471,7 @@ impl AbsorbedSet {
             for m in fresh {
                 let key = (!m.live).then_some(m.command);
                 if seen.insert((key, m.name.clone(), m.hiding)) {
-                    if m.live && !visit(&m.name, m.hiding) {
+                    if m.live && !visit(&m.name, m.command, m.hiding) {
                         return;
                     }
                     made.push(m);
@@ -397,7 +491,7 @@ impl AbsorbedSet {
                 let live = !self.is_dropped(step.command, &name, &step.hiding);
                 let key = (!live).then_some(step.command);
                 if seen.insert((key, name.clone(), &step.hiding)) {
-                    if live && !visit(&name, &step.hiding) {
+                    if live && !visit(&name, step.command, &step.hiding) {
                         return;
                     }
                     made.push(Made {
@@ -448,6 +542,11 @@ pub struct TouchedPattern {
     /// The absorbed entries at the command.
     #[serde(flatten)]
     pub(crate) set: AbsorbedSet,
+    /// Step S4w: the targets of an alias the command touches where they are too many to list
+    /// (`env::context::targets`). Then the pattern stands for those and for the user name of
+    /// each private one, and for nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) targets: Option<Box<TargetSet>>,
 }
 
 /// `name` without the suffix `id`.
@@ -481,9 +580,22 @@ fn same_scopes(name: &Name, id: &Name) -> Option<(Name, Name)> {
 }
 
 impl TouchedPattern {
+    /// The pattern of the targets of an alias.
+    pub(crate) fn of_targets(targets: &TargetSet) -> TouchedPattern {
+        TouchedPattern {
+            id: Name::anonymous(),
+            privates: Vec::new(),
+            set: AbsorbedSet::default(),
+            targets: Some(Box::new(targets.with_user_names())),
+        }
+    }
+
     /// The last component every name of the pattern ends with; `None`: not one (an `id` that
     /// is `_root_` alone).
     fn last(&self) -> Option<String> {
+        if let Some(targets) = &self.targets {
+            return targets.common_last();
+        }
         let id = self.id.erase_macro_scopes();
         let last = id.last_str()?;
         (without_root(&id).last_str() == Some(last)).then(|| last.to_string())
@@ -534,6 +646,9 @@ impl TouchedPattern {
 
     /// Whether the pattern stands for `c`.
     pub(crate) fn holds(&self, c: &Name) -> bool {
+        if let Some(targets) = &self.targets {
+            return targets.holds(c) || targets.reads_user(c);
+        }
         if self.asked(c, true) {
             return true;
         }
@@ -542,6 +657,31 @@ impl TouchedPattern {
         };
         without_suffix(&name, &without_root(&id))
             .is_some_and(|s| self.set.holds(&s, false, &|_| true))
+    }
+
+    /// Whether a name the pattern stands for can begin with `n`, but for those that a private
+    /// prefix of [`Self::privates`] stands before (the caller asks for the user name of `n` as
+    /// well). Never a wrong no.
+    pub(crate) fn begins(&self, n: &Name) -> bool {
+        match &self.targets {
+            Some(targets) => targets.begins(n) || targets.begins_user(n),
+            None => self.set.begins(n, false, &self.ids()) || self.begins_by_user_name(n),
+        }
+    }
+
+    /// [`Self::begins`] for the user names of private entries alone; for a pattern of targets the
+    /// whole answer.
+    pub(crate) fn begins_by_user_name(&self, n: &Name) -> bool {
+        if self.targets.is_some() {
+            return self.begins(n);
+        }
+        let private = |r: &AbsorbedRoot| is_private_name(&r.name);
+        self.set.roots.iter().any(private) && self.set.begins(n, true, &self.ids())
+    }
+
+    /// What stands behind an entry.
+    fn ids(&self) -> [Name; 2] {
+        [self.id.clone(), without_root(&self.id)]
     }
 
     /// The user name of the private names that `id` itself completes: `S ++ id` is private and
@@ -557,7 +697,7 @@ impl TouchedPattern {
         }
         let mut found = None;
         let inside = |n: &Name| n.is_anonymous() || inside_private_prefix(n);
-        self.set.each_entry_within(&inside, &mut |s, hiding| {
+        self.set.each_entry_within(&inside, &mut |s, _, hiding| {
             let name = s.append(&self.id);
             if !hiding.contains(&self.id) && is_private_name(&name) {
                 found = Some(private_to_user_name(&name));
@@ -571,6 +711,20 @@ impl TouchedPattern {
     /// the one of [`Self::completed_private_user`].
     pub(crate) fn names_up_to(&self, limit: usize) -> Option<BTreeSet<Name>> {
         let mut out = BTreeSet::new();
+        if let Some(targets) = &self.targets {
+            let all = targets.each_in_order(&mut |n| {
+                // The user names of the single names are among them already.
+                if is_private_name(n) && targets.reads(n) {
+                    out.insert(private_to_user_name(n));
+                }
+                out.insert(n.clone());
+                if out.len() > limit {
+                    return ControlFlow::Break(());
+                }
+                ControlFlow::Continue(())
+            });
+            return all.is_continue().then_some(out);
+        }
         let id2 = without_root(&self.id);
         let resolved = self.is_resolved();
         self.set.each_entry(&mut |s, hiding| {
@@ -591,26 +745,59 @@ impl TouchedPattern {
     }
 }
 
-/// A pattern with its place in the order of the file and the text of its command.
-type Indexed = (usize, String, TouchedPattern);
+/// Patterns by their place in the order of the file, each with the text of its command.
+type Placed = SharedMap<usize, Arc<(String, TouchedPattern)>>;
 
 /// Patterns by the last component of their names: rule (f) asks for every level of every name,
 /// and an importer can hold several patterns.
 #[derive(Clone, Debug, Default)]
 pub(super) struct PatternIndex {
-    by_last: BTreeMap<String, Vec<Indexed>>,
-    rest: Vec<Indexed>,
+    by_last: SharedMap<String, Placed>,
+    rest: Placed,
     count: usize,
+    /// The planted fault of the test of the work: no pattern is found by its last component.
+    #[cfg(feature = "instrument-faults")]
+    last_ignored: bool,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many patterns [`PatternIndex::holder`] asked on this thread.
+    static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl PatternIndex {
+    /// Adds `pattern`, the last one. A set of targets that is there already is not added again: the
+    /// first command that touched its names is the one [`Self::holder`] names, and an attribute on
+    /// an `x` that n commands `open N (x)` opened touches the same set n times.
     fn add(&mut self, what: &str, pattern: TouchedPattern) {
-        match pattern.last() {
-            Some(last) => self.by_last.entry(last).or_default(),
-            None => &mut self.rest,
+        let last = pattern.last();
+        #[cfg(feature = "instrument-faults")]
+        let last = last.filter(|_| !self.last_ignored);
+        if pattern.targets.is_some() && self.has(last.as_ref(), &pattern) {
+            return;
         }
-        .push((self.count, what.to_string(), pattern));
+        let place = self.count;
+        let entry = Arc::new((what.to_string(), pattern));
+        match last {
+            Some(last) => self.by_last.update(last, |of| {
+                of.insert(place, entry);
+            }),
+            None => {
+                self.rest.insert(place, entry);
+            }
+        }
         self.count += 1;
+    }
+
+    /// Whether `pattern`, whose names end with `last`, is there.
+    fn has(&self, last: Option<&String>, pattern: &TouchedPattern) -> bool {
+        let same_last = match last {
+            Some(last) => self.by_last.get(last),
+            None => Some(&self.rest),
+        };
+        let mut same_last = same_last.into_iter().flat_map(SharedMap::values);
+        same_last.any(|entry| entry.1 == *pattern)
     }
 
     /// The first pattern that stands for `c`: the text of its command.
@@ -629,44 +816,32 @@ impl PatternIndex {
         let same_last = last
             .and_then(|l| self.by_last.get(&l))
             .into_iter()
-            .flatten();
+            .flat_map(SharedMap::iter);
         same_last
-            .chain(&self.rest)
-            .filter(|(_, _, p)| p.holds(c))
-            .min_by_key(|(place, _, _)| *place)
-            .map(|(_, what, _)| what.as_str())
+            .chain(self.rest.iter())
+            .filter(|(_, entry)| {
+                #[cfg(test)]
+                ASKED.set(ASKED.get() + 1);
+                entry.1.holds(c)
+            })
+            .min_by_key(|(place, _)| **place)
+            .map(|(_, entry)| entry.0.as_str())
     }
 
-    fn patterns(&self) -> impl Iterator<Item = &TouchedPattern> {
+    pub(super) fn patterns(&self) -> impl Iterator<Item = &TouchedPattern> {
         self.by_last
             .values()
-            .flatten()
-            .chain(&self.rest)
-            .map(|(_, _, p)| p)
+            .chain(std::iter::once(&self.rest))
+            .flat_map(SharedMap::values)
+            .map(|entry| &entry.1)
     }
 }
 
 impl GeneratedDoubt {
-    /// Whether `name` is absorbed (the [module documentation](self)): it has no macro scopes
-    /// and its user name, or a name above that, is among the rewritten definitions and set
-    /// names of the file or of its imports. For a name inside a private prefix only the
-    /// anonymous name counts: what a number completes has a user name of its own.
-    pub(crate) fn is_absorbed(&self, name: &Name) -> bool {
-        if name.has_macro_scopes() {
-            return false;
-        }
-        let user = if inside_private_prefix(name) {
-            Name::anonymous()
-        } else {
-            private_to_user_name(name)
-        };
-        self.set_name_above(&user, true).is_some()
-    }
-
     /// Rule (f) (step S4v, ninth run): records that a declaring attribute or command of the
     /// file (`what`) was applied to the names of `pattern`.
     pub(crate) fn note_touched_pattern(&mut self, pattern: TouchedPattern, what: &str) {
-        Arc::make_mut(&mut self.touched_patterns).add(what, pattern);
+        self.touched_patterns.add(what, pattern);
     }
 
     /// The number of patterns of the file.
@@ -710,8 +885,8 @@ impl GeneratedDoubt {
     #[cfg(test)]
     pub(crate) fn without_touched(&self) -> GeneratedDoubt {
         GeneratedDoubt {
-            touched: Arc::default(),
-            touched_patterns: Arc::default(),
+            touched: SharedMap::default(),
+            touched_patterns: PatternIndex::default(),
             ..self.clone()
         }
     }
@@ -732,5 +907,46 @@ impl GeneratedDoubt {
     #[cfg(test)]
     pub(crate) fn is_touched_by_import(&self, c: &Name) -> bool {
         self.touched_by(c, &|_| false).is_some()
+    }
+}
+
+#[cfg(test)]
+mod index_tests {
+    use super::*;
+
+    /// The most patterns asked for one name among `n` patterns of different last components.
+    fn most_asked(n: usize, mut of: PatternIndex) -> usize {
+        for i in 0..n {
+            let targets = TargetSet::default()
+                .with_names([Name::dotted(&format!("A.c{i}"))].into_iter().collect());
+            of.add(
+                &format!("command {i}"),
+                TouchedPattern::of_targets(&targets),
+            );
+        }
+        let asked = (0..n).map(|i| {
+            ASKED.set(0);
+            let held = of.holder(&Name::dotted(&format!("A.c{i}")));
+            assert_eq!(held, Some(format!("command {i}").as_str()));
+            ASKED.get()
+        });
+        asked.max().unwrap_or_default()
+    }
+
+    /// A name is asked of the patterns with its last component alone (the final check of step S4w,
+    /// part A, F5).
+    #[test]
+    fn a_name_is_asked_of_the_patterns_with_its_last_component() {
+        assert_eq!(most_asked(200, PatternIndex::default()), 1);
+    }
+
+    #[cfg(feature = "instrument-faults")]
+    #[test]
+    fn the_count_of_asked_patterns_sees_an_index_without_the_last_component() {
+        let without = PatternIndex {
+            last_ignored: true,
+            ..PatternIndex::default()
+        };
+        assert_eq!(most_asked(200, without), 200);
     }
 }

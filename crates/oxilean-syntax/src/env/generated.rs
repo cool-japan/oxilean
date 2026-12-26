@@ -638,7 +638,7 @@
 //! (writers, whole-set enumerations, planted faults, each with its reason):
 //!
 //! ```text
-//! grep -nE '(is_absorbed|namespace_possible|set_name_above|touched_here|holder|alias_keys|rewrites|refused_block|rewritten_holds|below_set_name|below_variable_let_rec|let_rec_of_any_name|stored_tactic|curr_namespace|parent_local|mutual_block|is_declared|known_structure|contains|contains_decl|contains_new_name|contains_imported|contains_const|is_certain|is_own|is_protected|declarer_of|declaring_module_indices|module_is_text|lower_bound_declarer|generated_constant_in_doubt|resolution_in_doubt|namespace_in_doubt|namespace_is_certain|toolchain_structure|struct_record|kind_of|open_decls|lean_opens|lean_view|aliases|possible_aliases|possible_alias_targets|resolution_asks|resolve_global_name|imported_registrars|contested_names)\(|\.(curr_namespace|variables|mutual|entered_again|consts|namespaces|structs|kinds|touched|extending|parentless|parentless_extra|written_aux|inst_namespaces|imported_[a-z]+|lower_bound|possible_opens|rewritten|variable_let_recs)\b' \
+//! grep -nE '(cone|is_below_set_name|every_name_in_doubt|user_name_in_doubt|pair_above|lasting_pair|release|is_absorbed|namespace_possible|set_name_above|touched_here|holder|alias_keys|rewrites|refused_block|rewritten_holds|below_set_name|below_variable_let_rec|let_rec_of_any_name|stored_tactic|curr_namespace|parent_local|mutual_block|is_declared|known_structure|contains|contains_decl|contains_new_name|contains_imported|contains_const|is_certain|is_own|is_protected|declarer_of|declaring_module_indices|module_is_text|lower_bound_declarer|generated_constant_in_doubt|resolution_in_doubt|namespace_in_doubt|namespace_is_certain|toolchain_structure|struct_record|kind_of|open_decls|lean_opens|lean_view|aliases|possible_aliases|possible_alias_targets|resolution_asks|resolve_global_name|imported_registrars|contested_names)\(|\.(curr_namespace|variables|mutual|entered_again|consts|namespaces|structs|kinds|touched|extending|parentless|parentless_extra|written_aux|inst_namespaces|imported_[a-z]+|lower_bound|possible_opens|rewritten|variable_let_recs)\b' \
 //!   src/env/generated.rs src/env/generated/{records,absorbed}.rs src/env/{decls,names,structure_parents}.rs \
 //!   src/env/context/{mod,decls,record,structs,open,possible,mutual,locals}.rs \
 //!   src/frontend/{export,layered}.rs src/command/pdef/decl.rs
@@ -666,7 +666,7 @@
 //! | `text_rewritten`, `rewrites` (`frontend`'s `Expansions`) | the rules of the file before the command, those of the imports whatever their scope, the kinds registered outside the toolchain, whether an earlier part of the command may have added a rule | C, X | The macro rules in force are context. `None` is claimed for a declaration only when no such rule can be in force on a toolchain kind and (for a definition) no node of the text is of a kind from outside; every other answer is WIDE. The toolchain's own macros carry only the `let rec` the text writes. `None` speaks of the text of the declaration alone: a tactic it runs for an `autoParam` stands in another declaration (row of `stored_tactic`; `pl_gen_autopar`). For parents a rule on a tactic kind does not count: no tactic chooses the head of a term (`pl_gen_rwparent`, `pl_gen_rwproj`, `pl_gen_rwpriv`, `pl_gen_rwdecl`, `pl_gen_rwsame`). |
 //! | `below_variable_let_rec`, `note_variable_let_recs`, `let_rec_of_any_name` | `variable_let_recs`, `imported_variable_let_recs`, `rewrites` | X, C | WIDE: the `let rec` names written in the binders of a `variable` command and in every quotation (`pl_gen_varletrec`, `pl_gen_varhyg`, `pl_gen_varhygimp`). A quotation that takes the name from an antiquotation records the anonymous name; at every command below a `variable` command whose binders a macro can rewrite there (each definition elaborates them again) while that mark holds, every name is in doubt (`pl_gen_varcode`, `pl_gen_varhyg2`, `pl_gen_varrecimp`, `pl_gen_varlate`, `pl_gen_varlateimp`; planted `FrontendFault::VariableLetRecsDropped`). Without the mark no macro can name a `let rec`: each such node comes from a text (the command's or a quotation's) or from code, which is user code in force. For a namespace also the prefixes of a recorded name (`pl_gen_varletrecns`). The `x_iff` of a recorded `let rec x` with an attribute is recorded beside it, here and among the written names (`let_rec_iff`; `pl_gen_letrecext`; planted `FrontendFault::LetRecIffFree`). After a `variable` command `match_<n>` at the root is in doubt, the private matcher of a binder (`pl_gen_varmatch`). |
 //! | `stored_tactic`, `stored_tactic_of`, `hands_over` | `binderTactic` nodes of the file, `stored_tactics` of the imports | X | WIDE: once a tactic is stored (an `autoParam`, a structure field; `Lean/Elab/App.lean:827-854`, `Lean/Elab/StructInst.lean:1137`), every recorded `let rec` name is in doubt below every name, and with the mark every name is: the declaration that uses the parameter is not looked for (`pl_gen_autopar`, `pl_gen_autoparup`, `pl_gen_autoparimp`, `pl_gen_autofield`, `pl_gen_autovar`, `pl_gen_autorec`). A template that stores one can take its text from the use: then the `let rec` names of every rewritten text are recorded too (`pl_gen_autotempl`). `with_decl_name% ?N` there: every name (`pl_gen_autodecl`). A module without the record: a template is taken as known. Planted `FrontendFault::StoredTacticsIgnored`. `autoParam` written as an identifier is user code in force (rule E; `pl_gen_autodef`). |
-//! | `below_set_name`, `set_name_above`, `is_absorbed`, `note_declaration_name_terms` | `rewritten`, `imported_rewritten` | X, C | WIDE: `with_decl_name% N e` makes the constants of `e` below `N`, a constant or not, so every name below a recorded name is in doubt whoever declares it, and `N` itself as a namespace (`pl_gen_declname`, `pl_gen_declnamens`, `pl_gen_declnameimp`); in a quotation or a command that is no declaration the use gives `N`: the anonymous name is recorded and every name is in doubt (`pl_gen_declnamemac`, `pl_gen_declnamenot`; planted `FrontendFault::DeclNameTermIgnored`), passed on by the summary of every importer (`rewritten_names`; `pl_gen_declnamepriv`). A node that a macro's code builds without a quotation is user code in force from the macro on (rule E; `pl_gen_codenode`). The namespace of `?N`: the current one and each a namespaced declaration opens. |
+//! | `below_set_name`, `set_name_above`, `note_declaration_name_terms` | `rewritten`, `imported_rewritten` | X, C | WIDE: `with_decl_name% N e` makes the constants of `e` below `N`, a constant or not, so every name below a recorded name is in doubt whoever declares it, and `N` itself as a namespace (`pl_gen_declname`, `pl_gen_declnamens`, `pl_gen_declnameimp`); in a quotation or a command that is no declaration the use gives `N`: the anonymous name is recorded and every name is in doubt (`pl_gen_declnamemac`, `pl_gen_declnamenot`; planted `FrontendFault::DeclNameTermIgnored`), passed on by the summary of every importer (`rewritten_names`; `pl_gen_declnamepriv`). A node that a macro's code builds without a quotation is user code in force from the macro on (rule E; `pl_gen_codenode`). The namespace of `?N`: the current one and each a namespaced declaration opens. |
 //! | `component_possibly_generated`, `parentless_closed_list` | `extending`, `imported_extending` | X, P | WIDE where the set holds the name (every component in doubt). Where it does not, the constant is no structure with written parents in any declaration the port entered; one it did not enter is the named gap `Redeclared`, or refused for certain. |
 //! | `kind_of`, `kind_list` | `kinds`, `imported_kinds` | P | If Lean holds THIS declaration, its generators are the kind's list. If it refused it, Lean holds nothing of the name, or the constant of a generator (the shallower level answers, row "levels"), or another declaration: of the file (the gap `Redeclared`, no state after it is claimed), of another module (`contested_names`: the kind is removed). No kind: WIDE. |
 //! | `parentless_closed_list` | `parentless`, `parentless_extra`, `imported_parentless` | P | The row before, and the kind must be known as `structure`: a contested or unknown kind keeps the wide rule (`pl_gen_sumtwice`; planted `FrontendFault::ContestedNamesKept`). The sets are kept by user name; a private and a public constant of one user name in one file is the gap `Redeclared`. |
@@ -681,14 +681,17 @@
 //! | `register_declarations`, `note_written_aux_names` | `generated_constant_in_doubt` of the declared name | P | In doubt: no kind, no record, no closed list (WIDE). Asked when the declaration enters; a generator whose base is declared later is seen by the row "levels" when a name is asked. |
 //! | `register_declarations` (the constants of `syntax`, of a syntax abbreviation) | nothing: the constant enters without `refused_as_declared` | X | A name under `_root_` is read as `mkDeclName` reads it (`pl_gen_rootboth`; planted `FrontendFault::SyntaxRootKept`). It brings no kind (WIDE below it), and a kind an earlier declaration of the name noted is forgotten (row of `enter_const`). Whether the command registers is concluded in `command::syntax_cmd` from the presence of the name: a landed consumer of a doubtful constant, NOT covered by this table (the README's list, B-G1). |
 //! | `enter_handler_constants` | the constants the handlers of a command declared; `is_own`, `generated_constant_in_doubt` of each | X, P | The constants a syntax command names itself (`termFoo`, `c.quot`): each is a `def` Lean elaborates, so it has a definition's kind unless its own name is in doubt, and registers its namespaces (`pl_gen_catns`, `pl_gen_catnsimp`, `pl_gen_genconst`, `pl_gen_genreserved`; planted `FrontendFault::HandlerConstantsHidden`). One the text named stays as it entered. The parts of one command do not see each other's: the driver asks the name of a later part again and names a gap where the tracker refused something (`pl_gen_gensame`, `pl_gen_macdefs`, `pl_gen_gencat`). |
-//! | `lean_opens`, `elab_open` | `open_decls`, `possible_opens` | R | The port's entries and every entry Lean can have (rows of `lean_namespaces`, `lean_id_targets`). An entry too many (one identifier of `open A B` fails in Lean and nothing is added; an entry whose scope has ended) only adds names. |
-//! | `lean_view` (`aliases`), `possible_alias_targets`, `possible_aliases` | the aliases of the file and of the loaded modules, port's and possible | R | The same for `export`; the summary carries the possible ones (`possible_exports`), so an importer reads them too. An alias of a toolchain module is Lean's own data. |
+//! | `lean_opens`, `elab_open` | `open_decls`, `possible_opens` | R | The port's entries and every entry Lean can have (rows of `lean_namespaces`, `each_id_target`). An entry too many (one identifier of `open A B` fails in Lean and nothing is added; an entry whose scope has ended) only adds names. |
+//! | `lean_view` (`aliases`), `possible_alias_targets`, `possible_aliases`, `each_alias`, `each_possible_alias`, `possible_alias_sets`, `possible_aliases_for_summary`, `add_possible_alias_set`, `add_possible_alias_list`, `listed_alias_targets`, `new_among` | the aliases of the file and of the loaded modules, port's and possible | R | The same for `export`; the summary carries the possible ones (`possible_exports`), so an importer reads them too. An alias of a toolchain module is Lean's own data. |
 //! | `lean_namespaces`, `namespace_is_certain`, `imported_registrars` | the registered namespaces and their modules, `namespace_in_doubt` | P, T | Lean stops at the first namespace it holds; the port keeps every held or doubtful one up to the first registered by a toolchain module. Only the public form is asked (finding A2, the README's list). |
-//! | `namespace_possible`, `step`, `turn`, `advance` (`env::context`, module `possible`) | the registered namespaces, `is_absorbed`, `namespace_in_doubt`; `possible_opens` | P, X, R | The question of `lean_namespaces` for one name. `is_absorbed` answers first and says what `namespace_in_doubt` would (`below_set_name`; for a name that ends inside a private prefix it answers for the anonymous name only, and `namespace_in_doubt` is asked): the same list in the same order, kept as roots and steps (ninth run; compared with the list by `every_reader_answers_as_the_list_did` and its form with numbers). |
-//! | `explicit`, `result` (a deferred `open N (x)`) | the tables of the moment before the command | P, R | The rows of `lean_namespaces` and `lean_id_targets`, asked later over copies of the same tables. |
+//! | `cone`, `touched_pattern_list`, `each_rule_name`, `is_below_set_name`, `every_name_in_doubt`, `user_name_in_doubt`, `pair_above`, `lasting_pair` (module `cones`) | what `namespace_in_doubt` and `resolution_in_doubt` read | X | No new conclusion: whether a rule that holds a name in doubt holds EVERY name below it in doubt, to the end of the file (step S4w; the lemma of each rule in the module's documentation; planted `TrackerFault::EveryPairLasts`). Where it is not shown to last the answer is `Unsettled` and the entries stay a list. |
+//! | `namespace_possible`, `step`, `turn`, `advance`, `release` (`env::context`, module `possible`) | the registered namespaces, `is_absorbed`, `cone`, `is_below_set_name`, `namespace_in_doubt`; `possible_opens` | P, X, R | The question of `lean_namespaces` for one name. `is_absorbed` answers first and says what `namespace_in_doubt` would: the same list in the same order, kept as roots and steps (ninth run and step S4w; compared with the list by `every_reader_answers_as_the_list_did` and its forms with numbers and below doubtful names). |
+//! | `explicit`, `targets`, `results`, `computed`, `sets`, `keep_the_ports` (a deferred `open N (x)`: `env::context`, module `deferred`) and `new`, `tables`, `state` (the moment kept for it and for an `export`: module `moment`) | the tables of the moment before the command | P, R | The rows of `lean_namespaces` and `each_id_target`, asked later over copies of the same tables; more than 4,096 targets of an identifier are a set of the same names (step S4w; the lemma in the module's documentation; planted `TrackerFault::OpenSetKeepsThePorts`, `OpenSetRestDropped`, `OpenSetsNotFollowed`). |
+//! | `narrower`, `walk`, `begin`, `first_shown`, `within`, `held_with_macro_scopes`, `before_name`, `interest` (`env::context`, module `possible::narrowed`) | `possible_opens`; `known_constants`, `alias_keys`, `with_macro_scopes` | R, P | No new conclusion: the entries a reader reads, in the list's order, without those that cannot answer it (step S4w; the lemmas in the module's documentation; planted `TrackerFault::LateShownForgotten`, `ScopedHeldForgotten`). |
 //! | `lean_tables`, `alias_keys`, `asked` (a pattern of touched names) | the alias tables of `lean_view`, `possible_opens` | R | WIDE: the row of `note_touched_constants`; a pattern stands for the names the enumeration would list. |
-//! | `lean_id_targets` | `is_certain (N ++ x)`; else `resolution_asks`, `contains`, `resolution_in_doubt` | T; P, R | Certain: Lean answers `N.x`. Else `N.x` and every name the fallback can ask that is held or in doubt; ambiguity and failure in Lean give no entry, which the wider list covers. |
+//! | `each_id_target` | `is_certain (N ++ x)`; else `resolution_asks`, `contains`, `resolution_in_doubt` | T; P, R | Certain: Lean answers `N.x`. Else `N.x` and every name the fallback can ask that is held or in doubt; ambiguity and failure in Lean give no entry, which the wider list covers. |
 //! | `lean_open_decls`, `lean_export_aliases` | `possible_opens`, the scope's `open_decls` | R | The rows above, each later identifier over the possible entries of the earlier ones. |
+//! | `possible_export`, `each_target`, `each_namespace`, `each_id_target`, `each`, `target_set` with `other_namespaces`, `possible`, `possible_by_components`, `nameless`, `is_settled`, `every_name_below` (`every_name_below_in_doubt`), `all_below`, `still_in_doubt`, `is_above_a_known_name`, `at_or_below`, `part`, `entry`, `quiet`, `all_behind`, `behind_entries`, `followed` (`env::context`, module `targets`) | the rows of `lean_namespaces` and `each_id_target`; `cone`, `known_constants`, `each_rule_name`, `begins_a_touched_name`, `let_recs_below_any_name`, `private_modules`, `lean_view_listed`, `possible_alias_sets` | P, T, X, R | No new conclusion: the targets of `lean_export_aliases`, listed, or as a set of the same names where that is cheaper (step S4w; the lemma in the module's documentation; what an earlier set rests on is asked again, `still_in_doubt`; planted `TrackerFault::TargetsRestNotAsked`; planted `TrackerFault::TargetsHidingIgnored`, `TargetsStepHidingIgnored`, `TargetsPrivateDropped`). |
 //! | `note_touched_constants` | `resolution_asks` over `lean_view` and `lean_opens`; `open_decls` | R, X | WIDE: every name any stage of Lean's resolution can ask is touched, no presence is tested, `protected` is not read (`pl_gen_touchref`, `pl_gen_tblopen`, `pl_gen_tblexport`). |
 //! | `structure_record` | `resolve_global_name` over the port's set, `open_decls`, its aliases | R, P | The port's hit is only a candidate: a name passed over that is in doubt withholds the record, and the rows of `parent_local` and `other_parent_candidate` must exclude every other candidate. |
 //! | `other_parent_candidate` | `is_certain`, `is_protected`, `resolution_asks` over both tables, `contains`, `resolution_in_doubt` | T, P, R, C | The current namespace is the context's (row of `curr_namespace`), and no local answers (row of `parent_local`). A certain hit the TEXT names: Lean stops there unless a name only its tables ask, or a doubtful constant, comes first: then no record. Any other hit: Lean takes it or finds nothing, because no other name it can ask is held or in doubt; in the second case Lean refuses the structure and the record only adds doubt (`pl_gen_tblnscert`, `pl_gen_tblalias`, `pl_gen_tblparent`; planted `FrontendFault::CertainHitTrusted`). The `protected` flag of a text is no fact of Lean's: a doubtful constant passed over for it is a rival (`pl_gen_sumprot`; planted `FrontendFault::ProtectedFlagTrusted`); the flag of a certain constant is the toolchain's (its modules come first in the index), and a name the file's set holds too has no shipped record. |
@@ -717,14 +720,20 @@
 //! the code does NOT read. So the sentence is only this: every reader the search finds has a row or a reason in the test.
 
 mod absorbed;
+mod cones;
 mod lists;
 mod records;
+mod targets;
 
 use super::decls;
+use super::shared::{SharedMap, SharedSet};
 use super::structures::StructureRecord;
 use crate::name::{Name, NameView};
 pub use absorbed::TouchedPattern;
-pub(crate) use absorbed::{AbsorbedSet, EXPANDED_TOUCHED_NAMES};
+pub(crate) use absorbed::{
+    has_number, inside_private_prefix, AbsorbedRoot, AbsorbedSet, EXPANDED_TOUCHED_NAMES,
+};
+pub(crate) use cones::Cone;
 pub(crate) use lists::{
     definition_component_generated, inductive_component_generated, parentless_component_generated,
 };
@@ -732,6 +741,8 @@ pub use records::StoredTactic;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+pub use targets::TargetSet;
+pub(crate) use targets::{SplitSet, TargetBuilder};
 
 /// The site that concludes from the absence of a name (step S4v, section 2): which question of
 /// Lean's the port answers with "absent".
@@ -917,14 +928,14 @@ pub struct GeneratedDoubt {
     /// lower bound (a module outside the toolchain).
     pub(crate) lower_bound: Arc<[bool]>,
     /// The namespaces in which the file ran an instance-name generator, with the first command.
-    inst_namespaces: Arc<BTreeMap<Name, String>>,
+    inst_namespaces: SharedMap<Name, String>,
     /// The namespaces in which the lower-bound modules of the closure ran an instance-name
     /// generator, from their summaries (`ModuleSummary::instance_namespaces`); `None` when one
     /// of them does not record it (then every namespace is in doubt).
     imported_inst: Option<Arc<std::collections::BTreeSet<Name>>>,
     /// The written auxiliary names of the file (rule (a)'s narrowing): every component of the
     /// name of a `where` / `let rec` declaration and of a named parent (`extends h : P`).
-    written_aux: Arc<std::collections::BTreeSet<String>>,
+    written_aux: SharedSet<String>,
     /// The same names of the lower-bound modules of the closure, from their summaries
     /// (`ModuleSummary::aux_names`); `None` when one of them does not record them (then every
     /// component below one of their constants is in doubt).
@@ -932,33 +943,33 @@ pub struct GeneratedDoubt {
     /// The structures of the file whose fields Lean flattens from parents (an `extends`
     /// clause, `class abbrev`): an uppercase component right below one can be an inherited
     /// field (`checkIfShadowingStructureField`).
-    extending: Arc<std::collections::BTreeSet<Name>>,
+    extending: SharedSet<Name>,
     /// The same structures of the lower-bound modules of the closure, from their summaries
     /// (`ModuleSummary::extending`); `None` when one of them does not record them.
     imported_extending: Option<Arc<std::collections::BTreeSet<Name>>>,
     /// Rule (f) (step S4v): the constants a declaring attribute or command of the file was
     /// applied to (`attribute [ext] C`, `deriving instance … for C`, `gen_injective_theorems%
     /// C`, …), with the command.
-    touched: Arc<BTreeMap<Name, String>>,
+    touched: SharedMap<Name, String>,
     /// The same constants of the lower-bound modules of the closure, from their summaries
     /// (`ModuleSummary::touched`, format 17); `None` when one of them does not record them
     /// (then every constant below which a name is tested is in doubt as touched).
     imported_touched: Option<Arc<std::collections::BTreeSet<Name>>>,
     /// Ninth run of step S4v: the names the attributes and commands of rule (f) touch through
     /// open declarations at or below a rewritten definition, as patterns (module `absorbed`).
-    touched_patterns: Arc<absorbed::PatternIndex>,
+    touched_patterns: absorbed::PatternIndex,
     /// The same of the lower-bound modules of the closure, from their summaries
     /// (`ModuleSummary::touched_patterns`, format 27; none when `imported_touched` is `None`).
     imported_touched_patterns: Arc<absorbed::PatternIndex>,
     /// Finding B-F9 (step S4v): the command that declared each constant of the file (its
     /// syntax kind), so that a hit below one names it.
-    declarers: Arc<BTreeMap<Name, String>>,
+    declarers: SharedMap<Name, String>,
     /// Step S4v, entry 4: the structures of the file without parents (user names), below which
     /// rule (a) asks the closed list ([`parentless_component_generated`]).
-    parentless: Arc<std::collections::BTreeSet<Name>>,
+    parentless: SharedSet<Name>,
     /// The conditional members of the closed list (full user names: `S.ext`, `S.ext_iff` under
     /// `@[ext]`; `S.ofNat`, `S.ofNat_ctorIdx` with a `deriving` clause).
-    parentless_extra: Arc<std::collections::BTreeSet<Name>>,
+    parentless_extra: SharedSet<Name>,
     /// The same two sets of the lower-bound modules of the closure, from their summaries
     /// (`ModuleSummary::parentless`, `parentless_extra`, format 18); `None` when one of them does
     /// not record them (then no imported structure is known to be without parents: the wide
@@ -966,7 +977,7 @@ pub struct GeneratedDoubt {
     imported_parentless: Option<ImportedParentless>,
     /// Third run of step S4v, item 1: the kind of each constant a declaration command of the
     /// file made (the constant's own name, private form included).
-    kinds: Arc<BTreeMap<Name, DeclKind>>,
+    kinds: SharedMap<Name, DeclKind>,
     /// The same of the lower-bound modules of the closure, from their summaries
     /// (`ModuleSummary::decl_kinds`, format 19); `None` when one of them does not record them
     /// (then no imported constant has a known kind: the wide side).
@@ -976,7 +987,7 @@ pub struct GeneratedDoubt {
     /// included): its direct fields, subobjects, parents and flattened fields
     /// ([`super::structure_parents::elaborate_structure`]). A structure without a record
     /// keeps the wide rule.
-    structs: Arc<BTreeMap<Name, StructureRecord>>,
+    structs: SharedMap<Name, Arc<StructureRecord>>,
     /// The same of the lower-bound modules of the closure, from their summaries
     /// (`ModuleSummary::decl_structs`, format 20); `None` when one of them does not record
     /// them (then no imported structure has a record: the wide side).
@@ -984,13 +995,13 @@ pub struct GeneratedDoubt {
     /// Eighth run of step S4v (finding B-F1 of the check of the seventh): the names of the file
     /// that entered although the port held a constant of the name. Neither the kind nor the
     /// record of such a name is known: every reader and both exports leave it out.
-    entered_again: Arc<std::collections::BTreeSet<Name>>,
+    entered_again: SharedSet<Name>,
     /// Eighth run of step S4v (finding A-M2 of its check): the constants of the file (user names)
     /// whose definition a macro or elaborator from outside the toolchain can have rewritten, with
     /// what does. A `let rec` such a macro makes is a constant right below the definition, under a
     /// name the text need not show: every component below one is in doubt. Also the names a
     /// `with_decl_name%` term sets (second fix round), which need not be constants.
-    rewritten: Arc<BTreeMap<Name, String>>,
+    rewritten: SharedMap<Name, String>,
     /// The same constants of the lower-bound modules of the closure, from their summaries
     /// (`ModuleSummary::rewritten`, format 23); `None` when one of them does not record them
     /// (then every component below one of their constants is in doubt).
@@ -1001,7 +1012,7 @@ pub struct GeneratedDoubt {
     /// namespace: such a name, and every name below it, is in doubt (real Lean:
     /// `pl_gen_varletrec`, `pl_gen_varhyg`). The anonymous name says that a template takes the
     /// name from an antiquotation ([`Self::let_rec_of_any_name`]).
-    variable_let_recs: Arc<std::collections::BTreeSet<Name>>,
+    variable_let_recs: SharedSet<Name>,
     /// The same names of the lower-bound modules of the closure
     /// (`ModuleSummary::variable_let_recs`, format 23); `None`: not recorded, then every name is
     /// in doubt.
@@ -1020,7 +1031,7 @@ pub struct GeneratedDoubt {
     /// Seventh run of step S4v (the clause the sixth left): why a structure of the file with
     /// parents got no record (its own name; the place of `ContextTracker::structure_record`
     /// that gave up, with the parent). Text of the gap's message only: no answer reads it.
-    no_record: Arc<BTreeMap<Name, String>>,
+    no_record: SharedMap<Name, String>,
     /// Planted fault (feature `instrument-faults`): the fields and parent projections a
     /// structure gets from its parents are not asked (the conclusion taken with the closed
     /// list of a structure without parents).
@@ -1054,6 +1065,10 @@ pub struct GeneratedDoubt {
     /// constant the port holds (the behaviour before the eighth run).
     #[cfg(feature = "instrument-faults")]
     pub(crate) fault_reserved_below_generated_free: bool,
+    /// Planted fault (feature `instrument-faults`, step S4w): the doubt of rule (a) about a
+    /// component below a declared constant counts as lasting whatever answers it.
+    #[cfg(feature = "instrument-faults")]
+    pub(crate) fault_every_pair_lasts: bool,
     /// The hits since the record was last taken.
     hits: Arc<Mutex<Vec<DoubtHit>>>,
 }

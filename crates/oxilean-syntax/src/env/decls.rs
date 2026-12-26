@@ -30,12 +30,16 @@
 //! concludes from its absence; [`Declarations::contains_decl`] itself still answers without the
 //! reserved names.
 
-use super::generated::{AbsentSite, DoubtHit, DoubtRule};
+use super::generated::{AbsentSite, Cone, DoubtHit, DoubtRule, TargetBuilder, TargetSet};
+use super::known::KnownConstants;
 use super::names::Declarations;
+use super::shared::{ByHash, SharedMap};
 use super::view::mk_private_name;
 use crate::name::{Name, NameView};
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 /// The flags of one constant of one module.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,6 +64,10 @@ pub struct ModuleDecls {
     /// have given the alias where the module's text does not decide it
     /// ([`OwnDecls::add_possible_alias`]; `ModuleSummary::possible_exports`).
     possible_aliases: HashMap<Name, Vec<(u32, Name)>>,
+    /// Step S4w: the same targets where a module's summary writes them as a set
+    /// (`ModuleSummary::possible_export_sets`): alias → (module, how many entries of
+    /// `possible_aliases` come before it, the set).
+    possible_alias_sets: HashMap<Name, Vec<(u32, usize, Arc<TargetSet>)>>,
     /// Step S4v, seventh run: the constants more than one module of the index declares
     /// ([`Self::contested_names`]).
     repeated: std::collections::BTreeSet<Name>,
@@ -143,6 +151,16 @@ impl ModuleDecls {
             .push((module, target));
     }
 
+    /// Records the targets of [`Self::add_possible_alias`] for an alias that has more of them
+    /// than a summary lists (step S4w).
+    pub(crate) fn add_possible_alias_set(&mut self, module: u32, alias: Name, set: TargetSet) {
+        let before = self.possible_aliases.get(&alias).map_or(0, Vec::len);
+        self.possible_alias_sets
+            .entry(alias)
+            .or_default()
+            .push((module, before, Arc::new(set)));
+    }
+
     /// The modules known to the index, in the order they were first added.
     pub fn modules(&self) -> &[Name] {
         &self.modules
@@ -186,6 +204,12 @@ pub enum ModuleView {
 pub struct ImportedDecls {
     index: Arc<ModuleDecls>,
     views: Arc<[ModuleView]>,
+    /// The most names one reader took out of the sets of targets of an alias
+    /// ([`Self::each_possible_alias`]): an instrument, shared by the clones of a file.
+    walked: Arc<AtomicUsize>,
+    /// The constants this view shows, made at the first question about all of them
+    /// ([`Self::known_constants`]).
+    known: Arc<OnceLock<KnownConstants>>,
 }
 
 impl ImportedDecls {
@@ -193,7 +217,12 @@ impl ImportedDecls {
     /// in [`ModuleDecls::modules`] order).
     pub fn new(index: Arc<ModuleDecls>, view: &dyn Fn(&Name) -> ModuleView) -> ImportedDecls {
         let views: Arc<[ModuleView]> = index.modules.iter().map(view).collect();
-        ImportedDecls { index, views }
+        ImportedDecls {
+            index,
+            views,
+            walked: Arc::default(),
+            known: Arc::default(),
+        }
     }
 
     fn view(&self, module: u32) -> ModuleView {
@@ -273,13 +302,58 @@ impl ImportedDecls {
     pub fn possible_aliases(&self, alias: &Name) -> Vec<Name> {
         let mut out: Vec<Name> = Vec::new();
         if let Some(list) = self.index.possible_aliases.get(alias) {
-            for (m, target) in list {
-                if self.view(*m) != ModuleView::Hidden && !out.contains(target) {
-                    out.push(target.clone());
+            let seen = list
+                .iter()
+                .filter(|(m, _)| self.view(*m) != ModuleView::Hidden);
+            push_new(&mut out, seen.map(|(_, t)| t.clone()).collect());
+        }
+        out
+    }
+
+    /// The targets of [`Self::possible_aliases`] one by one, those a summary writes as a set
+    /// among them at the place of their module and in the order in which a summary lists
+    /// targets, until `visit` breaks.
+    fn each_possible_alias(
+        &self,
+        alias: &Name,
+        visit: &mut dyn FnMut(Name) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let list = self.index.possible_aliases.get(alias);
+        let list = list.map(Vec::as_slice).unwrap_or_default();
+        let sets = self.index.possible_alias_sets.get(alias);
+        let mut sets = sets.into_iter().flatten().peekable();
+        let mut walked = 0;
+        for at in 0..=list.len() {
+            while let Some((m, _, set)) = sets.next_if(|(_, before, _)| *before <= at) {
+                if self.view(*m) != ModuleView::Hidden {
+                    let more = set.each_in_order(&mut |n| {
+                        walked += 1;
+                        visit(n.clone())
+                    });
+                    self.walked.fetch_max(walked, Ordering::Relaxed);
+                    more?;
+                }
+            }
+            if let Some((m, target)) = list.get(at) {
+                if self.view(*m) != ModuleView::Hidden {
+                    visit(target.clone())?;
                 }
             }
         }
-        out
+        ControlFlow::Continue(())
+    }
+
+    /// The constants of the imports, for the questions about all of them.
+    pub(crate) fn known_constants(&self) -> &KnownConstants {
+        self.known.get_or_init(|| {
+            let names = self.index.consts.keys();
+            KnownConstants::of(names.filter(|c| self.contains(c)))
+        })
+    }
+
+    /// The most names one reader has taken out of the imported sets of targets of an alias.
+    pub(crate) fn largest_walked(&self) -> usize {
+        self.walked.load(Ordering::Relaxed)
     }
 
     /// The aliases of `target` in loaded modules (`getRevAliases`), sorted by their text.
@@ -304,11 +378,24 @@ impl ImportedDecls {
 /// shares (a snapshot).
 #[derive(Clone, Debug, Default)]
 pub struct OwnDecls {
-    consts: Arc<HashMap<Name, bool>>,
-    aliases: Arc<HashMap<Name, Vec<Name>>>,
+    consts: SharedMap<Name, bool, ByHash>,
+    aliases: SharedMap<Name, Vec<Name>, ByHash>,
     /// Step S4v, seventh run: for an alias of an `export` of the file, the targets Lean may
     /// have given it besides the port's ([`Self::add_possible_alias`]).
-    possible_aliases: Arc<HashMap<Name, Vec<Name>>>,
+    possible_aliases: SharedMap<Name, Vec<Name>, ByHash>,
+    /// Step S4w: the same targets where they are too many to list
+    /// ([`Self::add_possible_alias_set`]): for an alias, how many of its listed targets come
+    /// before the set, and the set.
+    possible_alias_sets: SharedMap<Name, Vec<PlacedTargets>, ByHash>,
+}
+
+/// The targets an `export` gives an alias where they are too many to list (step S4w): the set,
+/// and its names in the order in which `export` finds them, made as they are read.
+pub(crate) trait AliasTargets: std::fmt::Debug + Send + Sync {
+    /// The names as a set.
+    fn set(&self) -> &TargetSet;
+    /// The names one by one until `visit` breaks; one may come twice.
+    fn each(&self, visit: &mut dyn FnMut(Name) -> ControlFlow<()>) -> ControlFlow<()>;
 }
 
 impl OwnDecls {
@@ -316,13 +403,13 @@ impl OwnDecls {
     /// own declarations, which exporting sees: `VisibilityMap.get`, `Lean/Environment.lean`,
     /// line 722); an alias keeps only its targets that stay.
     pub(crate) fn without(&self, is_private: &dyn Fn(&Name) -> bool) -> OwnDecls {
-        let consts: HashMap<Name, bool> = self
+        let consts = self
             .consts
             .iter()
             .filter(|(n, _)| !is_private(n))
             .map(|(n, p)| (n.clone(), *p))
             .collect();
-        let aliases: HashMap<Name, Vec<Name>> = self
+        let aliases = self
             .aliases
             .iter()
             .filter_map(|(a, ts)| {
@@ -331,10 +418,11 @@ impl OwnDecls {
             })
             .collect();
         OwnDecls {
-            consts: Arc::new(consts),
-            aliases: Arc::new(aliases),
+            consts,
+            aliases,
             // Not filtered: a possible target only widens what the enumeration asks.
             possible_aliases: self.possible_aliases.clone(),
+            possible_alias_sets: self.possible_alias_sets.clone(),
         }
     }
 
@@ -343,16 +431,17 @@ impl OwnDecls {
         if self.consts.contains_key(&name) {
             return false;
         }
-        Arc::make_mut(&mut self.consts).insert(name, protected);
+        self.consts.insert(name, protected);
         true
     }
 
     /// `addAlias env alias target` (`addAliasEntry`: a new target goes to the front).
     pub fn add_alias(&mut self, alias: Name, target: Name) {
-        let list = Arc::make_mut(&mut self.aliases).entry(alias).or_default();
-        if !list.contains(&target) {
-            list.insert(0, target);
-        }
+        self.aliases.update(alias, |list| {
+            if !list.contains(&target) {
+                list.insert(0, target);
+            }
+        });
     }
 
     /// **A target the alias may have in Lean and not in the port** (step S4v, seventh run,
@@ -365,19 +454,88 @@ impl OwnDecls {
     /// names Lean's resolution can ask (`FileDecls::lean_view`); the alias table the
     /// resolution itself reads ([`Self::add_alias`]) is unchanged.
     pub fn add_possible_alias(&mut self, alias: Name, target: Name) {
-        if self
-            .aliases
-            .get(&alias)
-            .is_some_and(|l| l.contains(&target))
-        {
+        self.add_possible_alias_list(alias, vec![target]);
+    }
+
+    /// [`Self::add_possible_alias`] for every target of `targets`, in their order.
+    pub(crate) fn add_possible_alias_list(&mut self, alias: Name, mut targets: Vec<Name>) {
+        if let Some(port) = self.aliases.get(&alias) {
+            targets.retain(|t| !port.contains(t));
+        }
+        // The list is shared with the moments before: it is written only where it grows.
+        if let Some(list) = self.possible_aliases.get(&alias) {
+            targets = new_among(list, targets);
+        }
+        if targets.is_empty() {
             return;
         }
-        let list = Arc::make_mut(&mut self.possible_aliases)
-            .entry(alias)
-            .or_default();
-        if !list.contains(&target) {
-            list.push(target);
+        self.possible_aliases
+            .update(alias, |list| push_new(list, targets));
+    }
+
+    /// The targets the alias `alias` has one by one: the port's and the listed possible ones. A
+    /// list of [`Self::add_possible_alias_list`] does not grow by one of them.
+    pub(crate) fn listed_alias_targets(&self, alias: &Name) -> impl Iterator<Item = &Name> {
+        let port = self.aliases.get(alias).into_iter().flatten();
+        port.chain(self.possible_aliases.get(alias).into_iter().flatten())
+    }
+
+    /// The targets of [`Self::add_possible_alias`] of one `export` where they are too many to
+    /// list (step S4w). An equal set the alias has already is not kept again: its names come
+    /// where the first one stands, so no reader's first hit moves.
+    pub(crate) fn add_possible_alias_set(&mut self, alias: Name, targets: Arc<dyn AliasTargets>) {
+        let held = self.possible_alias_sets.get(&alias);
+        if held.is_some_and(|h| h.iter().any(|(_, t)| t.set() == targets.set())) {
+            return;
         }
+        let before = self.possible_aliases.get(&alias).map_or(0, Vec::len);
+        self.possible_alias_sets
+            .update(alias, |sets| sets.push((before, targets)));
+    }
+
+    /// The possible targets as a module summary writes them (step S4w): the `(alias, target)`
+    /// pairs, those of a set of at most `limit` names among them, sorted; and for every other
+    /// alias with a set all its possible targets as one set, sorted by alias. A name of a set
+    /// that the port gave the alias itself is left out, also when it did so after the `export` that
+    /// gave the set (a listed one is kept then): it is among the port's aliases, which the summary
+    /// writes beside these, so an importer has it.
+    pub(crate) fn possible_aliases_for_summary(&self, limit: usize) -> SummaryAliases {
+        let mut listed: Vec<(Name, Name)> = Vec::new();
+        let mut sets: Vec<(Name, TargetSet)> = Vec::new();
+        let port = |a: &Name, t: &Name| self.aliases.get(a).is_some_and(|l| l.contains(t));
+        for (alias, of) in self.possible_alias_sets.iter() {
+            let mut all = TargetBuilder::default();
+            let start = all.state();
+            let alone = self.possible_aliases.get(alias);
+            let alone = alone.map(Vec::as_slice).unwrap_or_default();
+            for t in alone {
+                all.name(t.clone());
+            }
+            for (_, targets) in of {
+                all.embed(start, targets.set());
+                for t in targets.set().names().iter().filter(|t| !port(alias, t)) {
+                    all.name(t.clone());
+                }
+            }
+            let all = all.finish(start);
+            match all.names_up_to(limit) {
+                Some(names) => {
+                    let names = names
+                        .into_iter()
+                        .filter(|t| alone.contains(t) || !port(alias, t));
+                    listed.extend(names.map(|t| (alias.clone(), t)));
+                }
+                None => sets.push((alias.clone(), all)),
+            }
+        }
+        for (alias, target) in self.possible_alias_pairs() {
+            if !self.possible_alias_sets.contains_key(alias) {
+                listed.push((alias.clone(), target.clone()));
+            }
+        }
+        listed.sort();
+        sets.sort_by(|a, b| a.0.cmp(&b.0));
+        (listed, sets)
     }
 
     /// The possible targets of [`Self::add_possible_alias`] as `(alias, target)` pairs, in no
@@ -560,7 +718,37 @@ impl FileDecls {
         LeanView {
             inner: self,
             tables_as_lean,
+            sets: true,
         }
+    }
+
+    /// [`Self::lean_view`] without the targets that are kept as a set, for a reader that takes
+    /// those as a set ([`Self::possible_alias_sets`]).
+    pub(crate) fn lean_view_listed(&self, tables_as_lean: bool) -> LeanView<'_> {
+        LeanView {
+            sets: false,
+            ..self.lean_view(tables_as_lean)
+        }
+    }
+
+    /// The sets of targets the alias `alias` may have in Lean (step S4w), of the file and of
+    /// the loaded modules.
+    pub(crate) fn possible_alias_sets(&self, alias: &Name) -> Vec<TargetSetRef<'_>> {
+        let own = self.own.possible_alias_sets.get(alias);
+        let own = own.into_iter().flatten().map(|(_, t)| t.set());
+        let index = self.imported.index.possible_alias_sets.get(alias);
+        let imported = index
+            .into_iter()
+            .flatten()
+            .filter(|(m, _, _)| self.imported.view(*m) != ModuleView::Hidden)
+            .map(|(_, _, s)| &**s);
+        own.chain(imported).collect()
+    }
+
+    /// Whether `set` is one of [`Self::possible_alias_sets`] that an `export` of the file gave.
+    pub(crate) fn is_own_alias_set(&self, set: &TargetSet) -> bool {
+        let own = self.own.possible_alias_sets.values().flatten();
+        own.into_iter().any(|(_, t)| std::ptr::eq(t.set(), set))
     }
 
     /// Step S4v, seventh run: the declarations of the imported module `module` were entered
@@ -591,10 +779,44 @@ impl FileDecls {
             .is_some()
     }
 
-    /// Whether `name` is at or below a rewritten definition (step S4v, ninth run:
-    /// `env::generated`, module `absorbed`); `false` with no predicate set.
+    /// Whether `name` is at or below a rewritten definition or a set name (step S4v, ninth
+    /// run); `false` with no predicate set.
+    pub(crate) fn is_below_set_name(&self, name: &Name) -> bool {
+        self.generated
+            .as_ref()
+            .is_some_and(|g| g.is_below_set_name(name))
+    }
+
+    /// Whether everything below `name` is in doubt, and to the end of the file (step S4w:
+    /// `env::generated`, module `cones`); [`Cone::None`] with no predicate set.
+    pub(crate) fn cone(&self, name: &Name) -> Cone {
+        let Some(doubt) = &self.generated else {
+            return Cone::None;
+        };
+        let declared = |c: &Name| {
+            self.own.consts.contains_key(c)
+                || self
+                    .imported
+                    .declaring_module_indices(c)
+                    .into_iter()
+                    .any(|m| doubt.lower_bound.get(m as usize).copied().unwrap_or(false))
+        };
+        doubt.cone(name, &declared, &|c| self.contains(c))
+    }
+
+    /// Whether every name below `name` is in doubt now (`env::generated`, module `cones`), be it
+    /// that no namespace is.
+    pub(crate) fn every_name_below_in_doubt(&self, name: &Name) -> bool {
+        self.generated.as_ref().is_some_and(|g| {
+            let declared = |c: &Name| self.lower_bound_declarer(c).is_some();
+            g.every_name_below_in_doubt(name, &declared, &|c| self.contains(c))
+        })
+    }
+
+    /// Whether `name` is absorbed (`env::generated`, module `absorbed`): its cone lasts, or lasts
+    /// until an identifier with a number is opened.
     pub(crate) fn is_absorbed(&self, name: &Name) -> bool {
-        self.generated.as_ref().is_some_and(|g| g.is_absorbed(name))
+        matches!(self.cone(name), Cone::Lasting | Cone::UntilNumber)
     }
 
     /// The modules whose private forms the resolution asks ([`Declarations::private_candidates`]
@@ -618,6 +840,8 @@ impl FileDecls {
             .chain(self.own.possible_aliases.keys())
             .chain(index.aliases.keys())
             .chain(index.possible_aliases.keys())
+            .chain(self.own.possible_alias_sets.keys())
+            .chain(index.possible_alias_sets.keys())
     }
 
     /// The targets the alias `alias` may have in Lean besides the port's.
@@ -628,11 +852,7 @@ impl FileDecls {
             .get(alias)
             .cloned()
             .unwrap_or_default();
-        for t in self.imported.possible_aliases(alias) {
-            if !out.contains(&t) {
-                out.push(t);
-            }
-        }
+        push_new(&mut out, self.imported.possible_aliases(alias));
         out
     }
 
@@ -954,12 +1174,50 @@ impl Declarations for FileDecls {
     }
 }
 
+/// The names of `more` that `held` lacks, each once, in their order. (An alias can have some
+/// thousand targets: they are not compared one with the other.)
+fn new_among(held: &[Name], more: Vec<Name>) -> Vec<Name> {
+    /// Up to here a comparison of all is cheaper than a table.
+    const FEW: usize = 16;
+    if held.len() <= FEW && more.len() <= FEW {
+        let mut new: Vec<Name> = Vec::new();
+        for t in more {
+            if !held.contains(&t) && !new.contains(&t) {
+                new.push(t);
+            }
+        }
+        return new;
+    }
+    let mut seen: HashSet<Name> = held.iter().cloned().collect();
+    more.into_iter()
+        .filter(|t| seen.insert(t.clone()))
+        .collect()
+}
+
+/// Adds [`new_among`] to `out`.
+fn push_new(out: &mut Vec<Name>, more: Vec<Name>) {
+    let new = new_among(out, more);
+    out.extend(new);
+}
+
 /// [`FileDecls::lean_view`]: the declaration set with the alias table widened to every target
 /// Lean may hold. Only [`Declarations::aliases`] differs from the set itself.
 pub(crate) struct LeanView<'a> {
     inner: &'a FileDecls,
     tables_as_lean: bool,
+    /// The targets that are kept as a set are handed over too.
+    sets: bool,
 }
+
+/// Targets that are kept as a set, and how many listed ones of the same alias come before them.
+type PlacedTargets = (usize, Arc<dyn AliasTargets>);
+
+/// The possible alias targets of a module summary: the listed `(alias, target)` pairs, and the
+/// aliases with a set.
+pub(crate) type SummaryAliases = (Vec<(Name, Name)>, Vec<(Name, TargetSet)>);
+
+/// A set of alias targets of a [`FileDecls`].
+pub(crate) type TargetSetRef<'a> = &'a TargetSet;
 
 impl Declarations for LeanView<'_> {
     fn contains(&self, name: &Name) -> bool {
@@ -975,15 +1233,51 @@ impl Declarations for LeanView<'_> {
     }
 
     fn aliases(&self, alias: &Name, skip_protected: bool) -> Vec<Name> {
-        let mut out = self.inner.aliases(alias, skip_protected);
-        if !self.tables_as_lean {
-            for t in self.inner.possible_alias_targets(alias) {
-                if !out.contains(&t) {
+        if self.sets && !self.tables_as_lean && !self.inner.possible_alias_sets(alias).is_empty() {
+            let mut out = Vec::new();
+            let mut seen = HashSet::new();
+            let _ = self.each_alias(alias, &mut |t| {
+                if seen.insert(t.clone()) && !(skip_protected && self.is_protected(&t)) {
                     out.push(t);
                 }
-            }
+                ControlFlow::Continue(())
+            });
+            return out;
+        }
+        let mut out = self.inner.aliases(alias, skip_protected);
+        if !self.tables_as_lean {
+            push_new(&mut out, self.inner.possible_alias_targets(alias));
         }
         out
+    }
+
+    fn each_alias(
+        &self,
+        alias: &Name,
+        visit: &mut dyn FnMut(Name) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let sets = self.sets && !self.inner.possible_alias_sets(alias).is_empty();
+        if self.tables_as_lean || !sets {
+            return self.aliases(alias, false).into_iter().try_for_each(visit);
+        }
+        self.inner
+            .aliases(alias, false)
+            .into_iter()
+            .try_for_each(&mut *visit)?;
+        let own = &self.inner.own;
+        let list = own.possible_aliases.get(alias);
+        let list = list.map(Vec::as_slice).unwrap_or_default();
+        let sets = own.possible_alias_sets.get(alias);
+        let mut sets = sets.into_iter().flatten().peekable();
+        for at in 0..=list.len() {
+            while let Some((_, targets)) = sets.next_if(|(before, _)| *before <= at) {
+                targets.each(visit)?;
+            }
+            if let Some(target) = list.get(at) {
+                visit(target.clone())?;
+            }
+        }
+        self.inner.imported.each_possible_alias(alias, visit)
     }
 
     fn private_candidates(&self, name: &Name) -> Vec<Name> {

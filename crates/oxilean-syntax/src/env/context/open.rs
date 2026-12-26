@@ -34,7 +34,7 @@
 //!   including the first CERTAIN one (a namespace a module of the toolchain registered: Lean
 //!   holds it and stops there at the latest), and every candidate of a simple open
 //!   declaration, of the port's and of the possible ones;
-//! - **the targets** of an identifier (`lean_id_targets`): `N.x` alone when it is certain
+//! - **the targets** of an identifier (`each_id_target`): `N.x` alone when it is certain
 //!   (`resolveId` answers it); else `N.x` when the port holds it or cannot exclude it, and
 //!   every name Lean's fallback can ask for `N.x` in the rounds without a field access
 //!   ([`crate::env::names::resolution_asks`], over the port's and the possible open
@@ -60,11 +60,20 @@
 //!
 //! Planted fault `TrackerFault::TablesReadAsLeans`: the possible entries are not read.
 //! How the possible entries are kept since the ninth run: the module `possible` beside this one.
+//! How the targets of an `export` are kept when they are too many to list (step S4w): the module
+//! `targets`; what an `open N (x)` can open, listed or as a set: the module `deferred`.
 
-use super::possible::{scope_candidates, ListReader, PossibleOpens, PossibleOpensReport, Walk};
+use super::deferred::{Earlier, Found, ItemTargets};
+use super::possible::{
+    held_with_macro_scopes, scope_candidates, Interest, ListReader, PossibleOpens,
+    PossibleOpensReport, Walk,
+};
+use super::targets::{target_set, Targets};
 #[cfg(feature = "instrument-faults")]
 use super::TrackerFault;
 use super::{ContextTracker, ElabIssue};
+#[cfg(test)]
+use crate::env::decls::AliasTargets;
 use crate::env::decls::FileDecls;
 use crate::env::names::{
     each_asked, resolve_global_name, Declarations, NamespaceSet, OpenSource, Rounds,
@@ -177,7 +186,7 @@ impl LeanOpen {
 pub(super) struct LeanOpens<'a> {
     scope: &'a [OpenDecl],
     walk: Option<Walk<'a>>,
-    extra: Vec<OpenDecl>,
+    earlier: Option<Earlier<'a>>,
 }
 
 impl LeanOpens<'_> {
@@ -197,8 +206,19 @@ impl OpenSource for LeanOpens<'_> {
         if let Some(walk) = self.walk.as_mut() {
             walk.each_open(round, visit)?;
         }
-        self.extra.iter().try_for_each(visit)
+        match (&self.earlier, round) {
+            // The walk over the namespaces (no round) reads simple entries only.
+            (Some(earlier), Some(round)) => earlier.each_open(round, visit),
+            _ => ControlFlow::Continue(()),
+        }
     }
+}
+
+/// What an `export` can give one alias.
+enum ExportTargets {
+    Listed(Vec<Name>),
+    /// Too many to list ([`super::targets`]).
+    Set(Arc<Targets>),
 }
 
 impl<'a> Tables<'a> {
@@ -206,15 +226,15 @@ impl<'a> Tables<'a> {
     fn opens(&self, scope: &'a [OpenDecl]) -> LeanOpens<'a> {
         LeanOpens {
             scope,
-            walk: Some(self.possible.walk()),
-            extra: Vec::new(),
+            walk: Some(self.possible.walk_over(self.decls)),
+            earlier: None,
         }
     }
 
     /// Whether Lean may hold the namespace `n`. A name at or below a rewritten definition is
     /// always in doubt as a namespace (the lemma of [`super::possible`]).
     pub(super) fn namespace_possible(&self, n: &Name) -> bool {
-        self.namespaces.contains(n) || (!n.is_anonymous() && self.decls.is_absorbed(n)) || {
+        self.namespaces.contains(n) || (!n.is_anonymous() && self.decls.is_below_set_name(n)) || {
             self.possible.note_question();
             self.decls.namespace_in_doubt(n)
         }
@@ -242,84 +262,241 @@ impl<'a> Tables<'a> {
         id: &Name,
     ) -> Vec<Name> {
         let mut out: Vec<Name> = Vec::new();
-        let mut found: HashSet<Name> = HashSet::new();
-        scope_candidates(curr, id, &mut |candidate| {
-            if self.namespace_possible(&candidate) {
-                let certain = self.namespace_is_certain(&candidate);
-                found.insert(candidate.clone());
-                out.push(candidate);
-                if certain {
-                    return ControlFlow::Break(());
-                }
-            }
-            ControlFlow::Continue(())
-        });
-        let _ = opens.each_open(None, &mut |decl| {
-            if let OpenDecl::Simple { ns, .. } = decl {
-                let candidate = ns.append(id);
-                if !found.contains(&candidate) && self.namespace_possible(&candidate) {
-                    found.insert(candidate.clone());
-                    out.push(candidate);
-                }
-            }
+        let _ = self.each_namespace(curr, opens, id, &mut |n| {
+            out.push(n.clone());
             ControlFlow::Continue(())
         });
         out
     }
 
+    /// The namespaces of [`Self::lean_namespaces`] one by one, each once, until `visit` breaks.
+    fn each_namespace(
+        &self,
+        curr: &Name,
+        opens: &mut dyn OpenSource,
+        id: &Name,
+        visit: &mut dyn FnMut(&Name) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let mut found: HashSet<Name> = HashSet::new();
+        let mut stopped = ControlFlow::Continue(());
+        scope_candidates(curr, id, &mut |candidate| {
+            if self.namespace_possible(&candidate) {
+                let certain = self.namespace_is_certain(&candidate);
+                stopped = visit(&candidate);
+                found.insert(candidate);
+                if certain {
+                    return ControlFlow::Break(());
+                }
+            }
+            stopped
+        });
+        stopped?;
+        opens.each_open(None, &mut |decl| {
+            if let OpenDecl::Simple { ns, .. } = decl {
+                let candidate = ns.append(id);
+                if !found.contains(&candidate) && self.namespace_possible(&candidate) {
+                    let further = visit(&candidate);
+                    found.insert(candidate);
+                    return further;
+                }
+            }
+            ControlFlow::Continue(())
+        })
+    }
+
     /// Every constant Lean's `resolveId ns id` (`Lean/Elab/Open.lean:39-44`) can answer,
-    /// whatever subset of the doubtful constants Lean holds (the module documentation).
-    fn lean_id_targets(
+    /// whatever subset of the doubtful constants Lean holds (the module documentation), one by
+    /// one, each once, until `visit` breaks.
+    fn each_id_target(
         &self,
         curr: &Name,
         opens: &mut dyn OpenSource,
         ns: &Name,
         id: &Name,
-    ) -> Vec<Name> {
+        visit: &mut dyn FnMut(Name) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
         let decl_name = ns.append(id);
         if self.decls.is_certain(&decl_name) {
-            return vec![decl_name];
+            return visit(decl_name);
         }
         let possible = |n: &Name| self.decls.contains(n) || self.decls.resolution_in_doubt(n);
-        let mut out: Vec<Name> = Vec::new();
         if possible(&decl_name) {
-            out.push(decl_name.clone());
+            visit(decl_name.clone())?;
         }
         let view = self.decls.lean_view(false);
+        let mut stopped = ControlFlow::Continue(());
         each_asked(&view, curr, opens, &decl_name, Rounds::Whole, &mut |a| {
             // Each asked name comes once; `decl_name` was tested above.
             if a.name != decl_name && possible(&a.name) {
-                out.push(a.name);
+                stopped = visit(a.name);
             }
-            ControlFlow::Continue(())
+            stopped
         });
-        out
+        stopped
     }
 
-    /// The explicit open declarations Lean may hold after `open N (x)` or `open N renaming
-    /// x → y` in the state `st`, each later identifier over the entries of the earlier ones
-    /// (`open Lean Elab`), and how many possible entries were read for them.
-    pub(super) fn explicit(&self, st: &OpenState, command: &LeanOpen) -> (Vec<OpenDecl>, usize) {
-        let LeanOpen::Explicit { ns, items } = command else {
-            return (Vec::new(), 0);
-        };
+    /// Every target of the identifier `id` of an `export ns (id)` or an `open ns (id)` in the
+    /// state `st`, in the order of the list algorithm (one can come twice, through two
+    /// namespaces), until `visit` breaks (step S4w). `earlier`: what the items before it
+    /// open.
+    pub(super) fn each_target(
+        &self,
+        st: &OpenState,
+        ns: &Name,
+        id: &Name,
+        earlier: Option<Earlier<'_>>,
+        reader: ListReader,
+        visit: &mut dyn FnMut(Name) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
         let curr = &st.curr_namespace;
-        let mut opens = self.opens(&st.open_decls);
-        let nss = self.lean_namespaces(curr, &mut opens, ns);
-        for (from, to) in items {
-            let mut found = Vec::new();
-            for ns in &nss {
-                for decl_name in self.lean_id_targets(curr, &mut opens, ns, from) {
-                    found.push(OpenDecl::Explicit {
-                        id: to.clone(),
-                        decl_name,
-                    });
-                }
-            }
-            opens.extra.extend(found);
+        let (mut outer, mut inner) = (self.opens(&st.open_decls), self.opens(&st.open_decls));
+        inner.earlier = earlier;
+        // Such a name is never in doubt: only a few entries can matter (module `narrowed`).
+        if let Some(walk) = outer.walk.as_mut() {
+            let items = earlier.map_or(&[][..], |e| e.items);
+            walk.interest = self.interest(st, ns, id, items);
         }
-        let read = opens.made();
-        (opens.extra, read)
+        let found = self.each_namespace(curr, &mut outer, ns, &mut |ns| {
+            self.each_id_target(curr, &mut inner, ns, id, visit)
+        });
+        let read = outer.made().max(inner.made());
+        self.possible.note_size(reader, read);
+        found
+    }
+
+    /// Which absorbed entries can matter for the namespaces `ns` can be, where `ns` or `id` has
+    /// macro scopes.
+    fn interest(
+        &self,
+        st: &OpenState,
+        ns: &Name,
+        id: &Name,
+        earlier: &[ItemTargets],
+    ) -> Option<Interest> {
+        if self.possible.absorbed().is_empty() {
+            return None;
+        }
+        if ns.has_macro_scopes() {
+            let registered = self.namespaces.with_macro_scopes();
+            return Some(Interest::of_namespaces(&registered, ns));
+        }
+        if !id.has_macro_scopes() {
+            return None;
+        }
+        let mut replaced = self.possible.explicit_identifiers();
+        replaced.push(Name::mk_simple("_root_"));
+        replaced.extend(earlier.iter().map(|item| item.to.clone()));
+        replaced.extend(st.open_decls.iter().filter_map(|d| match d {
+            OpenDecl::Explicit { id, .. } => Some(id.clone()),
+            OpenDecl::Simple { .. } => None,
+        }));
+        let held = held_with_macro_scopes(self.decls);
+        Some(Interest::of_targets(&held, &ns.append(id), replaced))
+    }
+
+    /// The targets of [`Self::each_target`]: listed up to
+    /// [`PossibleOpens::listed_targets`] different ones, and beyond that where the set would cost
+    /// more than the list; else a set.
+    ///
+    /// What the set costs is what it follows one by one ([`target_set`]). The list goes on while
+    /// that is too much for what is listed already ([`PossibleOpens::may_follow`]), and a list
+    /// that would double with every opened identifier is left for the set all the same. Which of the
+    /// two it is no reader's answer depends on.
+    ///
+    /// **A target the alias of an `export` lists already does not count** (third fix of part A): the
+    /// list of the alias does not grow by it (`OwnDecls::add_possible_alias_list` keeps a target
+    /// once), so what the list costs is the targets that are new to the alias. An `export` whose
+    /// alias is among the names it asks has every listed target of the alias among its own; counted,
+    /// they left a list that would not have grown for a set that costs its states, its names and the
+    /// index of the imports' constants.
+    pub(super) fn targets(
+        &self,
+        st: &OpenState,
+        ns: &Name,
+        id: &Name,
+        earlier: Option<Earlier<'_>>,
+        reader: ListReader,
+    ) -> Found {
+        let mut listed: Vec<Name> = Vec::new();
+        let mut different: HashSet<Name> = HashSet::new();
+        let mut limit = self.possible.first_attempt(ns, id);
+        let mut set = None;
+        // The targets the alias lists already, looked at when the list first passes its length;
+        // how many of the different targets are among them.
+        let alias = (reader == ListReader::Export && earlier.is_none())
+            .then(|| st.curr_namespace.append(id));
+        #[cfg(feature = "instrument-faults")]
+        let alias = alias.filter(|_| self.possible.fault != TrackerFault::ListedTargetsCounted);
+        let mut held: Option<HashSet<&Name>> = None;
+        let mut not_new = 0;
+        let _ = self.each_target(st, ns, id, earlier, reader, &mut |n| {
+            // The same name through another namespace comes again, as the list algorithm wrote it,
+            // but not as a second copy.
+            let n = match different.get(&n) {
+                Some(first) => first.clone(),
+                None => {
+                    different.insert(n.clone());
+                    if held.as_ref().is_some_and(|h| h.contains(&n)) {
+                        not_new += 1;
+                    }
+                    n
+                }
+            };
+            listed.push(n);
+            if different.len() <= limit {
+                return ControlFlow::Continue(());
+            }
+            if let (None, Some(alias)) = (&held, &alias) {
+                let of_alias: HashSet<&Name> = self.decls.own.listed_alias_targets(alias).collect();
+                not_new = different.iter().filter(|n| of_alias.contains(n)).count();
+                held = Some(of_alias);
+            }
+            if different.len() - not_new <= limit {
+                return ControlFlow::Continue(());
+            }
+            let items = earlier.map_or(&[][..], |e| e.items);
+            let most = self.possible.may_follow(ns, id, different.len());
+            set = target_set(self, st, ns, id, items, most);
+            #[cfg(test)]
+            if set.is_none() {
+                super::targets::note_given_up(|work| work.attempts += 1);
+            }
+            limit = self.possible.next_attempt(different.len());
+            match set {
+                Some(_) => ControlFlow::Break(()),
+                None => ControlFlow::Continue(()),
+            }
+        });
+        self.possible
+            .note_answer(ns, id, different.len(), set.is_some());
+        set.map_or(Found::Listed(listed), Found::Set)
+    }
+
+    /// What `open N (x)` or `open N renaming x → y` can open in the state `st`, item by item, each
+    /// later identifier over the results of the earlier ones (`open Lean Elab`).
+    pub(super) fn explicit(
+        &self,
+        st: &OpenState,
+        ns: &Name,
+        items: &[(Name, Name)],
+        reader: ListReader,
+    ) -> Vec<ItemTargets> {
+        let mut out: Vec<ItemTargets> = Vec::new();
+        for (from, to) in items {
+            let earlier = Earlier {
+                tables: *self,
+                state: st,
+                ns,
+                items: &out,
+            };
+            let found = self.targets(st, ns, from, Some(earlier), reader);
+            out.push(ItemTargets {
+                from: from.clone(),
+                to: to.clone(),
+                found,
+            });
+        }
+        out
     }
 }
 
@@ -380,6 +557,10 @@ impl ContextTracker {
     /// on an error nothing changes there, while the activations made before it stay.
     pub(super) fn elab_open(&mut self, decl: &Syntax) {
         let mut st = self.open_state();
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.possible_opens.fault = self.fault;
+        }
         // Seventh run of S4v: what Lean may hold after this `open`, computed before the
         // port's own elaboration and whatever that one answers (the module documentation).
         // Empty outside mode N (no predicate set: a complete environment, where the port's
@@ -389,10 +570,6 @@ impl ContextTracker {
         let command = LeanOpen::read(decl).filter(|_| self.decls.generated.is_some());
         let reads = command.is_some();
         let pending = command.and_then(|c| {
-            #[cfg(feature = "instrument-faults")]
-            {
-                self.possible_opens.one_by_one = self.fault == TrackerFault::AbsorbedKeptOneByOne;
-            }
             self.possible_opens
                 .begin(&self.decls, &self.namespaces, &st, c)
         });
@@ -464,6 +641,7 @@ impl ContextTracker {
                 .generated
                 .as_ref()
                 .map_or(0, |g| g.touched_pattern_count()),
+            largest_walked: self.decls.imported.largest_walked(),
             ..self.possible_opens.report()
         }
     }
@@ -481,26 +659,42 @@ impl ContextTracker {
     }
 
     /// Every alias Lean may hold after `export N (ids)` in the state `st` (the module
-    /// documentation), as `(alias, target)`; empty outside mode N.
-    pub(super) fn lean_export_aliases(&self, stx: &Syntax, st: &OpenState) -> Vec<(Name, Name)> {
+    /// documentation) with its targets; empty outside mode N. They are listed up to
+    /// [`PossibleOpens::listed_targets`] different ones, and are a set where they are more.
+    fn possible_export(&self, stx: &Syntax, st: &OpenState) -> Vec<(Name, ExportTargets)> {
         let ns_stx = stx.get_arg(1);
         if self.decls.generated.is_none() || !ns_stx.is_ident() {
             return Vec::new();
         }
         let tables = self.lean_tables();
-        let curr = &st.curr_namespace;
-        let mut opens = tables.opens(&st.open_decls);
-        let nss = tables.lean_namespaces(curr, &mut opens, ns_stx.get_id());
-        let mut out = Vec::new();
-        for id in idents(stx.get_arg(3)) {
-            for ns in &nss {
-                for target in tables.lean_id_targets(curr, &mut opens, ns, id) {
-                    out.push((curr.append(id), target));
-                }
-            }
+        let ns = ns_stx.get_id();
+        let targets = |id: &Name| match tables.targets(st, ns, id, None, ListReader::Export) {
+            Found::Listed(list) => ExportTargets::Listed(list),
+            Found::Set(set) => ExportTargets::Set(Arc::new(Targets::new(&tables, st, ns, id, set))),
+        };
+        idents(stx.get_arg(3))
+            .map(|id| (st.curr_namespace.append(id), targets(id)))
+            .collect()
+    }
+
+    /// The aliases of `possible_export` as `(alias, target)`, for the differential test.
+    #[cfg(test)]
+    pub(super) fn lean_export_aliases(&self, stx: &Syntax, st: &OpenState) -> Vec<(Name, Name)> {
+        let ns_stx = stx.get_arg(1);
+        if self.decls.generated.is_none() || !ns_stx.is_ident() {
+            return Vec::new();
         }
-        self.possible_opens
-            .note_size(ListReader::Export, opens.made());
+        let mut out = Vec::new();
+        for (alias, targets) in self.possible_export(stx, st) {
+            let mut keep = |n: Name| {
+                out.push((alias.clone(), n));
+                ControlFlow::Continue(())
+            };
+            let _ = match targets {
+                ExportTargets::Listed(list) => list.into_iter().try_for_each(&mut keep),
+                ExportTargets::Set(set) => set.each(&mut keep),
+            };
+        }
         out
     }
 
@@ -634,12 +828,36 @@ impl ContextTracker {
             return;
         }
         let st = self.open_state();
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.possible_opens.fault = self.fault;
+        }
         // Seventh run of S4v: the aliases Lean may hold after this `export`, whatever the
         // port's own elaboration answers (the module documentation).
-        let possible = self.lean_export_aliases(stx, &st);
+        if self.decls.generated.is_some() {
+            self.possible_opens.keep_opens(&st.open_decls);
+        }
+        let possible = self.possible_export(stx, &st);
         self.elab_export_in(stx, &st);
-        for (alias, target) in possible {
-            self.decls.own.add_possible_alias(alias, target);
+        for (alias, targets) in possible {
+            match targets {
+                ExportTargets::Listed(list) => {
+                    self.decls.own.add_possible_alias_list(alias, list);
+                }
+                ExportTargets::Set(set) => {
+                    #[cfg(test)]
+                    if self.shadow.is_some() {
+                        super::possible_tests::targets_tests::the_set_is_the_list(&*set);
+                    }
+                    self.decls.own.add_possible_alias_set(alias, set);
+                    #[cfg(test)]
+                    if self.shadow.is_some() {
+                        super::possible_tests::targets_tests::the_importer_reads_the_list(
+                            &self.decls,
+                        );
+                    }
+                }
+            }
         }
     }
 

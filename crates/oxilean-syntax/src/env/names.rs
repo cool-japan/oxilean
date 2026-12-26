@@ -8,6 +8,7 @@
 //!   `TrailingParserDescr`) with their module.
 //! * [`resolve_global_name`]: a port of `Lean.ResolveName.resolveGlobalName`.
 
+use super::shared::{ByHash, SharedSet};
 use super::ParserConstInfo;
 use crate::name::{MacroScopesView, Name, NameComponent, NameView};
 use crate::parser::OpenDecl;
@@ -127,7 +128,7 @@ impl Default for Imported {
 #[derive(Clone, Debug, Default)]
 pub struct NamespaceSet {
     imported: Imported,
-    own: Arc<HashSet<Name>>,
+    own: SharedSet<Name, ByHash>,
 }
 
 impl NamespaceSet {
@@ -135,7 +136,7 @@ impl NamespaceSet {
     pub fn from_imported(imported: HashSet<Name>) -> NamespaceSet {
         NamespaceSet {
             imported: Imported::Set(Arc::new(imported)),
-            own: Arc::new(HashSet::new()),
+            own: SharedSet::default(),
         }
     }
 
@@ -143,7 +144,7 @@ impl NamespaceSet {
     pub fn with_shared(imported: Arc<HashSet<Name>>) -> NamespaceSet {
         NamespaceSet {
             imported: Imported::Set(imported),
-            own: Arc::new(HashSet::new()),
+            own: SharedSet::default(),
         }
     }
 
@@ -155,7 +156,7 @@ impl NamespaceSet {
     pub fn from_modules(index: Arc<ModuleNamespaces>, loaded: Arc<[bool]>) -> NamespaceSet {
         NamespaceSet {
             imported: Imported::Modules { index, loaded },
-            own: Arc::new(HashSet::new()),
+            own: SharedSet::default(),
         }
     }
 
@@ -172,7 +173,7 @@ impl NamespaceSet {
             if self.contains(&current) {
                 break;
             }
-            Arc::make_mut(&mut self.own).insert(current);
+            self.own.insert(current);
             current = prefix;
         }
     }
@@ -185,7 +186,7 @@ impl NamespaceSet {
         if self.contains(ns) {
             return false;
         }
-        Arc::make_mut(&mut self.own).insert(ns.clone())
+        self.own.insert(ns.clone())
     }
 
     /// `env.isNamespace ns`.
@@ -306,6 +307,40 @@ pub trait Declarations {
     fn is_protected(&self, name: &Name) -> bool;
     /// `getAliases env a skipProtected`: the declarations `export` made available as `a`.
     fn aliases(&self, alias: &Name, skip_protected: bool) -> Vec<Name>;
+    /// The declarations of [`Self::aliases`] (none skipped) one by one, in their order, until
+    /// `visit` breaks; a declaration may come twice. A set whose aliases have more targets than
+    /// can be listed (step S4w, `env::generated::TargetSet`) makes them as they are read.
+    ///
+    /// ```
+    /// use oxilean_syntax::env::names::Declarations;
+    /// use oxilean_syntax::name::Name;
+    /// use std::ops::ControlFlow;
+    ///
+    /// struct Two;
+    /// impl Declarations for Two {
+    ///     fn contains(&self, _: &Name) -> bool { false }
+    ///     fn contains_decl(&self, _: &Name) -> bool { false }
+    ///     fn is_protected(&self, _: &Name) -> bool { false }
+    ///     fn aliases(&self, _: &Name, _: bool) -> Vec<Name> {
+    ///         vec![Name::dotted("A.x"), Name::dotted("B.x")]
+    ///     }
+    ///     fn private_candidates(&self, _: &Name) -> Vec<Name> { Vec::new() }
+    /// }
+    /// let mut first = None;
+    /// let stopped = Two.each_alias(&Name::dotted("x"), &mut |n| {
+    ///     first = Some(n);
+    ///     ControlFlow::Break(())
+    /// });
+    /// assert!(stopped.is_break());
+    /// assert_eq!(first, Some(Name::dotted("A.x")));
+    /// ```
+    fn each_alias(
+        &self,
+        alias: &Name,
+        visit: &mut dyn FnMut(Name) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.aliases(alias, false).into_iter().try_for_each(visit)
+    }
     /// `mkPrivateName env n` and the private names of the `import all` modules that
     /// `resolvePrivateName` tries, in Lean's order.
     fn private_candidates(&self, name: &Name) -> Vec<Name>;
@@ -637,11 +672,17 @@ impl Round<'_> {
         names.into_iter().try_for_each(|n| self.ask(n))
     }
 
+    /// `getAliases env alias`.
+    fn ask_aliases(&mut self, alias: &Name) -> ControlFlow<()> {
+        let decls = self.decls;
+        decls.each_alias(alias, &mut |n| self.ask(n))
+    }
+
     /// `resolveQualifiedName ns' id'`.
     fn qualified(&mut self, ns: &Name) -> ControlFlow<()> {
         let resolved = ns.append(&self.id);
         self.ask_all(self.decls.private_candidates(&resolved))?;
-        self.ask_all(self.decls.aliases(&resolved, false))?;
+        self.ask_aliases(&resolved)?;
         self.ask(resolved)
     }
 
@@ -681,11 +722,12 @@ impl Round<'_> {
             }
         })?;
         // `getAliases env id'`.
-        self.ask_all(self.decls.aliases(&id, false))?;
+        self.ask_aliases(&id)?;
         // The targets of the targets (wider than Lean's table).
         let mut next = 0;
         while next < self.names.len() {
-            self.ask_all(self.decls.aliases(&self.names[next], false))?;
+            let name = self.names[next].clone();
+            self.ask_aliases(&name)?;
             next += 1;
         }
         ControlFlow::Continue(())
