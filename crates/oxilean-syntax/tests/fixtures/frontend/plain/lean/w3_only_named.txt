@@ -1,0 +1,4 @@
+w3_only_named.lean:8:40: warning: Ambiguous namespace `Foo`: it is interpreted as `_root_.A.Foo` because this `open` occurs inside `namespace A`, while `_root_.Foo` is silently not opened. Specify the namespace unambiguously, e.g. `_root_.A.Foo`. The warning can sometimes also be addressed by moving the `open` outside of the surrounding `namespace`.
+
+Note: This linter can be disabled with `set_option linter.ambiguousOpen false`
+rc=0

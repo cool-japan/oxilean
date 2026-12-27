@@ -69,6 +69,8 @@
 
 mod decls;
 mod deferred;
+#[cfg(test)]
+mod leaf_tests;
 mod locals;
 mod moment;
 mod mutual;
@@ -121,6 +123,36 @@ pub enum TrackerFault {
     /// No fault.
     #[default]
     None,
+    /// FAULT (step S4w, part 3b): the constants a leaf's handlers declared enter the tracker
+    /// only behind the whole command (the form of before the step).
+    HandlerConstantsBehindCommand,
+    /// FAULT (part 3b): they enter without the namespaces of their prefixes.
+    HandlerConstantsWithoutNamespaces,
+    /// FAULT (step S4w, part 3c, rule R-3c): the tracker does not play the recorded operations
+    /// before it asks the expander about a node: a scope an earlier part of the command closed
+    /// (and no leaf followed) still counts for the rules of the moment.
+    ExpanderBeforePendingScopes,
+    /// FAULT (step S4w, part 3c): the flag of the driver's landed guard is decided by the LAST
+    /// leaf that handed constants, not by any leaf of the command.
+    GuardFlagLastLeaf,
+    /// FAULT (step S4w, part 3d): the doubt between the elements of a `mutual` block is not asked.
+    MutualDoubtNotAsked,
+    /// FAULT (part 3d): it is asked only against the elements before the asked one.
+    MutualDoubtEarlierOnly,
+    /// FAULT (part 3d): the name asked is the element's name as written.
+    MutualDoubtByText,
+    /// FAULT (part 3e; part 3f, rule R-3f-1): a block with a name that certainly stands skips
+    /// that declaration only.
+    MutualRefusedElementSkippedOnly,
+    /// FAULT (part 3f, rule R-3f-2): the headers of a block of definitions are not compared.
+    MutualHeaderMixNotAsked,
+    /// FAULT (part 3g, rule R-3g-1): `nonrec` in a block of definitions is not asked.
+    MutualNonrecNotAsked,
+    /// FAULT (part 3e): the members of an element are not asked between the elements.
+    MutualDoubtConstantsOnly,
+    /// FAULT (part 3b): the handlers of a later part read the declarations and the namespaces
+    /// of before the last entering.
+    LaterHandlerBeforeEntering,
     /// FAULT: `resolveNamespace` searches the open declarations oldest first.
     OpenOldestFirst,
     /// FAULT: `end` pops the scopes but keeps the options of the scope it ends.
@@ -202,6 +234,12 @@ pub enum TrackerFault {
     /// FAULT (step S4w): the doubt of rule (a) about a component below a declared constant
     /// counts as lasting whatever answers it (`env::generated`, module `cones`).
     EveryPairLasts,
+    /// FAULT (step S4w, rule R1): the kinds of root auxiliaries are cut to `match_`.
+    RootAuxOnlyMatch,
+    /// FAULT (step S4w, rule R1): a root auxiliary is read with one index only.
+    RootAuxOneIndex,
+    /// FAULT (step S4w, rule R1): the rule is off.
+    RootAuxOff,
     /// FAULT (step S4v, ninth run): the names touched through absorbed open declarations are
     /// not recorded.
     TouchedPatternsDropped,
@@ -546,7 +584,55 @@ enum ScopeOp {
     Pop,
     Activate(Name),
     SetDelimitsLocal(usize),
-    Leaf { stx: Syntax, scope: CommandScope },
+    Leaf {
+        stx: Syntax,
+        scope: CommandScope,
+        /// The tracker when it reached the leaf, before the leaf's own registration
+        /// ([`ContextTracker::at_leaf`]); the elements of a `mutual` block share one.
+        at: Arc<ContextTracker>,
+    },
+}
+
+/// **The moment of a leaf** (step S4w, part B, rule G2-1): what the tracker held when it reached
+/// the leaf, handed over with it ([`ScopeObserver::leaf`]).
+///
+/// The parts of one command are elaborated one after the other, each on what the earlier ones
+/// left (`expandInCmd`: `section C₁ end_local_scope 1 C₂ end`, `Lean/Elab/BuiltinCommand.lean:
+/// 545-566`; a macro's list of commands, `Lean/Elab/Command.lean:794-803`). The tracker and the
+/// observer go in step (part 3b of the step): a leaf is played when the tracker has reached it,
+/// and what its handlers declared enters the tracker before the next part
+/// ([`ScopeObserver::handler_constants`]). Nothing of the moment outlives the command.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct LeafMoment<'a> {
+    /// The tracker as it was when it reached the leaf, BEFORE the leaf's own declarations were
+    /// registered: its declarations, aliases, namespaces and scopes, with the constants the
+    /// handlers of the EARLIER parts of the command declared (rule G2-1). The elements of a
+    /// `mutual` block that one elaborator takes all get the tracker before the FIRST element
+    /// (Lean adds the block's constants together, `Lean/Elab/MutualDef.lean`).
+    pub at: &'a ContextTracker,
+}
+
+/// The constants one handler of a leaf declared ([`ScopeObserver::handler_constants`]).
+#[derive(Clone, Debug)]
+pub struct HandlerMade {
+    /// The kind of the command the handler ran on (the label of the declarer).
+    pub kind: Name,
+    /// The constants, by their full names.
+    pub constants: Vec<Name>,
+}
+
+/// The observer the pass in work is played to; nobody for [`ContextTracker::elaborate`].
+struct Played<'a>(Option<&'a mut dyn ScopeObserver>);
+
+impl Played<'_> {
+    /// [`ScopeObserver::handler_constants`] of the observer; nothing without one.
+    fn handler_constants(&mut self) -> Vec<HandlerMade> {
+        match &mut self.0 {
+            Some(observer) => observer.handler_constants(),
+            None => Vec::new(),
+        }
+    }
 }
 
 /// **What a command does to the scoped environment extensions**, as the tracker elaborates it
@@ -566,8 +652,19 @@ pub trait ScopeObserver {
     /// `setDelimitsLocal depth`.
     fn set_delimits_local(&mut self, depth: usize);
     /// A command the tracker does not take apart, elaborated in `scope` (the innermost scope
-    /// at that point).
-    fn leaf(&mut self, stx: &Syntax, scope: &CommandScope);
+    /// at that point), with what the tracker held when it reached it ([`LeafMoment`]).
+    fn leaf(&mut self, stx: &Syntax, scope: &CommandScope, moment: &LeafMoment<'_>);
+
+    /// **The constants the handlers of the leaf just played declared**, asked by the tracker
+    /// right after every leaf (step S4w, part 3b). They enter the tracker, each as a definition
+    /// with the namespaces of its prefixes, BEFORE the tracker elaborates the next part of the
+    /// same command: Lean elaborates every part on what the earlier ones left. The elements of
+    /// a `mutual` block that one elaborator takes are Lean's own exception: theirs enter behind
+    /// the block, together. No scope operation: an observer that runs no handlers answers
+    /// nothing (the default).
+    fn handler_constants(&mut self) -> Vec<HandlerMade> {
+        Vec::new()
+    }
 }
 
 /// **The macro step of `elabCommand`** (`Lean/Elab/Command.lean`, lines 794-803:
@@ -811,7 +908,7 @@ impl ScopeObserver for NoObserver {
     fn pop_scope(&mut self) {}
     fn activate(&mut self, _ns: &Name) {}
     fn set_delimits_local(&mut self, _depth: usize) {}
-    fn leaf(&mut self, _stx: &Syntax, _scope: &CommandScope) {}
+    fn leaf(&mut self, _stx: &Syntax, _scope: &CommandScope, _moment: &LeafMoment<'_>) {}
 }
 
 /// **The context tracker** (see the [module documentation](self)).
@@ -847,6 +944,17 @@ pub struct ContextTracker {
     mutual: Option<Arc<mutual::MutualBlock>>,
     /// Nested expansions of the command being elaborated (`withIncRecDepth`).
     expansion_depth: usize,
+    /// A handler's constant that the text did not name entered the tracker in the command
+    /// being elaborated ([`ContextTracker::handler_constant_entered`]).
+    handler_entered: bool,
+    /// The planted fault `HandlerConstantsBehindCommand`: the handlers' constants wait here for
+    /// the end of the command.
+    #[cfg(feature = "instrument-faults")]
+    behind: Vec<HandlerMade>,
+    /// The planted fault `LaterHandlerBeforeEntering`: the declarations and the namespaces of
+    /// before the last entering.
+    #[cfg(feature = "instrument-faults")]
+    before_entering: Option<(FileDecls, NamespaceSet)>,
 }
 
 impl std::fmt::Debug for dyn CommandExpander + Send + Sync {
@@ -891,6 +999,140 @@ impl ContextTracker {
             expander: None,
             mutual: None,
             expansion_depth: 0,
+            handler_entered: false,
+            #[cfg(feature = "instrument-faults")]
+            behind: Vec::new(),
+            #[cfg(feature = "instrument-faults")]
+            before_entering: None,
+        }
+    }
+
+    /// **The tracker of this moment for the handlers of a leaf** (rule G2-1): the tables and
+    /// the scopes as they are, without the operations recorded so far (each leaf's carries its
+    /// own moment: a derived clone would copy them all), the expander and the effects of the
+    /// command in work. `None` when no observer is played (nobody reads it).
+    pub(super) fn at_leaf(&self) -> Option<Arc<ContextTracker>> {
+        self.ops.as_ref()?;
+        Some(Arc::new(self.leaf_copy()))
+    }
+
+    /// The owned copy [`ContextTracker::at_leaf`] wraps (part 3e, item A1).
+    pub(super) fn leaf_copy(&self) -> ContextTracker {
+        #[allow(unused_mut)]
+        let mut at = ContextTracker {
+            levels: self.levels.clone(),
+            namespaces: self.namespaces.clone(),
+            registration: self.registration.clone(),
+            decls: self.decls.clone(),
+            possible_opens: self.possible_opens.clone(),
+            #[cfg(test)]
+            shadow: self.shadow.clone(),
+            #[cfg(feature = "instrument-faults")]
+            fault: self.fault,
+            next_id: self.next_id,
+            effects: CommandEffects::default(),
+            activated: Vec::new(),
+            ops: None,
+            expander: None,
+            mutual: None,
+            expansion_depth: 0,
+            handler_entered: false,
+            #[cfg(feature = "instrument-faults")]
+            behind: Vec::new(),
+            #[cfg(feature = "instrument-faults")]
+            before_entering: None,
+        };
+        // The planted fault: the handlers of a later part read the tables of before the
+        // entering of the earlier parts' handler constants.
+        #[cfg(feature = "instrument-faults")]
+        if self.fault == TrackerFault::LaterHandlerBeforeEntering {
+            if let Some((decls, namespaces)) = &self.before_entering {
+                at.decls = decls.clone();
+                at.namespaces = namespaces.clone();
+            }
+        }
+        at
+    }
+
+    /// Whether a constant that a handler declared and the text did not name entered the
+    /// tracker in the command elaborated last ([`ScopeObserver::handler_constants`]): the
+    /// driver's landed guard reads it (a refusal of the tracker beside such a constant).
+    pub(crate) fn handler_constant_entered(&self) -> bool {
+        self.handler_entered
+    }
+
+    /// **The constants the handlers of a leaf declared enter the tracker** (step S4w, part 3b),
+    /// before it elaborates anything further: each as a definition, with the namespaces of its
+    /// prefixes (`enter_handler_constants`).
+    fn enter_made(&mut self, made: Vec<HandlerMade>) {
+        if made.is_empty() {
+            return;
+        }
+        #[cfg(feature = "instrument-faults")]
+        match self.fault {
+            TrackerFault::HandlerConstantsBehindCommand => {
+                self.behind.extend(made);
+                return;
+            }
+            TrackerFault::LaterHandlerBeforeEntering => {
+                self.before_entering = Some((self.decls.clone(), self.namespaces.clone()));
+            }
+            _ => {}
+        }
+        #[cfg(feature = "instrument-faults")]
+        let kept = (self.fault == TrackerFault::HandlerConstantsWithoutNamespaces)
+            .then(|| (self.namespaces.clone(), self.effects.registered.len()));
+        // The guard's flag: ANY leaf of the command that entered such a constant sets it (a
+        // later leaf whose handler hands only names the text carries does not take it back).
+        let mut any = false;
+        for m in &made {
+            any |= self.enter_handler_constants(&m.constants, &m.kind);
+        }
+        #[cfg(feature = "instrument-faults")]
+        if self.fault == TrackerFault::GuardFlagLastLeaf {
+            self.handler_entered = false;
+        }
+        self.handler_entered |= any;
+        #[cfg(feature = "instrument-faults")]
+        if let Some((namespaces, registered)) = kept {
+            self.namespaces = namespaces;
+            self.effects.registered.truncate(registered);
+        }
+    }
+
+    /// Plays the operations recorded so far to the observer, in their order (part 3b: the
+    /// tracker and the observer go in step, a leaf is played when the tracker has reached it
+    /// and registered the declarations of its text).
+    fn flush(&mut self, played: &mut Played<'_>) {
+        let Some(observer) = &mut played.0 else {
+            return;
+        };
+        let ops = match self.ops.as_mut() {
+            Some(ops) => std::mem::take(ops),
+            None => return,
+        };
+        for op in &ops {
+            match op {
+                ScopeOp::Push => observer.push_scope(),
+                ScopeOp::Pop => observer.pop_scope(),
+                ScopeOp::Activate(ns) => observer.activate(ns),
+                ScopeOp::SetDelimitsLocal(depth) => {
+                    #[cfg(feature = "instrument-faults")]
+                    if self.fault == TrackerFault::SkipDelimitsLocal {
+                        continue;
+                    }
+                    observer.set_delimits_local(*depth)
+                }
+                ScopeOp::Leaf { stx, scope, at } => {
+                    let moment = LeafMoment { at };
+                    #[cfg(feature = "instrument-faults")]
+                    if self.fault == TrackerFault::LeafOuterScope {
+                        observer.leaf(stx, &self.levels[0].scope, &moment);
+                        continue;
+                    }
+                    observer.leaf(stx, scope, &moment)
+                }
+            }
         }
     }
 
@@ -901,6 +1143,9 @@ impl ContextTracker {
         if let Some(g) = self.decls.generated.as_mut() {
             g.fault_contested_names_kept = fault == TrackerFault::ContestedNamesKept;
             g.fault_every_pair_lasts = fault == TrackerFault::EveryPairLasts;
+            g.fault_root_aux_only_match = fault == TrackerFault::RootAuxOnlyMatch;
+            g.fault_root_aux_one_index = fault == TrackerFault::RootAuxOneIndex;
+            g.fault_root_aux_off = fault == TrackerFault::RootAuxOff;
             g.fault_doubtful_level_skipped = fault == TrackerFault::DoubtfulLevelSkipped;
             g.fault_derived_state_kept = fault == TrackerFault::DerivedStateKept;
             g.fault_reserved_below_generated_free =
@@ -1021,7 +1266,7 @@ impl ContextTracker {
 
     /// Elaborates the scope effects of one command (its tree as parsed) and returns them.
     pub fn elaborate(&mut self, stx: &Syntax) -> CommandEffects {
-        self.elaborate_core(stx)
+        self.elaborate_core(&mut Played(None), stx)
     }
 
     /// [`ContextTracker::elaborate`], and then the scope operations of the command handed to
@@ -1029,36 +1274,27 @@ impl ContextTracker {
     /// (`pushScope`, `popScope`, `activateScoped`, `setDelimitsLocal`), with every command the
     /// tracker does not take apart (a leaf: a declaration, a syntax command, `#check`, …) handed
     /// over at its place with the scope it is elaborated in ([`ScopeObserver`]). The tracker's
-    /// own state and the returned effects are those of [`ContextTracker::elaborate`].
+    /// own state and the returned effects are those of [`ContextTracker::elaborate`], with one
+    /// addition: the tracker and the observer go IN STEP (step S4w, part 3b). A leaf is played
+    /// when the tracker has reached it, with every operation before it, and the constants its
+    /// handlers declared ([`ScopeObserver::handler_constants`]) enter the tracker before it
+    /// elaborates the next part of the command, as Lean elaborates every part on what the
+    /// earlier ones left.
     pub fn elaborate_with(
         &mut self,
         stx: &Syntax,
         observer: &mut dyn ScopeObserver,
     ) -> CommandEffects {
         self.ops = Some(Vec::new());
-        let effects = self.elaborate_core(stx);
-        let ops = self.ops.take().unwrap_or_default();
-        for op in &ops {
-            match op {
-                ScopeOp::Push => observer.push_scope(),
-                ScopeOp::Pop => observer.pop_scope(),
-                ScopeOp::Activate(ns) => observer.activate(ns),
-                ScopeOp::SetDelimitsLocal(depth) => {
-                    #[cfg(feature = "instrument-faults")]
-                    if self.fault == TrackerFault::SkipDelimitsLocal {
-                        continue;
-                    }
-                    observer.set_delimits_local(*depth)
-                }
-                ScopeOp::Leaf { stx, scope } => {
-                    #[cfg(feature = "instrument-faults")]
-                    if self.fault == TrackerFault::LeafOuterScope {
-                        observer.leaf(stx, &self.levels[0].scope);
-                        continue;
-                    }
-                    observer.leaf(stx, scope)
-                }
-            }
+        let mut played = Played(Some(observer));
+        let effects = self.elaborate_core(&mut played, stx);
+        // What the pass recorded behind its last leaf (the closing scopes).
+        self.flush(&mut played);
+        self.ops = None;
+        // The planted fault: the handlers' constants enter behind the whole command.
+        #[cfg(feature = "instrument-faults")]
+        for m in std::mem::take(&mut self.behind) {
+            self.handler_entered |= self.enter_handler_constants(&m.constants, &m.kind);
         }
         effects
     }
@@ -1115,16 +1351,22 @@ impl ContextTracker {
         }
     }
 
-    fn elaborate_core(&mut self, stx: &Syntax) -> CommandEffects {
+    fn elaborate_core(&mut self, obs: &mut Played<'_>, stx: &Syntax) -> CommandEffects {
         self.effects = CommandEffects::default();
         self.activated.clear();
+        self.handler_entered = false;
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.behind.clear();
+            self.before_entering = None;
+        }
         let before = (
             self.curr_namespace().clone(),
             self.open_decls().clone(),
             self.options().clone(),
             self.depth(),
         );
-        self.elab_command(stx);
+        self.elab_command(obs, stx);
         let alive: Vec<u64> = self.levels.iter().map(|l| l.id).collect();
         let mut effects = std::mem::take(&mut self.effects);
         for (ns, depth, id) in self.activated.drain(..) {
@@ -1156,17 +1398,29 @@ impl ContextTracker {
     /// has no elaborator or throws `unsupportedSyntax` (fixture
     /// `tests/fixtures/with_weak_namespace_choice.lean`: Lean's answer is the first
     /// alternative's or an error, never the second's).
-    fn elab_command(&mut self, stx: &Syntax) {
+    fn elab_command(&mut self, obs: &mut Played<'_>, stx: &Syntax) {
         let Syntax::Node(node) = stx else { return };
         let k = kinds();
         let kind = &node.kind;
+        // Rule R-3c (step S4w, part 3c): what the pass recorded so far is played before the
+        // expander is asked about this node, so that the observer's rules of the moment are
+        // the ones behind every earlier part, a scope it opened or closed included
+        // (`elabCommand` reads the environment at each node: `expandMacroImpl? s.env stx`,
+        // `Lean/Elab/Command.lean`, lines 793-794). The order of the operations is unchanged.
+        #[cfg(feature = "instrument-faults")]
+        let unplayed = self.fault == TrackerFault::ExpanderBeforePendingScopes;
+        #[cfg(not(feature = "instrument-faults"))]
+        let unplayed = false;
+        if !unplayed {
+            self.flush(obs);
+        }
         // `elabCommand`'s `withFreshMacroScope` (`Lean/Elab/Command.lean`, line 780).
         self.step(ElabStep::Command(kind));
         // `expandMacroImpl?`'s newest entries: the expander's, before the toolchain's macros the
         // tracker follows below.
         if kind != crate::syntax::kinds::choice() && kind != crate::syntax::kinds::null() {
             if let Some(expansion) = self.expand_first(stx) {
-                self.elab_expansion(&expansion);
+                self.elab_expansion(obs, &expansion);
                 return;
             }
         }
@@ -1186,7 +1440,7 @@ impl ContextTracker {
             if top_level {
                 self.step(ElabStep::TopLevelBegin(cmd));
             }
-            self.elab_command(cmd);
+            self.elab_command(obs, cmd);
             if top_level {
                 self.step(ElabStep::TopLevelEnd);
             }
@@ -1214,7 +1468,7 @@ impl ContextTracker {
         }
         if kind == crate::syntax::kinds::choice() {
             if let Some(first) = node.args.first() {
-                self.elab_command(first);
+                self.elab_command(obs, first);
             }
         } else if *kind == k.namespace {
             let header = stx.get_arg(1).get_id().clone();
@@ -1271,22 +1525,22 @@ impl ContextTracker {
                 self.step(ElabStep::Command(&k.without_check_deprecated));
                 self.step(ElabStep::Elaborated(&k.without_check_deprecated));
             }
-            self.elab_command(stx.get_arg(0));
+            self.elab_command(obs, stx.get_arg(0));
             // `end_local_scope 1` (`elabEndLocalScope`, `Elab/BuiltinCommand.lean:123-125`).
             self.synthesized_step(&k.end_local_scope);
             self.record(|_| ScopeOp::SetDelimitsLocal(1));
-            self.elab_command(stx.get_arg(2));
+            self.elab_command(obs, stx.get_arg(2));
             self.synthesized_step(&k.end);
             self.elab_end(None);
         } else if *kind == k.with_weak_namespace || *kind == k.with_weak_namespace_mathlib {
             // Both parsers read `"with_weak_namespace " ident command`: the identifier is
             // argument 1, the command argument 2 (fixture `with_weak_namespace_choice`).
             let ns = stx.get_arg(1).get_id().clone();
-            self.with_weak_namespace(&ns, stx.get_arg(2));
+            self.with_weak_namespace(obs, &ns, stx.get_arg(2));
         } else if *kind == k.scoped_ns {
-            self.elab_scoped_ns(stx);
+            self.elab_scoped_ns(obs, stx);
         } else if *kind == k.mutual {
-            self.elab_mutual(stx.get_arg(1).get_args());
+            self.elab_mutual(obs, stx.get_arg(1).get_args());
         } else if *kind == k.export {
             self.elab_export(stx);
         } else if let Some((ns, decl)) = self
@@ -1312,30 +1566,32 @@ impl ContextTracker {
             let depth = ns.get_num_parts();
             self.synthesized_step(&k.end_local_scope);
             self.record(|_| ScopeOp::SetDelimitsLocal(depth));
-            self.elab_command(&decl);
+            self.elab_command(obs, &decl);
             self.synthesized_step(&k.end);
             self.elab_end(Some(&ns));
             self.expansion_depth -= 1;
         } else if let Some(expansion) = self.expand(stx) {
-            self.elab_expansion(&expansion);
+            self.elab_expansion(obs, &expansion);
         } else {
             // No macro expanded it: the toolchain's macros of the kind were all tried, then
             // its elaborator runs.
-            self.elab_leaf(stx);
+            // What the leaf's handlers declared enters before the next part (part 3b).
+            let made = self.elab_leaf(obs, stx, None);
+            self.enter_made(made);
         }
     }
 
     /// `elabCommand` after `expandMacroImpl?` expanded the command: the expansion in its place;
     /// a null node is a list of commands (`args.forM elabCommand`).
-    fn elab_expansion(&mut self, expansion: &Syntax) {
+    fn elab_expansion(&mut self, obs: &mut Played<'_>, expansion: &Syntax) {
         self.expansion_depth += 1;
         if expansion.is_of_kind(crate::syntax::kinds::null()) {
             self.step(ElabStep::Command(crate::syntax::kinds::null()));
             for cmd in expansion.get_args() {
-                self.elab_command(cmd);
+                self.elab_command(obs, cmd);
             }
         } else {
-            self.elab_command(expansion);
+            self.elab_command(obs, expansion);
         }
         self.expansion_depth -= 1;
     }
@@ -1586,19 +1842,19 @@ impl ContextTracker {
     /// `withWeakNamespace ns cmd` (the toolchain's, `Elab/Command/WithWeakNamespace.lean`,
     /// lines 26-31, and Mathlib's, `Mathlib/Util/WithWeakNamespace.lean`, lines 36-41, are the
     /// same function; `resolveNamespaceRelative` and Mathlib's `resolveNamespace` likewise).
-    fn with_weak_namespace(&mut self, ns: &Name, cmd: &Syntax) {
+    fn with_weak_namespace(&mut self, obs: &mut Played<'_>, ns: &Name, cmd: &Syntax) {
         let old = self.curr_namespace().clone();
         let ns = resolve_namespace_relative(&old, ns);
         self.register_one(&ns);
         self.head_mut().scope.curr_namespace = ns;
-        self.elab_command(cmd);
+        self.elab_command(obs, cmd);
         self.head_mut().scope.curr_namespace = old;
     }
 
     /// The `macro_rules` of `scoped[NS] cmd` (`Mathlib/Tactic/ScopedNS.lean`): for `notation`,
     /// the mixfix commands and (with no documentation comment and no attributes) `attribute`,
     /// `with_weak_namespace _root_.NS` around the command made `scoped`.
-    fn elab_scoped_ns(&mut self, stx: &Syntax) {
+    fn elab_scoped_ns(&mut self, obs: &mut Played<'_>, stx: &Syntax) {
         let ns = stx.get_arg(4).get_id().clone();
         let cmd = stx.get_arg(6);
         if !decls::scoped_ns_accepts(stx, cmd) {
@@ -1621,7 +1877,7 @@ impl ContextTracker {
             crate::command::wrap::ScopedNsArm::None => {
                 #[cfg(feature = "instrument-faults")]
                 if self.fault == TrackerFault::ScopedNsUnchanged {
-                    self.with_weak_namespace(&root, cmd);
+                    self.with_weak_namespace(obs, &root, cmd);
                     return;
                 }
                 self.effects.issues.push(ElabIssue::UnsupportedScopedNs);
@@ -1634,7 +1890,7 @@ impl ContextTracker {
         } else {
             made
         };
-        self.with_weak_namespace(&root, &made);
+        self.with_weak_namespace(obs, &root, &made);
     }
 }
 

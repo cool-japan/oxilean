@@ -384,8 +384,9 @@ const NUMBERS: Words = Words {
 
 /// Names for the rules of `env::generated` below which everything is in doubt (step S4w,
 /// module `cones`): a component below a constant with and without a kind (`T.low`, `D.match_1`,
-/// `P.ext`, `P.casesOn`), a touched constant (`F`), `_…`, `inst…`, the `let rec` and the matcher of a
-/// `variable` command, and names inside a private prefix.
+/// `P.ext`, `P.casesOn`), a touched constant (`F`), `_…`, `inst…`, the `let rec` of a `variable` command, names
+/// of the shape of a root auxiliary (rule R1) as identifiers and as namespaces, and names inside a
+/// private prefix.
 const CONES: Words = Words {
     ids: &[
         "A",
@@ -403,6 +404,10 @@ const CONES: Words = Words {
         "_private",
         "match_2",
         "0.A",
+        "match_1",
+        "unsafe_2",
+        "match_1_2",
+        "D.unsafe_2",
     ],
     consts: &[
         "x",
@@ -415,6 +420,10 @@ const CONES: Words = Words {
         "x._@.Main._hyg.7",
         "0.x",
         "casesOn",
+        "match_1",
+        "unsafe_2",
+        "match_1_2",
+        "A.match_1",
     ],
     rewritten: [&[], &["W"], &["A.B"], &[], &["T.A"], &[]],
     tool_namespaces: &["A", "B", "A.B"],
@@ -464,7 +473,8 @@ fn change_the_predicate(t: &mut ContextTracker, r: &mut Random) -> String {
     match form {
         1 => g.note_rewritten(&name(constant), "a macro"),
         2 => g.note_variable_let_rec(&name("Nq.go")),
-        3 => g.note_variable_matchers(),
+        // Was the mark of a `variable` command; kept so that the other arms draw as before.
+        3 => {}
         4 => g.note_stored_tactic(StoredTactic::Written),
         5 => g.note_instance_generator(&Name::anonymous(), "an instance"),
         6 => g.note_written_aux(&name("ext")),
@@ -1147,7 +1157,8 @@ fn a_lasting_cone_lasts() {
             } else {
                 t.elaborate(&def(r.pick(CONES.defs)));
             }
-            for (a, b) in (0..15).flat_map(|a| (0..15).map(move |b| (a, b))) {
+            let ids = CONES.ids.len();
+            for (a, b) in (0..ids).flat_map(|a| (0..ids).map(move |b| (a, b))) {
                 let s = name(CONES.ids[a]).append(&name(CONES.ids[b]));
                 for s in [name(CONES.ids[a]), s] {
                     match t.decls.cone(&s) {
@@ -1194,6 +1205,9 @@ fn a_lasting_cone_lasts() {
         "F.low",
         "match_2",
         "A._aux",
+        "match_1",
+        "unsafe_2",
+        "match_1_2",
     ] {
         assert!(lasting.contains(&name(n)), "{n}");
     }
@@ -1711,4 +1725,18 @@ fn an_explicit_open_computed_at_once_is_counted() {
     let r = t.possible_opens_report();
     assert_eq!((r.deferred, r.evaluations), (0, 0));
     assert!(r.largest_explicit > 0, "{r:?}");
+}
+
+/// R1 (S4w part B): a first component of the shape of a root auxiliary puts the user name and
+/// every name below it in doubt, with no `variable` command.
+#[test]
+fn a_root_auxiliary_is_in_doubt_without_a_variable_command() {
+    let t = tracker(&World::default());
+    // Below the root auxiliary no reserved shape (`eq_1`, `splitter`): another rule would answer.
+    for n in ["match_1", "match_1.foo", "_private.M.0.match_1.foo"] {
+        assert!(t.decls.resolution_in_doubt(&name(n)), "constant {n}");
+        assert!(t.decls.namespace_in_doubt(&name(n)), "namespace {n}");
+    }
+    assert!(!t.decls.resolution_in_doubt(&name("N.match_1")));
+    assert!(!t.decls.namespace_in_doubt(&name("N.match_1")));
 }

@@ -29,14 +29,86 @@
 //! (`registerNamePrefixes`): `def Foo._bar` in a block registers no namespace `Foo`, where
 //! outside a block `expandNamespacedDeclaration` opens it (finding R1b-F1; `pl_gen_mutunder`).
 //!
+//! **The doubt about a generated name between the elements** (step S4w, part 3d, entry
+//! S4w-42). Lean elaborates every body of the block before it adds any constant of the block
+//! (`elabMutualDef`, `Lean/Elab/MutualDef.lean:1402` and `:1448`), and an auxiliary constant of
+//! a body is added while the body is elaborated, under a name the generator takes because the
+//! environment of that moment does not hold it (`mkAuxName`, `Lean/Elab/Match.lean:1159-1162`;
+//! `DeclNameGenerator.mkUniqueName`, `Lean/CoreM.lean:102-124`). An element whose declared name
+//! is such a name does not stand (real Lean: `r3c_mut_match`, `r3d_mut_rev`). The handlers of
+//! the elements read the tracker of before the first element, so the landed question about a
+//! declaration's name (`FileDecls::record_absent`) did not hear the other elements: it is
+//! asked here for every ordered pair of elements ([`ContextTracker::elab_mutual`]), the hit
+//! is the landed gap `GeneratedNameInDoubt` at the block's command, and the handlers'
+//! constants of such a block are not entered. Not narrowed by generator.
+//!
+//! **A block refused by a declared name** (step S4w, entry S4w-46; part 3f, rule R-3f-1, in
+//! place of part 3e's rule R-3e-1). Lean checks the declared name of every element before
+//! anything of any element (`Term.expandDeclId` for every view,
+//! `Lean/Elab/MutualDef.lean:1210-1211`; the view of every type,
+//! `Lean/Elab/MutualInductive.lean:1708-1709`; `checkNotAlreadyDeclared`,
+//! `Lean/Elab/DeclModifiers.lean:29-55`), so a block with an element whose name CERTAINLY
+//! stands (a constant of the toolchain) is refused. What Lean keeps of it and which error it
+//! gives is NOT followed: it keeps the `protected` marks of the names checked before the
+//! refusing one (`applyVisibility`, `:251-253`; real Lean: `r3f_prot_def`, `r3f_prot_type`,
+//! `r3f_prot_ctor`, `r3f_prot_field`) and throws other errors first in many shapes (a name
+//! of an earlier element that stands without being certain: `r3f_m1_earlier`). Such a block,
+//! of any number of elements, is a NAMED GAP at its command: no element is registered, no
+//! handler runs, no error is predicted (the rows above and `r3e_refused_tc`,
+//! `r3e_refused_tc_rev`, `r3e_refused_three`, `r3e_refused_ns`, `r3e_refused_priv`,
+//! `r3e_refused_ind`). Before part 3e only that declaration was skipped and the other
+//! elements' handlers ran; part 3e called the block known with the state of before it. A
+//! name that stands without being certain (a constant of the file) is the landed gap
+//! `Redeclared` (`r3e_refused_earlier`, `r3e_refused_privst`). The exact form is the work of
+//! a later package.
+//!
+//! **A block of definitions whose headers do not agree** (part 3f, rule R-3f-2, entry
+//! S4w-50). Lean refuses it whole in `elabHeaders`, behind the name checks of all elements
+//! (`check`, `checkModifiers`, `checkKinds`, `Lean/Elab/MutualDef.lean:75-113`): a theorem
+//! beside a definition, `partial`, `unsafe`, `noncomputable`, an `example`, universe names
+//! that differ, and the combinations one header may not have
+//! ([`decls::mutual_headers_refused`]). Where the text decides such a condition the block is
+//! a NAMED GAP at its command (the marks of every element stay in Lean: not known here);
+//! nothing is registered and no handler runs (real Lean: `r3f_mix_thm`, `r3f_mix_partial`,
+//! `r3f_mix_unsafe`, `r3f_mix_example`, `r3f_mix_noncomp`, `r3f_mix_macro`, `r3f_mix_univ`;
+//! the controls `r3f_ctl_defs`, `r3f_ctl_instance`, `r3f_ctl_abbrev`, `r3f_ctl_partial`,
+//! `r3f_ctl_ncsection`). Before the part the block was known with its handlers run.
+//!
+//! **`nonrec` in a block of two or more definitions** (part 3g, rule R-3g-1). Lean refuses
+//! the block in the loop that makes the views, before any name is checked
+//! (`Lean/Elab/MutualDef.lean:1535-1536`): a NAMED GAP at the block's command, asked before
+//! rule R-3f-1 ([`decls::mutual_nonrec_refused`]; real Lean: `r3g_mix_nonrec`,
+//! `r3g_nonrec_certain`; a block of one is accepted: `r3g_ctl_nonrec_one`).
+//!
+//! **What is still called known here and refused by Lean** (entries of the landed tree).
+//! S4w-51: a declared name Lean refuses by the text (`protected` on an atomic name, a
+//! universe name written twice or already of the scope, a section variable of the name,
+//! `_root_`), in a block and outside. S4w-52: a block of TYPES whose headers do not agree
+//! (a `meta` or `unsafe` mix, parameter counts). S4w-53: the universe names Lean
+//! auto-binds (a universe bound in one header refuses the block; lists made equal by
+//! auto-binding pay the gap of rule R-3f-2).
+//!
+//! **The members, and a name that is held** (part 3e, rule R-3e-2, entry S4w-47). Between
+//! the elements the names asked are the constant and the members the text declares
+//! (constructors, fields), and a name the copy with the other element standing already HOLDS
+//! is the landed gap `Redeclared` as well as a name in doubt, in both orders (real Lean:
+//! `r3e_holds_ctor`, `r3e_holds_ctor_rev`, `r3e_holds_field`, `r3e_holds_field_rev`,
+//! `r3e_member_earlier`: four different refusals the text does not tell apart).
+//!
 //! Followed only with an expander (mode N); mode G reads gold's deltas for `mutual`.
 //! Planted fault: `TrackerFault::MutualElementsNamespaced` (each element in the namespace of
-//! its own name), `BlockElementNamespaces` and `RefusedBlockRuns`.
+//! its own name), `BlockElementNamespaces` and `RefusedBlockRuns`; of part 3d
+//! `MutualDoubtNotAsked`, `MutualDoubtEarlierOnly` and `MutualDoubtByText`; of part 3e
+//! `MutualRefusedElementSkippedOnly` and `MutualDoubtConstantsOnly`; of part 3f
+//! `MutualHeaderMixNotAsked`; of part 3g `MutualNonrecNotAsked`.
 
 use super::locals::{declared_local_name, header_names, HeaderNames};
 use super::{
-    decls, full_declared_name, kinds, ContextTracker, ElabStep, ScopeOp, MAX_EXPANSION_DEPTH,
+    decls, full_declared_name, kinds, ContextTracker, ElabStep, ScopeOp, Visibility,
+    MAX_EXPANSION_DEPTH,
 };
+use crate::env::generated::{AbsentSite, DoubtHit, DoubtRule};
+use crate::env::view::mk_private_name;
 use crate::name::Name;
 use crate::syntax::Syntax;
 use std::sync::Arc;
@@ -84,7 +156,7 @@ fn common_prefix(a: &Name, b: &Name) -> Name {
 
 impl ContextTracker {
     /// `mutual elems end` (the module documentation).
-    pub(super) fn elab_mutual(&mut self, elems: &[Syntax]) {
+    pub(super) fn elab_mutual(&mut self, obs: &mut super::Played<'_>, elems: &[Syntax]) {
         #[cfg(feature = "instrument-faults")]
         let follow = self.fault != super::TrackerFault::MutualElementsNamespaced;
         #[cfg(not(feature = "instrument-faults"))]
@@ -96,29 +168,29 @@ impl ContextTracker {
             #[cfg(feature = "instrument-faults")]
             if self.fault == super::TrackerFault::MutualPreambleUnscoped {
                 for cmd in &elems[..n] {
-                    self.elab_command(cmd);
+                    self.elab_command(obs, cmd);
                 }
-                self.elab_mutual(&elems[n..]);
+                self.elab_mutual(obs, &elems[n..]);
                 return;
             }
             let ns = self.curr_namespace().clone();
             self.add_scope(false, String::new(), ns);
             for cmd in &elems[..n] {
-                self.elab_command(cmd);
+                self.elab_command(obs, cmd);
             }
-            self.elab_mutual(&elems[n..]);
+            self.elab_mutual(obs, &elems[n..]);
             self.elab_end(None);
             return;
         }
         if self.expander.is_none() || !follow {
             for e in elems {
-                self.elab_command(e);
+                self.elab_command(obs, e);
             }
             return;
         }
         if let Some(expanded) = self.expand_mutual_elements(elems) {
             self.expansion_depth += 1;
-            self.elab_mutual(&expanded);
+            self.elab_mutual(obs, &expanded);
             self.expansion_depth -= 1;
             return;
         }
@@ -126,7 +198,7 @@ impl ContextTracker {
             // `namespace N mutual … end end N`: no `end_local_scope`, so a local entry of an
             // element ends with the namespace.
             self.add_scopes(&common, true);
-            self.elab_mutual(&renamed);
+            self.elab_mutual(obs, &renamed);
             self.elab_end(Some(&common));
             return;
         }
@@ -134,7 +206,7 @@ impl ContextTracker {
             #[cfg(feature = "instrument-faults")]
             if self.fault == super::TrackerFault::RefusedBlockRuns {
                 for e in elems {
-                    self.elab_command(e);
+                    self.elab_command(obs, e);
                 }
                 return;
             }
@@ -144,12 +216,226 @@ impl ContextTracker {
             }
             return;
         }
+        // Part 3f (rule R-3f-1, entry S4w-46; in place of part 3e's rule R-3e-1): Lean checks
+        // the declared name of EVERY element before anything of any element
+        // (`Term.expandDeclId` for every view, `Lean/Elab/MutualDef.lean:1210-1211`; the view
+        // of every type, `Lean/Elab/MutualInductive.lean:1708-1709`), so an element whose name
+        // CERTAINLY stands (`standing_declaration`: a constant of the toolchain) refuses the
+        // block. What Lean keeps of the elements before that name (their `protected` marks)
+        // and which error it gives is not followed: the block, of any number of elements, is
+        // a named gap at its command; no element is registered or handed to the observer and
+        // no error is predicted. A name that stands without being certain stays the landed
+        // gap of the registration (`Redeclared`).
+        #[cfg(feature = "instrument-faults")]
+        let checks = self.fault != super::TrackerFault::MutualRefusedElementSkippedOnly;
+        #[cfg(not(feature = "instrument-faults"))]
+        let checks = true;
+        let block_namespace = self.curr_namespace().clone();
+        let full_names = |e: &Syntax| -> Vec<Name> {
+            super::declared_names(e)
+                .iter()
+                .filter_map(|d| full_declared_name(&block_namespace, d))
+                .collect()
+        };
+        // Part 3g (rule R-3g-1): `nonrec` in a block of two or more definitions. Lean throws
+        // in the loop that makes the views (`Lean/Elab/MutualDef.lean:1535-1536`), before
+        // `Term.elabMutualDef` and so before the name check of any element: asked BEFORE
+        // rule R-3f-1, on the expanded elements, where the predicate is set (the gap is a
+        // doubt of the declaration set). Nothing is registered, no handler runs, no error is
+        // predicted. A block of one element is not touched.
+        #[cfg(feature = "instrument-faults")]
+        let asks_nonrec = self.fault != super::TrackerFault::MutualNonrecNotAsked;
+        #[cfg(not(feature = "instrument-faults"))]
+        let asks_nonrec = true;
+        if asks_nonrec && self.decls.generated.is_some() && decls::mutual_nonrec_refused(elems) {
+            let name = elems
+                .iter()
+                .flat_map(full_names)
+                .next()
+                .unwrap_or_else(|| Name::mk_simple("mutual"));
+            self.block_not_followed(
+                &name,
+                "an element of the `mutual` block of two or more definitions is written `nonrec`: Lean refuses the block before any name is checked; the block is not followed"
+                    .to_owned(),
+            );
+            return;
+        }
+        if checks {
+            let certain = elems.iter().flat_map(full_names).find_map(|full| {
+                let (held, certain) = self.standing_declaration(&full)?;
+                certain.then_some((full, held))
+            });
+            if let Some((full, held)) = certain {
+                self.block_not_followed(
+                    &full,
+                    format!(
+                        "the `mutual` block declares `{full}`, which a module of the toolchain declares (`{held}`): Lean refuses the block; what it keeps of the elements before that name and which error it gives is not followed"
+                    ),
+                );
+                return;
+            }
+        }
+        // Part 3f (rule R-3f-2, entry S4w-50): a block of definitions whose headers do not
+        // agree by the text is refused whole by Lean, behind the name checks of all elements
+        // (`Lean/Elab/MutualDef.lean:75-113`): the marks of every element stay, so the state
+        // is not the one before the block: a named gap, nothing registered, no handler run.
+        // Asked behind rule R-3f-1 (Lean gives the name's error first) and only with the
+        // predicate set (the gap is a doubt of the declaration set).
+        #[cfg(feature = "instrument-faults")]
+        let compares = self.fault != super::TrackerFault::MutualHeaderMixNotAsked;
+        #[cfg(not(feature = "instrument-faults"))]
+        let compares = true;
+        if compares && self.decls.generated.is_some() {
+            if let Some(words) = decls::mutual_headers_refused(elems) {
+                let name = elems
+                    .iter()
+                    .flat_map(full_names)
+                    .next()
+                    .unwrap_or_else(|| Name::mk_simple("mutual"));
+                self.block_not_followed(
+                    &name,
+                    format!(
+                        "the headers of the `mutual` block do not agree ({words}): Lean refuses the block behind the name checks of its elements; the marks it keeps are not followed"
+                    ),
+                );
+                return;
+            }
+        }
         let outer = self.mutual.take();
         self.mutual = Some(Arc::new(self.mutual_block(elems)));
+        // One elaborator takes the elements and adds their constants together
+        // (`Lean/Elab/MutualDef.lean`): every element's handlers read the tracker as it is
+        // before the FIRST element (rule G2-1's one exception, Lean's own), and what those
+        // handlers declared enters BEHIND the block, together (part 3b).
+        // Part 3d (rule R-3d): the doubt about a generated name is the one question asked
+        // against the OTHER elements, before any of them is registered, so `self` is still the
+        // shared moment and nothing of it changes. For every ordered pair `(ei, ej)`, `i ≠ j`,
+        // each declared name of `ei` is asked on a copy of the shared moment with `ej` ALONE
+        // standing, registered as an element of the block with the kind its declaration gives
+        // (both directions, whatever the order in the text). A hit is recorded the landed way
+        // (`FileDecls::record_absent` at `AbsentSite::Declaration`: the driver names the gap
+        // `GeneratedNameInDoubt` at the command, never passed over under the opt-in);
+        // `in_doubt`: whether the question holds for some pair (the rules of the predicate
+        // and the reserved names). Only with an observer (no handler runs without one) and
+        // with the predicate set.
+        // Part 3e (rule R-3e-2, entry S4w-47): the names asked are the constant AND the
+        // members the text of the element declares, and a name the copy already HOLDS (the
+        // constant or a member of the other element, or a name of before the block) is the
+        // landed gap `Redeclared`, as the registration names it for two commands in a row:
+        // Lean refuses the block or the kernel the addition, and the text does not say which.
+        #[cfg(feature = "instrument-faults")]
+        let asks = self.fault != super::TrackerFault::MutualDoubtNotAsked;
+        #[cfg(not(feature = "instrument-faults"))]
+        let asks = true;
+        let mut in_doubt = false;
+        if asks && self.ops.is_some() && self.decls.generated.is_some() && elems.len() > 1 {
+            // The names the text of an element declares, as `register_declarations` names
+            // them: the full declared name in the current namespace (`mkDeclName`),
+            // `mkPrivateName` for a private one, then its members (`full ++ member`, private
+            // when the parent is or the member is); not an instance without a name.
+            let curr = self.curr_namespace();
+            let exporting = self.head().scope.is_public;
+            let is_module = self.decls.is_module;
+            #[cfg(feature = "instrument-faults")]
+            let is_module = is_module && self.fault != super::TrackerFault::OwnRegularPublic;
+            // The planted fault `MutualDoubtConstantsOnly`: the members are not asked.
+            #[cfg(feature = "instrument-faults")]
+            let with_members = self.fault != super::TrackerFault::MutualDoubtConstantsOnly;
+            #[cfg(not(feature = "instrument-faults"))]
+            let with_members = true;
+            let names_of = |e: &Syntax| -> Vec<Name> {
+                let mut names = Vec::new();
+                for d in super::declared_names(e).iter() {
+                    // The planted fault `MutualDoubtByText`: the name as written.
+                    #[cfg(feature = "instrument-faults")]
+                    if self.fault == super::TrackerFault::MutualDoubtByText {
+                        if !d.name.is_anonymous() {
+                            names.push(d.name.clone());
+                        }
+                        continue;
+                    }
+                    let Some(full) = full_declared_name(curr, d) else {
+                        continue;
+                    };
+                    let visibility = if d.private {
+                        Visibility::Private
+                    } else if d.public {
+                        Visibility::Public
+                    } else {
+                        Visibility::Regular
+                    };
+                    let is_private = !visibility.is_inferred_public(exporting, is_module);
+                    let main = &self.decls.main_module;
+                    let private = |n: Name, p: bool| if p { mk_private_name(main, &n) } else { n };
+                    names.push(private(full.clone(), is_private));
+                    if with_members {
+                        for m in &d.members {
+                            names.push(private(full.append(&m.name), is_private || m.private));
+                        }
+                    }
+                }
+                names
+            };
+            let asked: Vec<Vec<Name>> = elems.iter().map(names_of).collect();
+            for (j, standing) in elems.iter().enumerate() {
+                // The owned copy of the shared moment (item A1 of part 3e: no arm that ends
+                // the question; `self.ops` is asked above).
+                let mut with = self.leaf_copy();
+                with.mutual = self.mutual.clone();
+                with.register_declarations(standing);
+                for (i, names) in asked.iter().enumerate() {
+                    // The planted fault `MutualDoubtEarlierOnly`: only against the elements
+                    // before the asked one.
+                    #[cfg(feature = "instrument-faults")]
+                    let later = self.fault == super::TrackerFault::MutualDoubtEarlierOnly && j > i;
+                    #[cfg(not(feature = "instrument-faults"))]
+                    let later = false;
+                    if i == j || later {
+                        continue;
+                    }
+                    for name in names {
+                        let site = AbsentSite::Declaration;
+                        if let Some((held, _)) = with.standing_declaration(name) {
+                            with.decls.record_redeclared(name, &held, site);
+                            in_doubt = true;
+                        }
+                        in_doubt |= with.decls.resolution_in_doubt(name);
+                        with.decls.record_absent(name, site);
+                    }
+                }
+            }
+        }
+        let at = self.at_leaf();
+        let mut made = Vec::new();
         for e in elems {
-            self.elab_leaf(e);
+            made.extend(self.elab_leaf(obs, e, at.clone()));
+        }
+        // No planted fault for "one by one": the elements read the shared moment, and a
+        // declaration's handler declares the constant its text names, which is the file's own
+        // already (`enter_handler_constants` passes over it); no input tells the two apart.
+        if !in_doubt {
+            self.enter_made(made);
         }
         self.mutual = outer;
+    }
+
+    /// A `mutual` block Lean refuses in a way the port does not follow (rules R-3f-1 and
+    /// R-3f-2 of part 3f): the named gap at the block's command, recorded as a doubt of the
+    /// declaration set with a sentence of its own (the driver shows `GeneratedNameInDoubt`;
+    /// at [`AbsentSite::Declaration`] it is never passed over). The tag is
+    /// [`DoubtRule::Redeclared`], the nearest of the rules: no rule of the predicate names a
+    /// refused block. Without the predicate nothing is recorded (rule R-3f-1 then does not
+    /// hold a name certain, and rule R-3f-2 is not asked).
+    fn block_not_followed(&self, name: &Name, generator: String) {
+        if let Some(doubt) = &self.decls.generated {
+            doubt.record(DoubtHit {
+                name: name.clone(),
+                namespace: false,
+                generator,
+                site: AbsentSite::Declaration,
+                rule: DoubtRule::Redeclared,
+            });
+        }
     }
 
     /// `expandMutualElement`: the elements with every element that is no `declaration`
@@ -202,22 +488,38 @@ impl ContextTracker {
     }
 
     /// The elaborator of a command no macro expands: a leaf for the observer, and the
-    /// declarations of its text.
-    pub(super) fn elab_leaf(&mut self, stx: &Syntax) {
+    /// declarations of its text. The leaf's handlers read the tracker as it is here, before
+    /// the leaf's own registration (rule G2-1 of step S4w, part B); `shared` is the moment the
+    /// elements of a `mutual` block share (the tracker before the first element), `None` for
+    /// any other leaf. The leaf is played to the observer here, with every operation recorded
+    /// before it (part 3b: the tracker and the observer go in step); the answer is what the
+    /// leaf's handlers declared, for the caller to enter ([`ContextTracker::enter_made`]).
+    pub(super) fn elab_leaf(
+        &mut self,
+        obs: &mut super::Played<'_>,
+        stx: &Syntax,
+        shared: Option<Arc<ContextTracker>>,
+    ) -> Vec<super::HandlerMade> {
+        let at = shared.or_else(|| self.at_leaf());
         let kind = &stx.get_kind();
         self.step(ElabStep::MacrosTried {
             kind,
             expanding: None,
         });
         self.step(ElabStep::Elaborated(kind));
-        self.record(|t| {
-            let mut scope = t.head().scope.clone();
-            scope.mutual_locals = t.mutual.as_ref().map(|m| m.locals.clone());
-            ScopeOp::Leaf {
+        // The operation takes its place before the registration, as it always did.
+        if let (Some(at), Some(ops)) = (at, self.ops.as_mut()) {
+            let level = &self.levels[self.levels.len() - 1];
+            let mut scope = level.scope.clone();
+            scope.mutual_locals = self.mutual.as_ref().map(|m| m.locals.clone());
+            ops.push(ScopeOp::Leaf {
                 stx: stx.clone(),
                 scope,
-            }
-        });
+                at,
+            });
+        }
         self.register_declarations(stx);
+        self.flush(obs);
+        obs.handler_constants()
     }
 }

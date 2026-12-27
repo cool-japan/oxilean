@@ -1,0 +1,2 @@
+r3g_nonrec_certain.lean:3:0: error: invalid use of 'nonrec' modifier in 'mutual' block
+rc=1

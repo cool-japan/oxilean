@@ -5,11 +5,12 @@
 //! namespaces `S ++ N`, and Lean's fallback asks `O ++ S ++ N ++ x` for 2^k open declarations
 //! `O` in each. The list algorithm wrote the products out. Here the targets are handed over one
 //! by one as the list had them (`Tables::each_target`), and a reader that needs all of them
-//! lists them as long as that is cheaper than the set (`Tables::targets`; up to
-//! [`super::possible::PossibleOpens::listed_targets`] different ones in any case): then the
-//! alias keeps the list, else [`Targets`], the inputs of the command (the same names in the
-//! same order, for a reader that stops at its first hit) with their [`TargetSet`] (for one that
-//! needs them all).
+//! lists them, or takes a set, as rules of lengths decide (`Tables::targets`; a set is tried once
+//! the list has passed a length, and is given up where it would follow too many names one by one
+//! for the length of the list; up to [`super::possible::PossibleOpens::listed_targets`] different
+//! ones are listed in any case): the alias keeps the list, or [`Targets`], the inputs of the
+//! command (the same names in the same order, for a reader that stops at its first hit) with
+//! their [`TargetSet`] (for one that needs them all).
 //!
 //! **The set.** Write `D` for the names `n ++ x`, `n` a namespace `N` can be: `S ++ N ++ x` for
 //! every absorbed entry `S`, and finitely many more. A `d` of `D` that is certain is its own only

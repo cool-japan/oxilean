@@ -1075,3 +1075,143 @@ fn the_planted_fault_of_the_given_up_set_is_seen() {
     assert_eq!(fault.attempts, plain.attempts);
     assert_eq!((fault.read_behind, fault.finished), (141, 3));
 }
+
+/// `U` is a structure of an import with parents AND a record by which `W` is no inherited field: the
+/// pass over the declared constants calls `U.W` free. An attribute of an import touched `U`: on the
+/// pass over the touched constants no record is read, and the clause for a structure with parents
+/// holds every uppercase component below `U` in doubt as a NAME.
+fn touched_with_a_record(mut t: ContextTracker) -> ContextTracker {
+    use crate::env::generated::DeclKind;
+    use crate::env::structures::{StructureParent, StructureRecord};
+    let record = StructureRecord {
+        flattened: vec!["zz".to_string()],
+        parents: vec![StructureParent {
+            structure: name("Base"),
+            subobject: true,
+            proj: "toBase".to_string(),
+        }],
+        ..StructureRecord::default()
+    };
+    if let Some(g) = t.decls.generated.as_mut() {
+        *g = g
+            .with_imported_extending(Some([name("U")].into()))
+            .with_imported_kinds(Some([(name("U"), DeclKind::Structure)].into()))
+            .with_imported_structs(Some([(name("U"), record)].into()))
+            .with_imported_touched(Some([name("U")].into()));
+    }
+    t
+}
+
+/// The same world without the attribute: the control (nothing below `U.W` is in doubt).
+fn untouched_with_a_record(t: ContextTracker) -> ContextTracker {
+    let mut t = touched_with_a_record(t);
+    if let Some(g) = t.decls.generated.as_mut() {
+        *g = g.with_imported_touched(Some(Default::default()));
+    }
+    t
+}
+
+/// The world of the tests of the touched pass: `U` a constant of a text, `W` a rewritten definition.
+fn world_of_a_touched_structure() -> ContextTracker {
+    tracker(&World {
+        tool_namespaces: &["U", "V"],
+        text_namespaces: &["W", "Q", "R"],
+        text_constants: &["U"],
+        rewritten: &["W"],
+        ..World::default()
+    })
+}
+
+/// Rule (f) with the extending clause (the pass over the touched constants): below a touched
+/// structure with parents the names are in doubt by that pass alone and no namespace is; the set of
+/// an `export`, compared with the list by the tracker's shadow, holds them.
+#[test]
+fn the_parents_clause_on_the_touched_pass_gives_names_to_the_set() {
+    // The control: without the attribute the names are free, and the set lacks them.
+    let mut c = compared(untouched_with_a_record(world_of_a_touched_structure()));
+    open_all(&mut c, &["V", "U", "W", "Q", "R"]);
+    c.elaborate(&export("N", "x"));
+    for n in ["U.W.N.x", "U.W.Q.N.x", "U.W.Q.R.N.x"] {
+        assert!(!c.decls.resolution_in_doubt(&name(n)), "control {n}");
+        assert!(
+            !c.decls.possible_alias_sets(&name("x"))[0].holds(&name(n)),
+            "control {n}"
+        );
+    }
+    for ids in [&["V", "U", "W", "Q", "R"][..], &["U", "V", "W", "Q", "R"]] {
+        let mut t = compared(touched_with_a_record(world_of_a_touched_structure()));
+        open_all(&mut t, ids);
+        t.elaborate(&export("N", "x"));
+        assert!(!t.decls.namespace_in_doubt(&name("U.W")));
+        assert!(!t.decls.namespace_in_doubt(&name("U.W.Q")));
+        for n in ["U.W.N.x", "U.W.Q.N.x", "U.W.Q.R.N.x"] {
+            assert!(t.decls.resolution_in_doubt(&name(n)), "{n}");
+            assert!(
+                t.decls.possible_alias_sets(&name("x"))[0].holds(&name(n)),
+                "{n}"
+            );
+        }
+        assert!(!t.decls.possible_alias_sets(&name("x"))[0].holds(&name("V.W.Q.N.x")));
+    }
+}
+
+/// The same below a touched CONSTANT OF THE TOOLCHAIN (certain, declared by no text), where an
+/// import does not record its structures with parents: only the touched pass can answer.
+#[test]
+fn the_parents_clause_below_a_touched_constant_of_the_toolchain() {
+    let world = |touched: bool| {
+        let mut t = tracker(&World {
+            tool_namespaces: &["U", "V"],
+            text_namespaces: &["W", "Q", "R"],
+            tool_constants: &["U"],
+            rewritten: &["W"],
+            ..World::default()
+        });
+        if let Some(g) = t.decls.generated.as_mut() {
+            let touched = if touched {
+                [name("U")].into()
+            } else {
+                Default::default()
+            };
+            *g = g
+                .with_imported_extending(None)
+                .with_imported_touched(Some(touched));
+        }
+        compared(t)
+    };
+    let mut c = world(false);
+    open_all(&mut c, &["V", "U", "W", "Q", "R"]);
+    c.elaborate(&export("N", "x"));
+    assert!(!c.decls.resolution_in_doubt(&name("U.W.Q.N.x")), "control");
+    assert!(!c.decls.possible_alias_sets(&name("x"))[0].holds(&name("U.W.Q.N.x")));
+    for ids in [&["V", "U", "W", "Q", "R"][..], &["U", "V", "W", "Q", "R"]] {
+        let mut t = world(true);
+        open_all(&mut t, ids);
+        t.elaborate(&export("N", "x"));
+        assert!(!t.decls.namespace_in_doubt(&name("U.W")));
+        for n in ["U.W.N.x", "U.W.Q.N.x", "U.W.Q.R.N.x"] {
+            assert!(t.decls.resolution_in_doubt(&name(n)), "{n}");
+            assert!(
+                t.decls.possible_alias_sets(&name("x"))[0].holds(&name(n)),
+                "{n}"
+            );
+        }
+    }
+}
+
+/// The random sequences, for both readers, in the world of the touched pass: the sets answer as
+/// the list does.
+#[test]
+fn every_reader_answers_as_the_list_did_on_the_touched_pass() {
+    kept_as_sets(&EXTENDING, 1..=60, &touched_with_a_record, 0);
+    super::deferred_tests::random(&EXTENDING, &touched_with_a_record, 60);
+}
+
+/// What ends the doubt of the touched pass (a later `def U.W`) is seen by a reader of an earlier
+/// set, which keeps the names it rests on and asks them again.
+#[test]
+fn what_ends_the_doubt_on_the_touched_pass_is_seen_behind_a_set() {
+    for deferred in [false, true] {
+        events_behind_a_set(deferred, &|t| compared(touched_with_a_record(t)), true);
+    }
+}

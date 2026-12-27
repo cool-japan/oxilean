@@ -1,0 +1,2 @@
+q01d_unprotected_control.lean:5:9: error: unexpected token 'zzs7'; expected '_' or identifier
+rc=1

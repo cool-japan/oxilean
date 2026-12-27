@@ -416,6 +416,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.namedPrio", Kind),
     ("Lean.Parser.Command.namespace", Kind),
     ("Lean.Parser.Command.noncomputable", Kind),
+    ("Lean.Parser.Command.nonrec", Kind),
     ("Lean.Parser.Command.notation", Kind),
     ("Lean.Parser.Command.opaque", Kind),
     ("Lean.Parser.Command.open", Kind),
@@ -798,6 +799,10 @@ const KEYED: &[(&str, Is)] = &[
         "mk",
         Other("the default constructor name of a structure (Lean/Elab/Structure.lean)"),
     ),
+    (
+        "mutual",
+        Other("the placeholder name under which the doubt of a `mutual` block is recorded when no element of the block declares a name (`src/env/context/mutual.rs`, step S4w, rules R-3f-2 and R-3g-1): the label of a gap, not a kind the code matches"),
+    ),
     ("name", Builtin),
     ("native", Other(USERCODE_NAME)),
     ("null", Builtin),
@@ -988,8 +993,11 @@ const KEYED: &[(&str, Is)] = &[
 /// (535); its eighth run: the kind `Lean.Parser.Command.example` (`src/env/context/decls.rs`, an
 /// element of a `mutual` block of definitions) (536), and the kind
 /// `Lean.Parser.Term.withDeclName` (`src/env/context/record.rs`, `Lean/Parser/Term.lean:929`:
-/// the term that sets the declaration name) (537).
-const KEYED_COUNT: usize = 537;
+/// the term that sets the declaration name) (537); step S4w: its parts 3f and 3g brought the
+/// placeholder name `mutual` (`src/env/context/mutual.rs`) (538) and the kind
+/// `Lean.Parser.Command.nonrec` (`src/env/context/decls.rs`, `Lean/Parser/Command.lean:98`: the
+/// modifier Lean refuses in a `mutual` block of two or more definitions) (539).
+const KEYED_COUNT: usize = 539;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

@@ -400,6 +400,7 @@ impl oxilean_syntax::env::context::ScopeObserver for LeafCollector {
         &mut self,
         stx: &oxilean_syntax::syntax::Syntax,
         scope: &oxilean_syntax::env::CommandScope,
+        _moment: &oxilean_syntax::env::context::LeafMoment<'_>,
     ) {
         // The level a local entry stops at: the top, then down while it does not delimit.
         let mut i = self.delimits.len() - 1;

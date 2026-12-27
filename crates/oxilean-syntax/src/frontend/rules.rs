@@ -577,6 +577,25 @@ impl OwnRules {
         &self.added
     }
 
+    /// The ONE entry of `macroAttribute` in force for the own kind `kind`, when it is a
+    /// template or code of the closed set and no entry has an unknown target; the entries of
+    /// `commandElabAttribute` are not asked. `elabCommand` asks the elaborators only when no
+    /// macro expands (`expandMacroImpl?` first: `Lean/Elab/Command.lean`, lines 793-809), so
+    /// an elaborator entry beside the kind's one macro does not change the expansion (rule
+    /// R-3c of step S4w, part 3c, reads it for an entry an earlier part of the same command
+    /// added; real Lean: `r3c_elab_in`).
+    pub(crate) fn sole_macro(&self, kind: &Name) -> Option<&KindRule> {
+        if self.top.unknown_targets {
+            return None;
+        }
+        let mut macros = self.top.entries_with(kind).filter(|e| !e.elab);
+        let first = macros.next()?;
+        match (&first.rule, macros.next()) {
+            (KindRule::Template(_) | KindRule::Code(_), None) => Some(&first.rule),
+            _ => None,
+        }
+    }
+
     /// How a command of the own kind `kind` is elaborated.
     pub(crate) fn elaboration(&self, kind: &Name) -> OwnElaboration<'_> {
         let rules: Vec<&KindRule> = self.top.entries(kind).collect();

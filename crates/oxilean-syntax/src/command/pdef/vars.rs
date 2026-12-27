@@ -12,6 +12,12 @@
 //! variables of the one it is in; `end` (`end A.B`) pops one scope (one per component); `variable`
 //! adds to the innermost scope. `C₁ in C₂` elaborates `C₂` in `section C₁ … end`
 //! ([`super::super::scope::ScopeEnv`] adds the variables of its prefixes).
+//!
+//! **Two ways to move the stack.** The command pass reads a command's text
+//! ([`SectionVars::apply`], [`SectionVars::at_innermost`]). The frontend's driver moves it by
+//! the scope operations of the elaboration (step S4w, part B, rule G2-2:
+//! [`SectionVars::push_one`], [`SectionVars::pop_one`], [`SectionVars::add_at_top`]): a scope
+//! command or a `variable` that a macro of the file makes has no text of its own kind to read.
 
 use crate::name::Name;
 use crate::syntax::Syntax;
@@ -335,8 +341,43 @@ impl SectionVars {
         }
     }
 
-    /// The scopes after the command (a command Lean rejects leaves them as they were: `end`
-    /// with more scopes than open is an error).
+    /// `pushScope` (rule G2-2): one new scope, which starts with the variables of the one it
+    /// is in.
+    ///
+    /// ```
+    /// use oxilean_syntax::command::pdef::vars::SectionVars;
+    /// let mut vars = SectionVars::new();
+    /// vars.push_one();
+    /// vars.pop_one();
+    /// vars.pop_one(); // the outermost scope stays
+    /// assert!(!vars.in_scope());
+    /// ```
+    pub fn push_one(&mut self) {
+        self.push(1);
+    }
+
+    /// `popScope` (rule G2-2): the innermost scope ends with its variables; the outermost
+    /// scope stays (`popScopes` never drops the last one).
+    pub fn pop_one(&mut self) {
+        if self.stack.len() > 1 {
+            self.stack.pop();
+        }
+    }
+
+    /// The binders of the `variable` command `stx` enter the innermost scope (rule G2-2: after
+    /// the command's own handlers ran); any other command adds nothing.
+    pub fn add_at_top(&mut self, stx: &Syntax) {
+        if !stx.is_of_kind(&kinds().variable) {
+            return;
+        }
+        if let Some(top) = self.stack.last_mut() {
+            top.add_variable(stx);
+        }
+    }
+
+    /// The scopes after the command, READ FROM ITS TEXT (a command Lean rejects leaves them as
+    /// they were: `end` with more scopes than open is an error). The command pass moves its
+    /// stack so; the frontend's driver does not (rule G2-2: it follows the elaboration).
     pub fn apply(&mut self, stx: &Syntax) {
         let k = kinds();
         if stx.is_of_kind(&k.namespace) {
@@ -559,5 +600,30 @@ mod tests {
             !v.in_scope(),
             "`end A.B` pops both scopes of `namespace A.B`"
         );
+    }
+
+    /// Rule G2-2 (step S4w, part B): the stack moved by the scope operations of the
+    /// elaboration. A new scope starts with the variables of the one it is in, a scope that
+    /// ends takes its own with it, the outermost scope is never dropped, and only a `variable`
+    /// command adds to the innermost scope.
+    #[test]
+    fn the_stack_follows_the_scope_operations() {
+        let mut v = SectionVars::new();
+        v.push_one();
+        assert!(!v.in_scope());
+        v.add_at_top(&node("Lean.Parser.Command.section", Vec::new()));
+        assert!(!v.in_scope(), "only a `variable` command adds");
+        v.add_at_top(&node("Lean.Parser.Command.variable", Vec::new()));
+        assert!(v.in_scope());
+        v.push_one();
+        assert!(v.in_scope(), "a new scope inherits the variables");
+        v.pop_one();
+        assert!(v.in_scope(), "the scope around it keeps its own");
+        v.pop_one();
+        assert!(!v.in_scope(), "the scope of the variable ended");
+        v.pop_one();
+        v.pop_one();
+        v.add_at_top(&node("Lean.Parser.Command.variable", Vec::new()));
+        assert!(v.in_scope(), "the outermost scope is never dropped");
     }
 }

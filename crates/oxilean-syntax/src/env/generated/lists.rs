@@ -50,6 +50,26 @@ fn aux_indexed(s: &str, kind: &str) -> bool {
     })
 }
 
+/// The `kind`s of the auxiliary declarations a command makes while it names no declaration
+/// (rule R1; step S4w, part B): then the name generator's prefix is the private form of the
+/// anonymous name (`Lean/Elab/Command.lean:161`), so the constant's user name is
+/// `<kind>_<i>(_<j>)*` at the ROOT, whatever the current namespace.
+///
+/// Not a list of names but the `kind` arguments without a leading underscore among ALL callers
+/// of `mkAuxDeclName` in the pinned source (`Lean/CoreM.lean:149`): `match`
+/// (`Lean/Elab/Match.lean:1159`, `Lean/Elab/BuiltinDo/Match.lean:193`,
+/// `Lean/Meta/IndPredBelow.lean:364`), `unsafe` and `unsafe_impl`
+/// (`Lean/Elab/BuiltinNotation.lean:562,565`), `grind`
+/// (`Lean/Meta/Tactic/Grind/Main.lean:513`). Every other caller passes a kind that begins with
+/// `_` (or the default `_aux` / `_proof`, `Lean/Meta/Tactic/AuxLemma.lean:49`), which rule (c)
+/// holds already.
+pub(crate) const ROOT_AUX_KINDS: [&str; 4] = ["match_", "unsafe_", "unsafe_impl_", "grind_"];
+
+/// Whether `s`, as the FIRST component of a user name, has the shape of such an auxiliary.
+pub(crate) fn root_auxiliary(s: &str) -> bool {
+    ROOT_AUX_KINDS.iter().any(|kind| aux_indexed(s, kind))
+}
+
 /// A component with the shape of a reserved name (rule (e) answers for the name itself; a
 /// name DEEPER than a reserved one, as an auxiliary declaration made while the reserved name
 /// is realized, `Lean/Meta/Basic.lean:3014-3016`, is rule (a)'s: the component right below
@@ -160,4 +180,59 @@ fn inductive_listed(s: &str) -> bool {
         })
         || AUX.iter().any(|p| aux_indexed(s, p))
         || PREFIXES.iter().any(|p| s.starts_with(p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::root_auxiliary;
+    use crate::env::generated::GeneratedDoubt;
+
+    #[test]
+    fn a_root_auxiliary_has_the_shape_of_a_generated_name() {
+        let doubt = GeneratedDoubt::default();
+        for s in [
+            "match_1",
+            "match_1_2",
+            "unsafe_impl_3",
+            "unsafe_2",
+            "grind_10",
+        ] {
+            assert!(root_auxiliary(s), "{s}");
+            assert!(doubt.root_aux_in_doubt(s), "{s}");
+        }
+        // `proof_1` is rule (a)'s, `_aux_1` rule (c)'s.
+        for s in [
+            "match_",
+            "match_x",
+            "match_1x",
+            "match_1_",
+            "matcher_1",
+            "proof_1",
+            "_aux_1",
+        ] {
+            assert!(!root_auxiliary(s), "{s}");
+        }
+    }
+
+    #[cfg(feature = "instrument-faults")]
+    #[test]
+    fn the_root_auxiliary_faults_narrow_the_shape() {
+        let one_index = GeneratedDoubt {
+            fault_root_aux_one_index: true,
+            ..GeneratedDoubt::default()
+        };
+        assert!(!one_index.root_aux_in_doubt("match_1_2"));
+        assert!(one_index.root_aux_in_doubt("unsafe_impl_3"));
+        let only_match = GeneratedDoubt {
+            fault_root_aux_only_match: true,
+            ..GeneratedDoubt::default()
+        };
+        assert!(!only_match.root_aux_in_doubt("grind_1"));
+        assert!(only_match.root_aux_in_doubt("match_1"));
+        let off = GeneratedDoubt {
+            fault_root_aux_off: true,
+            ..GeneratedDoubt::default()
+        };
+        assert!(!off.root_aux_in_doubt("match_1"));
+    }
 }

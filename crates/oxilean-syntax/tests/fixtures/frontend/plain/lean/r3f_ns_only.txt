@@ -1,0 +1,3 @@
+p11.lean:6:9: error: unexpected token 'zz1x'; expected '_' or identifier
+p11.lean:11:9: error: unexpected token 'zz2x'; expected '_' or identifier
+rc=1

@@ -1,5 +1,10 @@
 //! The macro step of `elabCommand` the driver gives the tracker ([`Expansions`]): split out of
 //! the driver's module by content (step S4e); see the parent module for the rules.
+//!
+//! **The premise of the rules of the moment** (rule R-3c, step S4w, part 3c; worded in part
+//! 3e): the OBSERVER's rules of the moment are Lean's entries in force at the node. Two
+//! failures of that premise are known and open: a `local` rule behind `end_local_scope`
+//! (entry S4w-44) and a `scoped` macro attribute given by code (entry S4w-45).
 
 use super::*;
 use crate::env::context::TextRead;
@@ -12,7 +17,19 @@ use crate::env::context::TextRead;
 pub(super) struct Expansions {
     #[cfg(feature = "instrument-faults")]
     pub(super) disabled: bool,
-    pub(super) rules: Arc<OwnRules>,
+    /// **The file's rules and command kinds OF THE MOMENT** (rule R-3c, step S4w, part 3c):
+    /// the observer's, handed over behind every operation that can change them
+    /// ([`Expansions::set_moment`]; a leaf, a scope pushed or popped), so that a node of the
+    /// command is answered from the entries in force where the tracker reaches it, as
+    /// `expandMacroImpl?` reads `macroAttribute.getEntries env` of that node's environment
+    /// (`Lean/Elab/Util.lean`, lines 160-170; `Lean/Elab/Command.lean`, lines 793-794). Before
+    /// the first operation: the state before the command. Real Lean: `r3c_not_in`,
+    /// `r3c_not_list` (an earlier part's newer rule), `r3c_local_closed` (a local rule of a
+    /// section an earlier part closed).
+    pub(super) moment: std::sync::Mutex<Moment>,
+    /// The file's rules at the command's start: what a kind's one macro was before the
+    /// earlier parts ([`Expansions::own_elaboration`]).
+    pub(super) start: Arc<OwnRules>,
     /// The planted fault `CodeMacrosNotRun`.
     #[cfg(feature = "instrument-faults")]
     pub(super) code_disabled: bool,
@@ -22,8 +39,6 @@ pub(super) struct Expansions {
     /// The imports' rules (`None` under the fault `ImportedRulesIgnored`): their macros written
     /// as Lean code of the closed set are run ([`crate::frontend::cmdkinds::ImportedRules::imported_macro`]).
     pub(super) imported: Option<Arc<crate::frontend::cmdkinds::ImportedRules>>,
-    /// The file's own command kinds.
-    pub(super) own_kinds: Arc<HashMap<Name, Name>>,
     /// The file's own entries for a kind it did not register are not tried (the planted fault
     /// `ForeignRulesIgnored`).
     pub(super) foreign_ignored: bool,
@@ -32,15 +47,19 @@ pub(super) struct Expansions {
     /// The command nodes `elabCommand` began so far in the command ([`ElabStep::Command`]):
     /// from the second on, a node is nested in the command (an expansion, or a rewrite of the
     /// tracker: `… in`, `mutual`, `expandNamespacedDeclaration`, …), and the leaves before it
-    /// may have added or erased entries, which the driver applies only after the command, so
-    /// the entries at its start are not known to be the ones in force.
+    /// may have added or erased entries. Since part 3c of step S4w the rules read here are
+    /// those of the moment ([`Expansions::moment`]); the check stays as it was (a named gap
+    /// for a nested node of a kind the file did not register that has entries of the file).
     pub(super) commands: AtomicU64,
     /// The planted fault `NestedForeignUnchecked`: the nested-node check is off.
     #[cfg(feature = "instrument-faults")]
     pub(super) nested_unchecked: bool,
+    /// The planted fault `ExpanderStartTemplateKept` (part 3e).
+    #[cfg(feature = "instrument-faults")]
+    pub(super) start_template_kept: bool,
     /// An earlier part of the command may have added a rule (an attribute, `macro_rules`, …):
-    /// the driver applies rules only after the command, so [`CommandExpander::rewrites`] reads
-    /// this (step S4v, eighth run; real Lean: `pl_gen_rwsame`).
+    /// [`CommandExpander::rewrites`] reads this (step S4v, eighth run; real Lean:
+    /// `pl_gen_rwsame`).
     pub(super) rules_added: std::sync::atomic::AtomicBool,
     /// The gap [`CommandExpander::expand_first`] found (read by the driver after the command).
     pub(super) gap: std::sync::Mutex<Option<StateGapCause>>,
@@ -95,24 +114,37 @@ impl CommandExpander for Expansions {
         _active: &std::collections::BTreeSet<Name>,
     ) -> Option<Syntax> {
         let kind = stx.get_kind();
-        if self.foreign_ignored || self.own_kinds.contains_key(&kind) {
+        if self.foreign_ignored || self.own_kinds().contains_key(&kind) {
             return None;
         }
+        let rules = self.rules();
         // The planted faults that skip the file's macros leave the imports' question asked.
         #[cfg(feature = "instrument-faults")]
         if self.disabled || self.code_disabled {
             self.imported_rules_question(&kind, _active);
             return None;
         }
-        let outcome = self.rules.foreign_outcome(&kind, stx, self.newest_first);
-        if outcome == crate::frontend::rules::ForeignOutcome::NoRules {
-            self.imported_rules_question(&kind, _active);
-            return None;
-        }
+        let outcome = rules.foreign_outcome(&kind, stx, self.newest_first);
         #[cfg(feature = "instrument-faults")]
         let nested = !self.nested_unchecked && self.commands.load(Ordering::Relaxed) > 1;
         #[cfg(not(feature = "instrument-faults"))]
         let nested = self.commands.load(Ordering::Relaxed) > 1;
+        if outcome == crate::frontend::rules::ForeignOutcome::NoRules {
+            // No entry of the file is in force at this node. Where the command's START had
+            // one (an earlier part erased it, or closed its scope), the landed gap of the
+            // nested node stays: rule R-3c never makes a part more known than it was (real
+            // Lean: `u_fun_foreign_in`, whose `… in` erases the entry: printed).
+            let gone = nested
+                && self.start.foreign_outcome(&kind, stx, self.newest_first)
+                    != crate::frontend::rules::ForeignOutcome::NoRules;
+            if gone {
+                self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind));
+                self.forget_scopes();
+                return None;
+            }
+            self.imported_rules_question(&kind, _active);
+            return None;
+        }
         if nested {
             // Entries the leaves before it in the command may have changed: not known.
             self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind));
@@ -129,7 +161,7 @@ impl CommandExpander for Expansions {
                 return None;
             }
         };
-        let macros = self.rules.foreign_macros(&kind, self.newest_first)?;
+        let macros = rules.foreign_macros(&kind, self.newest_first)?;
         for rule in macros.into_iter().take(tried) {
             let KindRule::Code(code) = rule else {
                 return None;
@@ -245,8 +277,8 @@ impl CommandExpander for Expansions {
         }
         let foreign = match &self.imported {
             Some(imported) => foreign_rule(
-                &self.rules,
-                &self.own_kinds,
+                &self.rules(),
+                &self.own_kinds(),
                 imported,
                 read == TextRead::Definition,
             ),
@@ -285,7 +317,7 @@ impl CommandExpander for Expansions {
                     || !crate::frontend::cmdkinds::toolchain_macro_decls(&kind).is_empty()
                     || self.rules_added.load(Ordering::Relaxed)
                     || self.imported.as_ref().is_some_and(|i| {
-                        foreign_rule(&self.rules, &self.own_kinds, i, false).is_some()
+                        foreign_rule(&self.rules(), &self.own_kinds(), i, false).is_some()
                     }))
         };
         if elems.iter().any(may_expand) {
@@ -381,10 +413,83 @@ pub(super) fn foreign_rule(
     imported.foreign_rule(tactics).map(str::to_owned)
 }
 
+/// The file's own rules and command kinds at one moment of a command ([`Expansions::moment`]).
+pub(super) type Moment = (Arc<OwnRules>, Arc<HashMap<Name, Name>>);
+
 impl Expansions {
+    /// The observer's rules and kinds after its last operation (rule R-3c).
+    pub(super) fn set_moment(&self, rules: &Arc<OwnRules>, own_kinds: &Arc<HashMap<Name, Name>>) {
+        let moment = (rules.clone(), own_kinds.clone());
+        match self.moment.lock() {
+            Ok(mut m) => *m = moment,
+            Err(e) => *e.into_inner() = moment,
+        }
+    }
+
+    /// The file's rules of the moment.
+    fn rules(&self) -> Arc<OwnRules> {
+        match self.moment.lock() {
+            Ok(m) => m.0.clone(),
+            Err(e) => e.into_inner().0.clone(),
+        }
+    }
+
+    /// The file's own command kinds of the moment.
+    fn own_kinds(&self) -> Arc<HashMap<Name, Name>> {
+        match self.moment.lock() {
+            Ok(m) => m.1.clone(),
+            Err(e) => e.into_inner().1.clone(),
+        }
+    }
+
+    /// How a node of the own kind `kind` is elaborated by the rules of the moment `rules`
+    /// (rule R-3c). A kind of the file is expanded only where its ONE macro of the command's
+    /// start (a template or code of the closed set) is still its one entry of
+    /// `macroAttribute` in force: a macro rule an earlier part of the command added beside it
+    /// makes it `Unknown`, the node stays a leaf and the leaf names `MacroNotExpanded` (the
+    /// port holds no form of a `macro_rules` rule it could match or run). An ELABORATOR entry
+    /// that an earlier part added beside that macro does not change the answer:
+    /// `elabCommand` asks the elaborators only when no macro expands
+    /// (`Lean/Elab/Command.lean`, lines 793-809; real Lean: `r3c_elab_in`). The rule never
+    /// answers MORE than the rules of the command's start did: where the two differ in any
+    /// other way (an entry of the start is gone, a first macro came), the answer is `Unknown`.
+    fn own_elaboration<'a>(&'a self, rules: &'a OwnRules, kind: &Name) -> OwnElaboration<'a> {
+        let start = self.start.elaboration(kind);
+        let now = rules.elaboration(kind);
+        // The planted fault `ExpanderStartTemplateKept`: the start's template is kept where
+        // the moment has no entry for the kind.
+        #[cfg(feature = "instrument-faults")]
+        if self.start_template_kept
+            && matches!(
+                (&start, &now),
+                (OwnElaboration::Template(_), OwnElaboration::NoElaborator)
+            )
+        {
+            return start;
+        }
+        let same = match (&start, &now) {
+            (OwnElaboration::Template(a), OwnElaboration::Template(b)) => Arc::ptr_eq(a, b),
+            (OwnElaboration::Code(a), OwnElaboration::Code(b)) => Arc::ptr_eq(a, b),
+            (OwnElaboration::NoElaborator, OwnElaboration::NoElaborator)
+            | (OwnElaboration::Unknown { .. }, OwnElaboration::Unknown { .. }) => true,
+            (OwnElaboration::Template(a), OwnElaboration::Unknown { .. }) => {
+                matches!(rules.sole_macro(kind), Some(KindRule::Template(b)) if Arc::ptr_eq(a, b))
+            }
+            (OwnElaboration::Code(a), OwnElaboration::Unknown { .. }) => {
+                matches!(rules.sole_macro(kind), Some(KindRule::Code(b)) if Arc::ptr_eq(a, b))
+            }
+            _ => false,
+        };
+        if same {
+            start
+        } else {
+            OwnElaboration::Unknown { macro_like: true }
+        }
+    }
+
     /// Whether the file or an import from outside the toolchain registered the kind.
     fn is_from_outside(&self, kind: &Name) -> bool {
-        self.own_kinds.contains_key(kind)
+        self.own_kinds().contains_key(kind)
             || self
                 .imported
                 .as_ref()
@@ -460,9 +565,11 @@ impl Expansions {
         // The file's own rules are the newest; the imports' come after them (an import's macro
         // of a kind the file did not register: the file's own entries of such a kind were
         // tried first, `CommandExpander::expand_first`).
-        let own_kind = self.own_kinds.contains_key(&kind);
+        // The rules of the moment (rule R-3c, `Expansions::own_elaboration`).
+        let own_kind = self.own_kinds().contains_key(&kind);
+        let rules = self.rules();
         let elaboration = if own_kind {
-            self.rules.elaboration(&kind)
+            self.own_elaboration(&rules, &kind)
         } else {
             OwnElaboration::NoElaborator
         };

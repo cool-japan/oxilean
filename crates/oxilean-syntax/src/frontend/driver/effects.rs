@@ -22,8 +22,7 @@ pub(super) struct HandlerConstants {
     /// The kind of the command the handler ran on.
     pub(super) kind: Name,
     pub(super) constants: Vec<Name>,
-    /// An earlier part of the same command declares a constant (`a b` of one macro, `… in …`):
-    /// the handler read the constants from before the whole command.
+    /// An earlier part of the same command declares a constant (`a b` of one macro, `… in …`).
     pub(super) later_part: bool,
 }
 
@@ -44,6 +43,9 @@ pub(super) struct Effects<'a> {
     /// The constants the handlers of this command declared, for the tracker
     /// (`ContextTracker::enter_handler_constants`).
     pub(super) declared: Vec<HandlerConstants>,
+    /// How many of `declared` the tracker was handed already
+    /// ([`ScopeObserver::handler_constants`]: asked after every leaf, step S4w, part 3b).
+    pub(super) handed: usize,
     /// Whether a part of the command before the current leaf declares a constant, and whether
     /// one up to it does.
     pub(super) declares: (bool, bool),
@@ -56,9 +58,30 @@ pub(super) struct Effects<'a> {
     /// ([`Effects::classified_vars`]), set at each leaf; `None` before the first leaf (the
     /// text's answer then, the wide side).
     pub(super) leaf_vars: Option<crate::command::pdef::vars::ScopeVars>,
+    /// The expander of the command (rule R-3c, step S4w, part 3c): it is handed the rules and
+    /// kinds of the moment behind every operation that can change them
+    /// ([`Effects::tell_expander`]).
+    pub(super) expander: Option<Arc<super::expansions::Expansions>>,
 }
 
 impl Effects<'_> {
+    /// **Rule R-3c** (step S4w, part 3c; entry S4w-41): the expander of the command reads the
+    /// file's rules and kinds OF THE MOMENT, which are this observer's after its last
+    /// operation. Lean reads the environment at each node (`expandMacroImpl? s.env stx`,
+    /// `Lean/Elab/Command.lean`, lines 793-794), so a rule an earlier part of the command
+    /// added is tried first at a later part (real Lean: `r3c_not_in`, `r3c_not_list`), and a
+    /// local rule of a scope an earlier part closed is gone (`r3c_local_closed`). The planted
+    /// fault `ExpanderRulesOfCommandStart` keeps the rules of before the command.
+    fn tell_expander(&self) {
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::ExpanderRulesOfCommandStart) {
+            return;
+        }
+        if let Some(expander) = &self.expander {
+            expander.set_moment(&self.state.own_rules, &self.state.own_kinds);
+        }
+    }
+
     /// An `[init]` declaration of the command whose code the port does not follow
     /// ([`crate::frontend::initializers`]): nothing in this file (Lean does not run it here),
     /// recorded for the summary, where the importers in which it runs read it.
@@ -880,15 +903,24 @@ impl ScopeObserver for Effects<'_> {
     fn push_scope(&mut self) {
         self.state.parser_ext.push_scope();
         Arc::make_mut(&mut self.state.own_rules).push_scope();
+        // Rule G2-2 (step S4w, part B): the section variables follow the elaboration.
+        if !self.section_vars_by_text() {
+            self.state.section_vars.push_one();
+        }
+        self.tell_expander();
     }
 
     fn pop_scope(&mut self) {
         self.state.parser_ext.pop_scope();
+        if !self.section_vars_by_text() && !self.section_vars_never_popped() {
+            self.state.section_vars.pop_one();
+        }
         #[cfg(feature = "instrument-faults")]
         if self.frontend.fault == Some(FrontendFault::LocalRuleEntriesSurviveEnd) {
             return;
         }
         Arc::make_mut(&mut self.state.own_rules).pop_scope();
+        self.tell_expander();
     }
 
     fn activate(&mut self, ns: &Name) {
@@ -926,7 +958,14 @@ impl ScopeObserver for Effects<'_> {
         self.state.parser_ext.set_delimits_local(depth);
     }
 
-    fn leaf(&mut self, stx: &Syntax, scope: &CommandScope) {
+    fn leaf(&mut self, stx: &Syntax, scope: &CommandScope, moment: &LeafMoment<'_>) {
+        // Rule G2-1 (step S4w, part B): the handlers of this leaf read the tracker as it was
+        // when it reached the leaf (declarations, aliases, namespaces, with what the handlers
+        // of the earlier parts declared: part 3b), not the tracker before the command. The
+        // driver enters the tracker after the whole command when the observer is done.
+        if !self.reads_tables_before_command() {
+            self.state.scopes = moment.at.clone();
+        }
         self.option_off_list = crate::frontend::plain::option_off_list(&scope.options);
         self.leaf_vars = Some(self.classified_vars(scope));
         let part = self.frontend.registry.innermost(stx);
@@ -959,10 +998,61 @@ impl ScopeObserver for Effects<'_> {
         {
             self.option_off_list = Some("maxSynthPendingDepth".to_owned());
         }
+        // The planted fault `OwnHandlerConstantsFirst`: a dry run of the leaf's handlers on a
+        // copy of the state tells what they declare; those constants then stand in the tracker
+        // the handlers read.
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::OwnHandlerConstantsFirst) {
+            let state = self.state.clone();
+            let kept = (
+                self.gap.clone(),
+                self.assumed.len(),
+                self.texts.len(),
+                self.seq,
+                self.declared.len(),
+                self.declares,
+            );
+            self.leaf_effect(stx, scope);
+            let made = self.declared.split_off(kept.4);
+            *self.state = state;
+            self.gap = kept.0;
+            self.assumed.truncate(kept.1);
+            self.texts.truncate(kept.2);
+            self.seq = kept.3;
+            self.declares = kept.5;
+            let mut own = self.state.scopes.clone();
+            for m in &made {
+                own.enter_handler_constants(&m.constants, &m.kind);
+            }
+            self.state.scopes = own;
+        }
         self.leaf_effect(stx, scope);
         // Entry 4 (step S4n): the instances and types the command declares, in force from the
         // next command on (an instance is not used by its own elaboration's decisions).
         self.note_instances(stx, scope);
+        // Rule G2-2: a `variable` command adds its binders to the innermost scope, after its
+        // own handlers ran (`elabVariable`, `Lean/Elab/BuiltinCommand.lean:421-440`); the
+        // tracker reads the same leaf for its own list (`env::context`, `Level::variables`).
+        if !self.section_vars_by_text() {
+            self.state.section_vars.add_at_top(stx);
+        }
+        self.tell_expander();
+    }
+
+    /// Part 3b of step S4w: what the handlers of the leaf just played declared, for the
+    /// tracker to enter before it elaborates the next part of the command.
+    fn handler_constants(&mut self) -> Vec<crate::env::context::HandlerMade> {
+        let from = std::mem::replace(&mut self.handed, self.declared.len());
+        if self.frontend.hides_handler_constants() {
+            return Vec::new();
+        }
+        self.declared[from..]
+            .iter()
+            .map(|made| crate::env::context::HandlerMade {
+                kind: made.kind.clone(),
+                constants: made.constants.clone(),
+            })
+            .collect()
     }
 }
 
@@ -980,6 +1070,44 @@ impl Effects<'_> {
             innermost,
             scope.mutual_locals.as_deref(),
         )
+    }
+
+    /// The planted fault `LeafTablesBeforeCommand`: the handlers of every leaf read the tracker
+    /// before the command.
+    fn reads_tables_before_command(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.frontend.fault == Some(FrontendFault::LeafTablesBeforeCommand)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
+    /// The planted fault `SectionVarsOuterOnly`: the section variables are moved by the text of
+    /// the outer command, after it (the driver).
+    fn section_vars_by_text(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.frontend.fault == Some(FrontendFault::SectionVarsOuterOnly)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
+    /// The planted fault `SectionVarsPushNoPop`: a scope that ends keeps its variables.
+    fn section_vars_never_popped(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.frontend.fault == Some(FrontendFault::SectionVarsPushNoPop)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
     }
 
     /// The effect of a leaf command ([`ScopeObserver::leaf`] without step S4n's entry 4).
@@ -1015,9 +1143,11 @@ impl Effects<'_> {
                 &["Lean", "Parser", "Command", "derivingClass"],
             )));
         }
-        // The file's rules for a kind it did not register (the rules before this command:
-        // a command's own rules apply to later commands): `elabCommand` tries the file's macros
-        // and its newer elaborators before the toolchain's.
+        // The file's rules for a kind it did not register: the observer's rules of the MOMENT
+        // (since step S4w, parts 3b and 3c, the leaves of a command are played one by one, so
+        // a rule an earlier part of the same command added is among them, as Lean reads the
+        // environment at each node): `elabCommand` tries the file's macros and its newer
+        // elaborators before the toolchain's.
         // An own macro that expands it reaches the leaf only past the depth limit (Lean's
         // "maximum recursion depth"): not expanded.
         let foreign =
@@ -1089,9 +1219,10 @@ impl Effects<'_> {
         }
         // A leaf nested in the command (inside `… in`, an expansion, …) that adds an entry for
         // a kind the tracker takes apart (`open`, `namespace`, …, or a kind the port cannot
-        // name): a later node of the same command of that kind is elaborated before the driver
-        // applies the entry (the nested-node check of `Expansions::expand_first` sees the
-        // entries of the command's start), so its effect is not known.
+        // name): the tracker elaborates a later node of the same command of that kind by its
+        // own port, which reads no entry of the file, so its effect is not known. (A later
+        // node the EXPANDER is asked about is answered from the rules of the moment: rule
+        // R-3c, `Effects::tell_expander`.)
         let added_kinds: Vec<Option<Name>> = rules.added()[added_before..]
             .iter()
             .map(|r| r.kind.clone())

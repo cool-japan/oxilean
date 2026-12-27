@@ -1,0 +1,2 @@
+Nat.succ (match_1 <other> 3 <other> <other>)
+rc=0

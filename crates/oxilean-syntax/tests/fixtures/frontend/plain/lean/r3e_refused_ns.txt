@@ -1,0 +1,2 @@
+r3e_refused_ns.lean:6:8: error: `Nat.add_comm` has already been declared
+rc=1

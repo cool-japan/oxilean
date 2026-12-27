@@ -659,8 +659,9 @@ impl ContextTracker {
     }
 
     /// Every alias Lean may hold after `export N (ids)` in the state `st` (the module
-    /// documentation) with its targets; empty outside mode N. They are listed up to
-    /// [`PossibleOpens::listed_targets`] different ones, and are a set where they are more.
+    /// documentation) with its targets; empty outside mode N. Up to
+    /// [`PossibleOpens::listed_targets`] different targets of an identifier are listed in any case;
+    /// whether more are a list or a set is decided by lengths ([`Tables::targets`]).
     fn possible_export(&self, stx: &Syntax, st: &OpenState) -> Vec<(Name, ExportTargets)> {
         let ns_stx = stx.get_arg(1);
         if self.decls.generated.is_none() || !ns_stx.is_ident() {

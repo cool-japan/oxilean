@@ -1,0 +1,2 @@
+r3e_refused_privst.lean:6:8: error: a private declaration `zzq` has already been declared
+rc=1

@@ -1,0 +1,4 @@
+r3g_parent_header.lean:4:0: error: Invalid mutually inductive types: `zzB` has 0 parameter(s), but the preceding type `zzB.default` has 1
+
+Note: All inductive types declared in the same `mutual` block must have the same parameters
+rc=1

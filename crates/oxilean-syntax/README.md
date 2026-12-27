@@ -523,10 +523,12 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   plain `def` count 0 there, not yet ported). The corpus has no such row (full run of S4d:
   353,779 known identical, 0 different, 89,459 carried, 0 `MacroScopeUnknown`).
 - The file's own macro and elaborator entries (step S4d, entry 2 (a)) follow Lean's scope
-  levels: a local entry and an erasure (`attribute [-command_elab] f`) end with their section
-  or namespace (`tests/frontend_rule_entries_lean.rs`, six files answered by real Lean). Not
-  done: a scoped entry counts outside its namespace too (more carried rows, never a wrong
-  state); an erasure of a constant of the toolchain or of an import, or of an own entry whose
+  levels (but a `local` rule behind `open … in` is dropped although Lean keeps it, a known route
+  to a wrong known state): a local entry and an erasure (`attribute [-command_elab] f`) end with
+  their section or namespace (`tests/frontend_rule_entries_lean.rs`, six files answered by real Lean). Not
+  done: a scoped entry counts outside its namespace too (more carried rows; but a scoped code
+  macro that is the only rule of a kind then runs where Lean does not run it, a known route to
+  a wrong known state); an erasure of a constant of the toolchain or of an import, or of an own entry whose
   constant the port does not know (the generated definition of a `macro`, `elab` or
   `notation`), is the named gap `ElabCommandEffectUnknown`, because summaries do not record the
   entries' constants. Mathlib's `suppress_compilation` (a `macro` whose `do` block returns two
@@ -563,8 +565,8 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   and `u_fun_attr` (its last gap closed). Not done: an own elaborator of such a kind, a
   `macro_rules` with a pattern, an own entry reached by a node nested in a command (inside an
   expansion or a rewrite of the tracker: `… in`, `mutual`, …), and a nested leaf that adds an
-  entry for a kind the tracker takes apart (the entries a command's leaves add or erase are
-  applied after the command, so a later node of the same command would see stale ones) stay
+  entry for a kind the tracker takes apart (since step S4w, part B, the entries read at such a
+  node are those in force where the tracker reaches it; the gap stays) stay
   `ElabCommandEffectUnknown` (real Lean on `u_fun_foreign_in`, `u_fun_foreign_in2`).
 - Initializers in importers and the functions they store (step S4f, entry 1 (d); step S4h,
   entry 1): Lean runs the `[init]` declarations of every imported module (`initialize`,
@@ -1515,7 +1517,7 @@ file itself, 165 in importers, 18 at the parse-time doubt of `open … in`) and 
 `Batteries.DList.List`, `Plausible.Random.Rand` and `Aesop.Script.Step.Lean.Elab.Tactic`; the
 narrowing returned all 220 known rows and 319 assumed rows, and no row left.
 
-### Group R3, step S4v (fixtures answered by real Lean; third run: rule (a) per kind of constant, the inherited fields of written parents, rule (g) exact by shipped data and the private form of a declaration name built and pinned by real Lean; fourth run: Batteries' `alias` and the two `def`s of `declare_syntax_cat` under `checkNotAlreadyDeclared`; fifth run: `String.isNat` for the numbered reserved shapes and rule (f)'s touched set by Lean's resolution of the target; seventh run: presence with three values; eighth run: Lean's context of a resolution (`mutual` blocks, locals) and no derived state of a name that entered twice; ninth run: the cost of `open` below a rewritten definition; the four full runs of the corpus on the final library are done, figures below; rule (e) exact for the congruence names, the sites outside the rule and nine routes to a wrong known state found by the checks of this step still open, four of them found by the last check, (11) below, and one more suspected)
+### Group R3, step S4v (fixtures answered by real Lean; third run: rule (a) per kind of constant, the inherited fields of written parents, rule (g) exact by shipped data and the private form of a declaration name built and pinned by real Lean; fourth run: Batteries' `alias` and the two `def`s of `declare_syntax_cat` under `checkNotAlreadyDeclared`; fifth run: `String.isNat` for the numbered reserved shapes and rule (f)'s touched set by Lean's resolution of the target; seventh run: presence with three values; eighth run: Lean's context of a resolution (`mutual` blocks, locals) and no derived state of a name that entered twice; ninth run: the cost of `open` below a rewritten definition; the four full runs of the corpus on the final library are done, figures below; rule (e) exact for the congruence names, the sites outside the rule and nine routes to a wrong known state found by the checks of this step and open at its end, four of them found by the last check, (11) below, and one more suspected; step S4w, part B, closed those four)
 
 **The final library of the step on the pinned corpus** (four full runs, 2026-12-23; 9,332 modules,
 443,238 commands): known 3,558 in all four, identical to Lean, with and without the measured
@@ -2161,6 +2163,7 @@ not meet the second condition ((11) below; by reading): the already-declared che
 definition reads the constants from before the whole command (R3b-F3), and after a later `open`
 that took the wrong namespace every conclusion that reads the open declarations, the touched set
 and the parent test among them, reads some that are not Lean's, and no gap is named (R3A-3).
+Step S4w, part B, has since closed both.
 - *Shape 1, the context of a resolution is not Lean's.* The elements of a `mutual` block were
   elaborated in the namespaces of their own names; Lean opens the longest common prefix of ALL
   elements around the block, or nothing (`expandMutualNamespace`, `expandMutualElement`,
@@ -2295,26 +2298,27 @@ tree test of `pl_gen_syntaxunder` was never run without the repair.
   `syntax "foo" : term` declares `termFoo`. The tracker, which reads the text, saw neither: it
   dropped `open foocat Foo` and `open N hiding termFoo`, and called `termFoo.eq_1` free. The driver
   now hands it what the handlers declared (`ContextTracker::enter_handler_constants`; mode N only):
-  `pl_gen_catns`, `pl_gen_catnsimp`, `pl_gen_genconst`, `pl_gen_genreserved`. The parts of ONE
-  command (a macro that gives two) still do not see each other's. Two cases are named gaps: the
-  constants of a later part that is no `declaration` are asked again over the constants after the
-  command (`pl_gen_gensame`, `pl_gen_macdefs`), and an issue the tracker raises beside such a
-  constant is not taken for Lean's (`pl_gen_gencat`). Two are NOT, and are routes to a wrong known
-  state (point (11)): a later part that is a parser definition is not asked again (R3b-F3), and a
-  later `open` that succeeds with the wrong namespace raises no issue (R3A-3).
+  `pl_gen_catns`, `pl_gen_catnsimp`, `pl_gen_genconst`, `pl_gen_genreserved`. Since step S4w,
+  part B, the parts of ONE command (a macro that gives two) are elaborated in Lean's order, so a
+  later part reads what an earlier one declared: `pl_gen_gencat` is known with Lean's trees, and
+  `pl_gen_gensame` and `pl_gen_macdefs` stay named gaps (the doubt about a generated name). The
+  two routes that step S4v left here, a parser definition as a later part (R3b-F3) and a later
+  `open` that took the wrong namespace (R3A-3), are closed by that step too.
   Planted `FrontendFault::HandlerConstantsHidden`.
 - *`_root_` in the name of a `syntax` command* (finding R2b-F2, landed too): `syntax (name :=
   _root_.X.y)` and `syntax _root_.X.y := …` in a namespace declare `X.y` (`pl_gen_rootname`,
-  `pl_gen_rootabbr`, `pl_gen_rootboth`; planted `FrontendFault::SyntaxRootKept`); and `syntax (name
+  `pl_gen_rootabbr`, `pl_gen_rootboth`; planted `FrontendFault::SyntaxRootKept`, which since step
+  S4w, part B, is caught by `pl_gen_rootopen`); and `syntax (name
   := Bar._b)` opens the namespace `Bar` (finding R2b-F6, `pl_gen_syntaxunder`; the state after it was
   a gap already, only the trees were wrong).
 - Found while repairing, both in the landed step too: a `let rec Nq.go` of a `variable` binder
   registers the namespace `Nq` (`pl_gen_varletrecns`), and the matcher of a `match` there is a
   private root constant `match_<n>`, so `syntax (name := match_1)` is refused (`pl_gen_varmatch`).
-  The repair covers this one case: `match_` and digits, after a `variable` command of the file.
+  The repair of that step covered this one case: `match_` and digits, after a `variable` command of the file.
   A `variable` binder is not the only place that makes a root matcher (`#guard_expr` does,
   R3A-1), and the matcher is not the only root constant a binder makes (`unsafe` makes
-  `unsafe_<n>` and `unsafe_impl_<n>`, R3A-2): both are routes to a wrong known state, point (11).
+  `unsafe_<n>` and `unsafe_impl_<n>`, R3A-2): both were routes to a wrong known state, point (11),
+  closed by step S4w, part B.
 - Cost on the 653 modules of the small slice (23,146 commands, opt-in): no row moves.
 
 (10a) The ninth run changes the cost of these rules and no outcome. A name at or below a rewritten
@@ -2497,7 +2501,10 @@ S4v (26.1 and 26.0 trillion); no file of it makes a set of targets, so its equal
 the sets, for which the unit and differential tests speak.
 
 (11) The third check of the eighth run (`handover/w11-s4v8-check/r3/`, reviewers A and B) found
-FOUR ROUTES TO A WRONG KNOWN STATE. **This step does not repair them**: each exists in the
+FOUR ROUTES TO A WRONG KNOWN STATE. (All four are closed since step S4w, part B, told below; the
+text of this point is that of step S4v, and so is what it lists as not settled: the root constants
+of `simproc_pattern%`, `omit` and `grind` are settled since, and `#discr_tree_key` does add one.)
+**This step does not repair them**: each exists in the
 landed step S4t (commit 7c0553b1) too, none was opened by this step, and they are the first
 entries of the next one. Lean's side of each is settled by a real Lean probe with a control
 (paths below that directory); the port's side is BY READING, the port was not run on these
@@ -2608,21 +2615,39 @@ commit 7c0553b1 there: the tracker's namespaces inside a `mutual` block and the 
 refused one (`ContextTracker`'s `elab_command`), the `let rec` of a `variable` command, the names
 below the one `with_decl_name%` sets, the constants and namespaces of the syntax commands (point
 (10): `syntax_declared_constant`, `syntax_declaration_prefixes`, and everything that reads the
-tracker's constants after such a command; a later part of the SAME command still reads them
-without, point (11)), `command::pdef::decl` (`decl_names`, `classify_definition`,
+tracker's constants after such a command; a later part of the SAME command still read them
+without, point (11), until step S4w, part B), `command::pdef::decl` (`decl_names`, `classify_definition`,
 `structure_declaration` for an identifier in the `declId` position), the macro functions of
 `frontend`'s effects, and the test "is it a toolchain module" of the header, the command kinds,
 the simprocs and the user-code facts.
 
+**Step S4w, part B** closes the four routes of point (11) and further ones that real Lean showed
+(`tests/frontend_rootaux_lean.rs`, `tests/frontend_parts_lean.rs`). A name whose first component
+has the shape `match_<n>`, `unsafe_<n>`, `unsafe_impl_<n>` or `grind_<n>` is in doubt, whatever
+command made it (a name that carries macro scopes is not asked).
+The parts of one command (`A in B`, a macro's list) are elaborated in Lean's
+order: each reads the tracker, the macro rules and the section variables of its moment, and what
+the handlers of a part declared stands before the next part. In a `mutual` block the names of each
+element are asked against the others; a block with a declared name that certainly stands, a block
+of definitions whose headers do not agree by their text and `nonrec` in a block of two or more
+definitions are named gaps.
+
+On the pinned corpus this part moves no row: four full runs (2026-12-27; 9,332 modules, 443,238
+commands; with and without the measured command-kind list, with and without the opt-in) give known
+3,558 in all four and assumed 5,306 with the list and 3,040 without it, none different, and every
+row is that of the last full run of its kind before the part (step S4w, part A, for the run with
+the list and without the opt-in; step S4v for the three others). The table of the three figures
+below has the two rows.
+
 **What mode N can and cannot promise.** The aim: a known state is Lean's state for a file in which
 Lean refuses no command, in it or in the modules it imports. Today this has known exceptions,
-the list below (ROUTES TO A WRONG KNOWN STATE THAT EXIST TODAY). Two of them need no refused
-command: A2 (the namespace of a private constant's auxiliaries) and R3A-3 (an `open` that is a
-later part of one command). The list is not shown to be
+the list below (ROUTES TO A WRONG KNOWN STATE THAT EXIST TODAY). Some of them need no refused
+command: A2 (the namespace of a private constant's auxiliaries), for example; R3A-3 (an `open` that
+is a later part of one command) was another, closed by step S4w, part B. The list is not shown to be
 complete: each check of this step found routes that were not on it. Of the second check's of the
 eighth run (point (10), repaired) three were shown without a refused command (findings R2b-F1, F2
-and F3); the others show at a name Lean refuses. Of the third check's four (point (11), on the
-list, NOT repaired) one was shown without a refused command (R3A-3); the other three show at a
+and F3); the others show at a name Lean refuses. Of the third check's four (point (11), closed
+since by step S4w, part B) one was shown without a refused command (R3A-3); the other three show at a
 name Lean refuses. "Lean accepts the file" is not enough:
 `#guard_msgs (drop error) in` swallows a refusal inside the file itself and the exit code is 0
 (real Lean, probe `handover/w11-s4v7-check/b/probes/P7.lean`: `#guard_msgs (drop error) in
@@ -2645,12 +2670,12 @@ could never cover the file being read itself, whose errors nobody has reported y
 
 STILL OPEN in step S4v (the next step after the landing starts here; what the third run
 learned about each):
-- FIRST, the four routes to a wrong known state of the third check of the eighth run (point (11);
-  in the list below): R3A-1 = R3b-F1 (`match_<n>` after `#guard_expr`), R3A-2 = R3b-F2
+- FIRST, the four routes to a wrong known state of the third check of the eighth run (point (11)): R3A-1 = R3b-F1 (`match_<n>` after `#guard_expr`), R3A-2 = R3b-F2
   (`unsafe_<n>`, `unsafe_impl_<n>` after a `variable` binder), R3A-3 (a later `open` of one command
-  opens the wrong namespace), R3b-F3 (a parser definition as a later part of one command); with
-  them the untrue rows of the inventory and of the table of reads (R3b-F4) and what point (11)
-  lists as not settled;
+  opens the wrong namespace), R3b-F3 (a parser definition as a later part of one command), all four
+  closed since by step S4w, part B; with
+  them the untrue rows of the inventory and of the table of reads (R3b-F4) and, of what point (11)
+  lists as not settled, `builtin_simproc_pattern%` and the two-part form with `namespace`;
 - the costs that stay (point (10a), "What still costs as the list did"; besides, an opened identifier with
   a number in it still lists every entry inside a private prefix, which no text can write);
 - rule (e) exact for `congr_simp` and `hcongr_<n>`: Lean's predicate is
@@ -2698,29 +2723,14 @@ learned about each):
   `handover/w11-s4v-work/i13/probe/declagain`);
 
 ROUTES TO A WRONG KNOWN STATE THAT EXIST TODAY (found by the checks of this step, settled by
-real Lean, present already in the landed step S4t; the first entries of the next step; the port's
-side of all of them is by reading; the inputs, probes and places of the first four are in point (11)):
-- R3A-1 = R3b-F1, a private root matcher without a `variable` command: `#guard_expr` with a
-  `match` leaves `match_<n>`; `syntax (name := match_1)` is refused by Lean and registers in the
-  port. Shown at a refused command. Probes `handover/w11-s4v8-check/r3/b/probes/RootGuard.lean`,
-  `r3/a/probes/RootMatch.lean`;
-- R3A-2 = R3b-F2, the other private root constants of a `variable` binder: `unsafe` leaves
-  `unsafe_<n>` and `unsafe_impl_<n>`, and the port's rule knows `match_<n>` only; `syntax (name :=
-  unsafe_1)` is refused by Lean and registers in the port. Shown at a refused command. Probes
-  `r3/b/probes/RootUnsafe2.lean`, `r3/a/probes/VarUnsafeOk.lean`, `VarUnsafe2.out`;
-- R3A-3, a later part of one command opens the wrong namespace: a macro that gives
-  `declare_syntax_cat Foo` and `open Foo` inside `namespace A` opens `A.Foo` in Lean and the root
-  `Foo`, with its scoped tokens, in the port, and no gap is named. NEEDS NO REFUSED COMMAND. Probe
-  `r3/a/probes/TwoPart.lean`, control `TwoPartCtl.lean`;
-- R3b-F3, a parser definition as a later part of one command: after `syntax "foo" : term` in the
-  same command `@[term_parser] def termFoo.eq_1` is refused by Lean (a reserved name) and registers
-  in the port; the same for `ff.match_1` beside `def ff`. Shown at a refused command. Probes
-  `r3/b/probes/PartPdef2.lean`, `PartPdef3.out`;
+real Lean; those of step S4v are present already in the landed step S4t and were the first entries
+of the next step; the port's side of them is by reading. Step S4w, part B, closed the four of
+point (11) and added the entries at the end of the list, run on both sides):
 - the presence class (it exists in the landed step S4t: the port entered these constants
   there too): a declaration Lean refuses and the port enters. Known members: a declaration
   without members whose name is an inherited field or reserved (reviewer B's
   `handover/w11-s4v-check/b/probes/q2/Q2C.out`: `def S.Glob` for an inherited field `Glob`);
-  the types of A4 = B-G2, B-G1 and B-G3 below, entered whole; and in general every
+  the types of A4 = B-G2 and B-G1 below and of what stays of B-G3, entered whole; and in general every
   declaration Lean rejects for a reason the port does not port (a failing `extends`, a type the
   kernel refuses), which no rule of the text shows today. The sentence "no tree difference
   found" was untrue: probe R1 case B of the check of the fifth run
@@ -2737,10 +2747,9 @@ side of all of them is by reading; the inputs, probes and places of the first fo
   namespace the port opens where Lean reports it unknown. What does NOT follow any more, since
   the seventh run (the sixth run claimed it and the check of that run refuted it with probes
   P1, P2 and b1mod): rule (f)'s touched set and the record of a structure with parents, which
-  now read every open declaration and alias Lean can have beside the port's own (NOT where an
-  `open` or `export` is a later part of one command and names a namespace an earlier part
-  declared, R3A-3 above: there Lean's entry is in neither table, and the touched set and the
-  parent test miss it; by reading) and take a
+  now read every open declaration and alias Lean can have beside the port's own (since step S4w,
+  part B, also where an `open` or `export` is a later part of one command and names a namespace an
+  earlier part declared, which was R3A-3) and take a
   constant of a summary written from text as doubtful; and the refusal of a second declaration
   at the tracker, at parser definitions, at `declare_syntax_cat` and at Batteries' `alias`,
   concluded only from a constant a toolchain module declares (the conclusions this step had
@@ -2775,10 +2784,10 @@ side of all of them is by reading; the inputs, probes and places of the first fo
   `Lean/Elab/MutualInductive.lean:1709`, `mkInductiveView` for each member;
   `Lean/Elab/MutualDef.lean:1211`, `expandDeclId` for each view). Probe `b/probes/P1.lean`,
   `P1.out` lines 36, 39, 44, 47. By reading, these two inputs are named gaps since the sixth run (the
-  member is a second declaration of a name of the file, `DoubtRule::Redeclared`). The route stays where
-  Lean refuses a member and the port names no gap, because a toolchain module declares its name for
-  example (`mutual inductive MA | a; inductive Nat | b end`: no
-  gap is recorded and `MA` enters; by reading, run neither in Lean nor in the port);
+  member is a second declaration of a name of the file, `DoubtRule::Redeclared`). Since step S4w,
+  part B, a block with a member whose name a toolchain module declares (`mutual inductive MA | a;
+  inductive Nat | b end`) is a named gap too. The route stays for a block that Lean refuses for a
+  reason the port does not know (the last entries of this list name some);
 - B-G7 (suspected only): the macro code of a refused `def fm : Macro` (a second definition of
   the same name) is kept as `fm`'s code (`frontend::driver::effects`, `MacroCode::of_macro_typed_def`
   → `rules.note_code`), so a later `attribute [macro k] fm` would run the refused body where
@@ -2787,7 +2796,30 @@ side of all of them is by reading; the inputs, probes and places of the first fo
   Probe `b/probes/P3.lean`, `P3.out` (Lean's side settled: the first body ran); whether the port reaches this branch is not verified.
   By reading, a second `def fm` of the file is a named gap since the sixth run (`DoubtRule::Redeclared`);
   the suspicion stays for a `def` Lean refuses without that gap (a toolchain module declares its name,
-  for example).
+  for example);
+- An attribute with a handler, such as `@[term_parser]`, on a `where` declaration: Lean applies it
+  and the token exists; the port does not look and calls the file known without it (by reading
+  Lean's source and the port's, the same holds on a `let rec`);
+- A `local` macro rule added behind `open … in` (`open Nat in local macro_rules …`): Lean keeps
+  the rule after the command, the port drops it and expands by the older rule (by Lean's source,
+  the same behind every `… in`);
+- A macro written as code and given by `@[scoped macro k]`, where it is the only rule of its kind,
+  runs in the port outside its namespace, where Lean does not run it;
+- A macro of the file that writes a `mutual` block of a definition with a `match` and
+  `@[term_parser] def zzf.match_1`: the names carry macro scopes, Lean generates the matcher under
+  that name and refuses the block; the port is known with the token;
+- A declaration, written plain or alone in its `mutual` block, with a constructor or field whose
+  name already stands (`inductive Lean.Parser where | Parser | …`): Lean refuses the whole
+  declaration; the port enters the type and its members;
+- A definition that Lean refuses at its name by something the text decides: `protected` on an
+  atomic name, or a universe name already declared or written twice; inside a `mutual` block also
+  the name of a section variable, or the name `_root_` itself. The port registers its parser;
+- A `mutual` block of types whose headers do not agree (`meta` beside a type without it, different
+  numbers of parameters, `unsafe` beside a safe type): Lean refuses the block; the port enters the
+  types and their namespaces, so it reads on where Lean reports the namespace unknown, and
+  registers what follows from that;
+- With `autoImplicit` on, Lean's default, a universe auto-bound in one header of a `mutual` block
+  of definitions makes Lean refuse the block; the port is known with its token.
 
 What neither reviewer of the check examined (their `not_examined` lists): whether each planted
 fault's test fails when its code is removed, in depth; private parents, parents later in a
@@ -2898,6 +2930,8 @@ anything else, that the text does not show; finding A-N1 of the check of S4s).
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4w, part B: the parts of one command, root auxiliaries, `mutual` blocks) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |
+  | no measured answers (S4w, part B) | 3,558 / 0 | 297 / 0 | 2,743 / 0 | 436,640 |
   | kind answers (S4v: the doubt per kind of constant) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |
   | no measured answers (S4v) | 3,558 / 0 | 297 / 0 | 2,743 / 0 | 436,640 |
   | kind answers (S4t: the declaration set as a lower bound, rule (a) narrowed) | 3,558 / 0 | 189 / 0 | 2,466 / 0 | 437,025 |

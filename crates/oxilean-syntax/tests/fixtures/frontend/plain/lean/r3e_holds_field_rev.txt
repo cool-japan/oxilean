@@ -1,0 +1,2 @@
+b4r_field_name_rev.lean:5:2: error: (kernel) constant has already been declared 'zzS.b'
+rc=1

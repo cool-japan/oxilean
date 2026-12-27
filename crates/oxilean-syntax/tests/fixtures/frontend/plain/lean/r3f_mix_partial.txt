@@ -1,0 +1,2 @@
+r3f_mix_partial.lean:4:15: error: invalid mutually recursive definitions, cannot mix partial and non-partial definitions
+rc=1

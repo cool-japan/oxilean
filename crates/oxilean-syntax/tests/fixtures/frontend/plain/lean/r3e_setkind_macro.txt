@@ -1,0 +1,2 @@
+a8m_setkind_macro.lean:7:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

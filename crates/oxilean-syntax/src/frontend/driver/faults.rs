@@ -500,4 +500,86 @@ pub enum FrontendFault {
     /// over the file's set of modules (step S4q, finding C1): `pl_inst_closure` (`AndThen` in a
     /// file that imports only `Init`, where no toolchain instance of `AndThen` exists).
     NarrowingClosureIgnored,
+    /// Step S4w, part B (rule R1 of `env::generated`): the kinds of root auxiliaries are cut to
+    /// `match_`.
+    RootAuxOnlyMatch,
+    /// Step S4w, part B (rule R1): a root auxiliary is read with one index only.
+    RootAuxOneIndex,
+    /// Step S4w, part B (rule R1): the rule is off.
+    RootAuxOff,
+    /// Step S4w, part B (rule G2-1, the parts of one command): the handlers of every leaf read
+    /// the tracker as it was BEFORE the command, not at the leaf's moment: a later part does
+    /// not see the constant or the alias an earlier part's text made (`w3_def_first`,
+    /// `w3_export_first`, `w4_def_in`, `w4_two_parsers`).
+    LeafTablesBeforeCommand,
+    /// Step S4w, part 3b (the parts of one command in Lean's order): the constants a leaf's
+    /// handlers declared enter the tracker only behind the whole command, as before the step:
+    /// a later part of the command is elaborated on tables without them.
+    HandlerConstantsBehindCommand,
+    /// Step S4w, part 3b: the constants a leaf's handlers declare stand in the tables those
+    /// same handlers read (entered BEFORE the leaf's own handler ran; the plant finds them by
+    /// a dry run of the handlers on a copy of the state): the handler meets its own constant
+    /// as an earlier declaration.
+    OwnHandlerConstantsFirst,
+    /// Step S4w, part 3b: they enter between the parts, but without the namespaces of their
+    /// prefixes (`open Foo` behind `declare_syntax_cat Foo` in one command).
+    HandlerConstantsWithoutNamespaces,
+    /// Step S4w, part 3b: the tracker has them between the parts, but the HANDLERS of a later
+    /// part read the declarations and the namespaces of before the last entering.
+    LaterHandlerBeforeEntering,
+    /// Step S4w, part 3c (rule R-3c, entry S4w-41): the expander of a command keeps the file's
+    /// rules of before the command for the whole command (the form before the part): a later
+    /// part of a kind of the file is expanded by its template although an earlier part of
+    /// the same command added a newer rule (`r3c_not_in`, `r3c_not_list`).
+    ExpanderRulesOfCommandStart,
+    /// Step S4w, part 3c (rule R-3c): the tracker asks the expander about a node before it
+    /// played the scope operations of the earlier parts (`r3c_local_closed`: the local rule of
+    /// a closed section still counts).
+    ExpanderBeforePendingScopes,
+    /// Step S4w, part 3c (the landed guard): its flag is decided by the last leaf that handed
+    /// constants (`r3c_guard_three`).
+    GuardFlagLastLeaf,
+    /// Step S4w, part 3d (rule R-3d, entry S4w-42): the doubt about a generated name is not
+    /// asked between the elements of a `mutual` block (the form before the part:
+    /// `r3c_mut_match` and `r3d_mut_rev` are known, with a token Lean does not have).
+    MutualDoubtNotAsked,
+    /// Step S4w, part 3d: it is asked only against the elements before the asked one in the
+    /// text (`r3d_mut_rev`).
+    MutualDoubtEarlierOnly,
+    /// Step S4w, part 3d: the name asked is the element's name as written, not the full
+    /// declared name (`r3d_mut_ns`).
+    MutualDoubtByText,
+    /// Step S4w, part 3e (entry S4w-46; part 3f, rule R-3f-1): the check of a declared name
+    /// that certainly stands is not made for a `mutual` block (the registration skips that
+    /// declaration only). A block of ONE element is then called known without Lean's error
+    /// (`r3f_one_certain`); a block of two or more stays a gap with another sentence: a
+    /// theorem beside a definition is rule R-3f-2's (`r3e_refused_tc`, `r3f_prot_def`), a
+    /// block of types the pair question's (`r3e_refused_ind`).
+    MutualRefusedElementSkippedOnly,
+    /// Step S4w, part 3f (rule R-3f-2, entry S4w-50): the headers of a block of definitions
+    /// are not compared (the form before the part: a theorem beside a definition is known
+    /// with its handlers run, `r3f_mix_thm`).
+    MutualHeaderMixNotAsked,
+    /// Step S4w, part 3g (rule R-3g-1): `nonrec` in a block of two or more definitions is
+    /// not asked (the form before the part: the block is known with its handlers run,
+    /// `r3g_mix_nonrec`).
+    MutualNonrecNotAsked,
+    /// Step S4w, part 3e (rule R-3e-2, entry S4w-47): between the elements of a block the
+    /// members of an element are not asked (`r3e_member_earlier`).
+    MutualDoubtConstantsOnly,
+    /// Step S4w, part 3e (item A2): the expander keeps the template of the command's start
+    /// for a kind of the file that has NO entry at the moment (`r3e_start_gone`).
+    ExpanderStartTemplateKept,
+    /// Step S4w, part 3c (the landed guard): the driver asks the flag of the observer's
+    /// tracker, a leaf's moment, in place of the pass's own.
+    GuardAsksLeafMoment,
+    /// Step S4w, part 3c (the landed guard): the guard never speaks.
+    GuardSilent,
+    /// Step S4w, part B (rule G2-2): the section variables are moved by the TEXT of the outer
+    /// command, after it, not by the scope operations of the elaboration: a `variable` or a
+    /// `section` that a macro of the file makes is not seen (`w11_macvar`, `w11_macsec`).
+    SectionVarsOuterOnly,
+    /// Step S4w, part B (rule G2-2): a scope that ends keeps its section variables for the
+    /// scope around it (a push without its pop).
+    SectionVarsPushNoPop,
 }

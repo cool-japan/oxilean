@@ -223,7 +223,17 @@ fn the_table_of_reads_names_every_reader() {
 }
 
 /// The functions the search finds that conclude nothing about a name, so they have no row.
-const NO_CONCLUSION: [&str; 83] = [
+const NO_CONCLUSION: [&str; 84] = [
+    // Step S4w, part 3b (the parts of one command in Lean's order): hands what a leaf's
+    // handlers declared to `enter_handler_constants` (which has its row) between the parts of
+    // the command. Its own reads of the declarations and the namespaces are the copies two
+    // planted faults keep; it concludes nothing about a name.
+    "enter_made",
+    // Step S4w, part B (the parts of one command, rule G2-1): the copy of the tracker that the
+    // handlers of a leaf read (its tables and scopes as they are when the tracker reaches the
+    // leaf). It concludes nothing itself: what the handlers read of the copy is in the rows of
+    // their accessors, as it was for the copy the driver made before the command.
+    "at_leaf",
     // Ninth run: the scope as `open` reads it, the instrument's figures, the enumerations of a
     // pattern for the summary, the removal of an entry the port has itself, the writer of a
     // step, the one name beside a pattern (asked by `note_touched_constants`), two readers of
@@ -275,7 +285,6 @@ const NO_CONCLUSION: [&str; 83] = [
     "note_touched",
     "note_rewritten",
     "note_variable_let_rec",
-    "note_variable_matchers",
     "note_stored_tactic",
     "note_written_aux",
     "parentless_extra_names",

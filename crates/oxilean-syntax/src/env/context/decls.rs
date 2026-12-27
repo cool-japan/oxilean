@@ -888,6 +888,171 @@ pub(super) fn mutual_elements_agree(elems: &[Syntax]) -> bool {
     ])
 }
 
+/// **The headers of a block of definitions that Lean refuses** (step S4w, part 3f, rule R-3f-2,
+/// entry S4w-50): `check` with `checkModifiers` and `checkKinds`
+/// (`Lean/Elab/MutualDef.lean:75-113`), called for every header in `elabHeaders` (`:290`),
+/// behind the name check of every element (`:1207-1211`). The words of Lean's message for the
+/// first condition the TEXT decides; `None` where it decides none, and for a block that is not
+/// one of definitions.
+///
+/// What Lean compares is read from the element's own text. `unsafe`, `noncomputable` / `meta`
+/// and `partial` are the tokens of its `declModifiers` (`elabModifiers`,
+/// `Lean/Elab/DeclModifiers.lean:205-229`): a `noncomputable section` is not read into them,
+/// and `mkDefView` (`Lean/Elab/DefView.lean:221-224`) turns only a regular definition of a
+/// `meta section` into `meta`, never a theorem. The kind is the element's keyword. The
+/// universe names are those written behind the name (`expandDeclId`). Lean compares the names
+/// AFTER auto-binding (`:257`, `:279`), which is not read here (entry S4w-53): with
+/// `autoImplicit` on, Lean's default, a universe auto-bound in ONE header is refused by Lean
+/// and known here (real Lean: the inputs `b4_autobound_universe` and `b4c_autobound_default`
+/// of the re-check of part 3f), and a valid block whose lists differ as written and are made
+/// equal by auto-binding pays the gap (`b4a_autobound_cost` there).
+/// Each element is compared with the FIRST (`:103-108`).
+pub(super) fn mutual_headers_refused(elems: &[Syntax]) -> Option<&'static str> {
+    struct Header {
+        is_unsafe: bool,
+        noncomputable: bool,
+        meta: bool,
+        partial: bool,
+        example: bool,
+        theorem: bool,
+        levels: Vec<Name>,
+    }
+    let k = decl_kinds();
+    let example = Name::dotted("Lean.Parser.Command.example");
+    let meta = Name::dotted("Lean.Parser.Command.meta");
+    let partial = Name::dotted("Lean.Parser.Command.partial");
+    let header = |e: &Syntax| -> Option<Header> {
+        if !e.is_of_kind(&k.declaration) {
+            return None;
+        }
+        let dk = e.get_arg(1).get_kind();
+        let definitions = [
+            &k.abbrev,
+            &k.definition,
+            &k.theorem,
+            &k.opaque,
+            &k.instance,
+            &example,
+        ];
+        if !definitions.contains(&&dk) {
+            return None;
+        }
+        // `declModifiers`: docComment?, attributes?, visibility?, protected?, computeKind?,
+        // unsafe?, (partial | nonrec)?.
+        let modifiers = e.get_arg(0);
+        let compute = modifiers.get_arg(4);
+        let has_compute = !compute.get_args().is_empty();
+        let is_meta = has_compute && compute.get_arg(0).is_of_kind(&meta);
+        let levels = decl_id_of(e)
+            .map(|(arg, inner)| {
+                let holder = e.get_arg(1).get_arg(arg);
+                let decl_id = match inner {
+                    Some(i) => holder.get_arg(i),
+                    None => holder,
+                };
+                if decl_id.is_ident() {
+                    Vec::new()
+                } else {
+                    // `declId`: the identifier, then `(".{" ident,+ "}")?`.
+                    decl_id
+                        .get_arg(1)
+                        .get_arg(1)
+                        .get_args()
+                        .iter()
+                        .step_by(2)
+                        .map(|u| u.get_id().clone())
+                        .collect()
+                }
+            })
+            .unwrap_or_default();
+        Some(Header {
+            is_unsafe: !modifiers.get_arg(5).get_args().is_empty(),
+            noncomputable: has_compute && !is_meta,
+            meta: is_meta,
+            partial: modifiers.get_arg(6).get_arg(0).is_of_kind(&partial),
+            example: dk == example,
+            theorem: dk == k.theorem,
+            levels,
+        })
+    };
+    let headers = elems.iter().map(header).collect::<Option<Vec<_>>>()?;
+    let first = headers.first()?;
+    for (i, h) in headers.iter().enumerate() {
+        // `check`, the conditions of one header (`:90-101`).
+        if h.theorem && h.is_unsafe {
+            return Some("'unsafe' theorems are not allowed");
+        }
+        if h.theorem && h.partial {
+            return Some("'partial' theorems are not allowed");
+        }
+        if h.theorem && h.meta {
+            return Some("'meta' theorems are not allowed");
+        }
+        if h.theorem && h.noncomputable {
+            return Some("'theorem' subsumes 'noncomputable'");
+        }
+        if h.noncomputable && h.partial {
+            return Some("'noncomputable partial' is not allowed");
+        }
+        if h.partial && h.is_unsafe {
+            return Some("'unsafe' subsumes 'partial'");
+        }
+        if i == 0 {
+            continue;
+        }
+        // Against the first header (`:103-108`): the universe names, `checkModifiers`,
+        // `checkKinds`.
+        if h.levels != first.levels {
+            return Some("universe parameters mismatch");
+        }
+        if h.is_unsafe != first.is_unsafe {
+            return Some("cannot mix unsafe and safe definitions");
+        }
+        if h.noncomputable != first.noncomputable {
+            return Some("cannot mix computable and non-computable definitions");
+        }
+        if h.partial != first.partial {
+            return Some("cannot mix partial and non-partial definitions");
+        }
+        if h.example != first.example {
+            return Some("cannot mix examples and definitions");
+        }
+        if h.theorem != first.theorem {
+            return Some("cannot mix theorems and definitions");
+        }
+    }
+    None
+}
+
+/// **`nonrec` in a block of two or more definitions** (step S4w, part 3g, rule R-3g-1): Lean
+/// refuses the block in the loop that makes the views of its elements, before the name of any
+/// element is checked (`if ds.size > 1 && modifiers.isNonrec`,
+/// `Lean/Elab/MutualDef.lean:1535-1536`; real Lean: `r3g_mix_nonrec`, `r3g_nonrec_certain`).
+/// Whether the elements are two or more definitions and one of them has `nonrec` among its
+/// `declModifiers`. A block of ONE element is not refused there (real Lean:
+/// `r3g_ctl_nonrec_one`).
+pub(super) fn mutual_nonrec_refused(elems: &[Syntax]) -> bool {
+    let k = decl_kinds();
+    let example = Name::dotted("Lean.Parser.Command.example");
+    let nonrec = Name::dotted("Lean.Parser.Command.nonrec");
+    let definitions = [
+        &k.abbrev,
+        &k.definition,
+        &k.theorem,
+        &k.opaque,
+        &k.instance,
+        &example,
+    ];
+    // `declModifiers`: position 6 is `(partial | nonrec)?`.
+    elems.len() > 1
+        && elems.iter().all(|e| {
+            e.is_of_kind(&k.declaration) && definitions.contains(&&e.get_arg(1).get_kind())
+        })
+        && elems
+            .iter()
+            .any(|e| e.get_arg(0).get_arg(6).get_arg(0).is_of_kind(&nonrec))
+}
+
 /// Whether one of the `macro_rules` of `scoped[NS] cmd` accepts the command. The rules of the
 /// pinned Mathlib (and none of its packages has one) are those of `Mathlib/Tactic/ScopedNS.lean`
 /// (`notation`, the five mixfix forms, `attribute`) and of `Mathlib/Util/Notation3.lean`

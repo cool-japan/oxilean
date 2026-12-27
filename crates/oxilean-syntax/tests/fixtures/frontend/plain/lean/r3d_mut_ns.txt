@@ -1,0 +1,2 @@
+r3d_mut_ns.lean:7:19: error: (kernel) constant has already been declared 'ZzN.zzff.match_1'
+rc=1

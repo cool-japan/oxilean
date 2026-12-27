@@ -1,0 +1,2 @@
+r3f_ctl_abbrev.lean:6:9: error: unexpected token 'zzt10'; expected '_' or identifier
+rc=1

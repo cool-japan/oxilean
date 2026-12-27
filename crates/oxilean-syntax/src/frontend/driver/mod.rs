@@ -99,11 +99,14 @@ use crate::command::cmd_macro::{no_elaborator_message, CommandMacro};
 use crate::command::env::{entry_spec, insert_category, insert_registration, InFilePlace};
 use crate::command::macro_code::{CodeRun, MacroCode};
 use crate::command::outcome::{CommandEffect, Outcome};
-use crate::command::pdef::vars::{is_scope_kind, SectionVars};
+#[cfg(feature = "instrument-faults")]
+use crate::command::pdef::vars::is_scope_kind;
+use crate::command::pdef::vars::SectionVars;
 use crate::command::pdef::FileConsts;
 use crate::command::syntax_cmd::elaborated_exporting_in;
 use crate::command::{ModuleContextEnv, Registry};
 use crate::engine::EngineFrontend;
+use crate::env::context::LeafMoment;
 use crate::env::stack::BuildParser;
 use crate::env::{
     CommandExpander, CommandScope, ContextTracker, Declarations, ElabStep, EntrySpec, EntryTier,
@@ -965,6 +968,40 @@ impl Frontend {
             Some(FrontendFault::NoOwnVisibility) => {
                 scopes.with_fault(crate::env::context::TrackerFault::OwnRegularPublic)
             }
+            Some(FrontendFault::HandlerConstantsBehindCommand) => {
+                scopes.with_fault(crate::env::context::TrackerFault::HandlerConstantsBehindCommand)
+            }
+            Some(FrontendFault::HandlerConstantsWithoutNamespaces) => scopes
+                .with_fault(crate::env::context::TrackerFault::HandlerConstantsWithoutNamespaces),
+            Some(FrontendFault::LaterHandlerBeforeEntering) => {
+                scopes.with_fault(crate::env::context::TrackerFault::LaterHandlerBeforeEntering)
+            }
+            Some(FrontendFault::ExpanderBeforePendingScopes) => {
+                scopes.with_fault(crate::env::context::TrackerFault::ExpanderBeforePendingScopes)
+            }
+            Some(FrontendFault::GuardFlagLastLeaf) => {
+                scopes.with_fault(crate::env::context::TrackerFault::GuardFlagLastLeaf)
+            }
+            Some(FrontendFault::MutualDoubtNotAsked) => {
+                scopes.with_fault(crate::env::context::TrackerFault::MutualDoubtNotAsked)
+            }
+            Some(FrontendFault::MutualDoubtEarlierOnly) => {
+                scopes.with_fault(crate::env::context::TrackerFault::MutualDoubtEarlierOnly)
+            }
+            Some(FrontendFault::MutualDoubtByText) => {
+                scopes.with_fault(crate::env::context::TrackerFault::MutualDoubtByText)
+            }
+            Some(FrontendFault::MutualRefusedElementSkippedOnly) => scopes
+                .with_fault(crate::env::context::TrackerFault::MutualRefusedElementSkippedOnly),
+            Some(FrontendFault::MutualHeaderMixNotAsked) => {
+                scopes.with_fault(crate::env::context::TrackerFault::MutualHeaderMixNotAsked)
+            }
+            Some(FrontendFault::MutualNonrecNotAsked) => {
+                scopes.with_fault(crate::env::context::TrackerFault::MutualNonrecNotAsked)
+            }
+            Some(FrontendFault::MutualDoubtConstantsOnly) => {
+                scopes.with_fault(crate::env::context::TrackerFault::MutualDoubtConstantsOnly)
+            }
             Some(FrontendFault::NoNamespacedExpansion) => {
                 scopes.with_fault(crate::env::context::TrackerFault::NoNamespacedExpansion)
             }
@@ -1057,6 +1094,15 @@ impl Frontend {
             }
             Some(FrontendFault::ReservedBelowGeneratedFree) => {
                 scopes.with_fault(crate::env::context::TrackerFault::ReservedBelowGeneratedFree)
+            }
+            Some(FrontendFault::RootAuxOnlyMatch) => {
+                scopes.with_fault(crate::env::context::TrackerFault::RootAuxOnlyMatch)
+            }
+            Some(FrontendFault::RootAuxOneIndex) => {
+                scopes.with_fault(crate::env::context::TrackerFault::RootAuxOneIndex)
+            }
+            Some(FrontendFault::RootAuxOff) => {
+                scopes.with_fault(crate::env::context::TrackerFault::RootAuxOff)
             }
             _ => scopes,
         };
@@ -1346,9 +1392,11 @@ impl Frontend {
                 assumed: Vec::new(),
                 texts: Vec::new(),
                 declared: Vec::new(),
+                handed: 0,
                 declares: (false, false),
                 option_off_list: None,
                 leaf_vars: None,
+                expander: None,
             };
             // `withInitQuotContext` of `elabCommandTopLevel`: the command's own macro scope
             // context, its scopes starting again.
@@ -1388,18 +1436,20 @@ impl Frontend {
             let expansions = Arc::new(Expansions {
                 #[cfg(feature = "instrument-faults")]
                 disabled: self.fault == Some(FrontendFault::NoMacroExpansion),
-                rules: before.own_rules.clone(),
+                moment: std::sync::Mutex::new((before.own_rules.clone(), before.own_kinds.clone())),
+                start: before.own_rules.clone(),
                 #[cfg(feature = "instrument-faults")]
                 code_disabled: self.fault == Some(FrontendFault::CodeMacrosNotRun),
                 #[cfg(feature = "instrument-faults")]
                 templates_disabled: self.fault == Some(FrontendFault::ImportedTemplatesNotRun),
                 imported: (!self.ignores_imported_rules()).then(|| before.imported_rules.clone()),
-                own_kinds: before.own_kinds.clone(),
                 foreign_ignored: self.ignores_foreign_rules(),
                 newest_first: self.foreign_newest_first(),
                 commands: AtomicU64::new(0),
                 #[cfg(feature = "instrument-faults")]
                 nested_unchecked: self.fault == Some(FrontendFault::NestedForeignUnchecked),
+                #[cfg(feature = "instrument-faults")]
+                start_template_kept: self.fault == Some(FrontendFault::ExpanderStartTemplateKept),
                 rules_added: std::sync::atomic::AtomicBool::new(false),
                 gap: std::sync::Mutex::new(None),
                 quot_ctx: std::sync::Mutex::new(quot_ctx),
@@ -1418,6 +1468,9 @@ impl Frontend {
                 toolchain_macros_disabled: self.fault
                     == Some(FrontendFault::ToolchainMacrosNotExpanded),
             });
+            // Rule R-3c (step S4w, part 3c): the expander reads the observer's rules and kinds
+            // of the moment; the observer hands them over behind each of its operations.
+            observer.expander = Some(expansions.clone());
             // A command the tracker takes apart itself (`namespace`, `open`, `… in`, …) whose
             // kind has a rule of the file: the tracker's effect is computed, but it is not known
             // to be Lean's (the leaves inside are checked one by one in `Effects::leaf`).
@@ -1495,19 +1548,31 @@ impl Frontend {
                 observed_gap = expansions.gap.lock().ok().and_then(|mut g| g.take());
             }
             let declared = std::mem::take(&mut observer.declared);
+            // The constants the handlers declared entered the tracker in the pass itself, each
+            // right behind its leaf and before the next part of the command (step S4w, part
+            // 3b: `ScopeObserver::handler_constants`; the elements of a `mutual` block behind
+            // the block).
+            let entered = scopes.handler_constant_entered();
+            // The planted fault `GuardAsksLeafMoment`: the guard asks the observer's tracker (the
+            // moment of the last leaf, whose flag is never set) in place of the pass's own.
+            #[cfg(feature = "instrument-faults")]
+            let entered = if self.fault == Some(FrontendFault::GuardAsksLeafMoment) {
+                observer.state.scopes.handler_constant_entered()
+            } else {
+                entered
+            };
+            // The planted fault `GuardSilent`: the guard never speaks.
+            #[cfg(feature = "instrument-faults")]
+            let entered = entered && self.fault != Some(FrontendFault::GuardSilent);
             after.scopes = scopes;
             if !self.hides_handler_constants() {
-                let mut entered = false;
-                for made in &declared {
-                    entered |= after
-                        .scopes
-                        .enter_handler_constants(&made.constants, &made.kind);
-                }
-                // The parts of one command: the handlers read the constants before the command,
-                // the tracker those the text names. So the name of a syntax command
-                // below another part is asked again over the constants after it
-                // (`pl_gen_macdefs`, `pl_gen_gensame`), and a refusal of the tracker beside a
-                // constant it did not see is not known to be Lean's (`pl_gen_gencat`).
+                // The parts of one command: the handlers of a part read the tracker of its
+                // moment (rule G2-1 of step S4w, part B), with the constants the earlier parts'
+                // text names and their handlers declared. The name of a syntax command below
+                // another part is still asked again over the constants after the command
+                // (`pl_gen_macdefs`, `pl_gen_gensame`: landed, a cost at most), and a refusal
+                // of the tracker in a command in which a constant entered that the text did
+                // not name stays the landed guard's gap.
                 let declaration = Name::dotted("Lean.Parser.Command.declaration");
                 for made in declared
                     .iter()
@@ -1541,15 +1606,19 @@ impl Frontend {
                     .as_ref()
                     .and_then(|d| self.generated_gap(d.take_hits()));
             }
-            // `variable`, `namespace`, `section`, `end` after the command (the section-variable
-            // stack of the handlers reads the outer command, as the command pass does).
-            // A carried `variable` (`#guard_msgs in variable …`) is elaborated in place.
-            let mut applied = &output.syntax;
-            while let Some((cmd, _)) = crate::frontend::decisions::carried(applied) {
-                applied = cmd;
-            }
-            if is_scope_kind(&applied.get_kind()) {
-                after.section_vars.apply(applied);
+            // The section variables were moved by the scope operations of the command (rule
+            // G2-2: `Effects::push_scope`, `pop_scope`, the end of `leaf`). The planted fault
+            // `SectionVarsOuterOnly` reads the outer command instead, after it, as before step
+            // S4w (a carried `variable` in place).
+            #[cfg(feature = "instrument-faults")]
+            if self.fault == Some(FrontendFault::SectionVarsOuterOnly) {
+                let mut applied = &output.syntax;
+                while let Some((cmd, _)) = crate::frontend::decisions::carried(applied) {
+                    applied = cmd;
+                }
+                if is_scope_kind(&applied.get_kind()) {
+                    after.section_vars.apply(applied);
+                }
             }
             if after.unknown.is_none() && gap.is_none() && !self.faulty() {
                 debug_assert_eq!(

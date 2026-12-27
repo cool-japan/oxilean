@@ -1,0 +1,3 @@
+b15_block_ind_toolchain.lean:3:10: error: `Nat.succ` has already been declared
+b15_block_ind_toolchain.lean:6:5: error: unknown namespace `zzQ`
+rc=1

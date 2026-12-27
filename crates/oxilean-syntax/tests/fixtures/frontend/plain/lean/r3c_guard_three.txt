@@ -1,0 +1,3 @@
+r3c_guard_three.lean:4:34: error: unknown namespace `Nonexistent`
+r3c_guard_three.lean:5:9: error: unexpected token 'zzfoo'; expected '_' or identifier
+rc=1

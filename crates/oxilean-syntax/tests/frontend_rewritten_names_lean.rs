@@ -403,6 +403,10 @@ const ROWS: &[(&str, Expected)] = &[
     ("pl_gen_rootname", Expected::Known),
     ("pl_gen_rootabbr", Expected::Known),
     ("pl_gen_rootboth", Expected::Known),
+    // Step S4w part B, package 3: the name under `_root_` adds no namespace below the current
+    // one, so `open _root_.X` inside `namespace A` is the root's `X` (`resolveNamespace` asks
+    // `A._root_.X` first: a wrong namespace of that name would hide the root's scoped `zzq`).
+    ("pl_gen_rootopen", Expected::Known),
     ("pl_gen_genconst", Expected::Known),
     (
         "pl_gen_genreserved",
@@ -433,10 +437,12 @@ const ROWS: &[(&str, Expected)] = &[
             &[NOT_PLAIN, "GeneratedNameInDoubt", "ff.match_1"],
         ),
     ),
-    (
-        "pl_gen_gencat",
-        Expected::GapAt("both! declare", &["ElabCommandEffectUnknown"]),
-    ),
+    // Step S4w part B, package 3 (the parts in Lean's order): the category's `foocat.quot`
+    // and its namespace stand before the `open foocat Foo` of the same command, the `open`
+    // is not refused, and the file is known to the end with Lean's trees (`Foo`'s scoped
+    // `zzq` is a token). Before the step the tracker refused the `open` and the state was
+    // the gap `ElabCommandEffectUnknown`.
+    ("pl_gen_gencat", Expected::Known),
     // Found by the hunt: the matcher of a `variable` binder.
     (
         "pl_gen_varmatch",
@@ -658,9 +664,9 @@ fn rewritten_names_faults_are_caught() {
                 "pl_gen_autorec",
                 "pl_gen_letrecextvar",
                 "pl_gen_varletrecns",
-                "pl_gen_varmatch",
             ][..],
         ),
+        (FrontendFault::RootAuxOff, &["pl_gen_varmatch"][..]),
         (
             FrontendFault::DeclNameTermIgnored,
             &[
@@ -697,18 +703,25 @@ fn rewritten_names_faults_are_caught() {
         ),
         (
             FrontendFault::SyntaxRootKept,
-            // The other inputs get the namespace from the handler's constant too.
-            &["pl_gen_rootboth"][..],
+            // The other inputs get the namespace from the handler's constant too: since step
+            // S4w part B, package 3 (the parts in Lean's order) also `pl_gen_rootboth`, whose
+            // `open X Foo` of the same command is elaborated behind the handler's constant.
+            // `pl_gen_rootopen` tells by the namespace the fault adds (`A._root_.X`, which
+            // `open _root_.X` inside `namespace A` then takes instead of the root's).
+            &["pl_gen_rootopen"][..],
         ),
         (
             FrontendFault::HandlerConstantsHidden,
+            // `pl_gen_macdefs` left this list with step S4w part B, package 3 (rule G2-1):
+            // the handler of the `syntax` part reads the tracker of its moment, which holds
+            // the first part's `ff`, so the doubt about `ff.match_1` answers without the
+            // constants this fault hides.
             &[
                 "pl_gen_catns",
                 "pl_gen_catnsimp",
                 "pl_gen_genconst",
                 "pl_gen_genreserved",
                 "pl_gen_gensame",
-                "pl_gen_macdefs",
                 "pl_gen_gencat",
             ][..],
         ),

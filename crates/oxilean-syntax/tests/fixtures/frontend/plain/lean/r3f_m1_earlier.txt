@@ -1,0 +1,2 @@
+m1a.lean:4:8: error: `zzh` has already been declared
+rc=1

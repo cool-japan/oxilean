@@ -56,11 +56,6 @@ impl GeneratedDoubt {
         }
     }
 
-    /// Records that the file has a `variable` command, whose binders can make matchers.
-    pub(crate) fn note_variable_matchers(&mut self) {
-        self.variable_matchers = true;
-    }
-
     /// Records what a command of the file stores.
     pub fn note_stored_tactic(&mut self, stored: StoredTactic) {
         self.stored = self.stored.max(stored);

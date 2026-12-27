@@ -1,0 +1,2 @@
+pl_gen_rootaux_ctl.lean:14:9: error: unexpected token 'zzA'; expected '_' or identifier
+rc=1

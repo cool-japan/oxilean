@@ -1,0 +1,2 @@
+r3c_nomatch_in.lean:6:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

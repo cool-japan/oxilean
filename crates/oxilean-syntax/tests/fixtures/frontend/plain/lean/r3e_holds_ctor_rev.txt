@@ -1,0 +1,4 @@
+b3r_ctor_name_rev.lean:3:10: error: Cannot define an {declString} and a constructor with the same name `zzA.b`
+b3r_ctor_name_rev.lean:4:22: error: Cannot define an {declString} and a constructor with the same name `zzA.b`
+b3r_ctor_name_rev.lean:6:5: error: unknown namespace `zzA.b`
+rc=1

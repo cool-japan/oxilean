@@ -1,0 +1,2 @@
+b16_three_refused.lean:4:8: error: `Nat.add_comm` has already been declared
+rc=1

@@ -1,0 +1,2 @@
+r3e_refused_priv.lean:4:16: error: a non-private declaration `Nat.add_comm` has already been declared
+rc=1

@@ -1,0 +1,2 @@
+r3f_mix_example.lean:4:15: error: invalid mutually recursive definitions, cannot mix examples and definitions
+rc=1

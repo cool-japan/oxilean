@@ -1,0 +1,2 @@
+g2_ctl_named.lean:9:9: error: unexpected token 'zzC'; expected '_' or identifier
+rc=1

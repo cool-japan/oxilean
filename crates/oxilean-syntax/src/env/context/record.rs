@@ -536,9 +536,6 @@ impl ContextTracker {
             for n in &found {
                 g.note_variable_let_rec(n);
             }
-            if variable {
-                g.note_variable_matchers();
-            }
         }
         // The macros of the binders: what they bind is hidden from the headers after it.
         let rewrites = |t: &Self| {
@@ -717,28 +714,41 @@ impl ContextTracker {
     /// (`register_declarations`, before the name enters), so the gap costs nothing on a
     /// valid file.
     fn refused_as_declared(&self, full: &Name) -> bool {
+        let Some((held, certain)) = self.standing_declaration(full) else {
+            return false;
+        };
+        if !certain {
+            self.decls.record_redeclared(
+                full,
+                &held,
+                crate::env::generated::AbsentSite::Declaration,
+            );
+        }
+        true
+    }
+
+    /// The declaration that stands under the declared name `full` (itself, its user form or
+    /// its private form), and whether it CERTAINLY stands: the lookups and conditions of
+    /// [`ContextTracker::refused_as_declared`], which records nothing here (step S4w, part 3e,
+    /// rule R-3e-1: `elab_mutual` asks every element of a block before any is registered).
+    pub(super) fn standing_declaration(&self, full: &Name) -> Option<(Name, bool)> {
         #[cfg(feature = "instrument-faults")]
         if self.fault == TrackerFault::RefusedDeclarationsEntered {
-            return false;
+            return None;
         }
-        if self.decls.generated.is_none() {
-            return false;
-        }
+        self.decls.generated.as_ref()?;
         // A name the tracker did not read (anonymous once the macro scopes are erased: the
         // identifier of a declaration inside a macro's expansion that is no written name) is
         // not asked: a hit on it is no hit on a declaration name (as in the landed step).
         if full.extract_macro_scopes().name.is_anonymous() {
-            return false;
+            return None;
         }
         use crate::env::names::Declarations;
         let user = crate::command::names::private_to_user_name(full);
         let private = mk_private_name(&self.decls.main_module, &user);
-        let Some(held) = [user, private]
+        let held = [user, private]
             .into_iter()
-            .find(|n| self.decls.contains_decl(n))
-        else {
-            return false;
-        };
+            .find(|n| self.decls.contains_decl(n))?;
         // Seventh run of S4v (finding B1-F1): certain only where a module of the toolchain
         // declares the name; a constant of the file or of the summary of a module read from
         // its text is doubtful (`FileDecls::is_certain`).
@@ -748,14 +758,8 @@ impl ContextTracker {
             && self.decls.contains(&held);
         #[cfg(not(feature = "instrument-faults"))]
         let summaries_certain = false;
-        if !summaries_certain && !self.decls.is_certain(&held) {
-            self.decls.record_redeclared(
-                full,
-                &held,
-                crate::env::generated::AbsentSite::Declaration,
-            );
-        }
-        true
+        let certain = summaries_certain || self.decls.is_certain(&held);
+        Some((held, certain))
     }
 
     /// **The one place a constant of the file enters** (step S4v, eighth run, finding B-F1 of the
@@ -957,8 +961,10 @@ impl ContextTracker {
     /// text named has entered already and stays as it is. Real Lean: `pl_gen_catns`,
     /// `pl_gen_catnsimp`, `pl_gen_genconst`, `pl_gen_genreserved`.
     ///
-    /// The answer: whether one entered that the text did not name (what the tracker concluded
-    /// from the later parts of the same command did not see it).
+    /// The answer: whether one entered that the text did not name. Since step S4w, part 3b,
+    /// the constants of a leaf enter before the tracker elaborates the next leaf of the same
+    /// command (`ContextTracker::enter_made`), so a later part sees them; the answer sets the
+    /// flag of the driver's landed guard (`ContextTracker::handler_constant_entered`, part 3c).
     pub(crate) fn enter_handler_constants(&mut self, constants: &[Name], command: &Name) -> bool {
         if self.decls.generated.is_none() {
             return false;

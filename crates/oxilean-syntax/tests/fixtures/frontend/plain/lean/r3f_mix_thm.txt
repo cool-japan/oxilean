@@ -1,0 +1,2 @@
+r3f_mix_thm.lean:4:15: error: invalid mutually recursive definitions, cannot mix theorems and definitions
+rc=1

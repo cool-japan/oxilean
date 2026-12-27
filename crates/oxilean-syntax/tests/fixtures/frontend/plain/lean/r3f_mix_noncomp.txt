@@ -1,0 +1,2 @@
+r3f_mix_noncomp.lean:4:15: error: invalid mutually recursive definitions, cannot mix computable and non-computable definitions
+rc=1

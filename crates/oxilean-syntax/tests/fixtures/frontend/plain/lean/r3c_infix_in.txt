@@ -1,0 +1,2 @@
+r3c_infix_in.lean:4:33: error: unexpected token '+'; expected term
+rc=1

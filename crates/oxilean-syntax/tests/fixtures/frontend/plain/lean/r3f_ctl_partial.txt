@@ -1,0 +1,2 @@
+r3f_ctl_partial.lean:6:9: error: unexpected token 'zzt11'; expected '_' or identifier
+rc=1

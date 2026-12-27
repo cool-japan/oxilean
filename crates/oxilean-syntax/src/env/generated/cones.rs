@@ -24,7 +24,8 @@
 //! | a `let rec` of any name, or an import that records none | nothing of the name | it holds for every name but the anonymous one | the sets only grow, `stored` only rises |
 //! | (c): a component `_…` other than `_root_` | the components of `u(S)` | the component is one of `u(S ++ id)` | the name alone decides |
 //! | (b): a component `inst…` in a namespace that ran an instance-name generator | the components of `u(S)` | the same | `inst_namespaces` only grows |
-//! | a `let rec` or a matcher of a `variable` command | the names at or above `u(S)`; the first component | the names at or above `u(S)` stand above `u(S ++ id)`. The clause for a NAMESPACE (`Nq` of `let rec Nq.go`) gives no cone and is not asked | `variable_let_recs` only grows, `variable_matchers` is only set |
+//! | a `let rec` of a `variable` command | the names at or above `u(S)` | the names at or above `u(S)` stand above `u(S ++ id)`. The clause for a NAMESPACE (`Nq` of `let rec Nq.go`) gives no cone and is not asked | `variable_let_recs` only grows |
+//! | R1: a first component of the shape of a root auxiliary | the first component of `u(S)` | the first component of `u(S ++ id)` is the same (not for the anonymous `S`, not inside a private prefix) | the name alone decides |
 //! | (a) and (f): a constant `p`, declared outside the toolchain or touched, and the component `s` right below it, `p ++ s` at or above `S` or `u(S)` | the pair | the loop of `possibly_generated_core` meets the pair for every name at or below `p ++ s`, asked as [`GeneratedDoubt::lasting_pair`] asks it (below) | below |
 //!
 //! **Rule (a), the pair `(p, s)`.** It is asked as for a namespace, the narrower question: for

@@ -108,8 +108,11 @@ impl Effects<'_> {
         }
     }
 
-    /// The section variables in scope at the innermost command of the top-level one, with
-    /// channel I decided at the leaf ([`Effects::leaf_vars`]); before a leaf the text's answer.
+    /// The section variables in scope at the leaf being handled, with channel I decided there
+    /// ([`Effects::leaf_vars`], the top of the stack the scope operations moved: rule G2-2).
+    /// Where no leaf was entered yet the stack is the one before the command, and the written
+    /// `… in` prefixes of the top-level command are read on top of it (no caller is in that
+    /// place today: every one is reached from [`ScopeObserver::leaf`]).
     pub(super) fn vars_here(&self) -> crate::command::pdef::vars::ScopeVars {
         self.leaf_vars
             .clone()
@@ -136,7 +139,17 @@ impl Effects<'_> {
         &self,
         scope: &CommandScope,
     ) -> crate::command::pdef::vars::ScopeVars {
-        let vars = self.state.section_vars.at_innermost(self.top);
+        // Rule G2-2 (step S4w, part B): called at a leaf's entry, where the scope operations
+        // before the leaf have moved the stack already (the section of `… in` with its
+        // `variable` prefix, a `section` or `variable` a macro made): the variables in scope are
+        // the top of the stack, and reading the written prefixes again would count them twice.
+        let vars = self.state.section_vars.innermost();
+        #[cfg(feature = "instrument-faults")]
+        let vars = if self.frontend.fault == Some(FrontendFault::SectionVarsOuterOnly) {
+            self.state.section_vars.at_innermost(self.top)
+        } else {
+            vars
+        };
         #[cfg(feature = "instrument-faults")]
         if self.frontend.fault == Some(FrontendFault::VarHeadsNoClass) {
             return vars.classified(&|_| true);

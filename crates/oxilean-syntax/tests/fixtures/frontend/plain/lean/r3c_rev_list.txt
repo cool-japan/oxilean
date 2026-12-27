@@ -1,0 +1,2 @@
+r3c_rev_list.lean:6:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

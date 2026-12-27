@@ -1,0 +1,3 @@
+r3e_member_earlier.lean:5:22: error: `zzA.b` has already been declared
+r3e_member_earlier.lean:8:5: error: unknown namespace `zzB`
+rc=1
