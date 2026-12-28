@@ -1,0 +1,4 @@
+t6_do_data.lean:9:6: error: elaboration function for `Lean.Parser.Command.declaration` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+t6_do_data.lean:11:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

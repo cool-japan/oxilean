@@ -1,0 +1,3 @@
+c10_anon_mutual.lean:10:0: error: `✝` has already been declared
+c10_anon_mutual.lean:11:9: error: unexpected token 'zzk7'; expected '_' or identifier
+rc=1

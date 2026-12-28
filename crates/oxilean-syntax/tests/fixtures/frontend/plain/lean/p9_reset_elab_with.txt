@@ -1,0 +1,2 @@
+p9_reset_elab_with.lean:10:0: error: elaboration function for `zza` has not been implemented
+rc=1

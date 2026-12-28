@@ -1,0 +1,2 @@
+p10_struct_ii.lean:5:0: error: `zzS.mk.injEq✝` has already been declared
+rc=1

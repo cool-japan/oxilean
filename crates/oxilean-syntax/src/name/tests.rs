@@ -259,6 +259,12 @@ fn append_and_macro_scopes() {
     assert_eq!(n("b").append(&scoped).to_string(), "b.foo._@.Mod._hyg.1");
     // Lean panics here and continues with the anonymous name.
     assert_eq!(scoped.append(&scoped), Name::anonymous());
+    // `joined` tells that case from a name that is anonymous for another reason.
+    assert_eq!(scoped.joined(&scoped), None);
+    let nothing = Name::anonymous();
+    assert_eq!(nothing.joined(&nothing), Some(Name::anonymous()));
+    assert_eq!(scoped.joined(&n("b")), Some(scoped.append(&n("b"))));
+    assert_eq!(n("b").joined(&scoped), Some(n("b").append(&scoped)));
     let view = scoped.extract_macro_scopes();
     assert_eq!(
         (view.name.clone(), view.ctx.clone(), view.scopes.clone()),

@@ -1,0 +1,2 @@
+p10_proof.lean:4:0: error: `zzf._proof_1✝` has already been declared
+rc=1

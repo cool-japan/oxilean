@@ -1,0 +1,2 @@
+p9_sc_inside.lean:8:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

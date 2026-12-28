@@ -70,6 +70,8 @@ enum Expected {
 
 const RUN_AT: &str = "UserCodeRunAt";
 const IN_FORCE: &str = "UserCodeInForce";
+/// The rule makes the attribute `command_elab` (fix turn 7 of package 9 of step S4w).
+const MAKES_ELAB: &str = "\"attribute command_elab on the right side\"";
 
 /// The declaring modules (path below `src/` without `.lean`, module name).
 const MODULES: &[(&str, &str, Expected)] = &[
@@ -99,9 +101,17 @@ const MODULES: &[(&str, &str, Expected)] = &[
         "Ih7.A",
         Expected::GapAt("@[doc_inline_md]", &[IN_FORCE, "doc_inline_md"]),
     ),
-    // Step S4l, entry 1: a template rule on the toolchain attribute kind `simp` (no attribute
-    // applied here: known).
-    ("Uc/AttrRule", "Uc.AttrRule", Expected::Known),
+    // Step S4l, entry 1: a template rule on the toolchain attribute kind `simp`. It turns `simp`
+    // into `command_elab`: user code in force at the rule, though no attribute is applied here,
+    // since fix turn 7 of package 9 of step S4w (`tests/frontend_rule_attributes_lean.rs`).
+    (
+        "Uc/AttrRule",
+        "Uc.AttrRule",
+        Expected::GapAt(
+            "set_option hygiene false in\nmacro_rules",
+            &[IN_FORCE, MAKES_ELAB],
+        ),
+    ),
     // Step S4l, entry 2: parser constants the port's table lacks (an `opaque` with
     // `implemented_by`, a definition without a written type); nothing runs here.
     ("Uc/UndecP", "Uc.UndecP", Expected::Known),
@@ -355,26 +365,32 @@ const IMPORTERS: &[(&str, Expected)] = &[
     ("sv_unused", Expected::Known),
     // Step S4l, entry 1 (findings A1, B-F1; probes `w11-s4k-review/a/probes/p1_attr_hijack`,
     // `p1_control`, `w11-s4k-review/b/probes/attr_macro2`): `elabAttr` expands an attribute's
-    // macros before it names it (`Lean/Elab/Attributes.lean:56`). A node whose kind has a macro
-    // rule in force (the file's, `at_hijack` and `at_simp_rule`, or an import's, `at_imported`)
-    // is a registration named by the kind: Lean ran the user elaborator there and a later
-    // command parses differently. The control (`elabFoo` untagged) stays known. The variant of
+    // macros before it names it (`Lean/Elab/Attributes.lean:56`): Lean ran the user elaborator
+    // in `at_hijack`, `at_simp_rule` and `at_imported`, and a later command parses differently.
+    // Since fix turn 7 of package 9 of step S4w the gap stands at the RULE that makes
+    // `command_elab` (the file's or the import's), whether it is used or not: so the control
+    // `at_hijack_ctl` (`elabFoo` untagged: Lean runs nothing) is a gap too, a cost. That the use
+    // of an attribute with a rule in force is a registration named by the kind is held by
+    // `tests/frontend_rule_attributes_lean.rs`. The variant of
     // B-F1 with `macro (name := inline) … : attr` is Lean's "`inline` has already been
     // declared" and "Unknown attribute `[my_inl]`" (nothing runs); the port takes the unknown
     // attribute for a registration (decision D3.3, the wide side).
     (
         "at_hijack",
-        Expected::GapAt("@[uc_hijack ucFoo]", &[IN_FORCE, "inherit_doc"]),
+        Expected::GapAt("macro_rules", &[IN_FORCE, MAKES_ELAB]),
     ),
-    ("at_hijack_ctl", Expected::Known),
+    (
+        "at_hijack_ctl",
+        Expected::GapAt("macro_rules", &[IN_FORCE, MAKES_ELAB]),
+    ),
     (
         "at_simp_rule",
-        Expected::GapAt("@[simp]", &[IN_FORCE, "Lean.Parser.Attr.simp"]),
+        Expected::GapAt(
+            "set_option hygiene false in\nmacro_rules",
+            &[IN_FORCE, MAKES_ELAB],
+        ),
     ),
-    (
-        "at_imported",
-        Expected::GapAt("@[simp]", &[IN_FORCE, "Lean.Parser.Attr.simp"]),
-    ),
+    ("at_imported", Expected::GapAt("", &[IN_FORCE, MAKES_ELAB])),
     // Step S4l, entry 4 (finding B-F2; probes `w11-s4k-review/b/probes/sp_b`, `sp_c_noreg`):
     // `simproc_pattern%` makes the plain `def fooSp` a simproc (`registerSimproc`), which the
     // later `simp only [fooSp]` runs (Lean prints both USER CODE lines); without it nothing runs.
@@ -419,7 +435,7 @@ const IMPORTERS: &[(&str, Expected)] = &[
     ),
     (
         "at_inline_macro",
-        Expected::GapAt("@[my_inl]", &[IN_FORCE, "my_inl"]),
+        Expected::GapAt("macro (name := inline)", &[IN_FORCE, MAKES_ELAB]),
     ),
     // Step S4k: `inherit_doc`, `tactic_alt`, `defeq`, `backward_defeq` are `attrnot` rows since
     // door round six (checker C7-3, probes ih, ih2, ih6, p7a): the registration of a renderer
@@ -971,11 +987,8 @@ fn planted_rule_e_faults_are_caught() {
                 "dq_open_in_scope",
             ][..],
         ),
-        // Step S4l, entry 1: the attribute named from the node as parsed.
-        (
-            FrontendFault::AttrMacrosIgnored,
-            &["at_hijack", "at_simp_rule", "at_imported"][..],
-        ),
+        // Step S4l, entry 1 (`AttrMacrosIgnored`, the attribute named from the node as parsed) is
+        // caught in `tests/frontend_rule_attributes_lean.rs`: here the rules are gaps themselves.
         // Step S4l, entry 5 (b): the in-force markers of a rule's right side not looked for.
         (
             FrontendFault::RhsMarkersIgnored,

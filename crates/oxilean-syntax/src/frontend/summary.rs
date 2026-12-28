@@ -129,7 +129,24 @@ use std::fmt;
 /// `export` adds no target to its list keeps the list (`possible_exports`) where the writer of
 /// format 28 wrote a set: the same names in fewer bytes, so the two writers differ in the bytes of
 /// a summary with a set. A summary of format 28 is refused and rebuilt.
-pub const SUMMARY_FORMAT: u32 = 29;
+/// Format 30 (step S4w, part B, package 9): no new field; the meaning of
+/// [`SummaryCommandRule::scope`] changed for the rule a definer command writes. The rule of a
+/// `scoped macro`, of an `elab` and of a `binder_predicate` is recorded GLOBAL whatever kind the
+/// command has (`Lean/Elab/Macro.lean`, lines 32-36; `Lean/Elab/ElabRules.lean`, `elabElab`;
+/// `Lean/Elab/BinderPredicates.lean`, line 29), where the writer of format 29 recorded the kind
+/// of the command: a rule scoped in the command's namespace, and no rule at all for a `local
+/// elab` or a `local binder_predicate`. The old writer erred on the narrow side both times (a
+/// rule that Lean has in force everywhere was read as in force inside one namespace only, or
+/// not at all: an importer could call a command "without elaborator" that Lean elaborates). The
+/// kind of such a rule may be private to its module (the kind of a `local` syntax,
+/// `mkPrivateName`): the text of `ImportedRules::foreign_rule` (`src/frontend/cmdkinds.rs`)
+/// says what a reader makes of it. And the fields that carried macros written as Lean code are
+/// gone (fix turn 6 of that package): `code` of an entry of [`ModuleSummary::command_rules`]
+/// (since format 4) and `macro_codes` (since format 6). A `macro` attribute outside the
+/// toolchain, whatever body its definition has, is an entry of user code in force
+/// ([`ModuleSummary::user_code`]), which every importer reads at its header; its rule is
+/// recorded without a body. A summary of format 29 is refused and rebuilt.
+pub const SUMMARY_FORMAT: u32 = 30;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -206,19 +223,6 @@ pub enum SummaryScope {
     Scoped(Name),
 }
 
-/// A definition `def c : Macro := …` of the module (step S4e, entry 1 (b)): its body compiled
-/// in the scope of the definition ([`crate::command::macro_code::MacroCode`]), which an entry
-/// of `macroAttribute` naming the constant runs wherever the entry is added (`attribute
-/// [macro k] c` in an importer: `KeyedDeclsAttribute` evaluates the constant,
-/// `Lean/KeyedDeclsAttribute.lean`, `mkStateOfTable` / `addBuiltin`'s `evalKey`).
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct SummaryMacroCode {
-    /// The constant (private names in their `_private.<module>.0` form).
-    pub constant: Name,
-    /// Its compiled body, or why it is outside the closed set.
-    pub code: crate::command::macro_code::MacroCode,
-}
-
 /// A macro or command elaborator entry the module adds (an exported entry of `macroAttribute`
 /// or `commandElabAttribute`, `Lean/KeyedDeclsAttribute.lean`: global and scoped entries, never
 /// the local ones), in the order the module adds them. `elabCommand` tries an importer's macros
@@ -235,36 +239,30 @@ pub struct SummaryCommandRule {
     pub elab: bool,
     /// Where the entry is in force.
     pub scope: SummaryScope,
-    /// A macro written as Lean code (`@[macro k] def f : Macro := …`): its body compiled from
-    /// the closed set of [`crate::command::macro_code`], or why it is outside the set (format
-    /// 4). `None` for an elaborator and for every other macro (a `macro` command's template
-    /// is [`SummaryCommandRule::template`]; `macro_rules`, `notation` and the mixfix commands
-    /// are not recorded).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<crate::command::macro_code::MacroCode>,
     /// The template of a `macro` command's rule (format 5): what the importers instantiate on
     /// their commands of the kind ([`crate::command::cmd_macro::CommandMacro::record`]). `None`
-    /// for every other rule (`macro_rules`, `notation`, the mixfix commands, Lean code).
+    /// for every other rule (`macro_rules`, `notation`, the mixfix commands, and a macro written
+    /// as Lean code, `@[macro k] def f : Macro := …`, which is an entry of
+    /// [`ModuleSummary::user_code`] too).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<crate::command::cmd_macro::TemplateRecord>,
 }
 
 impl SummaryCommandRule {
-    /// A rule without macro code or template (an elaborator, or a macro the summary does not
+    /// A rule without template (an elaborator, or a macro the summary does not
     /// record).
     ///
     /// ```
     /// use oxilean_syntax::frontend::summary::{SummaryCommandRule, SummaryScope};
     /// use oxilean_syntax::name::Name;
     /// let r = SummaryCommandRule::new(Some(Name::dotted("a.b")), true, SummaryScope::Global);
-    /// assert!(r.elab && r.code.is_none() && r.template.is_none());
+    /// assert!(r.elab && r.template.is_none());
     /// ```
     pub fn new(kind: Option<Name>, elab: bool, scope: SummaryScope) -> SummaryCommandRule {
         SummaryCommandRule {
             kind,
             elab,
             scope,
-            code: None,
             template: None,
         }
     }
@@ -717,11 +715,6 @@ pub struct ModuleSummary {
     /// summary does not say cannot know what a command of a kind registered there does.
     #[serde(default)]
     pub command_rules: Option<Vec<SummaryCommandRule>>,
-    /// The definitions of type `Macro` the module declares, compiled where they are defined
-    /// ([`SummaryMacroCode`], format 6): an importer's `attribute [macro k] f` names one of
-    /// them. `None` when the producer does not record them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub macro_codes: Option<Vec<SummaryMacroCode>>,
     /// Its entries of user code in force in importers ([`SummaryUserCode`], format 8; step S4h,
     /// replacing format 7's `initializers`): the `[init]` declarations whose code the port does
     /// not follow and the functions its initializers' registrations store. `None` when the
@@ -919,7 +912,6 @@ impl ModuleSummary {
             possible_exports: Vec::new(),
             possible_export_sets: Vec::new(),
             command_rules: None,
-            macro_codes: None,
             user_code: None,
             text_eval_hatches: None,
             text_eval_deps: None,

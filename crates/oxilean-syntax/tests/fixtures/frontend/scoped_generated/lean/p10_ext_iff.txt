@@ -1,0 +1,2 @@
+p10_ext_iff.lean:6:9: error: unexpected token 'zzj1'; expected '_' or identifier
+rc=1

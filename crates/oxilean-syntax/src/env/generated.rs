@@ -158,7 +158,7 @@
 //! | `command::syntax_cmd::syntax_registration` (`syntax (name := …)`, `declare_syntax_cat`, the named `macro`, `elab`, `notation`, mixfix forms that expand to it) | a new name is free: the parser registers | `has already been declared`: nothing registered (finding A-F1) |
 //! | `command::names::syntax_generated_name`, `mk_unused_base_name` (`has_decl`) | the generated kind name is the first free one | the next index |
 //! | `command::pdef::decl_alias`, `command::pdef::elab` (parser definitions, their names and bodies) | a name is free / a body identifier resolves to one constant | refused, or resolves otherwise (finding B9) |
-//! | `env::names::resolve_global_name` and every caller (`command::macro_eval` antiquotation terms, B1; `command::macro_code`, B9; attribute targets; the class and type names of instances and derivings; alias targets; `export`) | an identifier is unknown, or one candidate | resolves to the generated constant, or ambiguous |
+//! | `env::names::resolve_global_name` and every caller (`command::macro_eval` antiquotation terms, B1; attribute targets; the class and type names of instances and derivings; alias targets; `export`) | an identifier is unknown, or one candidate | resolves to the generated constant, or ambiguous |
 //! | `env::context::open` (`open` in all its forms, `open … in`, `export`) and the engine's activation of `open … in` (`parser::resolve_namespace`) | `unknown namespace`: the whole command is dropped | the namespace is opened (finding A-F2) |
 //! | importers: the declarations and namespaces of a module summary | as above, in the importer | as above |
 //!
@@ -207,7 +207,10 @@
 //!
 //! For a namespace, also: the namespace is itself such a constant (an auxiliary under it, as a
 //! matcher `f.match_1` or `instReprS.repr`, registers it). A private name is tested by its user
-//! name and by itself; a name with macro scopes is not tested (it cannot be written).
+//! name and by itself. **A name with macro scopes** (a macro's template writes them; step S4w,
+//! package 10, rule R-10) is tested as the name without its scopes, among the constants and the
+//! records of the same scopes: module `scoped`, with what is not asked there and why (before the
+//! package: "is not tested (it cannot be written)", which was untrue).
 //!
 //! - (e) (step S4v) the name is a reserved candidate whose prefix is a constant of the set
 //!   (section 1 (i); [`DoubtRule::Reserved`]); the number of a numbered shape (`eq_<n>`,
@@ -388,7 +391,7 @@
 //!   layered declarations of a parser name), `command::pdef::elab` (`resolve_global_in`:
 //!   identifiers in the bodies of parser definitions; its use for a macro's terms notes the
 //!   namespace candidates, above), `command::pdef::ty` (`type_of_term`),
-//!   `command::macro_code`, alias targets (`command::pdef::decl_alias`); found by the uses of
+//!   alias targets (`command::pdef::decl_alias`); found by the uses of
 //!   the declaration set (`contains`, `has_decl`, `contains_new_name`, `contains_const`) as
 //!   well: the own name of Batteries' `alias` (`command::pdef::decl_alias`: under the rule
 //!   since the fourth run, above), the `.c` mapping argument of a
@@ -550,7 +553,7 @@
 //! | `env::context::open` (`resolve_id` of `open N (x)`, `hiding`, `renaming`, `export`) | the explicit open declaration, the alias | Lean reports an unknown constant and adds none, or its fallback finds another | the same resolution: a route of the landed step for the port's own tables; what the step itself reads from them holds every entry Lean can have (seventh run, section 4) |
 //! | the parser name of a syntax item (`StateEnv::resolve_parser_name` over `NotingDecls`) | the parser, category or alias the identifier names | Lean goes on to a later candidate or to `unknown parser` | the same resolution: a route of the landed step |
 //! | the class tables (`frontend::driver::plain_checks`, steps S4p, S4q) | a head names a class, or does not | another constant in Lean | the same: a route of the landed step |
-//! | the terms of macros and parser definitions, attribute and initializer targets, the toolchain macro forms (`command::macro_eval`, `command::macro_code`, `command::pdef::elab`, `frontend::driver::effects`, `frontend::toolchain_macros`) | the constant an identifier names | another constant, or none | the same calls (their number per file is unchanged since 7c0553b1): routes of the landed step |
+//! | the terms of macros and parser definitions, attribute and initializer targets, the toolchain macro forms (`command::macro_eval`, `command::pdef::elab`, `frontend::driver::effects`, `frontend::toolchain_macros`) | the constant an identifier names | another constant, or none | the same calls (their number per file is unchanged since 7c0553b1): routes of the landed step |
 //! | every namespace test (`resolve_ns_core`, `is_namespace`) | the namespace exists | Lean reports it unknown, or resolves another | the same: a route of the landed step |
 //!
 //! The rows marked as routes of the landed step are in the README's list with their smallest
@@ -639,8 +642,8 @@
 //!
 //! ```text
 //! grep -nE '(cone|is_below_set_name|every_name_in_doubt|user_name_in_doubt|pair_above|lasting_pair|release|is_absorbed|namespace_possible|set_name_above|touched_here|holder|alias_keys|rewrites|refused_block|rewritten_holds|below_set_name|below_variable_let_rec|let_rec_of_any_name|stored_tactic|curr_namespace|parent_local|mutual_block|is_declared|known_structure|contains|contains_decl|contains_new_name|contains_imported|contains_const|is_certain|is_own|is_protected|declarer_of|declaring_module_indices|module_is_text|lower_bound_declarer|generated_constant_in_doubt|resolution_in_doubt|namespace_in_doubt|namespace_is_certain|toolchain_structure|struct_record|kind_of|open_decls|lean_opens|lean_view|aliases|possible_aliases|possible_alias_targets|resolution_asks|resolve_global_name|imported_registrars|contested_names)\(|\.(curr_namespace|variables|mutual|entered_again|consts|namespaces|structs|kinds|touched|extending|parentless|parentless_extra|written_aux|inst_namespaces|imported_[a-z]+|lower_bound|possible_opens|rewritten|variable_let_recs)\b' \
-//!   src/env/generated.rs src/env/generated/{records,absorbed}.rs src/env/{decls,names,structure_parents}.rs \
-//!   src/env/context/{mod,decls,record,structs,open,possible,mutual,locals}.rs \
+//!   src/env/generated.rs src/env/generated/{records,absorbed,scoped}.rs src/env/{decls,names,structure_parents}.rs \
+//!   src/env/context/{mod,decls,record,structs,open,possible,mutual,joined,locals}.rs \
 //!   src/frontend/{export,layered}.rs src/command/pdef/decl.rs
 //! ```
 //!
@@ -674,6 +677,8 @@
 //! | `frontend::header` (the summaries of the modules outside the toolchain) | `instance_namespaces`, `aux_names`, `extending`, `touched`, `touched_patterns`, `parentless` / `parentless_extra`, `decl_kinds`, `decl_structs`, `rewritten`, `variable_let_recs`, `stored_tactics` | P, R, X (as each was recorded) | A module without a field makes the whole import side "not recorded": every instance namespace, every written component, every structure extending, every constant touched, no closed list, no kind, no record, every constant rewritten, every name a `let rec`, a template with a stored tactic: WIDE. The first five sets and the last two are united, and more entries only add doubt, `parentless` excepted, which needs the known kind as well. One name with two different kinds or records has none, and a contested name has none (next row). `possible_exports` goes to the alias table (row of `lean_view`). |
 //! | `contested_names` (called by `frontend::header`) | two loaded modules, one read from text, that declare one name | P | WIDE: it removes the kind and the record. |
 //! | `touched_by`, `touched_here`, `holder` | `touched`, `imported_touched`, `touched_patterns`, `imported_touched_patterns`, `is_constant` in the fallback | X, R (made by `note_touched_constants`) | WIDE where the set holds the name. Where it does not, no attribute of the text can name the constant: the row of `note_touched_constants`. |
+//! | `scoped_rule_at`, `plain_parent_asked`, `below_a_generated_parent`, `in_view`, `set_in`, `set_with`, `pattern_holder`, `of`, `are_of` (module `scoped`, rule R-10 of step S4w, package 10) | for a name with macro scopes: every record of this table as the world of the view reads it, `declared` and `is_constant` for the names of the view, `declared` also for a parent without scopes above a written auxiliary component | X, P, T | Nothing is concluded from a record here: the landed question is asked about the name without its scopes, and each of its rows above answers for the records of the view. A record whose recorder erases the scopes keeps its entries without scopes (`rewritten`, `variable_let_recs`, `touched`, the patterns): WIDE. A record an import lacks stays lacking: WIDE. Real Lean: `k23_macro`, `v2_macro_two_commands`, `p10_*` (`tests/frontend_scoped_generated_lean.rs`; planted `FrontendFault::ScopedNames`). The namespace question, rule (e), rule (g) and rule R1 are not asked: exactly no (module `scoped`). |
+//! | `note_joined_scoped_names`, `let_rec_of_a_template`, `uses_syntax_of_a_macro` (module `joined` of `env::context`, clause W6 of rule R-10) | `stored_tactic`, `variable_let_recs`, `imported_variable_let_recs`; `is_declared`, `is_certain` of a syntax kind | X | WIDE: the answers can only add the named gap [`DoubtRule::JoinedScopes`] of a command in whose text a declared name, a `where` or a `let rec` has macro scopes; a syntax kind of a macro that the port does not hold as declared is taken for one all the same unless it has one component; an import that records none counts as one with a `let rec`. That no `let rec` is recorded says that no template, stored tactic or `variable` command gives one (row of `below_variable_let_rec`), so none stands below the name that the text does not show. Whether two names are joined is no read: `Name::joined` (`c10_anon_*`, `p10_w6_*`; planted `ScopedFault::Join*`). |
 //! | `reserved_doubt` | `contains` of the prefix | P, T | If the prefix is held: the doubt (WIDE). If the port lacks it, the prefix may be a constant all the same: generated (then rules (a) to (d) and (f) are asked for the prefix, `pl_gen_reservedbelow`, finding A-N2) or itself a reserved name some proof realized (`pl_gen_reservedreal`; whether Lean sees the realized constant depends on `Elab.async`): in doubt as well. Planted `FrontendFault::ReservedBelowGeneratedFree`. |
 //! | `inherited_field_doubt` | the constants of the file, `toolchain_structure` | P, T | The shipped table is Lean's. A toolchain constant the FILE's set holds too was refused for certain when the tracker entered declarations; only the constant of a `syntax (name := C)` or a member of a declaration can enter beside it, without a kind: every lowercase component below it is in rule (a)'s doubt, and no INHERITED field of a shipped structure that is no constant is uppercase (a direct one, as `HasSubset.Subset`, is a constant itself). |
 //! | `other_form_doubt` | `contains` of the private or the user form | P | WIDE: a hit is the gap `PrivateForm`; a form that is absent is asked by rules (a) to (f). |
@@ -705,7 +710,7 @@
 //! | `curr_namespace` after `… in`, `with_weak_namespace`, `scoped[NS]` (`elab_command`, `with_weak_namespace`, `enter_weak_namespace`) | the scope the wrapper sets up | C | `expandInCmd` opens a section and elaborates both commands in it; the weak namespace is Lean's own steps. |
 //! | `curr_namespace` of a macro's expansion (`elab_command`) | the scope of the command expanded | C | `elabCommand` on the expansion in the command's place: the rows above for what the expansion is (`pl_gen_mutmacro`). A macro the port does not expand is the driver's gap. |
 //! | `parent_local`, `may_bind` | the structure's own local, the elements of its block, `variables`, the binders of the headers, the fields and projections of earlier parents (`known_structure`) | C, X, R | Lean asks the local context first (the module `locals` of `env::context`). The structure itself: the parent is skipped, as Lean does (`pl_gen_selfparent`, `pl_gen_selfprot`). Any other local that can match at any prefix of the identifier: no record (WIDE; `pl_gen_parentbinder`, `pl_gen_parentvar`, `pl_gen_parentfield`; planted `FrontendFault::ParentLocalsIgnored`). Binders of a `variable` command a macro can rewrite (`HeaderNames::hidden`, set by `note_variable_let_recs`) can bind a name the text does not show: they match anything (WIDE; `pl_gen_parentautovar`); a macro in the structure's own header: the row of `text_rewritten` (`pl_gen_parentauto`). Variables an elaborator outside the toolchain adds are the driver's gap. |
-//! | `classify_definition` | the locals of the definition and of its `mutual` block | C, X | WIDE: a body that can name one of them is not evaluated (`pl_gen_mutpsib`, `pl_gen_selfpdef`; for macro functions `pl_gen_selfmacro`; planted `FrontendFault::PdefLocalsIgnored`). A fault of the landed state, repaired in the eighth run. |
+//! | `classify_definition` | the locals of the definition and of its `mutual` block | C, X | WIDE: a body that can name one of them is not evaluated (`pl_gen_mutpsib`, `pl_gen_selfpdef`; a macro function's body is never evaluated: `pl_gen_selfmacro`; planted `FrontendFault::PdefLocalsIgnored`). A fault of the landed state, repaired in the eighth run. |
 //! | `resolution_candidates`, `resolve_private`, `resolve_qualified`, `resolve_exact`, `resolve_open_decls` (`env::names`) | the sets and tables the caller passes | P, R | No conclusion of their own: the parts of `resolve_global_name` and `resolution_asks`, under the rows of their callers. |
 //! | `elab_export` | `curr_namespace`, the port's aliases | C, R | The row of `lean_export_aliases`. |
 //! | `of_run` (`frontend::export`) | every set above, for the summary | P, X, R | Written as recorded, the kinds and records of names that entered twice left out; the importer reads them under the row of `frontend::header`. |
@@ -724,12 +729,13 @@ mod absorbed;
 mod cones;
 mod lists;
 mod records;
+mod scoped;
 mod targets;
 
 use super::decls;
 use super::shared::{SharedMap, SharedSet};
 use super::structures::StructureRecord;
-use crate::name::{Name, NameView};
+use crate::name::{MacroScopesView, Name, NameView};
 pub use absorbed::TouchedPattern;
 pub(crate) use absorbed::{
     has_number, inside_private_prefix, AbsorbedRoot, AbsorbedSet, EXPANDED_TOUCHED_NAMES,
@@ -739,6 +745,8 @@ pub(crate) use lists::{
     definition_component_generated, inductive_component_generated, parentless_component_generated,
 };
 pub use records::StoredTactic;
+#[cfg(feature = "instrument-faults")]
+pub use scoped::ScopedFault;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -818,6 +826,12 @@ pub enum DoubtRule {
     /// `pl_gen_pdef2`, `pl_gen_catquot` (the second refused), `pl_gen_redeclimp` (the
     /// control).
     Redeclared,
+    /// Clause W6 of rule R-10 (step S4w, package 10): the command declares a constant, or Lean
+    /// declares one below it, under a name joined from two names that BOTH have macro scopes.
+    /// Lean's `Name.append` gives the anonymous name there (`Init/Prelude.lean:5919-5934`): the
+    /// constant is anonymous, what lands below it stands at the root, and a second one is refused
+    /// (real Lean: `c10_anon_*`, `p10_w6_*`).
+    JoinedScopes,
 }
 
 /// One conclusion from absence on a name the predicate calls possibly generated.
@@ -1028,6 +1042,18 @@ pub struct GeneratedDoubt {
     /// parents got no record (its own name; the place of `ContextTracker::structure_record`
     /// that gave up, with the parent). Text of the gap's message only: no answer reads it.
     no_record: SharedMap<Name, String>,
+    /// Step S4w, package 10: this predicate is the world of a view (`GeneratedDoubt::in_view`,
+    /// module `scoped`): its names stand for those with these macro scopes. `None`: the file's.
+    view: Option<Arc<MacroScopesView>>,
+    /// Step S4w, package 10: the keys with macro scopes of the file's records above, by their
+    /// scopes (`note_scoped_key`, called wherever a record gets a key): a question about a name
+    /// with scopes does not go over the records.
+    scoped_keys: SharedMap<Name, std::collections::BTreeSet<Name>>,
+    /// Step S4w, package 10: the imports' names with macro scopes, by their scopes.
+    scoped_imports: scoped::ScopedImports,
+    /// Planted fault (feature `instrument-faults`, step S4w, package 10): a defect of rule R-10.
+    #[cfg(feature = "instrument-faults")]
+    pub(crate) fault_scoped: Option<ScopedFault>,
     /// Planted fault (feature `instrument-faults`): the fields and parent projections a
     /// structure gets from its parents are not asked (the conclusion taken with the closed
     /// list of a structure without parents).
@@ -1385,7 +1411,8 @@ impl GeneratedDoubt {
                 return false;
             }
         }
-        lists::root_auxiliary(first)
+        // No root auxiliary has macro scopes (module `scoped`).
+        !self.is_a_world() && lists::root_auxiliary(first)
     }
 
     /// The recorded `let rec` whose constant is `name` (a user name) or a name above it: at the
@@ -1505,7 +1532,7 @@ impl GeneratedDoubt {
         self.touched
             .get(c)
             .map(String::as_str)
-            .or_else(|| self.touched_patterns.holder(c))
+            .or_else(|| self.pattern_holder(&self.touched_patterns, c))
     }
 
     /// Rule (f): who applied a declaring attribute or command to the constant `c`
@@ -1521,7 +1548,10 @@ impl GeneratedDoubt {
                 "a module outside the toolchain that records no touched constants".to_string()
             }),
             Some(set) => (lower
-                && (set.contains(c) || self.imported_touched_patterns.holder(c).is_some()))
+                && (set.contains(c)
+                    || self
+                        .pattern_holder(&self.imported_touched_patterns, c)
+                        .is_some()))
             .then(|| "an attribute or command of a module outside the toolchain".to_string()),
         }
     }
@@ -1597,6 +1627,9 @@ impl GeneratedDoubt {
         is_constant: &dyn Fn(&Name) -> bool,
         namespace: bool,
     ) -> Option<(String, DoubtRule)> {
+        if name.has_macro_scopes() {
+            return self.scoped_rule_at(name, declared, is_constant, namespace);
+        }
         // Which names the set holds at all, and which level is not asked because the set holds
         // its name for certain (seventh run: a name that some text declares is not certain).
         let held = |c: &Name| is_constant(c) || declared(c).is_some();

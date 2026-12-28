@@ -1,0 +1,2 @@
+c2_where_hidden_plain.lean:7:9: error: unexpected token 'zzp2'; expected '_' or identifier
+rc=1

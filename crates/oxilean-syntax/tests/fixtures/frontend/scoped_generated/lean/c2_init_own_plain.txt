@@ -1,0 +1,2 @@
+c2_init_own_plain.lean:5:9: error: unexpected token 'zzp4'; expected '_' or identifier
+rc=1

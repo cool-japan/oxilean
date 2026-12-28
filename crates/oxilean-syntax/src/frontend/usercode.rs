@@ -97,6 +97,12 @@ use crate::syntax::Syntax;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+mod rule_attrs;
+mod shapes;
+#[cfg(feature = "instrument-faults")]
+pub(crate) use shapes::planted;
+pub(crate) use shapes::{config_item_form, has_opening_pattern, is_data, ConfigForm};
+
 /// The class of a toolchain attribute in the door table (`attr <A> <class> <how>`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum AttrClass {
@@ -268,7 +274,7 @@ pub(crate) fn attribute_verdict(name: &Name, simproc: Option<bool>) -> Option<At
 /// `Lean/Meta/Native.lean:37-67`). Not a door only when the node's `optConfig`
 /// (`Init/Tactics.lean:16-31`) has no item, or every item is `+n`, `-n` or `(n := v)` with `n`
 /// a name other than `native` (and other than `config`, whose value is a whole configuration),
-/// or is `-native` or `(native := false)`. Item names are compared as names: the identifier's
+/// or is `-native` or `(native := false)`, read by the item's atoms ([`config_item_form`]). Item names are compared as names: the identifier's
 /// value (escapes removed: `+«native»` is `native`), macro scopes erased; a dotted name is not
 /// read. As values only the identifiers `true` and `false` are read (`evalBoolStx`,
 /// `Lean/Elab/ConfigEval/Instances.lean:30-41`); Lean also reads `Bool.true` and `.true`,
@@ -284,7 +290,6 @@ pub(crate) fn decide_may_run_native(decide: &Syntax) -> bool {
         }
     }
     items.iter().any(|item| {
-        let kind = item.get_kind();
         let id_stx = item.get_arg(1);
         if !id_stx.is_ident() {
             return true;
@@ -293,10 +298,10 @@ pub(crate) fn decide_may_run_native(decide: &Syntax) -> bool {
         if id.components().len() != 1 || id == config {
             return true;
         }
-        match kind.last_str() {
-            Some("posConfigItem") => id == native,
-            Some("negConfigItem") => false,
-            Some("valConfigItem") => {
+        match config_item_form(item) {
+            Some(ConfigForm::On) => id == native,
+            Some(ConfigForm::Off) => false,
+            Some(ConfigForm::Value) => {
                 if id != native {
                     return false;
                 }
@@ -304,7 +309,7 @@ pub(crate) fn decide_may_run_native(decide: &Syntax) -> bool {
                 !(value.is_ident()
                     && value.get_id().erase_macro_scopes() == Name::mk_simple("false"))
             }
-            _ => true,
+            None => true,
         }
     })
 }
@@ -350,7 +355,7 @@ fn door_kind_with(stx: &Syntax, table: &DoorTable) -> Option<Name> {
     if let Some(k) = door_kind_with_own(stx, table) {
         return Some(k);
     }
-    if stx.is_quot() {
+    if is_data(stx) {
         return None;
     }
     stx.get_args().iter().find_map(|a| door_kind_with(a, table))
@@ -364,9 +369,16 @@ fn door_kind_with(stx: &Syntax, table: &DoorTable) -> Option<Name> {
 /// toolchain builds syntax of extensible kinds that no tree shows (`get_elem_tactic` for
 /// `a[i]`, `decreasing_tactic`, `trivial`), so the rule can fire at a command whose own tree
 /// holds no door. A rule with a door on its own right side is in force by itself; no closure
-/// over the other rules is needed, because a rule without a door expands only to syntax whose
-/// doors come from the command's tree (searched by RunAt) or from other rules (each judged by
-/// its own right side).
+/// over the other rules is needed, because each rule is judged by itself, at its own command, by
+/// what its right side makes: a door here; an attribute that is written on a declaration or a
+/// `let rec` of the right side ([`rhs_marker`]); the attribute the rule itself makes
+/// ([`rule_attrs::attribute_made`]). So a rule without an entry expands only to syntax whose
+/// doors and attributes come from the command's tree (searched by RunAt and by the walk) or from
+/// another rule that has its own entry, or none. That sentence was wrong for attributes until fix
+/// turn 7 of package 9: a rule that turned a harmless attribute into `macro` had no entry, and
+/// the attribute it was used on had been asked before the rule was in force (real Lean: the
+/// fixtures `t7_s1` to `t7_s3`). (A macro written as Lean code is user code in force by its
+/// attribute, [`attribute_entry`]: its body is not asked for doors.)
 pub(crate) fn rule_rhs_door(rhs: &Syntax) -> Option<Name> {
     rhs_door_with(rhs, door_table())
 }
@@ -380,12 +392,26 @@ fn rhs_door_with(stx: &Syntax, table: &DoorTable) -> Option<Name> {
     if let Some(k) = door_kind_with_own(stx, table) {
         return Some(k);
     }
-    if stx.is_quot() {
+    if is_data(stx) {
         return stx.get_args().iter().find_map(|a| door_kind_with(a, table));
     }
     stx.get_args().iter().find_map(|a| rhs_door_with(a, table))
 }
 
+/// A command kind that is an in-force marker by itself (`elab`, `elab_rules`, the simproc
+/// commands), for a node of a right side ([`rhs_marker`]).
+fn marker_command(kind: &Name) -> bool {
+    *kind == Name::from_parts(&["Lean", "Parser", "Command", "elab"])
+        || *kind == Name::from_parts(&["Lean", "Parser", "Command", "elab_rules"])
+        || is_simproc_command(kind)
+}
+
+/// `attribute [...] ids`: the marker walk reads its instances with its constants.
+const ATTRIBUTE_COMMAND: [&str; 4] = ["Lean", "Parser", "Command", "attribute"];
+/// An attribute instance (of a declaration's modifiers, of a `let rec`).
+const ATTR_INSTANCE: [&str; 4] = ["Lean", "Parser", "Term", "attrInstance"];
+/// A binder's `by` default.
+const BINDER_TACTIC: [&str; 4] = ["Lean", "Parser", "Term", "binderTactic"];
 /// The right sides of a rule-defining command: every alternative of `macro_rules`
 /// (`matchAlt`: `"|" patterns "=>" rhs`, the right side at index 3), the last argument of
 /// `macro`, `notation` and the mixfix commands (their template). `None` for another command.
@@ -529,6 +555,7 @@ pub(crate) fn quot_kind_in(stx: &Syntax) -> Option<Name> {
 }
 
 /// What [`registrations`] needs from the driver.
+#[derive(Clone, Copy)]
 pub(crate) struct RegistrationContext<'a> {
     /// The module of the file.
     pub(crate) module: &'a Name,
@@ -539,9 +566,6 @@ pub(crate) struct RegistrationContext<'a> {
     /// Whether a constant is a simproc declaration of the file or of the closure (`None`: not
     /// known).
     pub(crate) is_simproc: &'a dyn Fn(&Name) -> Option<bool>,
-    /// Whether the `macro` attribute on this command adds a macro the port runs itself
-    /// (`command::macro_code`: its closed set), which D3.2 exempts.
-    pub(crate) macro_code_runs: bool,
     /// Whether an attribute is the parser attribute `<cat>_parser` of a category in force:
     /// the constant it registers is evaluated by the port from its text (`decl:parserDescr`
     /// of the door table: step S4h's text evaluation, exempt under D3.2 unless a hatch is in
@@ -566,6 +590,11 @@ pub(crate) struct RegistrationContext<'a> {
     pub(crate) attr_macro_in_force: &'a dyn Fn(&Name) -> bool,
     /// The planted fault `RhsMarkersIgnored` (step S4l, entry 5 (b)).
     pub(crate) rhs_markers_ignored: bool,
+    /// Whether a kind is one of the category `attr`: the declaration of a parser of that
+    /// category, active or scoped in a namespace that is not active ([`rule_attrs`]).
+    pub(crate) is_attr_kind: &'a dyn Fn(&Name) -> bool,
+    /// `isValidSyntaxNodeKind`, the kinds of scoped parsers that are not active included.
+    pub(crate) is_kind: &'a dyn Fn(&Name) -> bool,
 }
 
 /// **The attribute as `elabAttr` elaborates it** (step S4l, entry 1; findings A1, B-F1, A5 of
@@ -667,7 +696,7 @@ fn is_template(rhs: &Syntax) -> bool {
     } else {
         rhs
     };
-    quot.is_quot()
+    is_data(quot)
         && quot
             .top_down(false)
             .filter(|n| n.is_antiquot())
@@ -733,7 +762,14 @@ pub(crate) fn registrations(stx: &Syntax, ctx: &RegistrationContext<'_>) -> Regi
             kind.last_str(),
             Some("macro" | "macro_rules" | "binderPredicate")
         );
-        for rhs in rhss {
+        // Finding F-3: a pattern that takes a part out of a quotation. Only `macro_rules` has
+        // patterns of its own (the arguments of `macro`, `notation` and the mixfix commands
+        // bind whole arguments of the use); a `match` on the right side is code already.
+        if !ctx.door_templates_exempt && has_opening_pattern(stx) {
+            out.entries
+                .push(rule("a pattern variable below a quotation".to_owned()));
+        }
+        for (at, rhs) in rhss.into_iter().enumerate() {
             let template = ctx.macro_template.unwrap_or_else(|| is_template(rhs));
             if code_rule && !ctx.code_as_template && !template {
                 out.entries.push(rule("code on the right side".to_owned()));
@@ -756,12 +792,17 @@ pub(crate) fn registrations(stx: &Syntax, ctx: &RegistrationContext<'_>) -> Regi
                     .push(rule(format!("in-force marker {marker} on the right side")));
                 break;
             }
+            // Fix turn 7 of package 9 of step S4w: the attribute the rule itself makes.
+            if let Some(why) = rule_attrs::attribute_made(stx, at, rhs, ctx) {
+                out.entries.push(rule(why));
+                break;
+            }
         }
     }
     let decl = crate::env::context::declared_names(stx)
         .first()
         .map_or_else(Name::anonymous, |d| d.name.clone());
-    walk(stx, &decl, ctx, &mut out);
+    walk(stx, &decl, Level::Command, ctx, &mut out);
     out.auto_tactic_kinds.sort();
     out.auto_tactic_kinds.dedup();
     out
@@ -770,22 +811,33 @@ pub(crate) fn registrations(stx: &Syntax, ctx: &RegistrationContext<'_>) -> Regi
 /// The first in-force marker of a rule's right side (step S4l, entry 5 (b)): the walk's
 /// entries for every node of the right side, quotations included (their content is what the
 /// rule produces), and the registering commands of [`registrations`] on its nodes.
+///
+/// It finds every attribute the right side holds, in an instance (`@[…]`, `attribute […]`) or
+/// not. The one that IS the right side is [`rule_attrs::attribute_made`]'s.
 fn rhs_marker(rhs: &Syntax, ctx: &RegistrationContext<'_>) -> Option<String> {
-    for n in rhs.top_down(false) {
-        if n.is_quot() {
+    let made = rule_attrs::right_side_attribute(rhs, ctx);
+    // Pre-order, each node with its level in the right side.
+    let mut todo = vec![(rhs, Level::Command)];
+    while let Some((n, level)) = todo.pop() {
+        if kind_is(n, &ATTR_INSTANCE) || kind_is(n, &ATTRIBUTE_COMMAND) {
+            // The walk goes into these itself, and only it knows where the attribute stands (a
+            // parser attribute in the modifiers is exempt); left are the quotations in them.
+            let quotations = n.top_down(false).filter(|q| is_data(q));
+            todo.extend(quotations.map(|q| (q, Level::Command)));
+        } else {
+            let args = n.get_args().iter().enumerate().rev();
+            todo.extend(args.map(|(i, a)| (a, level.of_child(n, i))));
+        }
+        // `made` is not asked here, nor by the walk of the node `cat.quot` around it (its parts
+        // are on the stack).
+        let holds_made =
+            |m: &Syntax| std::ptr::eq(m, n) || n.get_args().iter().any(|a| std::ptr::eq(m, a));
+        if is_data(n) || made.is_some_and(holds_made) {
             continue;
         }
         let mut tmp = Registrations::default();
-        walk(n, &Name::anonymous(), ctx, &mut tmp);
-        if n.is_of_kind(&Name::from_parts(&["Lean", "Parser", "Command", "elab"]))
-            || n.is_of_kind(&Name::from_parts(&[
-                "Lean",
-                "Parser",
-                "Command",
-                "elab_rules",
-            ]))
-            || is_simproc_command(&n.get_kind())
-        {
+        walk(n, &Name::anonymous(), level, ctx, &mut tmp);
+        if marker_command(&n.get_kind()) {
             return Some(n.get_kind().to_string());
         }
         if let Some(e) = tmp.entries.first() {
@@ -817,9 +869,76 @@ fn may_name_auto_param(id: &Syntax, ctx: &RegistrationContext<'_>) -> bool {
     }
 }
 
-/// The attribute applications, deriving clauses, explicit `autoParam`s and `by` defaults of a
-/// command, outside quotations.
-fn walk(stx: &Syntax, decl: &Name, ctx: &RegistrationContext<'_>, out: &mut Registrations) {
+/// Where a node stands in a command, for the exemption of parser attributes ([`AttrPlace`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Level {
+    /// It is a command: the command itself, one of a `mutual` block, of a sequence, behind
+    /// `… in`, or the content of a right side's quotation.
+    Command,
+    /// It stands in the modifiers of a declaration that is a command.
+    Modifiers,
+    /// Below a command: in its value, on a `let rec` or a `where` function. A declaration that a
+    /// term holds as an argument is no command here: a rule may take it apart. That holds for a
+    /// term of a user's kind `X.quot` too (real Lean: `t8_q3`).
+    Below,
+    /// It is the node `cat.quot` of a quotation `` `(cat| …) ``, which stands alone in a node
+    /// `Lean.Parser.Term.quot`: by that place, not by its kind's last component.
+    Quotation,
+}
+
+impl Level {
+    /// The level of the `index`-th child of `parent`, itself at this level
+    /// (`Command.declaration := declModifiers >> …`, `Lean/Parser/Command.lean`).
+    fn of_child(self, parent: &Syntax, index: usize) -> Level {
+        #[cfg(feature = "instrument-faults")]
+        if planted::is(planted::Fault::ParserAttributesExemptEverywhere) {
+            return Level::Modifiers;
+        }
+        match self {
+            Level::Command => {
+                let is = |k: &str| kind_is(parent, &["Lean", "Parser", "Command", k]);
+                if is("declaration") {
+                    if index == 0 {
+                        Level::Modifiers
+                    } else {
+                        Level::Below
+                    }
+                } else if is("mutual")
+                    || is("in")
+                    || is("macroRhs")
+                    || parent.is_of_kind(crate::syntax::kinds::null())
+                {
+                    Level::Command
+                } else if is_data(parent) {
+                    if parent.get_args().len() == 1 {
+                        Level::Quotation
+                    } else {
+                        Level::Command
+                    }
+                } else {
+                    #[cfg(feature = "instrument-faults")]
+                    if parent.is_quot() && planted::is(planted::Fault::UserQuotKeepsCommand) {
+                        return Level::Command;
+                    }
+                    Level::Below
+                }
+            }
+            Level::Quotation => Level::Command,
+            Level::Modifiers => Level::Modifiers,
+            Level::Below => Level::Below,
+        }
+    }
+}
+
+/// The attributes (in an instance or in none), deriving clauses, explicit `autoParam`s and `by`
+/// defaults of a command, outside quotations. `level`: where `stx` stands.
+fn walk(
+    stx: &Syntax,
+    decl: &Name,
+    level: Level,
+    ctx: &RegistrationContext<'_>,
+    out: &mut Registrations,
+) {
     if stx.is_ident() && may_name_auto_param(stx, ctx) {
         let entry = UserCodeEntry::DeclarationForm {
             form: "autoParam".to_owned(),
@@ -833,10 +952,10 @@ fn walk(stx: &Syntax, decl: &Name, ctx: &RegistrationContext<'_>, out: &mut Regi
     let Syntax::Node(_) = stx else {
         return;
     };
-    if stx.is_quot() {
+    if is_data(stx) {
         return;
     }
-    if kind_is(stx, &["Lean", "Parser", "Command", "attribute"]) {
+    if kind_is(stx, &ATTRIBUTE_COMMAND) {
         // `attribute "[" sepBy1 (eraseAttr <|> attrInstance) ", " "]" many1 ident`.
         let ids: Vec<&Syntax> = stx
             .get_arg(4)
@@ -865,21 +984,40 @@ fn walk(stx: &Syntax, decl: &Name, ctx: &RegistrationContext<'_>, out: &mut Regi
         let decl = ids
             .first()
             .map_or_else(Name::anonymous, |i| i.get_id().clone());
+        let place = if level == Level::Below {
+            AttrPlace::Elsewhere
+        } else {
+            AttrPlace::AttributeCommand
+        };
         for a in stx.get_arg(2).get_args() {
-            attribute_entry(a, &decl, simproc, ctx, out);
+            attribute_entry(a, &decl, simproc, place, ctx, out);
+            walk_attribute(a, &decl, ctx, out);
         }
         return;
     }
-    if kind_is(stx, &["Lean", "Parser", "Term", "attrInstance"]) {
-        attribute_entry(stx, decl, Some(false), ctx, out);
+    if kind_is(stx, &ATTR_INSTANCE) {
+        let place = if level == Level::Modifiers {
+            AttrPlace::Declaration
+        } else {
+            AttrPlace::Elsewhere
+        };
+        attribute_entry(stx, decl, Some(false), place, ctx, out);
+        walk_attribute(stx, decl, ctx, out);
         return;
+    }
+    if let Some(attr) = rule_attrs::outside_an_instance(stx, ctx) {
+        out.entries.push(UserCodeEntry::Attribute {
+            attr,
+            decl: decl.clone(),
+            module: ctx.module.clone(),
+        });
     }
     if kind_is(stx, &["Lean", "Parser", "Command", "derivingClass"]) {
         // Step S4s, entry 0: a deriving clause registers no user code whatever its class (the
         // module documentation); its class term is no attribute, `autoParam` or `by` default.
         return;
     }
-    if kind_is(stx, &["Lean", "Parser", "Term", "binderTactic"]) {
+    if kind_is(stx, &BINDER_TACTIC) {
         for n in stx.top_down(false) {
             if let Syntax::Node(_) = n {
                 let k = n.get_kind();
@@ -894,16 +1032,80 @@ fn walk(stx: &Syntax, decl: &Name, ctx: &RegistrationContext<'_>, out: &mut Regi
             }
         }
     }
-    for a in stx.get_args() {
-        walk(a, decl, ctx, out);
+    for (i, a) in stx.get_args().iter().enumerate() {
+        walk(a, decl, level.of_child(stx, i), ctx, out);
+    }
+}
+
+/// What [`attribute_entry`] leaves of an element `a` of a list of instances: the inside of the
+/// instance's attribute, where an attribute stands in no instance; an element that is no
+/// instance (an erasure, a node a splice put there) whole.
+fn walk_attribute(a: &Syntax, decl: &Name, ctx: &RegistrationContext<'_>, out: &mut Registrations) {
+    let left = if kind_is(a, &ATTR_INSTANCE) {
+        a.get_arg(1).get_args()
+    } else {
+        std::slice::from_ref(a)
+    };
+    for inner in left {
+        walk(inner, decl, Level::Below, ctx, out);
+    }
+}
+
+/// Where an attribute instance stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AttrPlace {
+    /// In the modifiers of a declaration that is a command ([`Level::Modifiers`]).
+    Declaration,
+    /// In an `attribute […] ids` command.
+    AttributeCommand,
+    /// Elsewhere: on a `let rec` or a `where` function, on a field, on another command, in a
+    /// command that a term holds as an argument.
+    Elsewhere,
+}
+
+impl AttrPlace {
+    /// Whether the parser attribute `name` is exempt here: where the port reads the parser it
+    /// registers from the text (`decl:parserDescr` of the door table), which is the attribute of
+    /// the declaration itself and the one of an `attribute` command (followed, or a gap of its
+    /// own). On a `let rec` nothing follows it (real Lean: `t7_p1` to `t7_p3`).
+    ///
+    /// `@[attr_parser]` on a declaration is not exempt (fix turn 7 of package 9): it makes
+    /// attributes of nodes whose kind is not the declaration (`leadingNode k …`), so a rule for
+    /// `k` that was judged as the rule of a term is then the rule of an attribute
+    /// ([`rule_attrs`]). `syntax … : attr` is followed as a command and does not come here.
+    fn exempts_parser_attribute(self, name: &Name) -> bool {
+        match self {
+            AttrPlace::Declaration => !name.eq_str("attr_parser"),
+            AttrPlace::AttributeCommand => true,
+            AttrPlace::Elsewhere => false,
+        }
     }
 }
 
 /// One `attrInstance` or `eraseAttr` of a command, with the tagged constant.
+///
+/// **The one point that decides about a macro written as Lean code** (fix turn 6 of package 9
+/// of step S4w): the row `attr macro` of the door table (`data/doors.tsv`) has no exemption, so
+/// every entry of the `macro` attribute that a command outside the toolchain makes is user
+/// code in force: from this command on in the file, and at the header of every importer (the
+/// summary's `user_code`). Asked is the attribute alone: not the body of the definition, nor
+/// whether it is read at all, nor the kind, the attribute kind (`local`, `scoped`) or where the
+/// constant comes from. The reason: `expandMacroImpl?` runs the function wherever Lean meets a
+/// node of the kind (terms, tactics, `do` elements, attributes, stored tactics, templates),
+/// and what it makes there no question of the port was asked about (real Lean: the fixtures
+/// `c5*`, `d6_use`, `d6_foreign3`, `t6_do_*`). An attribute WRITTEN in a template's quotation
+/// (`@[…]`, `attribute […]`) is asked here too, when the rule that holds it is made
+/// ([`rhs_marker`]). An attribute written in NO instance (inside another attribute, as the
+/// argument of a term) is asked at the command that writes it as well
+/// ([`rule_attrs::outside_an_instance`]), since a rule can put it into one; and one that a rule
+/// MAKES from another is judged at that rule ([`rule_attrs::attribute_made`]). So no `macro`
+/// attribute is applied without an entry. `lemma` of Mathlib is such an entry: a named gap until
+/// item `s4w-macro-code`.
 fn attribute_entry(
     a: &Syntax,
     decl: &Name,
     simproc: Option<bool>,
+    place: AttrPlace,
     ctx: &RegistrationContext<'_>,
     out: &mut Registrations,
 ) {
@@ -935,8 +1137,11 @@ fn attribute_entry(
         });
         return;
     };
-    if (name == Name::mk_simple("macro") && ctx.macro_code_runs) || (ctx.is_parser_attribute)(&name)
-    {
+    #[cfg(feature = "instrument-faults")]
+    if name.eq_str("macro") && planted::is(planted::Fault::MacroAttributeNotAsked) {
+        return;
+    }
+    if (ctx.is_parser_attribute)(&name) && place.exempts_parser_attribute(&name) {
         return;
     }
     // `attribute [-a] c`: Lean runs the attribute's `erase` (`Lean/Attributes.lean`,

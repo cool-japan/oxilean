@@ -1,0 +1,2 @@
+p10_ctl_plain_then_template.lean:5:9: error: unexpected token 'zzd4'; expected '_' or identifier
+rc=1

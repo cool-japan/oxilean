@@ -1,0 +1,2 @@
+n9_run_noncomp.lean:7:0: error: elaboration function for `zzq` has not been implemented
+rc=1

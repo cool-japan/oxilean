@@ -397,21 +397,9 @@ impl ModuleSummary {
                         kind: r.kind.clone(),
                         elab: r.elab,
                         scope,
-                        code: r.code.as_deref().cloned(),
                         template: r.template.as_deref().map(CommandMacro::record),
                     })
                 })
-                .collect(),
-        );
-        s.macro_codes = Some(
-            last.own_rules
-                .codes()
-                .map(
-                    |(constant, code)| crate::frontend::summary::SummaryMacroCode {
-                        constant: constant.clone(),
-                        code: code.clone(),
-                    },
-                )
                 .collect(),
         );
         s.user_code = Some(log.user_code.clone());

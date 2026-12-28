@@ -1,0 +1,6 @@
+t2_b3_pub.lean:24:9: error: unexpected token 'zzmid1'; expected '_' or identifier
+t2_b3_pub.lean:26:9: error: unexpected token 'zzmid2'; expected '_' or identifier
+t2_b3_pub.lean:28:9: error: unexpected token 'zzmid3'; expected '_' or identifier
+t2_b3_pub.lean:30:9: error: unexpected token 'zzmid4'; expected '_' or identifier
+t2_b3_pub.lean:33:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

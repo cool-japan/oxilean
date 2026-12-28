@@ -1,0 +1,2 @@
+p10_ctl_nested.lean:6:9: error: unexpected token 'zzd3'; expected '_' or identifier
+rc=1

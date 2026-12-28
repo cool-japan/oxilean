@@ -1,0 +1,2 @@
+v2_macro_two_commands.lean:4:0: error: `zzf.match_1✝` has already been declared
+rc=1

@@ -1,0 +1,2 @@
+p9_sc_order_global_newer.lean:12:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

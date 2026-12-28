@@ -1,0 +1,2 @@
+p10_priv_second.lean:4:0: error: a non-private declaration `zzf.match_1✝` has already been declared
+rc=1

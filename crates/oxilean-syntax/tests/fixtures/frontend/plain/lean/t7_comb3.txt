@@ -1,0 +1,6 @@
+t7_comb3.lean:20:9: error: unexpected token 'zzoldn'; expected '_' or identifier
+t7_comb3.lean:26:9: error: unexpected token 'zzolde'; expected '_' or identifier
+t7_comb3.lean:35:9: error: unexpected token 'zzoldj'; expected '_' or identifier
+t7_comb3.lean:40:9: error: unexpected token 'zzoldt'; expected '_' or identifier
+t7_comb3.lean:45:9: error: unexpected token 'zzoldi'; expected '_' or identifier
+rc=1

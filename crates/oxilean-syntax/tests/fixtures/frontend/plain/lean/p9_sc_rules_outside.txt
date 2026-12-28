@@ -1,0 +1,2 @@
+p9_sc_rules_outside.lean:5:0: error: elaboration function for `zza` has not been implemented
+rc=1

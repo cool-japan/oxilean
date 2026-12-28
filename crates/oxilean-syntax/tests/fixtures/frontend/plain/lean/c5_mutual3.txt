@@ -1,0 +1,2 @@
+c5_mutual3.lean:18:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

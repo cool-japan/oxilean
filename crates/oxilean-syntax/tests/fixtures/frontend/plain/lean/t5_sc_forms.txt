@@ -1,0 +1,5 @@
+t5_sc_forms.lean:5:76: error(lean.unknownIdentifier): Unknown constant `Lean.Syntax.modifyArg`
+t5_sc_forms.lean:9:0: error: elaboration function for `zza` has not been implemented
+t5_sc_forms.lean:11:0: error: elaboration function for `zza` has not been implemented
+t5_sc_forms.lean:14:0: error: elaboration function for `zza` has not been implemented
+rc=1

@@ -1,0 +1,2 @@
+t7_nest.lean:10:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

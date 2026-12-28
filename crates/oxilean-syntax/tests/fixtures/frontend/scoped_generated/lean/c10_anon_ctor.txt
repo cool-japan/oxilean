@@ -1,0 +1,2 @@
+c10_anon_ctor.lean:5:19: error: `injEq` has already been declared
+rc=1

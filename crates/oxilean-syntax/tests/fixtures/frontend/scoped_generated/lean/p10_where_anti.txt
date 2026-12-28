@@ -1,0 +1,2 @@
+p10_where_anti.lean:5:0: error: `zzf.go✝` has already been declared
+rc=1

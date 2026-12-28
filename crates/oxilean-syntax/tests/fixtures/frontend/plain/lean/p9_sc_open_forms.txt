@@ -1,0 +1,4 @@
+p9_sc_open_forms.lean:9:0: error: elaboration function for `zza` has not been implemented
+p9_sc_open_forms.lean:11:0: error: elaboration function for `zza` has not been implemented
+p9_sc_open_forms.lean:15:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

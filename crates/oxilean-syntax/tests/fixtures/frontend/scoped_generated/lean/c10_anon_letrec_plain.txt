@@ -1,0 +1,2 @@
+c10_anon_letrec_plain.lean:6:9: error: unexpected token 'zzk2'; expected '_' or identifier
+rc=1

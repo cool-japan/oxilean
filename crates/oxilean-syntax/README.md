@@ -523,12 +523,10 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   plain `def` count 0 there, not yet ported). The corpus has no such row (full run of S4d:
   353,779 known identical, 0 different, 89,459 carried, 0 `MacroScopeUnknown`).
 - The file's own macro and elaborator entries (step S4d, entry 2 (a)) follow Lean's scope
-  levels (but a `local` rule behind `open … in` is dropped although Lean keeps it, a known route
-  to a wrong known state): a local entry and an erasure (`attribute [-command_elab] f`) end with
-  their section or namespace (`tests/frontend_rule_entries_lean.rs`, six files answered by real Lean). Not
-  done: a scoped entry counts outside its namespace too (more carried rows; but a scoped code
-  macro that is the only rule of a kind then runs where Lean does not run it, a known route to
-  a wrong known state); an erasure of a constant of the toolchain or of an import, or of an own entry whose
+  levels (since step S4w, part B, also behind `end_local_scope` and with the activation of
+  namespaces): a local entry and an erasure (`attribute [-command_elab] f`) end with
+  their section or namespace (`tests/frontend_rule_entries_lean.rs`, six files answered by real Lean). A scoped
+  entry is in force where its namespace is active. Not done: an erasure of a constant of the toolchain or of an import, or of an own entry whose
   constant the port does not know (the generated definition of a `macro`, `elab` or
   `notation`), is the named gap `ElabCommandEffectUnknown`, because summaries do not record the
   entries' constants. Mathlib's `suppress_compilation` (a `macro` whose `do` block returns two
@@ -542,32 +540,36 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   "unsupported syntax" throw is never called: "typeclass instance problem is stuck"). Checked
   against real Lean on 10 files (`tests/command_match_syntax_lean.rs`: 79 uses, 15
   `macro_rules` and 2 `fun` definitions, Mathlib's five declaration shapes and its notation shape under own names).
-- Command macros written as `fun` with quotation-pattern alternatives (step S4e, entry 1 (b),
-  first part): `def f : Macro := fun | `(…) => `(…) | … | _ => Macro.throwUnsupported`, a
-  right-hand side being a quotation (its antiquotations the pattern variables; `$x?`, `$x*`,
-  `$x,*` re-inserted), a `do` block of `let` elements ending with a quotation, or the throw,
-  run by `command::match_syntax` and the template evaluator; a definition of type `Macro` is
-  kept by constant (summary field `macro_codes`, `SUMMARY_FORMAT` 6), so `attribute [macro k]
-  f` and `attribute [local macro k] f` run it; a macro that declines the command (Lean then
-  tries the next entry) gives Lean's "has not been implemented" when it is the kind's only
-  entry, else the named gap. Real Lean on `ImpR.Fun`, `ImpR.FunAttr` and six files
-  (`tests/frontend_imported_rules_lean.rs`). Not done: `CommandElab` functions and the call of
-  `elabDeclaration`, `mkIdent` / `mkCIdent` and other `do` elements, `$[…]` splices and
-  antiquotation terms in such templates, preresolved identifiers, a file's own `macro_rules`
-  with patterns (entries 1 (b) to (f) and 2 of step S4e), so the carried rows above are
-  unchanged.
-- A file's own macro entries for a kind it did not register (a kind of the toolchain, even one
-  the tracker takes apart such as `namespace`, or of an import; step S4e, entry 1 (b)): tried
-  as `expandMacroImpl?` does, newest first and before the imports' and the toolchain's
-  (`env::CommandExpander::expand_first`); the first that expands takes the command, and when
-  all decline the command goes on as without them. Real Lean on `u_fun_foreign` (an erased
-  entry, `namespace Foo` rewritten, two local entries of `#print` in a section, newest first)
-  and `u_fun_attr` (its last gap closed). Not done: an own elaborator of such a kind, a
-  `macro_rules` with a pattern, an own entry reached by a node nested in a command (inside an
-  expansion or a rewrite of the tracker: `… in`, `mutual`, …), and a nested leaf that adds an
-  entry for a kind the tracker takes apart (since step S4w, part B, the entries read at such a
-  node are those in force where the tracker reaches it; the gap stays) stay
-  `ElabCommandEffectUnknown` (real Lean on `u_fun_foreign_in`, `u_fun_foreign_in2`).
+- Command macros written as Lean code (`@[macro k] def f : Macro := …`, `attribute [macro k] f`):
+  steps S4c and S4e ran the bodies of a closed set of Lean functions, here and in importers;
+  since step S4w, part B, none is run. Lean runs such a function wherever it meets a
+  node of the kind (a term, a tactic, a `do` element, a stored tactic, a template), and what it
+  makes there no question of the port was asked about (real Lean on
+  `tests/frontend_macro_code_lean.rs`: an earlier form called such files known). Every
+  entry of the `macro` attribute outside the toolchain is user code in force (`UserCodeInForce`)
+  at its attribute and at the header of every importer. An attribute can also be MADE by a rule
+  (`macro_rules | `(attr| zzat $k) => `(attr| macro $k)`: Lean expands an attribute before it
+  names it), where no `macro` is written and at a place that was asked before the rule was in
+  force; so a rule that makes an attribute is itself user code in force, at its own command,
+  unless it makes exactly one written attribute that evaluates nothing of the user (`(attr|
+  inline)`; `usercode::rule_attrs`, real Lean on `tests/frontend_rule_attributes_lean.rs`).
+  An attribute written in no instance (inside another attribute, in the argument of a term), or a
+  term of a kind from outside the toolchain whose name ends in that of an attribute that runs user
+  code, is asked at the command
+  that writes it: a rule can put it into an instance, and Lean does not check what a splice takes.
+  `command::match_syntax` stays, with its test. Not done: `CommandElab` functions and the call of `elabDeclaration`, `$[…]` splices in
+  templates, a file's own `macro_rules` with patterns (entries 1 (b) to (f) and 2 of step S4e),
+  so the carried rows above are unchanged.
+- A file's own macro and elaborator entries for a kind it did not register (a kind of the
+  toolchain, even one the tracker takes apart such as `namespace`, or of an import; step S4e,
+  entry 1 (b)): Lean tries them before the imports' and the toolchain's (`expandMacroImpl?`,
+  `env::CommandExpander::expand_first`). The port runs none of them (Lean code, or a
+  `macro_rules` with a pattern): where one is in force the command is the named gap
+  `ElabCommandEffectUnknown`, also for a node nested in a command (inside an expansion or a
+  rewrite of the tracker: `… in`, `mutual`, …; since step S4w, part B, the entries read there
+  are those in force where the tracker reaches it), and where a leaf of the command erased the
+  entry before the node, and where a nested leaf adds an entry for a kind the tracker takes apart
+  (`env::context::takes_apart`; real Lean on `u_fun_foreign`, `u_fun_foreign_in`, `u_fun_foreign_in2`).
 - Initializers in importers and the functions they store (step S4f, entry 1 (d); step S4h,
   entry 1): Lean runs the `[init]` declarations of every imported module (`initialize`,
   `@[init]`; not `builtin_initialize`) where `runInitAttrForMod` says so. The port follows
@@ -611,7 +613,7 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   tooling; `OXILEAN_MODE_N_INIT_ANSWERS` is no longer read).
 - What the port computes from text against what Lean runs compiled (step S4h, entry 2, S-U0 of
   the W11 user-code decision): where the port evaluates a user's definition from its text (a
-  `ParserDescr`, `Parser`, scalar or mapping constant, a command macro written as code), Lean
+  `ParserDescr`, `Parser`, scalar or mapping constant), Lean
   evaluates the compiled constant (`mkParserOfConstantUnsafe`, at the `syntax` command and again
   in every importer). The two agree under a premise the crate names: the compiled code of a
   definition computes the value its text denotes. Lean lets them differ through
@@ -741,7 +743,8 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   `plant`; an older record answers nothing; 13 of the 80 measured modules answer, against 55);
   an attribute node whose kind has a macro rule of the file or of an import in force is a
   registration named by the kind (`elabAttr` expands the node before naming it,
-  `Lean/Elab/Attributes.lean:56`; the template expansion is not ported, the wide side);
+  `Lean/Elab/Attributes.lean:56`; the template expansion is not ported, the wide side; since
+  step S4w, part B, a rule that makes an attribute which runs user code is a gap itself);
   `simproc_pattern%` / `cbv_simproc_pattern%` declare a simproc; an identifier that may name
   `autoParam` (`@autoParam`, `_root_`, renamed, exported) is the form `autoParam`, and a rule
   whose right side holds an in-force marker is a `Rule` entry; a parser-name candidate that is
@@ -984,8 +987,8 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     String Parser` included (`pl_ambig`, `probes5/Ambig2.lean`). WIDE: a reading that cannot
     type. This condition is decided inside the evaluator (where the candidates are known) and
     surfaces as `CommandNotImplemented("… resolves to several globals …")`, not as
-    `ContextNotPlain`; the evaluators of macro terms (`command::macro_eval`,
-    `command::macro_code`) already require exactly one candidate.
+    `ContextNotPlain`; the evaluator of macro terms (`command::macro_eval`) already requires
+    exactly one candidate.
   - `VariablesUnreadable`: a `variable` binder the port cannot read by name or type.
   - channel N, `VariableNamed`: a definition (E1) or a rule's right side (E3) whose text names a
     section variable (a local wins over a global; finding C2, `pl_macro`: with `variable
@@ -1492,7 +1495,7 @@ stay doubts (`pl_gen_b9`: `syntax (name := zzk)` inside `namespace instReprS` is
 Lean registers it: only `instReprS.repr` exists there). STILL OPEN in group R3 after step S4v
 (the sites not under the rule yet; their list is in `env::generated`): an identifier that
 resolves to one constant where a generated one would change Lean's answer, the other
-resolutions (B9's shape in `command::macro_code`, attribute, instance, deriving and alias
+resolutions (attribute, instance, deriving and alias
 targets, parser-definition bodies), the forms of `command::toolchain_macros`, aliases. Asking the predicate in every
 `contains` turned known states with Lean's trees into gaps in seven test binaries of the crate
 (lowercase or `_` names under a parser constant or a namespace that is a constant of the
@@ -1625,7 +1628,7 @@ other caller of `resolve_global_name` and of every use of the declaration set
 (`frontend::toolchain_macros`) runs in the toolchain module's own, complete set and concludes
 nothing from a name a file adds; the class heads of variables and instances, initializer,
 attribute, simproc and `macro` targets, the layered parser declarations, the bodies and types
-of parser definitions, `command::macro_code`, alias targets and the own name of Batteries'
+of parser definitions, alias targets and the own name of Batteries'
 `alias` conclude from one or no candidate and are NOT under the rule yet (inputs
 `pl_gen_site_{varclass,attr,pdefbody}`, answered in the third instance; alias targets need Batteries); declaration commands
 (`def`, `initialize`, `unif_hint`, the expanded `register_option`, Lake's macros, ...) enter
@@ -2431,7 +2434,7 @@ shows its `START` line alone):
   `a_set_among_its_own_targets_does_not_double`; planted `TrackerFault::TargetsCopiesKept`).
   A summary with a set so has other bytes than the second fix wrote for the same names (the smallest
   automaton; the list where it does not grow), with the same fields and the same meaning:
-  **`SUMMARY_FORMAT` is 29**, and a summary of format 28 is refused and rebuilt. Where no set is
+  **`SUMMARY_FORMAT` became 29** (30 since part B), and a summary of format 28 is refused and rebuilt. Where no set is
   written, a summary is the one of step S4v but for the format number.
   **What these two repair**, the input: constants `x` below one, two or three of the opened names under
   `W`, `open W`, six opened namespaces, then `n` times `namespace N1; export Nj (x); end N1` (an alias
@@ -2624,7 +2627,8 @@ the simprocs and the user-code facts.
 **Step S4w, part B** closes the four routes of point (11) and further ones that real Lean showed
 (`tests/frontend_rootaux_lean.rs`, `tests/frontend_parts_lean.rs`). A name whose first component
 has the shape `match_<n>`, `unsafe_<n>`, `unsafe_impl_<n>` or `grind_<n>` is in doubt, whatever
-command made it (a name that carries macro scopes is not asked).
+command made it (a name that carries macro scopes is not asked by this rule: no such auxiliary
+carries them).
 The parts of one command (`A in B`, a macro's list) are elaborated in Lean's
 order: each reads the tracker, the macro rules and the section variables of its moment, and what
 the handlers of a part declared stands before the next part. In a `mutual` block the names of each
@@ -2632,12 +2636,27 @@ element are asked against the others; a block with a declared name that certainl
 of definitions whose headers do not agree by their text and `nonrec` in a block of two or more
 definitions are named gaps.
 
-On the pinned corpus this part moves no row: four full runs (2026-12-27; 9,332 modules, 443,238
-commands; with and without the measured command-kind list, with and without the opt-in) give known
-3,558 in all four and assumed 5,306 with the list and 3,040 without it, none different, and every
-row is that of the last full run of its kind before the part (step S4w, part A, for the run with
-the list and without the opt-in; step S4v for the three others). The table of the three figures
-below has the two rows.
+On the pinned corpus step S4w, part B, moves no row: four full runs (2026-12-28; 9,332 modules,
+443,238 commands; with and without the measured command-kind list, with and without the opt-in)
+give known 3,558 in all four and assumed 5,306 with the list and 3,040 without it, none different,
+and every row is that of the last full run of its kind before the part (step S4w, part A, for the
+run with the list and without the opt-in; step S4v for the three others). The suites: default 97
+test binaries, 789 passed, 0 failed, 94 ignored; with `instrument-faults` 105 binaries, 942
+passed, 0 failed, 139 ignored, not counting `frontend_rules_in_force_lean`, which ran apart in an
+optimised build (7 passed), and `native_verso_faults`, which was not run. The observer path
+(G-OBS) equals the wrapper path on 2,933 of 2,933 census commands. The table of the three
+figures below has the two rows of the runs with the opt-in.
+
+Step S4w, part B, also keeps the file's macro and elaborator rules in force where Lean has them
+(local rules behind `end_local_scope`, scoped rules by the activation of namespaces, the rules of
+the moment at the steps of `… in`, a namespaced declaration and a `mutual` block), and names a
+gap (`RulesScopeInDoubt`) where it cannot tell (`tests/frontend_rules_in_force_lean.rs`). No
+macro written as Lean code outside the toolchain is followed any more, and a rule that makes an
+attribute is judged where it stands, as is an attribute written outside an attribute list
+(`tests/frontend_macro_code_lean.rs`,
+`tests/frontend_rule_attributes_lean.rs`). A name with macro scopes is asked like a written
+one, among what carries the same scopes, and a command that declares under a name joined from
+two such names is a gap (`tests/frontend_scoped_generated_lean.rs`).
 
 **What mode N can and cannot promise.** The aim: a known state is Lean's state for a file in which
 Lean refuses no command, in it or in the modules it imports. Today this has known exceptions,
@@ -2659,8 +2678,8 @@ follow from that are the named class of the list below (ROUTES TO A WRONG KNOWN 
 EXIST TODAY), each with its smallest input. The conclusions step S4v added (the touched set,
 the closed lists, the structure records, the refusal at a declaring site) are made so that
 they hold whichever of the doubtful constants Lean holds; the landed consumers of a doubtful
-constant (the parser-name site, the syntax-name site and the kind-name loop, the class tables,
-macro code) are not, and they are the next step's. The rule costs rows: every constant of a
+constant (the parser-name site, the syntax-name site and the kind-name loop, the class tables)
+are not, and they are the next step's. The rule costs rows: every constant of a
 module outside the toolchain is doubtful, although nearly all were accepted. The way to win
 them back is the narrower rule, that only a declaration under a carrier that swallows errors
 (`#guard_msgs in` and its kin) is doubtful and the summary records the carrier. It would have
@@ -2693,7 +2712,7 @@ learned about each):
   that declared a constant, so a hit of rule (a) there names the module only;
 - the concluding resolution sites outside the rule (`frontend::driver::plain_checks`, the
   attribute and initializer targets, `command::pdef::elab` bodies, `command::pdef::ty`,
-  `command::macro_code`, alias targets): the wrapper of the parser-name site was tried there in
+  alias targets): the wrapper of the parser-name site was tried there in
   the second run and taken back (a reference to `f.eq_def` or `S.rec` cost its file, and a hit
   in `command::pdef` hid the planted `KindNameLoopUnchecked`); each needs its own argument
   (whether the resolved constant is of a kind a generated constant never is);
@@ -2725,7 +2744,8 @@ learned about each):
 ROUTES TO A WRONG KNOWN STATE THAT EXIST TODAY (found by the checks of this step, settled by
 real Lean; those of step S4v are present already in the landed step S4t and were the first entries
 of the next step; the port's side of them is by reading. Step S4w, part B, closed the four of
-point (11) and added the entries at the end of the list, run on both sides):
+point (11) and added the entries at the end of the list, run on both sides except where an entry
+says otherwise):
 - the presence class (it exists in the landed step S4t: the port entered these constants
   there too): a declaration Lean refuses and the port enters. Known members: a declaration
   without members whose name is an inherited field or reserved (reviewer B's
@@ -2788,26 +2808,6 @@ point (11) and added the entries at the end of the list, run on both sides):
   part B, a block with a member whose name a toolchain module declares (`mutual inductive MA | a;
   inductive Nat | b end`) is a named gap too. The route stays for a block that Lean refuses for a
   reason the port does not know (the last entries of this list name some);
-- B-G7 (suspected only): the macro code of a refused `def fm : Macro` (a second definition of
-  the same name) is kept as `fm`'s code (`frontend::driver::effects`, `MacroCode::of_macro_typed_def`
-  → `rules.note_code`), so a later `attribute [macro k] fm` would run the refused body where
-  Lean runs the first one (the second `def fm` is refused by `checkNotAlreadyDeclared`,
-  `Lean/Elab/DeclModifiers.lean:29`, through `expandDeclId`, `Lean/Elab/MutualDef.lean:1211`).
-  Probe `b/probes/P3.lean`, `P3.out` (Lean's side settled: the first body ran); whether the port reaches this branch is not verified.
-  By reading, a second `def fm` of the file is a named gap since the sixth run (`DoubtRule::Redeclared`);
-  the suspicion stays for a `def` Lean refuses without that gap (a toolchain module declares its name,
-  for example);
-- An attribute with a handler, such as `@[term_parser]`, on a `where` declaration: Lean applies it
-  and the token exists; the port does not look and calls the file known without it (by reading
-  Lean's source and the port's, the same holds on a `let rec`);
-- A `local` macro rule added behind `open … in` (`open Nat in local macro_rules …`): Lean keeps
-  the rule after the command, the port drops it and expands by the older rule (by Lean's source,
-  the same behind every `… in`);
-- A macro written as code and given by `@[scoped macro k]`, where it is the only rule of its kind,
-  runs in the port outside its namespace, where Lean does not run it;
-- A macro of the file that writes a `mutual` block of a definition with a `match` and
-  `@[term_parser] def zzf.match_1`: the names carry macro scopes, Lean generates the matcher under
-  that name and refuses the block; the port is known with the token;
 - A declaration, written plain or alone in its `mutual` block, with a constructor or field whose
   name already stands (`inductive Lean.Parser where | Parser | …`): Lean refuses the whole
   declaration; the port enters the type and its members;
@@ -2819,7 +2819,47 @@ point (11) and added the entries at the end of the list, run on both sides):
   types and their namespaces, so it reads on where Lean reports the namespace unknown, and
   registers what follows from that;
 - With `autoImplicit` on, Lean's default, a universe auto-bound in one header of a `mutual` block
-  of definitions makes Lean refuse the block; the port is known with its token.
+  of definitions makes Lean refuse the block; the port is known with its token;
+- A `set_option maxRecDepth` below the default: Lean keeps the lowered limit behind the end of its
+  scope and can refuse a later command for it; the port reads the limit from the scope's options and
+  can call such a command known (Lean's side was measured with a macro that is a gap now; the port's
+  side is by reading);
+- A macro that makes `@[term_parser] syntax (name := k) "t" : command`: by reading Lean's source the
+  parser is in the category `term` too; the port is known and has it in `command` only;
+- A `by_elab` behind an antiquotation inside a quotation (`` `(term| $(by_elab …)) ``, or `$$(…)`):
+  Lean runs it where the definition is elaborated; the port does not search there and is known
+  without the token it adds;
+- `autoParam` in a binder type where the identifier does not resolve to it in the scope of the
+  definition (a name a macro builds with `mkIdent`; inside `namespace
+  Lean.Elab.Term.TacticMVarKind`): Lean runs the stored tactic where the parameter is used; the port
+  is known without what it does;
+- A macro's template that opens a name of a namespace under a new name (`open zzN renaming zzS →
+  zzy`) and gives it to an attribute that declares constants (`attribute [ext] zzy`): Lean declares
+  `zzN.zzS.ext`; the port does not see it and registers a later `syntax (name := zzN.zzS.ext)`,
+  which Lean refuses;
+- An antiquotation without `:kind` where the grammar has another kind than its variable (`open $n`
+  with `n:ident`): Lean refuses the `macro`; the port takes the template and is known with what it
+  would make;
+- A namespace that a macro's template names and a second macro of the file opens: Lean records it in
+  the identifier and opens it; the port reports an unknown namespace and is known without its
+  tokens;
+- A structure field whose name a template writes: Lean takes the macro scopes off, the port keeps
+  them, so a later parser definition of that name keeps its token where Lean refuses it;
+- A `let rec` that the text of the command does not show: one inside another one in the template of
+  a term macro, or one below an `instance` without a name whose name has macro scopes. Lean refuses
+  a later name; the port registers its token. By reading, the same holds below an `initialize`
+  without a name and for some `let rec` that a rule on the toolchain's own syntax makes;
+- A `def _root_.…` whose name a template writes: Lean answers "invalid namespace" and declares
+  nothing; the port declares it, without a message;
+- `macro (name := X.c)` in a namespace `N` that also holds a kind `N.N.X.c`: Lean resolves the name
+  of the kind again in `N` and refuses the rule the `macro` writes; the port follows the template
+  and is known with a parser error that Lean does not report;
+- `scoped syntax` with a dotted name (`(name := X.c)`) inside a namespace: Lean scopes the parser in
+  the namespace `X` below it, the port in the namespace itself, so after an `open` the port can read
+  the token and be known where Lean reports a parser error;
+- By reading only: Mathlib's `scoped[NS]` makes a `with_weak_namespace` command, which the port
+  plays without asking the file's rules for that kind; and a file whose header Lean refuses, where
+  Lean runs no command, still gets known states from the port.
 
 What neither reviewer of the check examined (their `not_examined` lists): whether each planted
 fault's test fails when its code is removed, in depth; private parents, parents later in a
@@ -2930,6 +2970,8 @@ anything else, that the text does not show; finding A-N1 of the check of S4s).
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4w, part B: rules in force, macro code, names with macro scopes) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |
+  | no measured answers (S4w, part B: the same) | 3,558 / 0 | 297 / 0 | 2,743 / 0 | 436,640 |
   | kind answers (S4w, part B: the parts of one command, root auxiliaries, `mutual` blocks) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |
   | no measured answers (S4w, part B) | 3,558 / 0 | 297 / 0 | 2,743 / 0 | 436,640 |
   | kind answers (S4v: the doubt per kind of constant) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |
@@ -3031,18 +3073,18 @@ anything else, that the text does not show; finding A-N1 of the check of S4s).
   instantiated (`MacroNotExpanded`): Lean resolves such a name where the macro was defined
   (the quotation's `preresolved` bindings; real Lean opens `P.Inner` for `open Inner` of a
   macro defined in `namespace P`), which the port does not record. An
-  imported macro written as Lean code
-  (`@[macro k] def f : Macro := …`) is expanded when its body is built from the closed set of
-  `command::macro_code` (`fun`, `·`, `let`, `<|`, field notation on a `Syntax` local,
-  `Syntax.modifyArg`, `Syntax.setKind`, `mkAtomFrom`, `pure`, literals, `` ``n ``): Mathlib's
-  `lemma` (`expandLemma`, about 63,000 commands) is. Any other imported macro (`macro_rules` with
-  a pattern of its own, a `notation` used as a command, which summaries do not record; a body
-  outside the set, such as `Macro.throwUnsupported` or a `do` block, Mathlib's
-  `suppress_compilation`; scoped macros of one kind from two namespaces, whose order is the
-  order of the activations) is the named gap `MacroNotExpanded`. An imported elaborator is
-  `ElabCommandEffectUnknown` unless the measured list names the kind. A summary without these records (one made from the grammar dump's
-  records, or of an older format) leaves every command of a kind the imports could have a rule
-  for unknown. A full mode-N run with these rules (step S4c, with imported templates
+  imported macro of any other form (`macro_rules` with
+  a pattern of its own, a `notation` used as a command, which summaries do not record;
+  scoped macros of one kind from two namespaces, whose order is the
+  order of the activations) is the named gap `MacroNotExpanded`. **Which macros are followed:**
+  the templates of `macro` commands, the file's and the imports', and the toolchain's own macros
+  (by hand ports); a macro written as Lean code outside the toolchain (`@[macro k] def f : Macro
+  := …`), Mathlib's `lemma` first of all, is not run: it is the named gap `UserCodeInForce` at
+  its attribute and at the header of every importer, until a later step follows it. A rule of any form that makes an attribute other than one written, harmless
+  one is the same gap at the rule. An imported elaborator is
+  `ElabCommandEffectUnknown` unless the measured list names the kind. A summary without these
+  records (one made from the grammar dump's records, or of an older format) leaves every
+  command of a kind the imports could have a rule for unknown. A full mode-N run with these rules (step S4c, with imported templates
   expanded): 443,238 rows, 353,779 in a known state and identical, 0 known and different,
   89,459 carried, 1,956 partial summaries, 9,159 summaries made from source equal to the
   dump's; 89,444 of the carried rows go back to one gap, Mathlib's `suppress_compilation`

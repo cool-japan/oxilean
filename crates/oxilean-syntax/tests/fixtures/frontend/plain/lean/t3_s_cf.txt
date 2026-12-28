@@ -1,0 +1,4 @@
+t3_s_cf.lean:4:0: error: 'ZzE.zzh' must be tagged with @[computed_field]
+t3_s_cf.lean:4:0: error(lean.unknownIdentifier): Unknown constant `ZzE.zzh`
+t3_s_cf.lean:11:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

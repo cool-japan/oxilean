@@ -1,0 +1,2 @@
+p10_inst_where.lean:8:0: error: `instZzCNat.zzgo✝` has already been declared
+rc=1

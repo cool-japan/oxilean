@@ -1,0 +1,4 @@
+t2_b4_varinst.lean:10:11: error: unexpected type at 'zzF1', `Lean.Macro` expected
+t2_b4_varinst.lean:13:0: error: elaboration function for `zzq1` has not been implemented
+t2_b4_varinst.lean:16:9: error: unexpected token 'zzmid2'; expected '_' or identifier
+rc=1

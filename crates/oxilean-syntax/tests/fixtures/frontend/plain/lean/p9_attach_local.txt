@@ -1,0 +1,2 @@
+p9_attach_local.lean:10:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

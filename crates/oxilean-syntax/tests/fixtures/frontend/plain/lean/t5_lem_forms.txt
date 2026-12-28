@@ -1,0 +1,2 @@
+t5_lem_forms.lean:39:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

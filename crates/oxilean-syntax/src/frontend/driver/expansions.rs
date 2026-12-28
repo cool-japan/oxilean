@@ -2,9 +2,28 @@
 //! the driver's module by content (step S4e); see the parent module for the rules.
 //!
 //! **The premise of the rules of the moment** (rule R-3c, step S4w, part 3c; worded in part
-//! 3e): the OBSERVER's rules of the moment are Lean's entries in force at the node. Two
-//! failures of that premise are known and open: a `local` rule behind `end_local_scope`
-//! (entry S4w-44) and a `scoped` macro attribute given by code (entry S4w-45).
+//! 3e): the OBSERVER's rules of the moment are Lean's entries in force at the node. Since
+//! package 9 of the step the table of the file's rules ([`OwnRules`]) follows
+//! `setDelimitsLocal` and the activation of a namespace as Lean's state stack does, so the
+//! premise holds for the FILE's entries wherever no gap is named: a `local` rule behind
+//! `end_local_scope` stands at the levels Lean puts it (entry S4w-44, closed), a `scoped`
+//! entry where its namespace is active (entry S4w-45, closed), and a local rule whose levels
+//! the port cannot decide is the gap `RulesScopeInDoubt`. The imports' entries are asked
+//! beside the table ([`Expansions::imported_rules_question`]).
+//!
+//! What the premise rests on since the package's second fix turn (the narrow check's
+//! findings N-2 and N-3): a WRITTEN
+//! `end_local_scope n` is played like the one a toolchain macro makes; the steps the tracker
+//! synthesizes (`section`, `end_local_scope`, `end`, `namespace` of `… in`, of a namespaced
+//! declaration, of a `mutual` block's namespace) ask the rules of the moment and are the gap
+//! `ElabCommandEffectUnknown` where a rule of the file or of an import may act on them. An
+//! entry of the file for a kind it did not register is that gap wherever it is in force, so
+//! its order against a SCOPED entry of an import (finding N-4) decides nothing.
+//!
+//! **A macro written as Lean code is not run** (fix turn 6 of the package): its attribute is
+//! user code in force ([`crate::frontend::usercode`]), and its entry here is one the port
+//! cannot follow. What is expanded: the templates of `macro` commands, the file's and the
+//! imports', and the toolchain's macros ([`crate::frontend::toolchain_macros`]).
 
 use super::*;
 use crate::env::context::TextRead;
@@ -30,20 +49,15 @@ pub(super) struct Expansions {
     /// The file's rules at the command's start: what a kind's one macro was before the
     /// earlier parts ([`Expansions::own_elaboration`]).
     pub(super) start: Arc<OwnRules>,
-    /// The planted fault `CodeMacrosNotRun`.
-    #[cfg(feature = "instrument-faults")]
-    pub(super) code_disabled: bool,
     /// The planted fault `ImportedTemplatesNotRun`.
     #[cfg(feature = "instrument-faults")]
     pub(super) templates_disabled: bool,
-    /// The imports' rules (`None` under the fault `ImportedRulesIgnored`): their macros written
-    /// as Lean code of the closed set are run ([`crate::frontend::cmdkinds::ImportedRules::imported_macro`]).
+    /// The imports' rules (`None` under the fault `ImportedRulesIgnored`): the templates of
+    /// their `macro` commands are run ([`crate::frontend::cmdkinds::ImportedRules::imported_macro`]).
     pub(super) imported: Option<Arc<crate::frontend::cmdkinds::ImportedRules>>,
     /// The file's own entries for a kind it did not register are not tried (the planted fault
     /// `ForeignRulesIgnored`).
     pub(super) foreign_ignored: bool,
-    /// `false` under the planted fault `ForeignMacrosOldestFirst`.
-    pub(super) newest_first: bool,
     /// The command nodes `elabCommand` began so far in the command ([`ElabStep::Command`]):
     /// from the second on, a node is nested in the command (an expansion, or a rewrite of the
     /// tracker: `… in`, `mutual`, `expandNamespacedDeclaration`, …), and the leaves before it
@@ -54,6 +68,9 @@ pub(super) struct Expansions {
     /// The planted fault `NestedForeignUnchecked`: the nested-node check is off.
     #[cfg(feature = "instrument-faults")]
     pub(super) nested_unchecked: bool,
+    /// The planted fault `SynthesizedStepNotAsked` (fix turn 2 of package 9, finding N-3).
+    #[cfg(feature = "instrument-faults")]
+    pub(super) synthesized_unasked: bool,
     /// The planted fault `ExpanderStartTemplateKept` (part 3e).
     #[cfg(feature = "instrument-faults")]
     pub(super) start_template_kept: bool,
@@ -102,11 +119,10 @@ impl CommandExpander for Expansions {
         self.expand_in(stx, scope, &std::collections::BTreeSet::new())
     }
 
-    /// The file's own macro entries of a kind it did not register, newest first, before the
-    /// imports' and the toolchain's (`expandMacroImpl?`, `Lean/Elab/Util.lean`, lines 160-170):
-    /// each one tried takes a macro scope (`withFreshMacroScope`); the first that expands gives
-    /// the expansion. When an entry the port cannot run is reached, nothing is expanded here
-    /// ([`OwnRules::foreign_outcome`] names the gap in the driver).
+    /// The entries in force for a kind the file did not register: the file's own come before the
+    /// imports' and the toolchain's (`expandMacroImpl?`, `Lean/Elab/Util.lean`, lines 160-170),
+    /// and the port runs none of them: the named gap; without one, the imports' question.
+    /// Nothing is expanded here.
     fn expand_first(
         &self,
         stx: &Syntax,
@@ -117,27 +133,33 @@ impl CommandExpander for Expansions {
         if self.foreign_ignored || self.own_kinds().contains_key(&kind) {
             return None;
         }
-        let rules = self.rules();
-        // The planted faults that skip the file's macros leave the imports' question asked.
+        // A node without arguments is a step the tracker synthesized (`section`, `end`,
+        // `end_local_scope`, `namespace` of `… in`, of a namespaced declaration, of a
+        // `mutual` block's namespace; finding N-3): the port holds no tree to expand, so an
+        // entry of the file in force at the step is the named gap, as for a nested node.
+        let synthesized = stx.get_args().is_empty();
         #[cfg(feature = "instrument-faults")]
-        if self.disabled || self.code_disabled {
+        if synthesized && self.synthesized_unasked {
+            return None;
+        }
+        let rules = self.rules();
+        // The planted fault that skips the file's macros leaves the imports' question asked.
+        #[cfg(feature = "instrument-faults")]
+        if self.disabled {
             self.imported_rules_question(&kind, _active);
             return None;
         }
-        let outcome = rules.foreign_outcome(&kind, stx, self.newest_first);
         #[cfg(feature = "instrument-faults")]
         let nested = !self.nested_unchecked && self.commands.load(Ordering::Relaxed) > 1;
         #[cfg(not(feature = "instrument-faults"))]
         let nested = self.commands.load(Ordering::Relaxed) > 1;
-        if outcome == crate::frontend::rules::ForeignOutcome::NoRules {
+        let nested = nested || synthesized;
+        if !rules.may_have_rules(&kind) {
             // No entry of the file is in force at this node. Where the command's START had
             // one (an earlier part erased it, or closed its scope), the landed gap of the
             // nested node stays: rule R-3c never makes a part more known than it was (real
             // Lean: `u_fun_foreign_in`, whose `… in` erases the entry: printed).
-            let gone = nested
-                && self.start.foreign_outcome(&kind, stx, self.newest_first)
-                    != crate::frontend::rules::ForeignOutcome::NoRules;
-            if gone {
+            if nested && self.start.may_have_rules(&kind) {
                 self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind));
                 self.forget_scopes();
                 return None;
@@ -145,35 +167,8 @@ impl CommandExpander for Expansions {
             self.imported_rules_question(&kind, _active);
             return None;
         }
-        if nested {
-            // Entries the leaves before it in the command may have changed: not known.
-            self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind));
-            self.forget_scopes();
-            return None;
-        }
-        let tried = match outcome {
-            crate::frontend::rules::ForeignOutcome::Expands(i) => i + 1,
-            crate::frontend::rules::ForeignOutcome::AllDecline(n) => n,
-            crate::frontend::rules::ForeignOutcome::NoRules => return None,
-            crate::frontend::rules::ForeignOutcome::Unknown { .. } => {
-                self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind));
-                self.forget_scopes();
-                return None;
-            }
-        };
-        let macros = rules.foreign_macros(&kind, self.newest_first)?;
-        for rule in macros.into_iter().take(tried) {
-            let KindRule::Code(code) = rule else {
-                return None;
-            };
-            let scope = self.fresh_scope(stx);
-            match code.run(stx, &self.quot_ctx(), scope).ok()? {
-                CodeRun::Expanded(s) => return Some(s),
-                CodeRun::Unsupported => {}
-            }
-        }
-        // Every own entry declined: the imports' entries come next.
-        self.imported_rules_question(&kind, _active);
+        self.set_gap(StateGapCause::ElabCommandEffectUnknown(kind));
+        self.forget_scopes();
         None
     }
 
@@ -444,7 +439,7 @@ impl Expansions {
 
     /// How a node of the own kind `kind` is elaborated by the rules of the moment `rules`
     /// (rule R-3c). A kind of the file is expanded only where its ONE macro of the command's
-    /// start (a template or code of the closed set) is still its one entry of
+    /// start (a template) is still its one entry of
     /// `macroAttribute` in force: a macro rule an earlier part of the command added beside it
     /// makes it `Unknown`, the node stays a leaf and the leaf names `MacroNotExpanded` (the
     /// port holds no form of a `macro_rules` rule it could match or run). An ELABORATOR entry
@@ -469,14 +464,10 @@ impl Expansions {
         }
         let same = match (&start, &now) {
             (OwnElaboration::Template(a), OwnElaboration::Template(b)) => Arc::ptr_eq(a, b),
-            (OwnElaboration::Code(a), OwnElaboration::Code(b)) => Arc::ptr_eq(a, b),
             (OwnElaboration::NoElaborator, OwnElaboration::NoElaborator)
             | (OwnElaboration::Unknown { .. }, OwnElaboration::Unknown { .. }) => true,
             (OwnElaboration::Template(a), OwnElaboration::Unknown { .. }) => {
-                matches!(rules.sole_macro(kind), Some(KindRule::Template(b)) if Arc::ptr_eq(a, b))
-            }
-            (OwnElaboration::Code(a), OwnElaboration::Unknown { .. }) => {
-                matches!(rules.sole_macro(kind), Some(KindRule::Code(b)) if Arc::ptr_eq(a, b))
+                rules.sole_template(kind).is_some_and(|b| Arc::ptr_eq(a, b))
             }
             _ => false,
         };
@@ -573,12 +564,8 @@ impl Expansions {
         } else {
             OwnElaboration::NoElaborator
         };
-        let code = match elaboration {
-            OwnElaboration::Template(template) => {
-                let scope = self.fresh_scope(stx);
-                return template.expand(stx, &self.quot_ctx(), scope).ok();
-            }
-            OwnElaboration::Code(code) => code.clone(),
+        let template = match elaboration {
+            OwnElaboration::Template(template) => template,
             OwnElaboration::NoElaborator if !own_kind => {
                 let in_force = |ns: &Name| active.contains(ns);
                 // No entry of the file or of an import for the kind is in force: the
@@ -589,40 +576,21 @@ impl Expansions {
                 if crate::frontend::toolchain_macros::is_ported(&kind) && !import_entries {
                     return self.toolchain_expansion(stx);
                 }
-                match self
-                    .imported
+                #[cfg(feature = "instrument-faults")]
+                if self.templates_disabled {
+                    return None;
+                }
+                self.imported
                     .as_ref()?
                     .imported_macro(&kind, &in_force)
                     .ok()?
-                {
-                    ImportedMacro::Code(code) => code.clone(),
-                    ImportedMacro::Template(template) => {
-                        #[cfg(feature = "instrument-faults")]
-                        if self.templates_disabled {
-                            return None;
-                        }
-                        // `quoteSyntax`'s names take the quotation context and scope of the
-                        // expansion (the importer's), as for the file's own templates.
-                        let scope = self.fresh_scope(stx);
-                        return template.expand(stx, &self.quot_ctx(), scope).ok();
-                    }
-                }
             }
             _ => return None,
         };
-        // `expandMacroImpl?` runs the macro under `withFreshMacroScope`; the closed set makes
-        // no name, so the scope only advances the counter.
-        #[cfg(feature = "instrument-faults")]
-        if self.code_disabled {
-            return None;
-        }
+        // `quoteSyntax`'s names take the quotation context and scope of the expansion (an
+        // import's template: the importer's).
         let scope = self.fresh_scope(stx);
-        match code.run(stx, &self.quot_ctx(), scope).ok()? {
-            CodeRun::Expanded(s) => Some(s),
-            // Declined: the driver answers Lean's outcome when no other entry is left
-            // (`Effects`), else the named gap.
-            CodeRun::Unsupported => None,
-        }
+        template.expand(stx, &self.quot_ctx(), scope).ok()
     }
 
     /// The hand port of a toolchain macro ([`crate::frontend::toolchain_macros`]), run as

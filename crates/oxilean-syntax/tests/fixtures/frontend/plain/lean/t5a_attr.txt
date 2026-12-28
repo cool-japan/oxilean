@@ -1,0 +1,3 @@
+t5a_attr.lean:6:33: error: unexpected type at 'zzuse.f', `Lean.Macro` expected
+t5a_attr.lean:7:0: error: elaboration function for `zzk` has not been implemented
+rc=1

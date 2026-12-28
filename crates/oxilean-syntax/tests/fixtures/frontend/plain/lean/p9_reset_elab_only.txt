@@ -1,0 +1,2 @@
+p9_reset_elab_only.lean:12:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

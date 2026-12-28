@@ -1,0 +1,12 @@
+t8_ctl2.lean:13:10: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  HAdd Prop Prop ?m.13
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+t8_ctl2.lean:13:26: error: unsolved goals
+⊢ sorry ()
+t8_ctl2.lean:14:10: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  HAppend (List ?m.5) Prop ?m.28
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+t8_ctl2.lean:41:9: error: unexpected token 'zzend'; expected '_' or identifier
+rc=1

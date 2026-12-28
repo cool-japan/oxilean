@@ -14,9 +14,7 @@
 //!   (`command::pdef::elab`), a scalar (`Nat`, `String`, `Name`, `Bool`) and a character
 //!   mapping (`mkMapping`), stored as [`crate::command::ConstValue`];
 //! * the `syntax`, `notation`, `macro`, `elab` commands and the parser attributes, which name
-//!   such constants and register their values (`command::syntax_cmd`, `command::pdef::attr`);
-//! * a command macro written as code (`@[macro k] def f : Macro := …`,
-//!   [`crate::command::macro_code`]), whose body the driver runs from its text.
+//!   such constants and register their values (`command::syntax_cmd`, `command::pdef::attr`).
 //!
 //! The values of `register_option` / `register_linter_set` (`frontend::toolchain_macros`) and
 //! the data arguments of the closed-set initializers ([`super::initializers`]) are literals or

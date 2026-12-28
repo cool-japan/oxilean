@@ -1,0 +1,2 @@
+p9_reset_code.lean:11:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

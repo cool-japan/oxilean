@@ -1,0 +1,6 @@
+1 : Nat
+n9_syn_scoped.lean:6:9: error: Invalid `end`: There is no current scope to end
+
+Note: Scopes are introduced using `namespace` and `section`
+n9_syn_scoped.lean:7:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

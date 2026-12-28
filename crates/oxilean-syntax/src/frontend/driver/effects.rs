@@ -65,6 +65,41 @@ pub(super) struct Effects<'a> {
 }
 
 impl Effects<'_> {
+    /// The file's rules, copied to be changed (with the planted fault of the table, if one
+    /// is planted: step S4w, package 9).
+    pub(super) fn rules_to_change(&self) -> OwnRules {
+        #[cfg(feature = "instrument-faults")]
+        {
+            let mut rules = (*self.state.own_rules).clone();
+            rules.fault = super::faults::rules_fault(self.frontend.fault);
+            rules
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            (*self.state.own_rules).clone()
+        }
+    }
+
+    /// Rule R-9b: the activation of `ns`, told to the file's rules.
+    fn activate_rules(&mut self, ns: &Name) {
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::RulesActivationNotTold) {
+            return;
+        }
+        let mut rules = self.rules_to_change();
+        rules.activate(ns);
+        self.state.own_rules = Arc::new(rules);
+        self.tell_expander();
+    }
+
+    /// Rule R-9c (step S4w, package 9): a local rule the command added whose levels a flag
+    /// in doubt decides is the named gap at the command.
+    fn rules_doubt(&mut self, rules: &mut OwnRules) {
+        if let Some(words) = rules.take_doubt() {
+            self.set_gap(StateGapCause::RulesScopeInDoubt(words));
+        }
+    }
+
     /// **Rule R-3c** (step S4w, part 3c; entry S4w-41): the expander of the command reads the
     /// file's rules and kinds OF THE MOMENT, which are this observer's after its last
     /// operation. Lean reads the environment at each node (`expandMacroImpl? s.env stx`,
@@ -237,8 +272,7 @@ impl Effects<'_> {
             }
             (!unknown).then_some(false)
         };
-        // `@[macro k] def f : Macro := …` with a body the port runs itself, or `attribute
-        // [macro k] f` naming such a constant (D3.2: exempt).
+        // What a `macro` command's antiquotation terms resolve to.
         let locals = self.body_locals(innermost, scope);
         let macro_resolve = |id: &Name| {
             if crate::env::context::may_name_local(&scope.curr_namespace, &locals, id) {
@@ -251,25 +285,6 @@ impl Effects<'_> {
                 id,
             ))
         };
-        let macro_code_runs = matches!(
-            MacroCode::of_macro_def(innermost, &macro_resolve),
-            Some(MacroCode::Code { .. })
-        ) || (innermost
-            .is_of_kind(&Name::dotted("Lean.Parser.Command.attribute"))
-            && innermost.get_arg(4).get_args().iter().all(|id| {
-                id.is_ident()
-                    && resolve(&id.get_id().erase_macro_scopes()).is_some_and(|c| {
-                        self.state
-                            .own_rules
-                            .codes()
-                            .any(|(n, code)| *n == c && matches!(code, MacroCode::Code { .. }))
-                            || self
-                                .state
-                                .imported_rules
-                                .code_of_constant(&c)
-                                .is_some_and(|code| matches!(**code, MacroCode::Code { .. }))
-                    })
-            }));
         let categories = self.state.parser_ext.top().categories();
         let is_parser_attribute = |a: &Name| {
             a.is_atomic()
@@ -313,27 +328,54 @@ impl Effects<'_> {
                 return false;
             }
             let active = |ns: &Name| active_scopes.as_ref().is_some_and(|a| a.contains(ns));
-            own_rules
-                .foreign_macros(kind, true)
-                .is_none_or(|m| !m.is_empty())
-                || imported_rules.may_have_rules(kind, &active)
+            own_rules.may_have_macro(kind) || imported_rules.may_have_rules(kind, &active)
         };
-        let found = crate::frontend::usercode::registrations(
-            innermost,
-            &crate::frontend::usercode::RegistrationContext {
-                module: &self.state.main_module,
-                namespace: &scope.curr_namespace,
-                resolve: &resolve,
-                is_simproc: &is_simproc,
-                macro_code_runs,
-                macro_template,
-                is_parser_attribute: &is_parser_attribute,
-                code_as_template,
-                door_templates_exempt,
-                attr_macro_in_force: &attr_macro_in_force,
-                rhs_markers_ignored,
-            },
-        );
+        // The kinds of the category `attr` and all kinds, the parsers of every scope counted
+        // (fix turn 7 of package 9 of step S4w: a rule is judged whatever is active).
+        let parsers = &self.state.parser_ext;
+        let scoped_kinds = |cat: Option<&str>| -> std::collections::HashSet<Name> {
+            let scoped = parsers.scoped();
+            let mut kinds = std::collections::HashSet::new();
+            for ns in scoped.namespaces() {
+                for p in scoped.entries(ns).iter() {
+                    if let crate::env::scoped::ScopedItem::Parser(spec) = &p.item {
+                        if cat.is_none_or(|c| spec.cat.eq_str(c)) {
+                            kinds.insert(spec.decl.clone());
+                        }
+                    }
+                }
+            }
+            kinds
+        };
+        let attr_kinds = parsers.top().tables().get(&Name::mk_simple("attr"));
+        // Asked for every node of a command: the scoped ones are collected once.
+        let scoped_attr_kinds = std::cell::OnceCell::new();
+        let is_attr_kind = |kind: &Name| {
+            attr_kinds.is_some_and(|c| c.kinds.contains(kind))
+                || scoped_attr_kinds
+                    .get_or_init(|| scoped_kinds(Some("attr")))
+                    .contains(kind)
+        };
+        let is_kind = |kind: &Name| {
+            parsers.top().has_kind(kind)
+                || self.state.own_kinds.contains_key(kind)
+                || scoped_kinds(None).contains(kind)
+        };
+        let ctx = crate::frontend::usercode::RegistrationContext {
+            module: &self.state.main_module,
+            namespace: &scope.curr_namespace,
+            resolve: &resolve,
+            is_simproc: &is_simproc,
+            macro_template,
+            is_parser_attribute: &is_parser_attribute,
+            code_as_template,
+            door_templates_exempt,
+            attr_macro_in_force: &attr_macro_in_force,
+            rhs_markers_ignored,
+            is_attr_kind: &is_attr_kind,
+            is_kind: &is_kind,
+        };
+        let found = crate::frontend::usercode::registrations(innermost, &ctx);
         if found.entries.is_empty()
             && found.simprocs.is_empty()
             && found.auto_tactic_kinds.is_empty()
@@ -383,19 +425,11 @@ impl Effects<'_> {
     /// handler asked about (`logged`), with what each read in turn, against the hatches in
     /// force; and what the command's text-evaluated constants read, for later commands and
     /// for the summary.
-    fn check_text_evaluation(
-        &mut self,
-        effect: &CommandEffect,
-        innermost: &Syntax,
-        ns: &Name,
-        mut logged: Vec<Name>,
-        code_added: bool,
-    ) {
+    fn check_text_evaluation(&mut self, effect: &CommandEffect, mut logged: Vec<Name>) {
         use crate::command::outcome::ConstValue;
         // The constants whose value the port computed from text: the effect's descriptions,
-        // parser definitions, scalars and mappings, and a definition whose body the driver
-        // runs as a command macro.
-        let mut valued: Vec<Name> = effect
+        // parser definitions, scalars and mappings.
+        let valued: Vec<Name> = effect
             .constants
             .iter()
             .filter(|c| {
@@ -409,21 +443,9 @@ impl Effects<'_> {
             })
             .map(|c| c.name.clone())
             .collect();
-        if code_added {
-            for d in crate::env::context::declared_names(innermost) {
-                if let Some(full) = crate::env::context::full_declared_name(ns, &d) {
-                    valued.push(if d.private {
-                        crate::env::mk_private_name(&self.state.main_module, &full)
-                    } else {
-                        full
-                    });
-                }
-            }
-        }
         let registers = !effect.parsers.is_empty()
             || !effect.categories.is_empty()
-            || !effect.aliases.is_empty()
-            || code_added;
+            || !effect.aliases.is_empty();
         if valued.is_empty() && !registers {
             return;
         }
@@ -586,16 +608,26 @@ impl Effects<'_> {
         };
         // `optional docComment >> optional Term.attributes >> Term.attrKind >> …` of `macro`,
         // `elab`, `notation` and the mixfix commands (`Lean/Parser/Syntax.lean`, lines 95-130):
-        // the attribute kind of the rule `elabMacro` / `elabElab` / `expandNotation` add.
-        let scope = crate::frontend::rules::rule_attr_kind(
-            crate::command::cmd_macro::RuleScope::of_attr_kind(definer.get_arg(2)),
-            curr_namespace,
-        );
+        // the written kind, from which the kind of the RULE the command writes follows
+        // ([`crate::frontend::rules::definer_rule_scope`]: package 9 of step S4w).
+        // `binder_predicate` alone writes `optional Term.attrKind` (line 138): one node more.
+        let attr_kind = if definer_kind == *crate::command::macro_cmd::binder_predicate_kind() {
+            definer.get_arg(2).get_arg(0)
+        } else {
+            definer.get_arg(2)
+        };
+        let written = crate::command::cmd_macro::RuleScope::of_attr_kind(attr_kind);
         let elab = definer_kind == *crate::command::macro_cmd::elab_kind();
-        let mut rules = (*self.state.own_rules).clone();
+        let rule_scope = crate::frontend::rules::definer_rule_scope(&definer_kind, written);
+        #[cfg(feature = "instrument-faults")]
+        let rule_scope =
+            super::faults::definer_scope_fault(self.frontend.fault, written, rule_scope);
+        let scope = crate::frontend::rules::rule_attr_kind(rule_scope, curr_namespace);
+        let mut rules = self.rules_to_change();
         for reg in &effect.parsers {
             rules.note_rule(&reg.kind, rule.clone(), elab, scope.clone());
         }
+        self.rules_doubt(&mut rules);
         self.state.own_rules = Arc::new(rules);
     }
 
@@ -902,7 +934,9 @@ impl Effects<'_> {
 impl ScopeObserver for Effects<'_> {
     fn push_scope(&mut self) {
         self.state.parser_ext.push_scope();
-        Arc::make_mut(&mut self.state.own_rules).push_scope();
+        let mut rules = self.rules_to_change();
+        rules.push_scope();
+        self.state.own_rules = Arc::new(rules);
         // Rule G2-2 (step S4w, part B): the section variables follow the elaboration.
         if !self.section_vars_by_text() {
             self.state.section_vars.push_one();
@@ -919,11 +953,18 @@ impl ScopeObserver for Effects<'_> {
         if self.frontend.fault == Some(FrontendFault::LocalRuleEntriesSurviveEnd) {
             return;
         }
-        Arc::make_mut(&mut self.state.own_rules).pop_scope();
+        let mut rules = self.rules_to_change();
+        rules.pop_scope();
+        self.state.own_rules = Arc::new(rules);
         self.tell_expander();
     }
 
     fn activate(&mut self, ns: &Name) {
+        // Rule R-9b (step S4w, package 9; entry S4w-45): `activateScoped` reaches every scoped
+        // extension (`Lean/ScopedEnvExtension.lean`, lines 347-349): the file's scoped macro
+        // and elaborator entries of the namespace come into force at this level. (The landed
+        // fault below is one of the parser stack alone, as before the package.)
+        self.activate_rules(ns);
         #[cfg(feature = "instrument-faults")]
         if self.frontend.fault == Some(FrontendFault::NoScopedActivation) {
             return;
@@ -956,6 +997,16 @@ impl ScopeObserver for Effects<'_> {
 
     fn set_delimits_local(&mut self, depth: usize) {
         self.state.parser_ext.set_delimits_local(depth);
+        // Rule R-9a (step S4w, package 9; entry S4w-44): `setDelimitsLocal` reaches every
+        // scoped extension (lines 343-345), the file's rules as the parser stack.
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::RulesDelimitsNotTold) {
+            return;
+        }
+        let mut rules = self.rules_to_change();
+        rules.set_delimits_local(depth);
+        self.state.own_rules = Arc::new(rules);
+        self.tell_expander();
     }
 
     fn leaf(&mut self, stx: &Syntax, scope: &CommandScope, moment: &LeafMoment<'_>) {
@@ -1148,28 +1199,16 @@ impl Effects<'_> {
         // a rule an earlier part of the same command added is among them, as Lean reads the
         // environment at each node): `elabCommand` tries the file's macros and its newer
         // elaborators before the toolchain's.
-        // An own macro that expands it reaches the leaf only past the depth limit (Lean's
-        // "maximum recursion depth"): not expanded.
         let foreign =
             if self.state.own_kinds.contains_key(&kind) || self.frontend.ignores_foreign_rules() {
                 None
             } else {
-                let newest_first = self.frontend.foreign_newest_first();
-                match self
-                    .state
+                self.state
                     .own_rules
-                    .foreign_outcome(&kind, stx, newest_first)
-                {
-                    crate::frontend::rules::ForeignOutcome::Unknown { .. } => {
-                        Some(StateGapCause::ElabCommandEffectUnknown(kind.clone()))
-                    }
-                    crate::frontend::rules::ForeignOutcome::Expands(_) => {
-                        Some(StateGapCause::MacroNotExpanded(kind.clone()))
-                    }
-                    _ => None,
-                }
+                    .may_have_rules(&kind)
+                    .then(|| StateGapCause::ElabCommandEffectUnknown(kind.clone()))
             };
-        let mut rules = (*self.state.own_rules).clone();
+        let mut rules = self.rules_to_change();
         #[cfg(feature = "instrument-faults")]
         {
             rules.erasure_any_attribute =
@@ -1183,39 +1222,10 @@ impl Effects<'_> {
             let top = self.state.parser_ext.top();
             let own_kinds = &self.state.own_kinds;
             let is_kind = |n: &Name| top.has_kind(n) || own_kinds.contains_key(n);
-            #[cfg(feature = "instrument-faults")]
-            let quotations_as_data =
-                self.frontend.fault != Some(FrontendFault::AttributesInQuotations);
-            #[cfg(not(feature = "instrument-faults"))]
-            let quotations_as_data = true;
-            // `realizeGlobalConstNoOverloadWithInfo` of an `attribute` command's constants.
-            let decls = self.state.scopes.declarations();
-            let resolve = |id: &Name| -> Option<Name> {
-                let found = crate::env::resolve_global_name(
-                    decls,
-                    &scope.curr_namespace,
-                    &scope.open_decls,
-                    id,
-                );
-                match found.as_slice() {
-                    [(c, fields)] if fields.is_empty() => Some(c.clone()),
-                    _ => None,
-                }
-            };
-            let is_own = |c: &Name| decls.contains(c) && !decls.imported.contains(c);
-            let imported_rules = &self.state.imported_rules;
-            let imported_code = |c: &Name| imported_rules.code_of_constant(c).cloned();
-            erasure = rules.note_command(
-                stx,
-                &scope.curr_namespace,
-                &is_kind,
-                quotations_as_data,
-                &crate::frontend::rules::AttrConsts {
-                    resolve: &resolve,
-                    is_own: &is_own,
-                    imported_code: &imported_code,
-                },
-            );
+            let (ns, as_data) = (&scope.curr_namespace, self.quotations_as_data());
+            erasure = self.with_attr_consts(scope, |consts| {
+                rules.note_command(stx, ns, &is_kind, as_data, consts)
+            });
         }
         // A leaf nested in the command (inside `… in`, an expansion, …) that adds an entry for
         // a kind the tracker takes apart (`open`, `namespace`, …, or a kind the port cannot
@@ -1232,6 +1242,7 @@ impl Effects<'_> {
             Some(k) if crate::env::context::takes_apart(k) => Some(k.clone()),
             Some(_) => None,
         });
+        self.rules_doubt(&mut rules);
         self.state.own_rules = Arc::new(rules);
         // E3 (step S4n): a rule this command added (`macro_rules`, `elab_rules`, `attribute
         // [macro k]`, `@[macro k]`) whose function Lean elaborates in a context the port cannot
@@ -1393,7 +1404,6 @@ impl Effects<'_> {
             let looked_up: crate::frontend::text_eval::NameLog =
                 std::cell::RefCell::new(Vec::new());
             let recording = crate::frontend::text_eval::RecordingEnv::new(&handler_env, &looked_up);
-            let codes_before = self.state.own_rules.codes().count();
             let doubt = self.section_var_doubt(registry.innermost(stx));
             match registry.handle(&recording, stx) {
                 Some(Outcome::Registered(e)) | Some(Outcome::NoParserEffect(e)) => {
@@ -1535,46 +1545,8 @@ impl Effects<'_> {
                     };
                     let unhygienic = self.unhygienic(scope);
                     self.note_definer_rules(&e, innermost, &ns, &resolve, unhygienic);
-                    // `@[macro k] def f : Macro := …`: the macro's body, compiled in the scope
-                    // of the definition ([`crate::command::macro_code`]); not with
-                    // `hygiene false` (its quotations are not the port's).
-                    if self.state.own_rules.added().len() > added_before && !unhygienic {
-                        if let Some(code) = MacroCode::of_macro_def(innermost, &resolve) {
-                            let mut rules = (*self.state.own_rules).clone();
-                            rules.attach_code(added_before, code);
-                            self.state.own_rules = Arc::new(rules);
-                        }
-                    }
-                    // `def c : Macro := …` (step S4e, entry 1 (b)): kept by constant for the
-                    // entries a later `attribute [macro k] c` adds, here or in an importer.
-                    if let Some(code) =
-                        MacroCode::of_macro_typed_def(innermost, &resolve).filter(|_| !unhygienic)
-                    {
-                        // `mkDeclName`: the written name in the current namespace (`_root_`
-                        // removed), a private one under `_private.<module>.0`.
-                        let names = crate::env::context::declared_names(innermost);
-                        if let [d] = names.as_slice() {
-                            if let Some(full) = crate::env::context::full_declared_name(&ns, d) {
-                                let full = if d.private {
-                                    crate::env::mk_private_name(&self.state.main_module, &full)
-                                } else {
-                                    full
-                                };
-                                let mut rules = (*self.state.own_rules).clone();
-                                rules.note_code(full, code);
-                                self.state.own_rules = Arc::new(rules);
-                            }
-                        }
-                    }
-                    let code_added = self.state.own_rules.codes().count() != codes_before
-                        || self
-                            .state
-                            .own_rules
-                            .added()
-                            .get(added_before..)
-                            .is_some_and(|added| added.iter().any(|r| r.code.is_some()));
                     let logged = looked_up.take();
-                    self.check_text_evaluation(&e, innermost, &ns, logged, code_added);
+                    self.check_text_evaluation(&e, logged);
                 }
                 // A declaration in doubt for its section variables that the port's evaluation
                 // rejects (it resolved a variable's name globally, or not at all): Lean
@@ -1675,16 +1647,7 @@ impl Effects<'_> {
                 ImportedClass::Toolchain => self.toolchain_kind(&kind),
                 ImportedClass::NoElaborator => self.texts.push(no_elaborator_message(&kind)),
                 ImportedClass::Macro => {
-                    if !self.fall_through_ignored()
-                        && self
-                            .state
-                            .imported_rules
-                            .sole_macro_declines(&kind, &active, stx)
-                    {
-                        self.texts.push(no_elaborator_message(&kind));
-                    } else {
-                        self.set_gap(StateGapCause::MacroNotExpanded(kind))
-                    }
+                    self.set_gap(StateGapCause::MacroNotExpanded(kind));
                 }
                 ImportedClass::Elab => {
                     if !self.frontend.measured_no_effect.contains(&kind) {
@@ -1705,13 +1668,7 @@ impl Effects<'_> {
             }
             // A template the tracker did not expand (it cannot be instantiated, or the macro
             // was defined in this very command).
-            // A macro written as Lean code that declines the command (`unsupportedSyntax`):
-            // the kind's one entry, so `elabCommand` ends with Lean's error.
-            OwnElaboration::Code(code) if !self.fall_through_ignored() && code.declines(stx) => {
-                self.texts.push(no_elaborator_message(&kind));
-                return;
-            }
-            OwnElaboration::Template(_) | OwnElaboration::Code(_) => true,
+            OwnElaboration::Template(_) => true,
             OwnElaboration::Unknown { macro_like } => macro_like || is_macro_definer(&definer),
         };
         if not_expanded {
@@ -1775,18 +1732,6 @@ impl Effects<'_> {
         #[cfg(feature = "instrument-faults")]
         {
             self.frontend.fault == Some(FrontendFault::DerivingCountedUnknown)
-        }
-        #[cfg(not(feature = "instrument-faults"))]
-        {
-            false
-        }
-    }
-
-    /// The planted fault `CodeFallThroughIgnored`.
-    fn fall_through_ignored(&self) -> bool {
-        #[cfg(feature = "instrument-faults")]
-        {
-            self.frontend.fault == Some(FrontendFault::CodeFallThroughIgnored)
         }
         #[cfg(not(feature = "instrument-faults"))]
         {

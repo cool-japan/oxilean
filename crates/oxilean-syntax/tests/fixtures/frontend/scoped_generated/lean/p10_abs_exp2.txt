@@ -1,0 +1,3 @@
+p10_abs_exp2.lean:18:0: error: ambiguous identifier `zzx._@.p10_abs_exp2.3234484373._hygCtx._hyg.3`, possible interpretations: [zzN.zzx✝, zzS.zzN.zzx✝]
+p10_abs_exp2.lean:18:0: error: unknown parser declaration/category/alias `zzx`
+rc=1

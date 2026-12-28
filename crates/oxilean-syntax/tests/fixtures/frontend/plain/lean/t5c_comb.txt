@@ -1,0 +1,5 @@
+t5c_comb.lean:10:19: error: elaboration function for `zztk` has not been implemented
+  zzt
+t5c_comb.lean:16:11: error: invalid 'class', declaration 'zzG' must be inductive datatype, structure, or constant
+t5c_comb.lean:18:9: error: unexpected token 'zzmid1'; expected '_' or identifier
+rc=1

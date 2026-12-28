@@ -1,0 +1,10 @@
+t2_b4_maxrec.lean:7:11: error: maximum recursion depth has been reached
+use `set_option maxRecDepth <num>` to increase limit
+use `set_option diagnostics true` to get diagnostic information
+t2_b4_maxrec.lean:8:23: error(lean.unknownIdentifier): Unknown constant `zzF1`
+t2_b4_maxrec.lean:11:0: error: elaboration function for `zzq1` has not been implemented
+t2_b4_maxrec.lean:13:0: error: maximum recursion depth has been reached
+use `set_option maxRecDepth <num>` to increase limit
+use `set_option diagnostics true` to get diagnostic information
+t2_b4_maxrec.lean:13:0: error: invalid syntax node kind `termZzmid2`
+rc=1

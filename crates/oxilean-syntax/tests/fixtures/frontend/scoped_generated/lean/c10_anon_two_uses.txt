@@ -1,0 +1,3 @@
+c10_anon_two_uses.lean:9:0: error: `✝` has already been declared
+c10_anon_two_uses.lean:9:0: error(lean.unknownIdentifier): Unknown constant `zzN.zzI✝`
+rc=1

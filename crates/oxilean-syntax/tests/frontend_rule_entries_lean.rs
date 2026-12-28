@@ -79,8 +79,7 @@ const FILES: &[(&str, Option<(usize, &str)>)] = &[
 ];
 
 /// Rule E (step S4i): the fixtures tag their own elaborators and macros
-/// (`@[command_elab …] def skipElab`, `@[macro …] def skipMacro`, Lean code outside
-/// `command::macro_code`'s set); `command_elab` and `macro` are `R` rows of the door table, so
+/// (`@[command_elab …] def skipElab`, `@[macro …] def skipMacro`); `command_elab` and `macro` are `R` rows of the door table, so
 /// the state is the gap `UserCodeInForce` from that command on, before the gap each fixture
 /// was written for (which the expectations below still name). The rules under test are
 /// unchanged: every tree up to the expected gap is still compared with Lean's.

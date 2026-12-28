@@ -627,6 +627,10 @@ impl FileDecls {
         let Some(doubt) = &self.generated else {
             return;
         };
+        #[cfg(feature = "instrument-faults")]
+        if doubt.gap_not_asked(name) {
+            return;
+        }
         let namespace = site == AbsentSite::Namespace;
         let declared = |c: &Name| self.lower_bound_declarer(c);
         let is_constant = |c: &Name| self.contains(c);
@@ -663,6 +667,10 @@ impl FileDecls {
         let Some(doubt) = &self.generated else {
             return false;
         };
+        #[cfg(feature = "instrument-faults")]
+        if doubt.gap_not_asked(name) {
+            return false;
+        }
         let declared = |c: &Name| self.lower_bound_declarer(c);
         let is_constant = |c: &Name| self.contains(c);
         doubt
@@ -886,10 +894,24 @@ impl FileDecls {
     /// Whether Lean's resolution may stop at `name` although the port's set lacks it (step
     /// S4v, sixth run): Lean may hold a generated constant of that name (rules (a) to (d) and
     /// (f) of [`super::generated`]) or the name may be reserved (rule (e);
-    /// `containsDeclOrReserved`, `Lean/ResolveName.lean:118-120`). The question of
-    /// [`Self::record_absent`] at a resolution site, without the record.
+    /// `containsDeclOrReserved`, `Lean/ResolveName.lean:118-120`). For a name without macro
+    /// scopes this is the question of [`Self::record_absent`] at a resolution site, without the
+    /// record.
+    ///
+    /// **A name with macro scopes: "no" here, although Lean may hold it** (step S4w, package 10;
+    /// entry S4w-60). The readers of the possible open declarations and aliases leave the names
+    /// with scopes that no table holds out before they ask, in the sets and in the narrowed walks;
+    /// the lists ask here and have to say the same. What rests on this "no", all in
+    /// `env::context`: the targets of an `open N (x)` and of an `export N (x)`
+    /// (`Tables::each_id_target` in `open`, `Build::possible` in `targets`) and the other
+    /// candidates for a structure's parent (`other_parent_candidate` in `structs`). The question of
+    /// a `mutual` block (`mutual`) asks here too and records the name with
+    /// [`Self::record_absent`] at once. What makes a gap does not ask here:
+    /// [`Self::record_absent`] and [`Self::generated_constant_in_doubt`] have rule R-10
+    /// (`env::generated::scoped`).
     pub(crate) fn resolution_in_doubt(&self, name: &Name) -> bool {
-        self.generated_constant_in_doubt(name) || self.reserved_doubt(name).is_some()
+        !name.has_macro_scopes()
+            && (self.generated_constant_in_doubt(name) || self.reserved_doubt(name).is_some())
     }
 
     /// **The other form of a declaration name** (third run of step S4v, third instance).
@@ -929,9 +951,15 @@ impl FileDecls {
                 | AbsentSite::KindName
                 | AbsentSite::AliasName
                 | AbsentSite::Declaration
-        ) || name.has_macro_scopes()
-            || name.is_anonymous()
+        ) || name.extract_macro_scopes().name.is_anonymous()
         {
+            return None;
+        }
+        // Step S4w, package 10 (rule R-10): a name with macro scopes has the two forms as well,
+        // each with the same scopes (`mkPrivateName` and `privateToUserName` change the front of
+        // the name, the scopes are its end).
+        #[cfg(feature = "instrument-faults")]
+        if name.has_macro_scopes() && doubt.scoped_twin_not_asked() {
             return None;
         }
         let user = crate::command::names::private_to_user_name(name);

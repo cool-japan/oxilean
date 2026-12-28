@@ -1,0 +1,13 @@
+n9_module_all.lean:17:2: error: Cannot add attribute `[Lean.Elab.macroAttribute]`: Declaration `zzF1` must be marked as `meta`
+n9_module_all.lean:18:2: warning: Private declaration `_private.n9_module_all.0.zzF2` accessed publicly; this is allowed only because the `backward.privateInPublic` option is enabled. 
+
+Disable `backward.privateInPublic.warn` to silence this warning.
+n9_module_all.lean:18:2: error: Cannot add attribute `[Lean.Elab.macroAttribute]`: Declaration `_private.n9_module_all.0.zzF2` must be public
+n9_module_all.lean:19:20: error: Cannot add attribute `[Lean.Elab.macroAttribute]`: Declaration `zzF3` must be marked as `meta`
+n9_module_all.lean:22:9: error: Cannot add attribute `[Lean.Elab.macroAttribute]`: Declaration `zzF5` must be marked as `meta`
+n9_module_all.lean:27:9: error: unexpected token 'zznew'; expected '_' or identifier
+n9_module_all.lean:28:0: error: elaboration function for `zzq1` has not been implemented
+n9_module_all.lean:29:0: error: elaboration function for `zzq2` has not been implemented
+n9_module_all.lean:30:0: error: elaboration function for `zzq3` has not been implemented
+n9_module_all.lean:35:9: error: unexpected token 'zzmid4'; expected '_' or identifier
+rc=1

@@ -1,0 +1,3 @@
+n9_ref_declared_b.lean:7:24: error: `Nat.add` has already been declared
+n9_ref_declared_b.lean:12:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

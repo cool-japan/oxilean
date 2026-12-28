@@ -1,0 +1,18 @@
+t3b1_prelude.lean:8:22: error: Application type mismatch: The argument
+  `command
+has type
+  Name
+but is expected to have type
+  SyntaxNodeKinds
+in the application
+  @TSyntax.mk `command
+t3b1_prelude.lean:11:21: error: Application type mismatch: The argument
+  `command
+has type
+  Name
+but is expected to have type
+  SyntaxNodeKinds
+in the application
+  @TSyntax.mk `command
+t3b1_prelude.lean:14:0: error: elaboration function for `zzq` has not been implemented
+rc=1

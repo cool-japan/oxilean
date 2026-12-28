@@ -1,0 +1,2 @@
+t8_e1.lean:14:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

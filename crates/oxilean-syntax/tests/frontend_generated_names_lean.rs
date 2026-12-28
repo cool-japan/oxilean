@@ -1687,9 +1687,11 @@ fn s4v_eighth_run_faults_are_caught() {
     config.main_module = Name::dotted("PlGenG");
     let module = read(&dir().join("src").join("PlGenG.lean"));
     let caught: [(FrontendFault, &[&str]); 5] = [
+        // `pl_gen_selfmacro` left this list in package 9 of step S4w: no body of a macro function
+        // is run.
         (
             FrontendFault::PdefLocalsIgnored,
-            &["pl_gen_mutpsib", "pl_gen_selfpdef", "pl_gen_selfmacro"],
+            &["pl_gen_mutpsib", "pl_gen_selfpdef"],
         ),
         (
             FrontendFault::MutualElementsNamespaced,

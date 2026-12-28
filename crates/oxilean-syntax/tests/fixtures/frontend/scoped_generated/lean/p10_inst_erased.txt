@@ -1,0 +1,2 @@
+p10_inst_erased.lean:6:19: error: `instZzCNat` has already been declared
+rc=1

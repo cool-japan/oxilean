@@ -115,6 +115,28 @@ impl Name {
         }
     }
 
+    /// `self ++ other` ([`Name::append`]), or `None` where BOTH names have macro scopes and Lean
+    /// panics.
+    ///
+    /// Lean goes on with the anonymous name there, so a constant declared under such a name is
+    /// anonymous and what Lean declares below it stands at the root. A caller that names a
+    /// constant asks this function, never the result of [`Name::append`]: a name is anonymous for
+    /// other reasons too (an `instance` without a name).
+    ///
+    /// ```
+    /// use oxilean_syntax::name::{add_macro_scope, Name};
+    /// let scoped = |s: &str| add_macro_scope(&Name::mk_simple("M"), &Name::mk_simple(s), 1);
+    /// let f = Name::mk_simple("f");
+    /// assert_eq!(f.joined(&scoped("go")), Some(f.append(&scoped("go"))));
+    /// assert_eq!(scoped("f").joined(&scoped("go")), None);
+    /// ```
+    pub fn joined(&self, other: &Name) -> Option<Name> {
+        if self.has_macro_scopes() && other.has_macro_scopes() {
+            return None;
+        }
+        Some(self.append(other))
+    }
+
     /// `Name.hasMacroScopes`: the last string component, skipping trailing numbers, is `_hyg`.
     pub fn has_macro_scopes(&self) -> bool {
         let mut current = self;

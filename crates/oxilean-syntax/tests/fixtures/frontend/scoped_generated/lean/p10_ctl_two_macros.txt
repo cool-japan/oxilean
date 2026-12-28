@@ -1,0 +1,2 @@
+p10_ctl_two_macros.lean:6:9: error: unexpected token 'zzd1'; expected '_' or identifier
+rc=1

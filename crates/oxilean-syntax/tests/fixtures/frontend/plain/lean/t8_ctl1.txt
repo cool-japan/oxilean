@@ -1,0 +1,16 @@
+t8_ctl1.lean:8:33: warning: Variable name `n` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _n
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+t8_ctl1.lean:28:34: warning: @Mag.op does not have a doc string
+t8_ctl1.lean:32:2: error: `[refl]` attribute may not be used on `Eq.refl`
+t8_ctl1.lean:39:32: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+t8_ctl1.lean:57:9: error: unexpected token 'zzend'; expected '_' or identifier
+rc=1

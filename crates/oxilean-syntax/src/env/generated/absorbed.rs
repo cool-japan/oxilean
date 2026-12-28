@@ -535,7 +535,8 @@ pub(crate) const EXPANDED_TOUCHED_NAMES: usize = 4_096;
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TouchedPattern {
-    /// The identifier as written (macro scopes included).
+    /// The identifier as written, without its macro scopes (the tracker's `idents_below` takes them
+    /// off).
     pub(crate) id: Name,
     /// The modules under whose private prefix the resolution asks.
     pub(crate) privates: Vec<Name>,

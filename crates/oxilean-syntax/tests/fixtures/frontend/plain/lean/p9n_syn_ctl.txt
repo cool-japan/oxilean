@@ -1,0 +1,2 @@
+p9n_syn_ctl.lean:8:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

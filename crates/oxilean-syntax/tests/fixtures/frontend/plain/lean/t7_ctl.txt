@@ -1,0 +1,3 @@
+t7_ctl.lean:19:9: error: unexpected token 'zznot'; expected '_' or identifier
+t7_ctl.lean:20:9: error: unexpected token 'zzt'; expected '_' or identifier
+rc=1

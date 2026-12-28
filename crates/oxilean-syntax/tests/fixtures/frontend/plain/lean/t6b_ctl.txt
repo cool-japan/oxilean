@@ -1,0 +1,5 @@
+t6b_ctl.lean:5:9: error: unexpected token 'zza'; expected '_' or identifier
+t6b_ctl.lean:9:9: error: unexpected token 'zzb'; expected '_' or identifier
+t6b_ctl.lean:12:9: error: unexpected token 'zzp'; expected '_' or identifier
+t6b_ctl.lean:15:9: error: unexpected token 'zzc'; expected '_' or identifier
+rc=1

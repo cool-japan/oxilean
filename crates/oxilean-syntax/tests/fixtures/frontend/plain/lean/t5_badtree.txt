@@ -1,0 +1,8 @@
+t5_badtree.lean:8:9: warning: Variable name `zzold` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzold
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+t5_badtree.lean:10:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

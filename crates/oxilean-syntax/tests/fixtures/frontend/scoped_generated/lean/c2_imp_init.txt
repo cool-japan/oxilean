@@ -1,0 +1,2 @@
+c2_imp_init.lean:4:19: error: `zzh` has already been declared
+rc=1

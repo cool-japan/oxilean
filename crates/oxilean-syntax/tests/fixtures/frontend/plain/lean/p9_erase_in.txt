@@ -1,0 +1,2 @@
+p9_erase_in.lean:8:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

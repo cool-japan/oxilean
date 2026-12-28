@@ -1,0 +1,4 @@
+t2_s_scopedmr.lean:4:0: error: unexpected syntax
+  scoped macro_rules (kind:=Lean.Parser.Command.mutual)
+    | _ => `(notation "zzold" => 5)
+rc=1

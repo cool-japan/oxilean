@@ -1,0 +1,2 @@
+p9_reset_macro_only.lean:11:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

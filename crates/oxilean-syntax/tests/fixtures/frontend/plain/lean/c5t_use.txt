@@ -1,0 +1,2 @@
+c5t_use.lean:9:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

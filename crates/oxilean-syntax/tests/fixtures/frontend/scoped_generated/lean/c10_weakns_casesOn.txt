@@ -1,0 +1,2 @@
+c10_weakns_casesOn.lean:5:19: error: `casesOn` has already been declared
+rc=1

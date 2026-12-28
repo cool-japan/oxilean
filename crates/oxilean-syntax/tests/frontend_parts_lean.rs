@@ -262,12 +262,13 @@ const ROWS: &[(&str, Expected, bool)] = &[
     ),
     // The control: no newer rule; the template runs (Lean: the parse error at `zzold`).
     ("r3c_not_ctl", Expected::Known, TREES),
-    // The kind's macro is CODE of the closed set (`@[macro zza]`, run by the port): the same gap.
+    // The kind's macro is CODE (`@[macro zza]`): user code in force at its attribute since fix
+    // turn 6 of package 9; the opt-in run reaches the use.
     (
         "r3c_code_in",
         Expected::GapAt(
-            "macro_rules | `(zzcmda) => `(def zzdummy := 1) in",
-            &[MNE, "zza"],
+            "@[macro zza] def zzSetKind",
+            &["UserCodeInForce", "attr: `macro,"],
         ),
         STATUS,
     ),
@@ -319,7 +320,8 @@ const ROWS: &[(&str, Expected, bool)] = &[
         Expected::GapAt("foo1", &[MNE, "commandFoo1"]),
         STATUS,
     ),
-    // A scoped rule and `open Foo in`: a scoped entry counts at every level, a gap.
+    // A scoped rule and `open Foo in`: the activation of the first part puts the scoped rule in
+    // force beside the template (package 9, rule R-9b): two entries, a gap.
     (
         "r3c_scoped_in",
         Expected::GapAt("open Foo in", &[MNE, "commandFoo1"]),
@@ -482,12 +484,24 @@ const ROWS: &[(&str, Expected, bool)] = &[
     ("r3e_start_gone", Expected::Known, TREES),
     // Item A3 (the narrow reading, A8). An earlier part registers the kind `zzb`, a later part
     // is a node a code macro turns into that kind: Lean's five messages.
-    ("r3e_setkind_syntax", Expected::Known, STATUS),
+    // Since fix turn 6 of package 9 the gap of the macro's attribute (known until its fix turn
+    // 5, equal to Lean; a cost).
+    (
+        "r3e_setkind_syntax",
+        Expected::GapAt(
+            "@[macro zza] def zzSetKind",
+            &["UserCodeInForce", "attr: `macro,"],
+        ),
+        STATUS,
+    ),
     // The same with a macro of the kind added by the earlier part: Lean runs it (the token
-    // `zznew`); the port names the gap.
+    // `zznew`).
     (
         "r3e_setkind_macro",
-        Expected::GapAt("both! macro", &[MNE, "zzb"]),
+        Expected::GapAt(
+            "@[macro zza] def zzSetKind",
+            &["UserCodeInForce", "attr: `macro,"],
+        ),
         STATUS,
     ),
     // What part 3d answers, held (the narrow reading, b10 and the named cost b6): a doubt
@@ -880,7 +894,7 @@ const OPT_IN: &[(&str, Expected, bool)] = &[
         "r3c_code_in",
         Expected::GapAt(
             "macro_rules | `(zzcmda) => `(def zzdummy := 1) in",
-            &[MNE, "zza"],
+            &["ElabCommandEffectUnknown", "zza"],
         ),
         STATUS,
     ),
@@ -1408,12 +1422,12 @@ fn part_faults_are_caught() {
                 "pl_part_imp_var",
                 "pl_part_imp_open",
                 // Part 3c: the control `def zzdummy := 1 in foo1` (the declaration meets itself),
-                // the definition of the macro function of `r3c_code_in`, and the rows that
+                // the definition of the macro function of `r3c_code_in` (in the opt-in's run; in
+                // the default run its attribute is the gap), and the rows that
                 // compare trees (the kind of a `macro` command gets the index 1:
                 // `commandBoth!___1`). The block of `r3c_mut_parsers` left this list in part
                 // 3d: it is the gap of rule R-3d with or without this fault.
                 "r3c_not_ctl",
-                "r3c_code_in",
                 "r3c_rev_list",
                 "r3c_local_closed",
                 "r3c_not_ctl (opt-in)",
@@ -1421,8 +1435,6 @@ fn part_faults_are_caught() {
                 "r3c_elab_in (opt-in)",
                 "r3c_local_closed (opt-in)",
                 "r3e_start_gone",
-                "r3e_setkind_syntax",
-                "r3e_setkind_macro",
                 "r3e_refused_privst",
                 "r3e_member_earlier",
                 // Part 3f: the rows with a definition whose handler declares its own constant
@@ -1452,7 +1464,6 @@ fn part_faults_are_caught() {
             strs(&[
                 "r3c_not_in",
                 "r3c_not_list",
-                "r3c_code_in",
                 "r3c_nomatch_in",
                 "r3c_nested_in",
                 "r3c_list_list",
@@ -1460,8 +1471,14 @@ fn part_faults_are_caught() {
                 "r3c_tmpl_in",
                 "r3c_not_in (opt-in)",
                 "r3c_not_list (opt-in)",
-                "r3c_code_in (opt-in)",
+                // `r3c_code_in` left this list in package 9: its macro is code, which the port
+                // does not run (fix turn 6), so there is no template of the start to keep.
                 "r3e_start_gone",
+                // Since package 9 (rule R-9b) the scoped rule of `Foo` is in force only where
+                // `Foo` is active: not at the command's start, so the rules of the start hold
+                // the template alone and expand the later part (before the package the scoped
+                // rule counted at every level and the row was a gap under the fault too).
+                "r3c_scoped_in",
             ]),
         ),
         // Part 3c (rule R-3c). The expander is asked about a node before the recorded scope
@@ -1473,6 +1490,10 @@ fn part_faults_are_caught() {
                 "r3c_local_closed",
                 "r3c_local_closed (opt-in)",
                 "r3e_start_gone",
+                // Since package 9 (rule R-9b): the `open Foo` of the first part is not played
+                // when the expander is asked, so the scoped rule is not yet in force and the
+                // template expands the later part.
+                "r3c_scoped_in",
             ]),
         ),
         // Part 3c (the landed guard; checker A's finding 2). The flag is decided by the last leaf

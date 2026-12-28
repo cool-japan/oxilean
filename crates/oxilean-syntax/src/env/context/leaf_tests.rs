@@ -320,8 +320,34 @@ fn the_expander_is_asked_behind_the_earlier_parts() {
         let at = expander.at.lock().map(|a| a.clone()).unwrap_or_default();
         (at, joined(&played))
     };
+    // Since fix turn 2 of package 9 (finding N-3) the steps a toolchain macro makes are
+    // questions too (`section`, `namespace`, `end_local_scope`, `end`): the question about
+    // the second part is the last one about a `declaration`.
+    let on_decl = |at: &[(String, String)]| {
+        let last = at.iter().rev().find(|(k, _)| k.ends_with(".declaration"));
+        last.cloned().unwrap_or_default()
+    };
     let (at, all) = ask(&mut tracker(&[], true));
-    let last = at.last().cloned().unwrap_or_default();
+    let last = on_decl(&at);
+    let kinds: Vec<&str> = at
+        .iter()
+        .map(|(k, _)| k.rsplit('.').next().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "in",
+            "section",
+            "declaration",
+            "namespace",
+            "end_local_scope",
+            "declaration",
+            "end",
+            "end_local_scope",
+            "declaration",
+            "end"
+        ]
+    );
     // The whole pass: `in` = one scope, the namespaced declaration one more.
     assert_eq!(all, "push push leaf pop leaf pop");
     // The question about `def b`: behind the first part's `pop`.
@@ -341,7 +367,7 @@ fn the_expander_is_asked_behind_the_earlier_parts() {
             ask(&mut tracker(&[], true).with_fault(TrackerFault::ExpanderBeforePendingScopes));
         assert_eq!(all, "push push leaf pop leaf pop");
         assert_eq!(
-            at.last().cloned().unwrap_or_default(),
+            on_decl(&at),
             (
                 "Lean.Parser.Command.declaration".to_owned(),
                 "push push leaf".to_owned()

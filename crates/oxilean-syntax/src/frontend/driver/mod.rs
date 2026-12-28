@@ -30,13 +30,12 @@
 //!    expand ([`StateGapCause::MacroNotExpanded`]), or a named gap; a kind an imported module registered takes the rules the imports export (the
 //!    summaries' `command_rules`): the newest macro of an import in force (a scoped one only
 //!    where its namespace is active, and then newer than every global one: `activateScoped`
-//!    puts its entries on top), when it is written as Lean code of the closed set of
-//!    [`crate::command::macro_code`] (`@[macro k] def f : Macro := …`, Mathlib's `lemma`) or is
-//!    the template of a `macro` command (recorded in the summary,
-//!    [`crate::command::cmd_macro::TemplateRecord`]; Aesop's `declare_aesop_exception`),
-//!    expands the command, and the tracker elaborates the expansion in its place; any other
-//!    macro of an import (`macro_rules`, `notation`, Lean code outside the set, scoped macros
-//!    of two namespaces) is [`StateGapCause::MacroNotExpanded`], an elaborator of an import
+//!    puts its entries on top), when it is the template of a `macro` command (recorded in the
+//!    summary, [`crate::command::cmd_macro::TemplateRecord`]; Aesop's
+//!    `declare_aesop_exception`), expands the command, and the tracker elaborates the expansion
+//!    in its place; any other macro of an import (`macro_rules`, `notation`, scoped macros
+//!    of two namespaces; Lean code, which is user code in force at the header already:
+//!    Mathlib's `lemma`) is [`StateGapCause::MacroNotExpanded`], an elaborator of an import
 //!    [`StateGapCause::ElabCommandEffectUnknown`] unless the measured list names the kind
 //!    ([`Frontend::with_measured_no_effect`]), no rule at all Lean's error "elaboration function
 //!    for `k` has not been implemented" with the state known; a rule of an import for a toolchain
@@ -51,8 +50,7 @@
 //!    elaborator attribute; `syntax` or a parser attribute alone): Lean's error "elaboration
 //!    function for `k` has not been implemented" (`elabCommand`), no effect, the state stays
 //!    known;
-//! 3. its only rule is the template of a `macro` command whose right-hand side is a quotation,
-//!    or a macro written as Lean code of the closed set of [`crate::command::macro_code`]:
+//! 3. its only rule is the template of a `macro` command whose right-hand side is a quotation:
 //!    the tracker expands it ([`crate::command::cmd_macro`], the macro step of `elabCommand`
 //!    through [`crate::env::CommandExpander`]) and elaborates the expansion in its place: its
 //!    scopes, declarations and registrations are the command's effect (step S2b);
@@ -71,6 +69,7 @@
 //! later command is still parsed, and [`FrontendState::unknown`] carries the first cause to the
 //! end of the file.
 
+mod attr_code;
 mod effects;
 mod expansions;
 #[cfg(feature = "instrument-faults")]
@@ -78,14 +77,14 @@ mod faults;
 mod plain_checks;
 
 use super::cache::HeaderStateCache;
-use super::cmdkinds::{ImportedClass, ImportedMacro};
+use super::cmdkinds::ImportedClass;
 use super::export::ExportContext;
 use super::exporting::{is_private_name, ExportView};
 use super::header::{HeaderIssue, HeaderState};
 use super::imports::HeaderSyntax;
 use super::layered::ModuleSource;
 use super::meta_marks;
-use super::rules::{ForeignOutcome, KindRule, OwnElaboration, OwnRules};
+use super::rules::{KindRule, OwnElaboration, OwnRules};
 use super::state::{
     AssumedUserCode, FileConfig, FileParsers, FrontendState, HeaderGaps, StateGap, StateGapCause,
 };
@@ -97,7 +96,6 @@ use crate::api::{
 };
 use crate::command::cmd_macro::{no_elaborator_message, CommandMacro};
 use crate::command::env::{entry_spec, insert_category, insert_registration, InFilePlace};
-use crate::command::macro_code::{CodeRun, MacroCode};
 use crate::command::outcome::{CommandEffect, Outcome};
 #[cfg(feature = "instrument-faults")]
 use crate::command::pdef::vars::is_scope_kind;
@@ -468,18 +466,6 @@ impl Frontend {
         #[cfg(not(feature = "instrument-faults"))]
         {
             false
-        }
-    }
-
-    /// `false` under the planted fault `ForeignMacrosOldestFirst`.
-    fn foreign_newest_first(&self) -> bool {
-        #[cfg(feature = "instrument-faults")]
-        {
-            self.fault != Some(FrontendFault::ForeignMacrosOldestFirst)
-        }
-        #[cfg(not(feature = "instrument-faults"))]
-        {
-            true
         }
     }
 
@@ -1008,6 +994,15 @@ impl Frontend {
             Some(FrontendFault::SkipDelimitsLocal) => {
                 scopes.with_fault(crate::env::context::TrackerFault::SkipDelimitsLocal)
             }
+            Some(FrontendFault::WrittenEndLocalScopeNotPlayed) => {
+                scopes.with_fault(crate::env::context::TrackerFault::WrittenDelimitsSkipped)
+            }
+            Some(FrontendFault::MutualPreambleStepsNotAsked) => {
+                scopes.with_fault(crate::env::context::TrackerFault::MutualPreambleStepsUnasked)
+            }
+            Some(FrontendFault::InnerMutualNotAsked) => {
+                scopes.with_fault(crate::env::context::TrackerFault::InnerMutualUnasked)
+            }
             Some(FrontendFault::MutualPreambleUnscoped) => {
                 scopes.with_fault(crate::env::context::TrackerFault::MutualPreambleUnscoped)
             }
@@ -1104,6 +1099,9 @@ impl Frontend {
             Some(FrontendFault::RootAuxOff) => {
                 scopes.with_fault(crate::env::context::TrackerFault::RootAuxOff)
             }
+            Some(FrontendFault::ScopedNames(defect)) => {
+                scopes.with_fault(crate::env::context::TrackerFault::Scoped(defect))
+            }
             _ => scopes,
         };
         let parser_ext = crate::env::stack::ParserStateStack::new(
@@ -1142,10 +1140,14 @@ impl Frontend {
             )));
         }
         let unknown = gaps.into_unknown(self.assumed_counted_known());
-        let imported_rules = Arc::new(super::cmdkinds::ImportedRules::of_order(
-            &*self.source,
-            &state.order,
-        ));
+        let imported_rules = super::cmdkinds::ImportedRules::of_order(&*self.source, &state.order);
+        #[cfg(feature = "instrument-faults")]
+        let imported_rules = if self.fault == Some(FrontendFault::PrivateKindRulesForeign) {
+            imported_rules.with_private_kinds_foreign()
+        } else {
+            imported_rules
+        };
+        let imported_rules = Arc::new(imported_rules);
         let narrowing_modules = Arc::new(super::classes::exported_closure(
             &state.imports,
             self.source.import_graph(),
@@ -1357,6 +1359,8 @@ impl Frontend {
         open_in_failed: bool,
         parse_observed: bool,
     ) -> (FrontendState, Vec<Message>) {
+        #[cfg(feature = "instrument-faults")]
+        super::usercode::planted::set(faults::search_fault(self.fault));
         let mut after = before.clone();
         after.parser_state = output.state;
         // Step S4t (`env::generated`): the conclusions from absence of this command, recorded
@@ -1439,15 +1443,14 @@ impl Frontend {
                 moment: std::sync::Mutex::new((before.own_rules.clone(), before.own_kinds.clone())),
                 start: before.own_rules.clone(),
                 #[cfg(feature = "instrument-faults")]
-                code_disabled: self.fault == Some(FrontendFault::CodeMacrosNotRun),
-                #[cfg(feature = "instrument-faults")]
                 templates_disabled: self.fault == Some(FrontendFault::ImportedTemplatesNotRun),
                 imported: (!self.ignores_imported_rules()).then(|| before.imported_rules.clone()),
                 foreign_ignored: self.ignores_foreign_rules(),
-                newest_first: self.foreign_newest_first(),
                 commands: AtomicU64::new(0),
                 #[cfg(feature = "instrument-faults")]
                 nested_unchecked: self.fault == Some(FrontendFault::NestedForeignUnchecked),
+                #[cfg(feature = "instrument-faults")]
+                synthesized_unasked: self.fault == Some(FrontendFault::SynthesizedStepNotAsked),
                 #[cfg(feature = "instrument-faults")]
                 start_template_kept: self.fault == Some(FrontendFault::ExpanderStartTemplateKept),
                 rules_added: std::sync::atomic::AtomicBool::new(false),
@@ -1499,27 +1502,17 @@ impl Frontend {
                 observer.set_gap(StateGapCause::ElabCommandEffectUnknown(top_kind.clone()));
             }
             if !before.own_kinds.contains_key(&top_kind) && !self.ignores_foreign_rules() {
-                // The file's own entries come first (`expandMacroImpl?`, newest first): one
-                // that expands takes the command; when all decline, the imports' rules apply.
-                match before.own_rules.foreign_outcome(
-                    &top_kind,
-                    &output.syntax,
-                    self.foreign_newest_first(),
-                ) {
-                    ForeignOutcome::Unknown { .. } => {
-                        observer.set_gap(StateGapCause::ElabCommandEffectUnknown(top_kind))
-                    }
-                    ForeignOutcome::Expands(_) => {}
-                    ForeignOutcome::NoRules | ForeignOutcome::AllDecline(_) if imported_foreign => {
-                        let macro_first = before.imported_rules.classify(&top_kind, &active)
-                            == ImportedClass::Macro;
-                        observer.set_gap(if macro_first {
-                            StateGapCause::MacroNotExpanded(top_kind)
-                        } else {
-                            StateGapCause::ElabCommandEffectUnknown(top_kind)
-                        });
-                    }
-                    ForeignOutcome::NoRules | ForeignOutcome::AllDecline(_) => {}
+                // The file's own entries come first, then the imports' rules.
+                if before.own_rules.may_have_rules(&top_kind) {
+                    observer.set_gap(StateGapCause::ElabCommandEffectUnknown(top_kind));
+                } else if imported_foreign {
+                    let macro_first =
+                        before.imported_rules.classify(&top_kind, &active) == ImportedClass::Macro;
+                    observer.set_gap(if macro_first {
+                        StateGapCause::MacroNotExpanded(top_kind)
+                    } else {
+                        StateGapCause::ElabCommandEffectUnknown(top_kind)
+                    });
                 }
             }
             // RunAt on the command's whole tree before any other cause of this command (step

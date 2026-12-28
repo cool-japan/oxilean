@@ -1,0 +1,3 @@
+q_root_scoped.lean:7:2: error: Scoped attributes must be used inside namespaces
+q_root_scoped.lean:8:0: error: elaboration function for `zzq` has not been implemented
+rc=1

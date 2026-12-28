@@ -721,7 +721,7 @@ pub(super) fn syntax_declared_constant(
 }
 
 /// The name a syntax-defining command writes, as written, with the visibility of its constant.
-fn syntax_written_name(stx: &Syntax) -> Option<(Name, Visibility)> {
+pub(super) fn syntax_written_name(stx: &Syntax) -> Option<(Name, Visibility)> {
     let k = decl_kinds();
     let Syntax::Node(node) = stx else {
         return None;

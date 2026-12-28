@@ -1,0 +1,3 @@
+t2_f_use.lean:5:11: error: Cannot add attribute `[Lean.Elab.macroAttribute]`: Declaration `zzF` must be marked as `meta`
+t2_f_use.lean:6:0: error: elaboration function for `zzq` has not been implemented
+rc=1

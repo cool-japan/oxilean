@@ -1,0 +1,2 @@
+q_w3_definer_doubt.lean:15:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

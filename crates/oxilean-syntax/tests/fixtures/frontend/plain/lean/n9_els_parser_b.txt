@@ -1,0 +1,2 @@
+n9_els_parser_b.lean:7:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

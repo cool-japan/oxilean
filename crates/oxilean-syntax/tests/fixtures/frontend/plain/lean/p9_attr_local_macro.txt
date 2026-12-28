@@ -1,0 +1,2 @@
+p9_attr_local_macro.lean:7:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

@@ -1,0 +1,4 @@
+p9n_nc_imp.lean:2:11: error: (interpreter) unknown declaration 'zzG'
+p9n_nc_imp.lean:3:0: error: elaboration function for `zzq` has not been implemented
+p9n_nc_imp.lean:4:0: error: elaboration function for `zzq2` has not been implemented
+rc=1

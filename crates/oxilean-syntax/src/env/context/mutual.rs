@@ -155,6 +155,57 @@ fn common_prefix(a: &Name, b: &Name) -> Name {
 }
 
 impl ContextTracker {
+    /// The steps of a command a toolchain macro's quotation made (`section`, `end_local_scope`,
+    /// `end`, `namespace` of `expandInCmd` and `expandNamespacedDeclaration`), whose
+    /// elaborator the tracker follows. (Here, not in the module's own file, for its length.)
+    pub(super) fn synthesized_step(&mut self, obs: &mut super::Played<'_>, kind: &Name) {
+        self.step(super::ElabStep::Command(kind));
+        self.ask_synthesized(obs, kind);
+        self.step(super::ElabStep::MacrosTried {
+            kind,
+            expanding: None,
+        });
+        self.step(super::ElabStep::Elaborated(kind));
+    }
+
+    /// **A synthesized step asks the rules of the moment** (fix turn 2 of package 9 of step
+    /// S4w, finding N-3). Lean elaborates every command of those quotations by `elabCommand`
+    /// (`Lean/Elab/BuiltinCommand.lean:555-565`, `Lean/Elab/Declaration.lean:150-157`, and
+    /// `expandMutualNamespace`), which tries the macros and elaborators of the environment
+    /// at that step first (`Lean/Elab/Command.lean:789-794`). The port builds no node for
+    /// such a step, so it does not follow a rule of the file or of an import that may act on
+    /// it: the expander is asked with a node of the kind that has NO argument (no written
+    /// command of these kinds has none), behind everything the pass recorded so far (rule
+    /// R-3c), and names the gap `ElabCommandEffectUnknown(kind)` where such a rule is in
+    /// force; its answer is not used otherwise. Real Lean: `n9_syn_end`, `n9_syn_scoped`,
+    /// `n9_syn_mutual`, `n9_syn_ns`; the control `p9n_syn_ctl`.
+    pub(super) fn ask_synthesized(&mut self, obs: &mut super::Played<'_>, kind: &Name) {
+        #[cfg(feature = "instrument-faults")]
+        let unplayed = self.fault == super::TrackerFault::ExpanderBeforePendingScopes;
+        #[cfg(not(feature = "instrument-faults"))]
+        let unplayed = false;
+        if !unplayed {
+            self.flush(obs);
+        }
+        let _ = self.expand_first(&Syntax::mk_node(kind.clone(), Vec::new()));
+    }
+
+    /// Whether the steps of `expandMutualPreamble` (`section`, `end`) and the inner `mutual`
+    /// of the three expansions ask the rules of the moment: both, but for a planted fault.
+    fn mutual_asks(&self) -> (bool, bool) {
+        #[cfg(feature = "instrument-faults")]
+        {
+            (
+                self.fault != super::TrackerFault::MutualPreambleStepsUnasked,
+                self.fault != super::TrackerFault::InnerMutualUnasked,
+            )
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            (true, true)
+        }
+    }
+
     /// `mutual elems end` (the module documentation).
     pub(super) fn elab_mutual(&mut self, obs: &mut super::Played<'_>, elems: &[Syntax]) {
         #[cfg(feature = "instrument-faults")]
@@ -173,12 +224,26 @@ impl ContextTracker {
                 self.elab_mutual(obs, &elems[n..]);
                 return;
             }
+            // Fix turn 3 of package 9 (findings T-1, T-5): Lean elaborates each of the four
+            // by `elabCommand` (`Lean/Elab/Declaration.lean:278-286`), so each asks the
+            // rules of ITS moment: `section` before the scope, the inner `mutual` behind the
+            // preamble (an `open` there may have put a scoped rule in force), `end` last.
+            let (steps, inner) = self.mutual_asks();
+            if steps {
+                self.ask_synthesized(obs, &super::kinds().section);
+            }
             let ns = self.curr_namespace().clone();
             self.add_scope(false, String::new(), ns);
             for cmd in &elems[..n] {
                 self.elab_command(obs, cmd);
             }
+            if inner {
+                self.ask_synthesized(obs, &super::kinds().mutual);
+            }
             self.elab_mutual(obs, &elems[n..]);
+            if steps {
+                self.ask_synthesized(obs, &super::kinds().end);
+            }
             self.elab_end(None);
             return;
         }
@@ -189,6 +254,12 @@ impl ContextTracker {
             return;
         }
         if let Some(expanded) = self.expand_mutual_elements(elems) {
+            // `expandMutualElement` returns a new `mutual` command (lines 258-276), which
+            // `elabCommand` takes from the start: the rules of the moment are asked again
+            // (fix turn 3, finding T-1; a rule that declined the written block may take it).
+            if self.mutual_asks().1 {
+                self.ask_synthesized(obs, &super::kinds().mutual);
+            }
             self.expansion_depth += 1;
             self.elab_mutual(obs, &expanded);
             self.expansion_depth -= 1;
@@ -196,9 +267,17 @@ impl ContextTracker {
         }
         if let Some((common, renamed)) = expand_mutual_namespace(elems) {
             // `namespace N mutual … end end N`: no `end_local_scope`, so a local entry of an
-            // element ends with the namespace.
+            // element ends with the namespace. Its `namespace` and `end` are commands Lean
+            // elaborates by `elabCommand`: the rules of the moment are asked (finding N-3).
+            self.ask_synthesized(obs, &super::kinds().namespace);
             self.add_scopes(&common, true);
+            // The inner `mutual` of `namespace N mutual … end end N` (lines 239-255): asked
+            // inside the namespace, whose scoped rules are in force (fix turn 3, T-1).
+            if self.mutual_asks().1 {
+                self.ask_synthesized(obs, &super::kinds().mutual);
+            }
             self.elab_mutual(obs, &renamed);
+            self.ask_synthesized(obs, &super::kinds().end);
             self.elab_end(Some(&common));
             return;
         }
@@ -520,6 +599,26 @@ impl ContextTracker {
         }
         self.register_declarations(stx);
         self.flush(obs);
+        // Fix turn 3 of package 9 (finding T-7): of an inductive's computed fields Lean
+        // makes `mutual <the fields' definitions> end` and elaborates it by `elabCommand`
+        // (`applyComputedFields`, `Lean/Elab/MutualInductive.lean:1649`; real Lean
+        // `t3_s_cf`: a macro on `mutual` takes it). The definitions are named `_root_.…`,
+        // so `expandDeclNamespace?` gives none and no `mutual` macro of the toolchain
+        // expands that block: the one question is the rules of the moment about `mutual`.
+        if self.mutual_asks().1 && has_computed_fields(stx) {
+            self.ask_synthesized(obs, &super::kinds().mutual);
+        }
         obs.handler_constants()
     }
+}
+
+/// Whether the declaration `stx` writes computed fields: `optional computedFields` behind
+/// the constructors of `inductive` and `coinductive` (`Lean/Parser/Command.lean`, lines
+/// 246, 274-279), an argument of the declaration's inner node or the child of one.
+fn has_computed_fields(stx: &Syntax) -> bool {
+    let fields = Name::dotted("Lean.Parser.Command.computedFields");
+    stx.get_arg(1)
+        .get_args()
+        .iter()
+        .any(|a| a.is_of_kind(&fields) || a.get_args().iter().any(|b| b.is_of_kind(&fields)))
 }

@@ -32,11 +32,9 @@
 use super::layered::ModuleSource;
 use super::summary::SummaryScope;
 use crate::command::cmd_macro::CommandMacro;
-use crate::command::macro_code::MacroCode;
 use crate::grammar::embedded::CORE_CMDKINDS;
 use crate::module::ModuleOrder;
-use crate::name::Name;
-use crate::syntax::Syntax;
+use crate::name::{Name, NameComponent};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
@@ -114,20 +112,8 @@ pub(crate) struct ImportedRule {
     pub(crate) elab: bool,
     /// Where it is in force.
     pub(crate) scope: SummaryScope,
-    /// A macro written as Lean code: what the summary records of it.
-    pub(crate) code: Option<Arc<MacroCode>>,
     /// The template of a `macro` command's rule: what the summary records of it.
     pub(crate) template: Option<Arc<CommandMacro>>,
-}
-
-/// The imported macro `expandMacroImpl?` runs first for a command
-/// ([`ImportedRules::imported_macro`]).
-#[derive(Clone, Debug)]
-pub(crate) enum ImportedMacro<'a> {
-    /// A macro written as Lean code of the closed set.
-    Code(&'a Arc<MacroCode>),
-    /// The template of a `macro` command.
-    Template(&'a Arc<CommandMacro>),
 }
 
 /// The rules the imports of a file add, and the command kinds they register (the modules
@@ -144,9 +130,6 @@ pub(crate) struct ImportedRules {
     registered: HashMap<Name, Name>,
     /// The command kinds of the toolchain's parser records (scoped ones included).
     toolchain_registered: HashSet<Name>,
-    /// The definitions of type `Macro` of the imported modules, by constant
-    /// ([`super::summary::SummaryMacroCode`]).
-    codes: HashMap<Name, Arc<MacroCode>>,
     /// The kinds of every category a module outside the toolchain registers (step S4n,
     /// entry 3: a rule on one of them is no rule on a toolchain kind).
     registered_any: HashSet<Name>,
@@ -166,6 +149,31 @@ pub(crate) struct ImportedRules {
     /// `attribute [class]` commands are not recorded, so the class table shows no toolchain
     /// head no class in its importers).
     outside_toolchain: Option<Name>,
+    /// Every module of the closure outside the toolchain (step S4w, package 9, fix turn 1: a
+    /// kind private to one of them is no toolchain kind, [`ImportedRules::foreign_rule`]).
+    outside: HashSet<Name>,
+}
+
+/// The module of the private prefix of `name` (`_private.<module>.0`, `mkPrivateName`,
+/// `Lean/PrivateName.lean`), when its root is one: the module that declared the name.
+fn private_module(name: &Name) -> Option<Name> {
+    let components = name.components();
+    let (first, rest) = components.split_first()?;
+    if !matches!(first, NameComponent::Str(s) if *s == "_private") {
+        return None;
+    }
+    let end = rest
+        .iter()
+        .position(|c| matches!(c, NameComponent::Num(_)))?;
+    let (module, mark) = rest.split_at(end);
+    if module.is_empty() || !matches!(mark.first(), Some(NameComponent::Num(0))) {
+        return None;
+    }
+    Some(
+        module
+            .iter()
+            .fold(Name::anonymous(), |acc, c| Name::mk_component(&acc, *c)),
+    )
 }
 
 /// What the imports say about a command of a kind no handler takes.
@@ -214,6 +222,7 @@ impl ImportedRules {
                 continue;
             }
             out.outside_toolchain.get_or_insert_with(|| module.clone());
+            out.outside.insert(module.clone());
             if !m.has_data {
                 continue;
             }
@@ -239,10 +248,6 @@ impl ImportedRules {
                     Some(v) => v.first().map(|i| format!("{i} (of `{module}`)")),
                 };
             }
-            for c in summary.macro_codes.iter().flatten() {
-                out.codes
-                    .insert(c.constant.clone(), Arc::new(c.code.clone()));
-            }
             let Some(rules) = &summary.command_rules else {
                 out.unrecorded.get_or_insert_with(|| module.clone());
                 continue;
@@ -252,7 +257,6 @@ impl ImportedRules {
                     module: module.clone(),
                     elab: r.elab,
                     scope: r.scope.clone(),
-                    code: r.code.clone().map(Arc::new),
                     template: r
                         .template
                         .as_ref()
@@ -347,8 +351,42 @@ impl ImportedRules {
     /// that does not record its rules. Scoped entries count whether or not their namespace is
     /// open (the wide side). With `tactics: false` a toolchain kind of `tactic` or `conv` does
     /// not count. `None`: no such rule. Computed once per import closure.
+    ///
+    /// **The question every reader asks** (`frontend::plain`'s entry 3 for the decisions E1 to
+    /// E4, the text reads of the generated names and the elements of a `mutual` block in
+    /// `driver::expansions`) is "may a rule from outside the toolchain act on a TOOLCHAIN
+    /// kind?". A kind that is PRIVATE to a module outside the toolchain answers it with no
+    /// (step S4w, package 9, fix turn 1): the kind of a `local` syntax is `mkPrivateName env
+    /// k`, that is `_private.<module>.0.k` (`Lean/Elab/Syntax.lean`, `elabSyntax`: "if attrKind
+    /// matches `local` then stxNodeKind := mkPrivateName …", with or without `(name := …)`),
+    /// which no toolchain module declares; a node of it exists only where a macro of that
+    /// module makes one. The rules this takes out of the answer: the global `elab_rules` of a
+    /// `local elab` (`Lean/Elab/ElabRules.lean`, `elabElab`; real Lean `p9i_le_term`,
+    /// `p9i_le_tac`), a global `macro_rules` or `elab_rules` written for a `local syntax`
+    /// (`p9i_ls_mr`, `p9i_ls_er`) and the `macro_rules` of a `local binder_predicate`. The rule
+    /// stays among the rules of its kind ([`Self::may_have_rules`], [`Self::imported_macro`]),
+    /// so a node of the kind still finds it (`p9i_le_cmd`). A kind private to a TOOLCHAIN
+    /// module is a toolchain kind and counts as before.
     pub(crate) fn foreign_rule(&self, tactics: bool) -> Option<&str> {
         self.foreign[usize::from(tactics)].as_deref()
+    }
+
+    /// Whether `kind` is private to a module of the closure outside the toolchain.
+    fn private_outside_toolchain(&self, kind: &Name) -> bool {
+        private_module(kind).is_some_and(|m| self.outside.contains(&m))
+    }
+
+    /// The planted fault `PrivateKindRulesForeign`: a rule on a kind private to a module
+    /// outside the toolchain counts as a rule on a toolchain kind (the form before fix turn 1
+    /// of package 9).
+    #[cfg(feature = "instrument-faults")]
+    pub(crate) fn with_private_kinds_foreign(mut self) -> ImportedRules {
+        self.outside.clear();
+        self.foreign = [
+            self.compute_foreign_rule(false),
+            self.compute_foreign_rule(true),
+        ];
+        self
     }
 
     fn compute_foreign_rule(&self, tactics: bool) -> Option<String> {
@@ -365,6 +403,7 @@ impl ImportedRules {
             .keys()
             .filter(|k| {
                 !self.registered_any.contains(*k)
+                    && !self.private_outside_toolchain(k)
                     && (tactics || !self.toolchain_tactic_kinds.contains(*k))
             })
             .collect();
@@ -387,11 +426,10 @@ impl ImportedRules {
     }
 
     /// The macro `expandMacroImpl?` (`Lean/Elab/Util.lean`, about line 160) runs first for a
-    /// command of `kind` among the imports' entries in force, when the port can run it: a macro
-    /// written as Lean code of the closed set ([`MacroCode::Code`]) or the template of a `macro`
-    /// command, neither of which answers `unsupportedSyntax` on a command of its kind, so it is
-    /// the one whose expansion Lean takes (a template whose use does not match is not expanded,
-    /// and the command stays `MacroNotExpanded`).
+    /// command of `kind` among the imports' entries in force, when the port can run it: the
+    /// template of a `macro` command, which does not answer `unsupportedSyntax` on a command of
+    /// its kind, so it is the one whose expansion Lean takes (a template whose use does not
+    /// match is not expanded, and the command stays `MacroNotExpanded`).
     ///
     /// Which entry is the newest (`KeyedDeclsAttribute.getEntries` reads the table, newest
     /// first; `Table.insert` puts an entry in front): the global entries of the imports are
@@ -401,13 +439,14 @@ impl ImportedRules {
     /// on top of the table), so a scoped entry in force is newer than every global one. Scoped
     /// entries of two namespaces are ordered by the activations, which the port does not
     /// record: that case is named, as are a summary that does not record its rules, a macro
-    /// whose kind its producer could not name, and a newest macro outside the set or not
-    /// recorded (`macro_rules`, `notation`).
+    /// whose kind its producer could not name, and a newest macro without a template
+    /// (`macro_rules`, `notation`, a macro written as Lean code, which is user code in force at
+    /// the header already).
     pub(crate) fn imported_macro(
         &self,
         kind: &Name,
         active: &dyn Fn(&Name) -> bool,
-    ) -> Result<ImportedMacro<'_>, String> {
+    ) -> Result<&Arc<CommandMacro>, String> {
         if let Some(module) = &self.unrecorded {
             return Err(format!(
                 "the summary of {module} does not record its macros"
@@ -452,48 +491,13 @@ impl ImportedRules {
                 None => return Err(format!("no imported macro of `{kind}` in force")),
             },
         };
-        if let Some(template) = &newest.template {
-            return Ok(ImportedMacro::Template(template));
-        }
-        match newest.code.as_ref() {
-            Some(code) if matches!(**code, MacroCode::Code { .. }) => Ok(ImportedMacro::Code(code)),
-            Some(code) => match &**code {
-                MacroCode::Outside { reason } => Err(reason.clone()),
-                MacroCode::Code { .. } => Err(String::new()),
-            },
-            None => Err(format!(
-                "the macro of `{kind}` in {} is not recorded (`macro_rules` or a notation)",
+        newest.template.as_ref().ok_or_else(|| {
+            format!(
+                "the macro of `{kind}` in {} is no template (`macro_rules`, a notation, or Lean \
+                 code)",
                 newest.module
-            )),
-        }
-    }
-
-    /// Whether the one rule of `kind` in force is an imported macro written as Lean code that
-    /// declines `stx` (`unsupportedSyntax`) and nothing else can take the command: `kind` is
-    /// registered by an import outside the toolchain and has no elaborator in force. Lean then
-    /// logs "elaboration function for `kind` has not been implemented" (`elabCommand`,
-    /// `Lean/Elab/Command.lean`; `expandMacroImpl?` tries every entry and returns `none`).
-    pub(crate) fn sole_macro_declines(
-        &self,
-        kind: &Name,
-        active: &dyn Fn(&Name) -> bool,
-        stx: &Syntax,
-    ) -> bool {
-        if self.unrecorded.is_some() || !self.registered.contains_key(kind) {
-            return false;
-        }
-        let rules: Vec<&ImportedRule> = self.rules_in_force(kind, active).collect();
-        match rules.as_slice() {
-            [r] if !r.elab && r.template.is_none() => {
-                r.code.as_ref().is_some_and(|c| c.declines(stx))
-            }
-            _ => false,
-        }
-    }
-
-    /// The compiled body of an imported definition of type `Macro`.
-    pub(crate) fn code_of_constant(&self, constant: &Name) -> Option<&Arc<MacroCode>> {
-        self.codes.get(constant)
+            )
+        })
     }
 
     /// Whether `kind` is registered by an imported module outside the toolchain.
@@ -546,6 +550,53 @@ impl ImportedRules {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The private prefix names the declaring module (`mkPrivateName`).
+    #[test]
+    fn the_module_of_a_private_kind() {
+        let module = Name::dotted("My.Mod");
+        let private = crate::env::mk_private_name(&module, &Name::dotted("ZzN.termZz"));
+        assert_eq!(private_module(&private), Some(module));
+        assert_eq!(private_module(&Name::dotted("ZzN.termZz")), None);
+        assert_eq!(private_module(&Name::mk_simple("_private")), None);
+        // No module between the header and the mark, and a mark that is not 0.
+        let header = Name::mk_simple("_private");
+        assert_eq!(
+            private_module(&Name::mk_str(&Name::mk_num(&header, 0), "k")),
+            None
+        );
+        let marked = Name::mk_num(&Name::mk_str(&header, "M"), 1);
+        assert_eq!(private_module(&Name::mk_str(&marked, "k")), None);
+    }
+
+    /// Fix turn 1 of package 9 (F-2): a rule of an import on a kind private to a module of
+    /// the closure outside the toolchain is no rule on a toolchain kind; the same rule on a
+    /// public kind nobody registers, or on a kind private to a module that is not one of
+    /// them (a toolchain module's private kind is a toolchain kind), still is.
+    #[test]
+    fn a_rule_on_a_private_kind_of_its_module_is_no_foreign_rule() {
+        let module = Name::dotted("My.Mod");
+        let rules_on = |kind: Name| {
+            let mut rules = ImportedRules::default();
+            rules.outside.insert(module.clone());
+            rules.by_kind.entry(kind).or_default().push(ImportedRule {
+                module: module.clone(),
+                elab: true,
+                scope: SummaryScope::Global,
+                template: None,
+            });
+            [
+                rules.compute_foreign_rule(false),
+                rules.compute_foreign_rule(true),
+            ]
+        };
+        let own = crate::env::mk_private_name(&module, &Name::dotted("termZz"));
+        assert_eq!(rules_on(own), [None, None]);
+        assert!(rules_on(Name::dotted("termZz")).iter().all(Option::is_some));
+        let lean = Name::dotted("Lean.Elab.Syntax");
+        let toolchain = crate::env::mk_private_name(&lean, &Name::dotted("termZz"));
+        assert!(rules_on(toolchain).iter().all(Option::is_some));
+    }
 
     #[test]
     fn cmdkinds_data_reads() {

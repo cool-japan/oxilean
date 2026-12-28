@@ -1,0 +1,2 @@
+p10_ctl_same_twice.lean:6:9: error: unexpected token 'zzd2'; expected '_' or identifier
+rc=1

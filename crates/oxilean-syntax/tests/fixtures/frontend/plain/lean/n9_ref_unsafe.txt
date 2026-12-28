@@ -1,0 +1,2 @@
+n9_ref_unsafe.lean:11:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

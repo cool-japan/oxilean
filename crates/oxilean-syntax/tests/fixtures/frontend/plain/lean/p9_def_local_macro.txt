@@ -1,0 +1,2 @@
+p9_def_local_macro.lean:5:0: error: elaboration function for `_private.p9_def_local_macro.0.commandZzcmd` has not been implemented
+rc=1

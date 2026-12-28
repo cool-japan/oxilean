@@ -1,0 +1,6 @@
+d6_use.lean:8:19: error: could not synthesize default value for parameter '_h' using tactics
+d6_use.lean:8:19: error: elaboration function for `Lean.Parser.Command.declaration` has not been implemented
+  def zzq✝ : Nat✝ :=
+    (__do_lift✝)
+d6_use.lean:9:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

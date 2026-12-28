@@ -1,0 +1,2 @@
+p10_ctl_rootaux.lean:5:9: error: unexpected token 'zzr1'; expected '_' or identifier
+rc=1

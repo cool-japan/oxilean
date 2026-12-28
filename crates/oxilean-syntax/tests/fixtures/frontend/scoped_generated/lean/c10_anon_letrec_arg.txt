@@ -1,0 +1,2 @@
+c10_anon_letrec_arg.lean:6:0: error: `zzh✝` has already been declared
+rc=1

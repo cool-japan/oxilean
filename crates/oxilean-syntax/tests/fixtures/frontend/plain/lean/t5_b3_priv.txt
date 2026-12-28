@@ -1,0 +1,7 @@
+t5_b3_priv.lean:15:30: error: Invalid public `meta` definition `zzF2`, `Syntax.modifyArg` is not accessible here; consider adding `public meta import Lean.Syntax`
+t5_b3_priv.lean:21:37: error: Invalid public `meta` definition `zzF5`, `Syntax.modifyArg` is not accessible here; consider adding `public meta import Lean.Syntax`
+t5_b3_priv.lean:23:0: error: elaboration function for `zzq2` has not been implemented
+t5_b3_priv.lean:26:9: error: unexpected token 'zzmid3'; expected '_' or identifier
+t5_b3_priv.lean:28:9: error: unexpected token 'zzmid4'; expected '_' or identifier
+t5_b3_priv.lean:32:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

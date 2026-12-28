@@ -490,9 +490,8 @@ impl ContextTracker {
     ///   each command, not at the `variable` alone: a definition elaborates the binders again,
     ///   with the rules in force there (`pl_gen_varlate`, `pl_gen_varlateimp`).
     ///
-    /// A quotation in a `declaration` sets the mark only where the port can take the
-    /// declaration for a macro it runs itself ([`may_be_macro_function`]); any other function
-    /// with a quotation is code, whose use as a macro is user code in force.
+    /// A quotation in a `declaration` sets no mark: a function with a quotation is code, whose
+    /// use as a macro is user code in force.
     ///
     /// The `let rec` of a stored tactic ([`Self::stored_tactic_of`]) is recorded too: it lies
     /// below whatever declaration uses the parameter, or in the root namespace when a binder of a
@@ -513,7 +512,6 @@ impl ContextTracker {
         let stored_read = true;
         let variable = crate::command::pdef::vars::declares_variables(stx);
         let is_declaration = stx.is_of_kind(declaration);
-        let marks = !is_declaration || may_be_macro_function(stx);
         let mut found: Vec<Name> = Vec::new();
         // A declaration's own `let rec` lies below it (`note_written_aux_names`); that of any
         // other command that is no `variable` (a `notation`, …) is a macro's template.
@@ -526,7 +524,7 @@ impl ContextTracker {
                 if id.is_ident() {
                     found.push(id.get_id().erase_macro_scopes());
                     found.extend(self.let_rec_iff(t));
-                } else if template && marks {
+                } else if template && !is_declaration {
                     found.push(Name::anonymous());
                 }
             }
@@ -802,6 +800,7 @@ impl ContextTracker {
                 Arc::make_mut(&mut self.head_mut().variables).read(stx);
             }
             let hands_over = self.hands_over(&declared, rewrites.is_some());
+            self.note_joined_scoped_names(stx, &curr, &declared, rewrites.is_some());
             self.note_variable_let_recs(stx, hands_over);
             self.note_instance_generators(stx, &curr, &declared);
             self.note_written_aux_names(stx, &curr, &declared);
@@ -1130,15 +1129,4 @@ fn idents_below(stx: &Syntax, out: &mut Vec<Name>) {
     for a in stx.get_args() {
         idents_below(a, out);
     }
-}
-
-/// Whether the port can take the declaration `stx` for a macro it runs itself
-/// (`command::macro_code`, `compile_def`): a definition whose written type is an identifier
-/// that can resolve to `Lean.Macro` (`export` cannot rename, so its last component is `Macro`).
-fn may_be_macro_function(stx: &Syntax) -> bool {
-    let def = stx.get_arg(1);
-    let ty = def.get_arg(2).get_arg(1).get_arg(0).get_arg(1);
-    def.is_of_kind(&Name::dotted("Lean.Parser.Command.definition"))
-        && ty.is_ident()
-        && ty.get_id().last_str() == Some("Macro")
 }

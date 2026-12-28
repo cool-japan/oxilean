@@ -1,0 +1,2 @@
+c5_aparam2.lean:12:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

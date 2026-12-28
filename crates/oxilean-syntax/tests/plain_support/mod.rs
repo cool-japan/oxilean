@@ -4,6 +4,9 @@
 //! `tests/fixtures/frontend/plain/`, the expected status of a fixture, the status check and the
 //! comparison of the trees with the goldparse records of real Lean.
 
+#[allow(dead_code)]
+pub mod gaps;
+
 use oxilean_syntax::canon::print;
 use oxilean_syntax::frontend::layered::{Layered, ModuleSource};
 use oxilean_syntax::frontend::summary::ModuleSummary;

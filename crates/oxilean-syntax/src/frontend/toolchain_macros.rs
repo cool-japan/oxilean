@@ -10,14 +10,12 @@
 //! toolchain's macro is the one Lean runs.
 //!
 //! **Why hand ports and not data.** The question of the step was whether the templates of these
-//! macros could be read from the toolchain's source by the port's own reader (the reader of
-//! `macro … => `(…)` templates, [`crate::command::cmd_macro`], and of macros written as code,
-//! [`crate::command::macro_code`]). For `register_option` (`Lean/Data/Options.lean`, lines
-//! 242-256) neither applies: its right-hand side is a `do` block (`TemplateError::NotAQuotation`
+//! macros could be read from the toolchain's source by the port's own reader of
+//! `macro … => `(…)` templates ([`crate::command::cmd_macro`]). For `register_option`
+//! (`Lean/Data/Options.lean`, lines 242-256) it cannot: its right-hand side is a `do` block (`TemplateError::NotAQuotation`
 //! for the template reader), and the block calls `Syntax.find?`, matches on two `Option`s,
 //! throws with `Macro.throwErrorAt` and calls the `private meta def declWithDeprecation`,
-//! whose body matches a quotation pattern of category `attr` (lines 234-240): none of these is
-//! in the closed set of `macro_code`. So the macro is ported here by hand from its definition:
+//! whose body matches a quotation pattern of category `attr` (lines 234-240). So the macro is ported here by hand from its definition:
 //! the checks of the block are Rust, and the quotations it builds are Lean's own text (copied
 //! from those lines) read by the port's template reader once ([`Templates`]), so that
 //! `quoteSyntax`'s rules (macro scopes, the quotation context, `quote` of a name) are the

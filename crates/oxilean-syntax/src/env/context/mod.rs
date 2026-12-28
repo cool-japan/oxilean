@@ -69,6 +69,7 @@
 
 mod decls;
 mod deferred;
+mod joined;
 #[cfg(test)]
 mod leaf_tests;
 mod locals;
@@ -175,6 +176,12 @@ pub enum TrackerFault {
     /// FAULT: the observer is not told `set_delimits_local` (`end_local_scope`): a local entry
     /// of a namespaced declaration or of the command after `… in` ends with its scope.
     SkipDelimitsLocal,
+    /// FAULT: a WRITTEN `end_local_scope n` records no operation (package 9, finding N-2).
+    WrittenDelimitsSkipped,
+    /// FAULT (package 9, T-5): `section` and `end` of a `mutual` preamble ask no rule.
+    MutualPreambleStepsUnasked,
+    /// FAULT (package 9, T-1): the inner `mutual` of a `mutual` expansion asks no rule.
+    InnerMutualUnasked,
     /// FAULT: the observer is given the outermost scope for every leaf (the scope a wrapper such
     /// as `… in` or `with_weak_namespace` sets up is lost).
     LeafOuterScope,
@@ -345,6 +352,8 @@ pub enum TrackerFault {
     /// FAULT (step S4v, eighth run, finding A-N2): a reserved shape is asked for only below a
     /// constant the port holds, not below a name Lean may have generated.
     ReservedBelowGeneratedFree,
+    /// FAULT (step S4w, package 10): a defect of rule R-10 (`env::generated`, module `scoped`).
+    Scoped(crate::env::generated::ScopedFault),
 }
 
 /// A namespace activated by a command (`activateScoped`).
@@ -1146,6 +1155,9 @@ impl ContextTracker {
             g.fault_root_aux_only_match = fault == TrackerFault::RootAuxOnlyMatch;
             g.fault_root_aux_one_index = fault == TrackerFault::RootAuxOneIndex;
             g.fault_root_aux_off = fault == TrackerFault::RootAuxOff;
+            if let TrackerFault::Scoped(defect) = fault {
+                g.fault_scoped = Some(defect);
+            }
             g.fault_doubtful_level_skipped = fault == TrackerFault::DoubtfulLevelSkipped;
             g.fault_derived_state_kept = fault == TrackerFault::DerivedStateKept;
             g.fault_reserved_below_generated_free =
@@ -1518,7 +1530,7 @@ impl ContextTracker {
                 expanding: Some("Lean.Elab.Command.expandInCmd"),
             });
             self.step(ElabStep::Command(crate::syntax::kinds::null()));
-            self.synthesized_step(&k.section);
+            self.synthesized_step(obs, &k.section);
             let ns = self.curr_namespace().clone();
             self.add_scope(false, String::new(), ns);
             if is_deprecated_decl_syntax(stx.get_arg(2)) {
@@ -1527,10 +1539,10 @@ impl ContextTracker {
             }
             self.elab_command(obs, stx.get_arg(0));
             // `end_local_scope 1` (`elabEndLocalScope`, `Elab/BuiltinCommand.lean:123-125`).
-            self.synthesized_step(&k.end_local_scope);
+            self.synthesized_step(obs, &k.end_local_scope);
             self.record(|_| ScopeOp::SetDelimitsLocal(1));
             self.elab_command(obs, stx.get_arg(2));
-            self.synthesized_step(&k.end);
+            self.synthesized_step(obs, &k.end);
             self.elab_end(None);
         } else if *kind == k.with_weak_namespace || *kind == k.with_weak_namespace_mathlib {
             // Both parsers read `"with_weak_namespace " ident command`: the identifier is
@@ -1561,13 +1573,13 @@ impl ContextTracker {
                 expanding: Some("Lean.Elab.Command.expandNamespacedDeclaration"),
             });
             self.step(ElabStep::Command(crate::syntax::kinds::null()));
-            self.synthesized_step(&k.namespace);
+            self.synthesized_step(obs, &k.namespace);
             self.add_scopes(&ns, true);
             let depth = ns.get_num_parts();
-            self.synthesized_step(&k.end_local_scope);
+            self.synthesized_step(obs, &k.end_local_scope);
             self.record(|_| ScopeOp::SetDelimitsLocal(depth));
             self.elab_command(obs, &decl);
-            self.synthesized_step(&k.end);
+            self.synthesized_step(obs, &k.end);
             self.elab_end(Some(&ns));
             self.expansion_depth -= 1;
         } else if let Some(expansion) = self.expand(stx) {
@@ -1575,6 +1587,18 @@ impl ContextTracker {
         } else {
             // No macro expanded it: the toolchain's macros of the kind were all tried, then
             // its elaborator runs.
+            // A WRITTEN `end_local_scope n` (fix turn 2 of package 9, N-2): `setDelimitsLocal
+            // stx[1].toNat` in every scoped extension (`Elab/BuiltinCommand.lean:123-125`; the
+            // parser asks for the numeral, `Syntax.toNat` of another node is 0: no level).
+            #[cfg(feature = "instrument-faults")]
+            let written = self.fault != TrackerFault::WrittenDelimitsSkipped;
+            #[cfg(not(feature = "instrument-faults"))]
+            let written = true;
+            if written && *kind == k.end_local_scope {
+                let depth = crate::syntax::lit::to_nat(stx.get_arg(1)).to_u64();
+                let depth = depth.map_or(usize::MAX, |d| usize::try_from(d).unwrap_or(usize::MAX));
+                self.record(|_| ScopeOp::SetDelimitsLocal(depth));
+            }
             // What the leaf's handlers declared enters before the next part (part 3b).
             let made = self.elab_leaf(obs, stx, None);
             self.enter_made(made);
@@ -1637,17 +1661,6 @@ impl ContextTracker {
         if let Some(expander) = &self.expander {
             expander.elab_step(step);
         }
-    }
-
-    /// The steps of a command a toolchain macro's quotation made (`section`, `end_local_scope`,
-    /// `end`, `namespace`), whose elaborator the tracker follows.
-    fn synthesized_step(&self, kind: &Name) {
-        self.step(ElabStep::Command(kind));
-        self.step(ElabStep::MacrosTried {
-            kind,
-            expanding: None,
-        });
-        self.step(ElabStep::Elaborated(kind));
     }
 
     /// The kinds the tracker elaborates itself with no macro of the toolchain expanding

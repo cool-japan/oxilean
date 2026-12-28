@@ -1,0 +1,2 @@
+c10_anon_rest_plain.lean:14:9: error: unexpected token 'zzk36'; expected '_' or identifier
+rc=1

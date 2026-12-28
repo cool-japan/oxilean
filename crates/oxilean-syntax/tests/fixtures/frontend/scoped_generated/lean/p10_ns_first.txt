@@ -1,0 +1,2 @@
+p10_ns_first.lean:5:0: error: `ZzN.zzf.match_1✝` has already been declared
+rc=1

@@ -1,0 +1,2 @@
+q_dotted_use_outer.lean:11:0: error: elaboration function for `zzq` has not been implemented
+rc=1

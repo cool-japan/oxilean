@@ -1,0 +1,2 @@
+p9_def_local_elab.lean:8:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

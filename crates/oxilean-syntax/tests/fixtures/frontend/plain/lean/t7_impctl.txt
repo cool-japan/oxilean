@@ -1,0 +1,2 @@
+t7_impctl.lean:7:9: error: unexpected token 'zzt'; expected '_' or identifier
+rc=1

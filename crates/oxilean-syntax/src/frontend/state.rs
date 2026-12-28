@@ -90,6 +90,14 @@ pub enum StateGapCause {
     /// A command elaborated by Lean code outside the toolchain whose effect no measured list
     /// gives (a command the file declares with `elab` or a `syntax` of its own).
     ElabCommandEffectUnknown(Name),
+    /// A `local` macro or elaborator rule was added behind `end_local_scope` (the middle of
+    /// `C₁ in C₂`, a namespaced declaration) at a scope level in which a namespace was
+    /// activated afterwards: Lean sets the level's `delimitsLocal` again exactly when the
+    /// extension has scoped entries for that namespace
+    /// (`Lean/ScopedEnvExtension.lean`, lines 312-317), which the port cannot say, so the
+    /// levels the rule reaches are not known (step S4w, package 9, rule R-9c). The words name
+    /// the rule.
+    RulesScopeInDoubt(String),
     /// A command registers a kind or declares a name with a macro scope the port does not
     /// know (step S4d, entry 1): the expansion that made it ran after an elaborator whose
     /// macro scopes the port does not count, in the same top-level command (Lean's

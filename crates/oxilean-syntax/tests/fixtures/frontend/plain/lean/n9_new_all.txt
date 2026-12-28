@@ -1,0 +1,6 @@
+n9_new_all.lean:13:47: error: `Nat.add` has already been declared
+n9_new_all.lean:15:0: error: elaboration function for `zzq1` has not been implemented
+n9_new_all.lean:16:0: error: elaboration function for `zzq2` has not been implemented
+n9_new_all.lean:17:0: error: elaboration function for `zzq3` has not been implemented
+n9_new_all.lean:22:9: error: unexpected token 'zzmid4'; expected '_' or identifier
+rc=1

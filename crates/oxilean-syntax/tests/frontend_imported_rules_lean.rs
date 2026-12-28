@@ -16,11 +16,13 @@
 //! `local macro_rules` and `mk_sc` with a `scoped macro_rules` in the namespace `ImpR`;
 //! `src/ImpR/Foreign.lean` adds a `macro_rules` for the toolchain's `#print`;
 //! `src/ImpR/AttrMac.lean` gives the command `mk_attr` a macro by `@[macro mkAttr] def …` (the
-//! shape of Mathlib's `lemma`, its body a quotation: outside the closed set of
-//! `command::macro_code`); `src/ImpR/Code.lean` gives commands macros written as Lean code
+//! shape of Mathlib's `lemma`); `src/ImpR/Code.lean` gives commands macros written as Lean code
 //! (`my_lemma`: Mathlib's `expandLemma` with its kinds renamed; `my_ns`: `modifyArg 0x0`;
-//! `my_end`: `modifyArg 7` out of range, a tree that `end`'s elaborator does not match; outside
-//! the set: `my_throw` with `Macro.throwUnsupported`, `my_do` with a `do` block). Fourteen
+//! `my_end`: `modifyArg 7` out of range, a tree that `end`'s elaborator does not match;
+//! `my_throw` with `Macro.throwUnsupported`, `my_do` with a `do` block). A macro written as Lean
+//! code outside the toolchain is user code in force from its attribute on, whatever its body
+//! (fix turn 6 of package 9 of step S4w; [`rule_e_gap`]): from step S4c until then the port ran
+//! the bodies of a closed set. Fourteen
 //! importers use them; `use/u_rebound.lean` and `use/u_rebound_ns.lean` register kinds named as
 //! Batteries' `alias` and Mathlib's `scoped[NS]` themselves (the hand ports apply only to the
 //! declaring module's kind, finding A-F5; generator `irules/gen-one.sh`). `src/ImpR/Scope.lean`
@@ -100,7 +102,6 @@ mod common;
 mod init_answers;
 
 use oxilean_syntax::canon::print;
-use oxilean_syntax::command::macro_code::MacroCode;
 use oxilean_syntax::frontend::layered::{Layered, ModuleSource};
 use oxilean_syntax::frontend::summary::{
     CodeRunTime, ModuleSummary, SummaryCommandRule, SummaryScope, SummaryStatus, UserCodeEntry,
@@ -212,16 +213,13 @@ fn without_rule_e(summaries: &mut [ModuleSummary]) {
 /// door table (`data/doors.tsv`) or D3.2:
 /// - `ImpR.Mac`'s `elab_rules` (c3): a declaring command of an elaborator (case 3), in force in
 ///   every importer;
-/// - `ImpR.Code`'s `@[macro myThrow] def expandMyThrow := fun _ => Macro.throwUnsupported` (c12)
-///   and `ImpR.AttrMac`'s `@[macro mkAttr] def expandMkAttr := fun _ => `(…)` (c2): `macro` is
-///   an `R` row and the bodies are outside `command::macro_code`'s set (the port names them
-///   `MacroNotExpanded` at their use), so they are Lean code (until S4i their uses were the
-///   gaps);
-/// - (until step S4k: `ImpR.Fun`, `ImpR.FunAttr` (c3), `u_fun_self`, `u_fun_local` (c2) and the
-///   importers of the first two, because `(command| …)` patterns are `dynamicQuot` nodes, then
-///   an unconditional `kind … C` row. Since door round six the row carries the condition
-///   `quot-parser-decl` (`audit-cost/REPORT.md` (d)): a category quotation evaluates no user
-///   code, so these files follow their fixtures' own gaps again);
+/// - every `macro` attribute of a file: `ImpR.Code`'s `@[macro myLemma] def expandMyLemma` (c6)
+///   first of five, `ImpR.AttrMac`'s `@[macro mkAttr] def expandMkAttr` (c2), `ImpR.Fun`'s
+///   `expandFnA` (c3), and `attribute [macro k] f` of `ImpR.FunAttr` (c4), `u_fun_foreign`,
+///   `u_fun_foreign_in`, `u_fun_foreign_in2` (c2) and `u_fun_local` (c6), `u_fun_self`'s
+///   `expandSlfA` (c2): `macro` is an `R` row, and what the function makes no question of the
+///   port asked about (fix turn 6 of package 9 of step S4w; before it the files whose bodies
+///   were of a closed set were known up to other gaps);
 /// - `ImpR.InitAlias`'s `@[combinator_parenthesizer]` (c2, before its `initialize`): an `R` row;
 /// - `Atk.A`'s `@[term_elab atkK] def atkElab` (line 24, before the scoped extension of its
 ///   `initialize`): an `R` row, the first entry by position in the importers `c_use`, `Atk.B`.
@@ -247,11 +245,21 @@ fn rule_e_gap(id: &str) -> Option<(usize, StateGapCause)> {
             header,
             in_force(attr("macro", "expandMkAttr", "ImpR.AttrMac")),
         )),
-        "ImpR.Code" => Some((12, in_force(attr("macro", "expandMyThrow", "ImpR.Code")))),
+        "ImpR.Code" => Some((6, in_force(attr("macro", "expandMyLemma", "ImpR.Code")))),
         "u_code_do" | "u_code_lemma" | "u_code_ns" | "u_code_outside" => Some((
             header,
-            in_force(attr("macro", "expandMyThrow", "ImpR.Code")),
+            in_force(attr("macro", "expandMyLemma", "ImpR.Code")),
         )),
+        "ImpR.Fun" => Some((3, in_force(attr("macro", "expandFnA", "ImpR.Fun")))),
+        "u_fun_a" | "u_fun_d" | "u_fun_s" => {
+            Some((header, in_force(attr("macro", "expandFnA", "ImpR.Fun"))))
+        }
+        "ImpR.FunAttr" => Some((4, in_force(attr("macro", "expandFa", "ImpR.FunAttr")))),
+        "u_fun_attr" => Some((header, in_force(attr("macro", "expandFa", "ImpR.FunAttr")))),
+        "u_fun_foreign" | "u_fun_foreign_in" => Some((2, in_force(attr("macro", "prC", id)))),
+        "u_fun_foreign_in2" => Some((2, in_force(attr("macro", "opM", id)))),
+        "u_fun_local" => Some((6, in_force(attr("macro", "expandLc", id)))),
+        "u_fun_self" => Some((2, in_force(attr("macro", "expandSlfA", id)))),
         "ImpR.InitAlias" => Some((
             2,
             in_force(attr(
@@ -323,9 +331,6 @@ fn not_plain_gap(id: &str) -> Option<(usize, StateGapCause)> {
         ))
     };
     match id {
-        // `attribute [macro Lean.Parser.Command.namespace] nsMac`: the erased `prC` on
-        // `#print` still counts (an erased rule counts from its command on).
-        "u_fun_foreign" => foreign(7, "a rule of the file on `Lean.Parser.Command.print`", "E3"),
         // `scoped syntax "fooTok"` with `ImpR.OpenRule`'s `macro_rules` for `open` imported.
         "u_open_in" => foreign(
             1,
@@ -353,6 +358,23 @@ fn expected_gap(id: &str) -> Option<(usize, StateGapCause)> {
         "u_attr" => Some((0, StateGapCause::MacroNotExpanded(kind("mkAttr")))),
         "u_code_do" => Some((0, StateGapCause::MacroNotExpanded(kind("myDo")))),
         "u_code_outside" => Some((0, StateGapCause::MacroNotExpanded(kind("myThrow")))),
+        // The uses of the other macros written as Lean code (no body is run since fix turn 6 of
+        // package 9 of step S4w): an import's is `MacroNotExpanded` at the first use, the
+        // file's own `ElabCommandEffectUnknown`.
+        "u_code_lemma" => Some((0, StateGapCause::MacroNotExpanded(kind("myLemma")))),
+        "u_code_ns" => Some((0, StateGapCause::MacroNotExpanded(kind("myNs")))),
+        "u_fun_a" => Some((0, StateGapCause::MacroNotExpanded(kind("fnA")))),
+        "u_fun_d" => Some((0, StateGapCause::MacroNotExpanded(kind("fnD")))),
+        "u_fun_s" => Some((0, StateGapCause::MacroNotExpanded(kind("fnS")))),
+        "u_fun_attr" => Some((0, StateGapCause::MacroNotExpanded(kind("faK")))),
+        "u_fun_local" => Some((7, StateGapCause::ElabCommandEffectUnknown(kind("lcK")))),
+        "u_fun_self" => Some((3, StateGapCause::ElabCommandEffectUnknown(kind("slfA")))),
+        // `namespace Foo` with `nsMac` in force (the erased `prC` is not: `#print "f"` before it
+        // follows the toolchain's elaborator).
+        "u_fun_foreign" => Some((
+            8,
+            StateGapCause::ElabCommandEffectUnknown(kind("Lean.Parser.Command.namespace")),
+        )),
         // The tracker's port of `scoped[NS]` does not apply to a kind of that name the file
         // registered itself (finding A-F5): conservative, Lean gives its "has not been
         // implemented" error.
@@ -567,16 +589,10 @@ fn lean_no_elaborator_errors(id: &str) -> Vec<String> {
         .collect()
 }
 
-/// The importers all of whose errors are ones the driver predicts (compared whole).
-const FULL_MESSAGES: &[&str] = &["u_code_lemma"];
-
-/// Every error of Lean's answer (the first line of each).
-fn lean_errors(id: &str) -> Vec<String> {
-    read(&dir().join("lean").join(format!("{id}.txt")))
-        .lines()
-        .filter_map(|l| l.split_once(": error: ").map(|(_, t)| t.to_owned()))
-        .collect()
-}
+/// The files whose number of commands differs from Lean's, behind their gap: the effect the port
+/// does not know decides how the text after it is read. `u_code_ns`: `my_ns ImpR.Sc` opens a
+/// namespace whose scoped commands the next lines use.
+const READ_APART_BEHIND_THE_GAP: &[&str] = &["u_code_ns"];
 
 /// Compares one run with its gold file: the trees up to the expected gap, the gap itself, and
 /// the effect messages with Lean's "has not been implemented" errors.
@@ -592,7 +608,7 @@ fn compare(id: &str, run: &FileOutput, gold: &Path, mode: Mode, out: &mut Vec<Di
         .iter()
         .filter(|c| !c.output.syntax.is_of_kind(oxilean_syntax::api::eoi_kind()))
         .collect();
-    if commands.len() != ran.len() {
+    if commands.len() != ran.len() && !READ_APART_BEHIND_THE_GAP.contains(&id) {
         out.push((
             id.to_owned(),
             format!("commands: lean {}, ours {}", commands.len(), ran.len()),
@@ -680,20 +696,7 @@ fn compare(id: &str, run: &FileOutput, gold: &Path, mode: Mode, out: &mut Vec<Di
             .map(|m| m.data.clone())
             .filter(|m| m.contains("has not been implemented"))
             .collect();
-        let lean = if FULL_MESSAGES.contains(&id) {
-            lean_errors(id)
-        } else {
-            lean_no_elaborator_errors(id)
-        };
-        let ours: Vec<String> = if FULL_MESSAGES.contains(&id) {
-            run.commands
-                .iter()
-                .flat_map(|c| c.effect_messages.iter())
-                .map(|m| m.data.clone())
-                .collect()
-        } else {
-            ours
-        };
+        let lean = lean_no_elaborator_errors(id);
         if ours != lean {
             out.push((
                 id.to_owned(),
@@ -830,17 +833,6 @@ fn runs_of(
 #[test]
 fn imported_command_kinds_follow_lean() {
     let (summaries, d) = runs(&|s| Frontend::new(layered(s)));
-    // `ImpR.Fun` (step S4e): its four macros, `fun` with quotation alternatives, compiled.
-    let fun_rules = summaries
-        .iter()
-        .find(|s| s.module == Name::dotted("ImpR.Fun"))
-        .and_then(|s| s.command_rules.clone())
-        .unwrap_or_default();
-    let compiled: Vec<bool> = fun_rules
-        .iter()
-        .map(|r| matches!(r.code, Some(MacroCode::Code { .. })))
-        .collect();
-    assert_eq!(compiled, vec![true; 4], "{fun_rules:#?}");
     assert!(d.is_empty(), "{d:#?}");
     // What `ImpR.Mac` exports of its rules: the local `macro_rules` is not among them.
     let rule = |kind: &str, elab: bool, scope: SummaryScope| {
@@ -880,15 +872,16 @@ fn imported_command_kinds_follow_lean() {
             SummaryScope::Global
         )])
     );
-    // `@[macro mkAttr] def …`: the attribute parser `Lean.Parser.Attr.macro`; its body is a
-    // quotation, outside the closed set.
+    // `@[macro mkAttr] def …`: the attribute parser `Lean.Parser.Attr.macro`; the rule is
+    // recorded, without a template: the port does not run it.
     let attr = summaries.get(2).and_then(|s| s.command_rules.clone());
     assert!(
         matches!(attr.as_deref(), Some([r]) if r.kind == Some(Name::dotted("mkAttr"))
-            && matches!(&r.code, Some(MacroCode::Outside { .. }))),
+            && r.template.is_none()),
         "{attr:?}"
     );
-    // `ImpR.Code`: three macros compiled, two outside the set (with the reason).
+    // `ImpR.Code`: five macros written as Lean code: a rule each, none with a template, and
+    // each attribute an entry of user code in force.
     let code = summaries
         .get(3)
         .and_then(|s| s.command_rules.clone())
@@ -898,21 +891,26 @@ fn imported_command_kinds_follow_lean() {
         .map(|r| {
             (
                 r.kind.as_ref().map(ToString::to_string).unwrap_or_default(),
-                matches!(r.code, Some(MacroCode::Code { .. })),
+                r.template.is_some(),
             )
         })
         .collect();
-    let expected: Vec<(String, bool)> = [
-        ("myLemma", true),
-        ("myNs", true),
-        ("myEnd", true),
-        ("myThrow", false),
-        ("myDo", false),
-    ]
-    .into_iter()
-    .map(|(k, c)| (k.to_owned(), c))
-    .collect();
+    let expected: Vec<(String, bool)> = ["myLemma", "myNs", "myEnd", "myThrow", "myDo"]
+        .into_iter()
+        .map(|k| (k.to_owned(), false))
+        .collect();
     assert_eq!(shape, expected, "{code:#?}");
+    let in_force = summaries
+        .get(3)
+        .and_then(|s| s.user_code.clone())
+        .unwrap_or_default();
+    let macros = in_force
+        .iter()
+        .filter(
+            |c| matches!(&c.entry, UserCodeEntry::Attribute { attr, .. } if attr.eq_str("macro")),
+        )
+        .count();
+    assert_eq!(macros, 5, "{in_force:#?}");
 }
 
 /// The planted fault `PortedKindsUnbound`: the hand ports of Batteries' `alias` and Mathlib's
@@ -930,82 +928,19 @@ fn planted_ported_kinds_unbound_is_caught() {
     assert_eq!(files, expected);
 }
 
-/// The planted fault `CodeMacrosNotRun`: the importers whose commands real Lean expands with a
-/// macro of the closed set differ.
-#[cfg(feature = "instrument-faults")]
-#[test]
-fn planted_code_macros_not_run_is_caught() {
-    use oxilean_syntax::frontend::FrontendFault;
-    let (_, d) = runs(&|s| Frontend::new(layered(s)).with_fault(FrontendFault::CodeMacrosNotRun));
-    eprintln!("CodeMacrosNotRun: {d:#?}");
-    let files: std::collections::BTreeSet<&str> = d.iter().map(|(id, _)| id.as_str()).collect();
-    let expected: std::collections::BTreeSet<&str> = [
-        "u_code_lemma",
-        "u_code_ns",
-        "u_fun_a",
-        "u_fun_attr",
-        "u_fun_d",
-        "u_fun_foreign",
-        "u_fun_foreign_in",
-        "u_fun_local",
-        "u_fun_s",
-        "u_fun_self",
-    ]
-    .into_iter()
-    .collect();
-    assert_eq!(files, expected);
-}
-
-/// The planted fault `ForeignMacrosOldestFirst` (step S4e, entry 1 (b)): the file's own macro
-/// entries of a kind it did not register tried oldest first. Only `u_fun_foreign` has two such
-/// entries that both expand one command (`#print "b"`: real Lean runs the newer `prB`).
-#[cfg(feature = "instrument-faults")]
-#[test]
-fn planted_foreign_macros_oldest_first_is_caught() {
-    use oxilean_syntax::frontend::FrontendFault;
-    let (_, d) =
-        runs(&|s| Frontend::new(layered(s)).with_fault(FrontendFault::ForeignMacrosOldestFirst));
-    eprintln!("ForeignMacrosOldestFirst: {d:#?}");
-    let files: std::collections::BTreeSet<&str> = d.iter().map(|(id, _)| id.as_str()).collect();
-    let expected: std::collections::BTreeSet<&str> = ["u_fun_foreign"].into_iter().collect();
-    assert_eq!(files, expected);
-}
-
 /// The planted fault `NestedForeignUnchecked` (step S4e, entry 1 (b)): the nested `#print "f"`
-/// of `u_fun_foreign_in` is expanded by the entry its `… in` erased, a known row that differs
-/// from real Lean.
+/// of `u_fun_foreign_in` is taken for the toolchain's although the entry its `… in` erased was
+/// in force at the command's start (under the opt-in, behind the user code in force).
 #[cfg(feature = "instrument-faults")]
 #[test]
 fn planted_nested_foreign_unchecked_is_caught() {
     use oxilean_syntax::frontend::FrontendFault;
-    let (_, d) =
-        runs(&|s| Frontend::new(layered(s)).with_fault(FrontendFault::NestedForeignUnchecked));
+    let (_, d) = runs_assumed(&|s| {
+        Frontend::new(layered(s)).with_fault(FrontendFault::NestedForeignUnchecked)
+    });
     eprintln!("NestedForeignUnchecked: {d:#?}");
     let files: std::collections::BTreeSet<&str> = d.iter().map(|(id, _)| id.as_str()).collect();
     let expected: std::collections::BTreeSet<&str> = ["u_fun_foreign_in"].into_iter().collect();
-    assert_eq!(files, expected);
-}
-
-/// The planted fault `CodeFallThroughIgnored` (step S4e, entry 1 (b)): a macro written as a
-/// `fun` with quotation alternatives that declines the command is taken as not expanded, so
-/// the importers whose use falls through to Lean's "has not been implemented" differ.
-#[cfg(feature = "instrument-faults")]
-#[test]
-fn planted_code_fall_through_ignored_is_caught() {
-    use oxilean_syntax::frontend::FrontendFault;
-    let (_, d) =
-        runs(&|s| Frontend::new(layered(s)).with_fault(FrontendFault::CodeFallThroughIgnored));
-    eprintln!("CodeFallThroughIgnored: {d:#?}");
-    let files: std::collections::BTreeSet<&str> = d.iter().map(|(id, _)| id.as_str()).collect();
-    let expected: std::collections::BTreeSet<&str> = [
-        "u_fun_a",
-        "u_fun_attr",
-        "u_fun_local",
-        "u_fun_s",
-        "u_fun_self",
-    ]
-    .into_iter()
-    .collect();
     assert_eq!(files, expected);
 }
 
@@ -1087,6 +1022,9 @@ fn planted_imported_rules_ignored_is_caught() {
     });
     eprintln!("ImportedRulesIgnored: {d:#?}");
     let files: std::collections::BTreeSet<&str> = d.iter().map(|(id, _)| id.as_str()).collect();
+    // Four importers of `ImpR.Fun` and `ImpR.FunAttr` are among them by the opt-in's run: a macro
+    // written as Lean code is user code in force at their header since package 9 of step S4w
+    // ([`expected_gap`]), and the opt-in reaches the use.
     let expected: std::collections::BTreeSet<&str> = [
         "u_attr",
         "u_code_do",

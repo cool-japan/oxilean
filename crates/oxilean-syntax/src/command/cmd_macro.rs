@@ -54,6 +54,7 @@
 
 pub(crate) use super::macro_eval::Resolver;
 use super::macro_eval::{check_term, eval_antiquot, Func, Resolution};
+use super::names::{is_private_name, mk_private_name};
 use crate::name::{add_macro_scope, Name};
 use crate::syntax::{kinds, SourceInfo, Syntax};
 use std::collections::HashMap;
@@ -447,45 +448,6 @@ fn expansion_info(use_: &Syntax) -> SourceInfo {
     }
 }
 
-/// The checks of a quotation body written in Lean code (a right-hand side of a `fun` with
-/// quotation alternatives, `command::macro_code`) that do not depend on the bindings: the same
-/// as a `macro` command's template, its antiquotations limited to the pattern variables `vars`
-/// (no other term is resolved), and no identifier of its own text inside `open`, `export` or
-/// `attribute` ([`TemplateError::Preresolved`]).
-pub(crate) fn check_quotation_body(body: &Syntax, vars: &[Name]) -> Result<(), TemplateError> {
-    let ctx = Check {
-        vars,
-        resolve: &|_: &Name| None,
-    };
-    let mut res = Resolution::default();
-    ctx.body(body, &mut res)?;
-    match preresolved_in(body) {
-        Some(kind) => Err(TemplateError::Preresolved(kind)),
-        None => Ok(()),
-    }
-}
-
-/// `quoteSyntax` of a quotation body with the bindings `binds` (a pattern variable bound to an
-/// optional or a repetition is bound to the null node of its children), the expansion's macro
-/// scope `scope` and quotation context `main_module`, the reference being `use_`.
-pub(crate) fn quote_body(
-    body: &Syntax,
-    binds: &HashMap<Name, Syntax>,
-    use_: &Syntax,
-    main_module: &Name,
-    scope: u64,
-) -> Result<Syntax, TemplateError> {
-    let funcs = HashMap::new();
-    let quote = Quote {
-        binds,
-        funcs: &funcs,
-        main_module,
-        scope,
-        info: expansion_info(use_),
-    };
-    quote.syntax(body)
-}
-
 /// What a module summary records of a command macro's template ([`CommandMacro::record`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct TemplateRecord {
@@ -867,6 +829,78 @@ fn no_kind_rule_kinds(alts: &[Syntax]) -> Vec<Name> {
     kinds
 }
 
+/// The planted faults of the searches of this module and of the user-code rule (fix turn 5
+/// of package 9 of step S4w): the searches are plain functions of a tree, so the driver sets the fault for its thread
+/// at the start of every command ([`planted::set`]).
+#[cfg(feature = "instrument-faults")]
+pub(crate) mod planted {
+    use std::cell::Cell;
+
+    /// A planted fault of the searches.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum Fault {
+        /// A configuration item is read by its kind.
+        ConfigItemsByKind,
+        /// The name of an attribute is compared with its macro scopes.
+        AttributeNameRaw,
+        /// The name of an erased attribute is compared with its macro scopes.
+        ErasureNameRaw,
+        /// A pattern variable below a quotation is no door.
+        PatternBelowQuotation,
+        /// A node whose kind ends in `quot` is a quotation.
+        QuotByLastComponent,
+        /// A `macro` attribute outside the toolchain is no user code in force.
+        MacroAttributeNotAsked,
+        /// A rule is not asked for the attribute it makes.
+        RuleAttributeNotAsked,
+        /// Every rule that makes an attribute is an entry, a harmless one too.
+        RuleAttributeAlwaysEntry,
+        /// A parser attribute is exempt wherever it stands.
+        ParserAttributesExemptEverywhere,
+        /// An attribute written in no instance is not asked.
+        AttributeOutsideInstanceNotAsked,
+        /// The content of a node of a user's kind `X.quot` is a command.
+        UserQuotKeepsCommand,
+        /// A named kind is not looked for among the private kinds.
+        PrivateKindsNotTried,
+    }
+
+    thread_local! {
+        static FAULT: Cell<Option<Fault>> = const { Cell::new(None) };
+    }
+
+    /// Sets the fault of this thread.
+    pub(crate) fn set(fault: Option<Fault>) {
+        FAULT.with(|f| f.set(fault));
+    }
+
+    /// Whether `fault` is set.
+    pub(crate) fn is(fault: Fault) -> bool {
+        FAULT.with(|f| f.get() == Some(fault))
+    }
+}
+
+/// Whether the identifier `id` of a `Lean.Parser.Attr.simple` node or of an erasure names the
+/// attribute `attr`: Lean erases the macro scopes of an attribute's name before it looks the
+/// attribute up, for an addition (`elabAttr`, `Lean/Elab/Attributes.lean`, line 60) and for an
+/// erasure (`Lean/Elab/Declaration.lean`, line 306). Real Lean: `t5b_scoped_name`, `t5b_sib`
+/// (fix turn 5 of package 9 of step S4w, finding F-2).
+pub(crate) fn attribute_name_is(id: &Syntax, attr: &str) -> bool {
+    #[cfg(feature = "instrument-faults")]
+    if planted::is(planted::Fault::AttributeNameRaw) {
+        return id.get_id().eq_str(attr);
+    }
+    id.get_id().erase_macro_scopes().eq_str(attr)
+}
+
+/// A quotation whose attributes are data for the command that holds it: a quotation of the
+/// toolchain by its KIND ([`Syntax::is_toolchain_quot`]) or a tactic sequence's
+/// (`Lean.Parser.Tactic.quotSeq`); not a user's node whose kind ends in `quot` (finding F-4).
+fn is_data_quotation(stx: &Syntax) -> bool {
+    stx.is_toolchain_quot()
+        || stx.is_of_kind(&Name::from_parts(&["Lean", "Parser", "Tactic", "quotSeq"]))
+}
+
 fn rule_attributes(stx: &Syntax, out: &mut RuleTargets, quotations_as_data: bool) {
     let k = cmd_kinds();
     // Each node with the `attrKind` of the attribute instance it is in.
@@ -874,7 +908,7 @@ fn rule_attributes(stx: &Syntax, out: &mut RuleTargets, quotations_as_data: bool
     while let Some((s, scope)) = todo.pop() {
         // A syntax quotation is data: the attributes written in it are applied by the command
         // the quotation builds, when it is elaborated (a macro's expansion), not by this one.
-        if quotations_as_data && is_quotation(s) {
+        if quotations_as_data && is_data_quotation(s) {
             continue;
         }
         if s.is_of_kind(&k.attr_instance) {
@@ -901,7 +935,7 @@ fn rule_attributes(stx: &Syntax, out: &mut RuleTargets, quotations_as_data: bool
             let id = s.get_arg(0);
             let attribute = RULE_ATTRIBUTES
                 .iter()
-                .find(|(a, _)| id.is_ident() && id.get_id().eq_str(a));
+                .find(|(a, _)| id.is_ident() && attribute_name_is(id, a));
             if let Some((_, command_namespace)) = attribute {
                 // `Attribute.Builtin.getId`: the argument is `(priority <|> ident)?`.
                 let arg = s.get_arg(1);
@@ -931,8 +965,8 @@ fn rule_attributes(stx: &Syntax, out: &mut RuleTargets, quotations_as_data: bool
 /// `Lean/Elab/Syntax.lean`, line 379, is the first part alone: `default_namespace` `None`):
 /// the first of `p ++ k` for the prefixes `p` of the current namespace (longest first), `k`,
 /// then `default_namespace ++ k` that is a valid syntax node kind (`is_kind`,
-/// `isValidSyntaxNodeKind`). The private-name retry of `checkSyntaxNodeKind` is not taken
-/// (kinds the port registers are never private names).
+/// `isValidSyntaxNodeKind`). The private-name retry of `checkSyntaxNodeKind` is
+/// `resolve_syntax_kind_in`'s, which knows the module.
 ///
 /// ```
 /// use oxilean_syntax::command::cmd_macro::resolve_syntax_kind;
@@ -974,6 +1008,35 @@ pub fn resolve_syntax_kind(
     default_namespace
         .map(|d| d.append(kind))
         .filter(|candidate| is_kind(candidate))
+}
+
+/// [`resolve_syntax_kind`] in the module `main_module`, with the private-name retry of
+/// `checkSyntaxNodeKind` (`Lean/Elab/Util.lean`, lines 81-88): at every step the name itself,
+/// then `mkPrivateName env` of it. The kind of a `local syntax (name := k)` is such a private
+/// name, and an inner one goes before a public kind further out (`t8_k1`).
+pub(crate) fn resolve_syntax_kind_in(
+    main_module: &Name,
+    kind: &Name,
+    curr_namespace: &Name,
+    default_namespace: Option<&Name>,
+    is_kind: &dyn Fn(&Name) -> bool,
+) -> Option<Name> {
+    let private = |k: &Name| {
+        #[cfg(feature = "instrument-faults")]
+        if planted::is(planted::Fault::PrivateKindsNotTried) {
+            return None;
+        }
+        (!is_private_name(k))
+            .then(|| mk_private_name(main_module, k))
+            .filter(|p| is_kind(p))
+    };
+    let valid = |k: &Name| is_kind(k) || private(k).is_some();
+    let found = resolve_syntax_kind(kind, curr_namespace, default_namespace, &valid)?;
+    if is_kind(&found) {
+        Some(found)
+    } else {
+        private(&found)
+    }
 }
 
 /// Lean's error for a command of a kind with neither a macro nor an elaborator

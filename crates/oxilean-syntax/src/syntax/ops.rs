@@ -539,6 +539,26 @@ impl Syntax {
             _ => false,
         }
     }
+
+    /// A quotation by its KIND: the quotation parsers of the toolchain (`Lean.Parser.Term.quot`,
+    /// `Command.quot`, `Tactic.quot`, `Term.dynamicQuot`). The quotation `` `(cat| …) `` of a
+    /// declared category is a node of kind `cat.quot` that always stands in a node of
+    /// `Lean.Parser.Term.quot` (`declareSyntaxCatQuotParser`, `Lean/Elab/Syntax.lean`, lines
+    /// 298-305), so the outer node says it. Unlike [`Syntax::is_quot`] (Lean's `Syntax.isQuot`,
+    /// which goes by the last component `quot`), a node that a user's `syntax (name := X.quot)`
+    /// makes is no quotation: Lean elaborates its content like that of any other node.
+    pub(crate) fn is_toolchain_quot(&self) -> bool {
+        static KINDS: OnceLock<[Name; 4]> = OnceLock::new();
+        let kinds = KINDS.get_or_init(|| {
+            [
+                Name::from_parts(&["Lean", "Parser", "Term", "quot"]),
+                Name::from_parts(&["Lean", "Parser", "Command", "quot"]),
+                Name::from_parts(&["Lean", "Parser", "Tactic", "quot"]),
+                Name::from_parts(&["Lean", "Parser", "Term", "dynamicQuot"]),
+            ]
+        });
+        matches!(self, Syntax::Node(node) if kinds.contains(&node.kind))
+    }
 }
 
 /// The iterator of [`Syntax::top_down`].

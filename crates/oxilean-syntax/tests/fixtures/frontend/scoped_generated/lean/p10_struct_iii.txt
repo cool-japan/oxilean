@@ -1,0 +1,2 @@
+p10_struct_iii.lean:6:9: error: unexpected token 'zzb2'; expected '_' or identifier
+rc=1

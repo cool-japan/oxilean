@@ -120,7 +120,6 @@ pub mod layer;
 pub mod lit;
 pub mod macro_arg;
 pub mod macro_cmd;
-pub mod macro_code;
 mod macro_eval;
 pub mod macro_expand;
 pub mod match_syntax;

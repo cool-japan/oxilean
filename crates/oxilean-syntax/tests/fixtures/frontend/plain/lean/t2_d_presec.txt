@@ -1,0 +1,5 @@
+t2_d_presec.lean:4:0: error: Invalid `end`: There is no current scope to end
+
+Note: Scopes are introduced using `namespace` and `section`
+t2_d_presec.lean:9:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

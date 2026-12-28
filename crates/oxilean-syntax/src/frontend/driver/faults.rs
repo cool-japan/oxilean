@@ -283,20 +283,9 @@ pub enum FrontendFault {
     /// every command of a kind the file did not register is a toolchain command without a
     /// parser effect (the rule of steps S2 to S4b, findings A-F1 and B2 of the S4b review).
     ImportedRulesIgnored,
-    /// The driver runs no command macro written as Lean code (`@[macro k] def f : Macro := …`,
-    /// [`crate::command::macro_code`]): every such command is `MacroNotExpanded` (step S4c,
-    /// entry 1 (b)).
-    CodeMacrosNotRun,
-    /// A command macro written as Lean code that declines the command
-    /// (`Macro.throwUnsupported`) is taken as not expanded: the fall-through to Lean's "has not
-    /// been implemented" is ignored (step S4e, entry 1 (b)).
-    CodeFallThroughIgnored,
-    /// The file's own macro entries of a kind it did not register are tried oldest first
-    /// instead of newest first (`expandMacroImpl?`; step S4e, entry 1 (b)).
-    ForeignMacrosOldestFirst,
-    /// A command node nested in a command is expanded by the file's own entries of its kind as
-    /// they were at the command's start, although a leaf before it in the command may have
-    /// erased or added one (step S4e, entry 1 (b)).
+    /// A command node nested in a command is judged by the file's own entries of its kind in
+    /// force at the node alone: that the command's start had one, which a leaf before it in the
+    /// command erased, is not asked (step S4e, entry 1 (b)).
     NestedForeignUnchecked,
     /// The preamble of a `mutual` block is elaborated in the current scope
     /// (`expandMutualPreamble` skipped: `TrackerFault::MutualPreambleUnscoped`; step S4f,
@@ -582,4 +571,168 @@ pub enum FrontendFault {
     /// Step S4w, part B (rule G2-2): a scope that ends keeps its section variables for the
     /// scope around it (a push without its pop).
     SectionVarsPushNoPop,
+    /// Step S4w, package 9 (rule R-9a, entry S4w-44): `setDelimitsLocal` is not told to the
+    /// file's rules (the form before the package): a local rule behind `end_local_scope` ends
+    /// with the `end` (`p9_local_mr_own`, `p9_local_macro`, `p9_attr_local_macro`,
+    /// `p9_namespaced_decl`, `p9_nested_in`).
+    RulesDelimitsNotTold,
+    /// Package 9 (rule R-9b): the rule of `macro` / `elab` gets the command's written
+    /// attribute kind (the form before the package, harmless then because a scoped entry
+    /// counted everywhere): a `scoped macro`'s rule ends with its namespace
+    /// (`a1_scoped_gone`, `a2_scoped_quot`), the rule of a `local elab` with its section and
+    /// the rule of a `scoped elab` with its namespace (`p9_def_local_elab`,
+    /// `p9_def_scoped_elab`, both in the opt-in run).
+    DefinerRuleScopeAsWritten,
+    /// Package 9, fix turn 1 (finding F-2): a rule of the imports on a kind private to a module
+    /// outside the toolchain (the global rule of a `local elab`, a global rule on a `local
+    /// syntax`) counts as a rule on a toolchain kind, so every importer of the module has a
+    /// foreign rule (`p9i_ls_mr`; `p9i_ls_er`, `p9i_le_term`, `p9i_le_tac` in the opt-in run).
+    PrivateKindRulesForeign,
+    /// Package 9, fix turn 1 (rule R-9b, the other side of `DefinerRuleScopeAsWritten`): the
+    /// rule of every definer is global, whatever the command's written kind: the rule of a
+    /// `local macro` outlives its section (`p9_def_local_macro`).
+    DefinerRuleScopeGlobal,
+    /// Package 9 (rule R-9b): the activation of a namespace is not told to the file's rules:
+    /// no scoped entry of the file is ever in force (`p9_sc_inside`, `p9_sc_open`).
+    RulesActivationNotTold,
+    /// Package 9 (rule R-9a): the flag is cleared at the top level only, whatever the depth
+    /// (`p9_namespaced_two`: `end_local_scope 2`).
+    RulesDelimitsTopOnly,
+    /// Package 9 (rule R-9a): `pushScope` copies the flags of the level below
+    /// (`p9_push_resets`).
+    RulesPushKeepsDelimits,
+    /// Package 9 (rule R-9c): every activation sets the flags again (`p9_reset_without`).
+    RulesActivationAlwaysResets,
+    /// Package 9 (rule R-9c): no activation puts a flag in doubt (`p9_reset_with`).
+    RulesActivationNeverResets,
+    /// Package 9 (rule R-9b, entry S4w-45): a scoped entry of the file is entered at every
+    /// level (the form before the package: `p9_sc_outside`, `p9_sc_open_in_next`,
+    /// `p9_sc_section_end`, `p9_sc_open_forms`).
+    ScopedRulesEverywhere,
+    /// Package 9 (rule R-9b): the entries an activation folds in are entered as the OLDEST of
+    /// their kind (the unit test `an_activated_entry_is_the_newest`).
+    ActivatedRulesOldest,
+    /// Package 9 (rule R-9b): `popScope` keeps what the popped level activated
+    /// (`p9_sc_section_end`, `p9_sc_open_in_next`).
+    RulesActivationSurvivesEnd,
+    /// Package 9: an erasure reaches the levels below (the unit test
+    /// `an_erasure_ends_with_its_level`).
+    RulesErasureAllLevels,
+    /// Package 9, fix turn 2 (finding N-2): a WRITTEN `end_local_scope n` is not played
+    /// (the tracker before the turn: `n9_els_rule_b`, `n9_els_parser_b`, `n9_els_macro`,
+    /// `n9_els_in`).
+    WrittenEndLocalScopeNotPlayed,
+    /// Package 9, fix turn 2 (finding N-3): the steps a toolchain macro's quotation makes
+    /// (`section`, `end_local_scope`, `end`, `namespace`) do not ask the rules of the moment
+    /// (the port before the turn: `n9_syn_end`, `n9_syn_scoped`, `n9_syn_mutual`,
+    /// `n9_syn_ns`).
+    SynthesizedStepNotAsked,
+    /// Package 9, fix turn 3 (finding T-1): the inner `mutual` that `expandMutualPreamble`,
+    /// `expandMutualNamespace` and `expandMutualElement` make asks no rule of its moment
+    /// (the copy before the turn: `t2_d_inner`, `t2_d_innerns`, `t2_s_scopedmr`).
+    InnerMutualNotAsked,
+    /// Package 9, fix turn 3 (finding T-5): `section` and `end` of `expandMutualPreamble`
+    /// ask no rule (the base: `t2_d_preamble`, `t2_d_presec`).
+    MutualPreambleStepsNotAsked,
+    /// Package 9, fix turn 5 (clause E4): a configuration item is read by its kind, not by
+    /// its atoms as `foldConfigM` does (the base: `t5a_cmdneg`).
+    ConfigItemsByKind,
+    /// Package 9, fix turn 5 (clause E5): the name of an attribute is compared with its macro
+    /// scopes (the base: `t5b_scoped_name`).
+    AttributeNameRaw,
+    /// Package 9, fix turn 5 (clause E5): the name of an ERASED attribute is compared with its
+    /// macro scopes (the base: `t5_unerase`).
+    ErasureNameRaw,
+    /// Package 9, fix turn 5 (clause E6): a pattern variable below a quotation inside the
+    /// pattern is no door (the base: `t5a_patmr`).
+    PatternBelowQuotationFree,
+    /// Package 9, fix turn 5 (clause E7): a node is data for the searches because its kind ends
+    /// in `quot` (the base: `t5_quotkind2`; `t5a_quotkind` is held by clause E6 too).
+    QuotByLastComponent,
+    /// Package 9, fix turn 6: the `macro` attribute outside the toolchain is no user code in
+    /// force (the question of rule E's `attribute_entry` left out for it): the entry stays one
+    /// the port cannot follow, and a node of the kind that the port does not see leaves the
+    /// state known (`c5a_use`, `d6_use`, `d6_foreign3`, `t6_do_lift`).
+    MacroAttributeNotAsked,
+    /// Package 9, fix turn 7 (R1): a rule is not asked for the attribute it makes
+    /// (`usercode::rule_attrs`): an attribute that a rule turns into `macro` escapes where it is
+    /// used before the rule is in force, or where no command shows it (`t7_s1` to `t7_s3`).
+    RuleAttributeNotAsked,
+    /// Package 9, fix turn 7 (R1's exception): every rule that makes an attribute is user code in
+    /// force, also one that makes one written attribute of class N (the control `t7_ctl_zzin`).
+    RuleAttributeAlwaysEntry,
+    /// Package 9, fix turn 7 (R4): a parser attribute is exempt wherever it stands, on a
+    /// `let rec` too (`t7_p1` to `t7_p3`).
+    ParserAttributesExemptEverywhere,
+    /// Package 9, fix turn 8: an attribute written in no instance is not asked where it is
+    /// written; a rule puts it into one (`t8_d5` to `t8_d7`, `t8_e1`, `t8_e3_use`, `t8_role`).
+    AttributeOutsideInstanceNotAsked,
+    /// Package 9, fix turn 8: the content of a term of a user's kind `X.quot` is a command, so
+    /// that a parser attribute in it is exempt (`t8_q3`).
+    UserQuotKeepsCommand,
+    /// Package 9, fix turn 8: `(kind := k)` and `[macro k]` do not find the private kind of a
+    /// `local syntax` (`t8_k1`).
+    PrivateKindsNotTried,
+    /// Package 10 (rule R-10, entry S4w-48): a defect of the question about a name with macro
+    /// scopes (`env::generated`, module `scoped`; `tests/frontend_scoped_generated_lean.rs`).
+    ScopedNames(crate::env::generated::ScopedFault),
+}
+
+/// The attribute kind of a definer's rule under the planted faults `DefinerRuleScopeAsWritten`
+/// (the command's `written` kind) and `DefinerRuleScopeGlobal` (always global); `right`, what
+/// [`crate::frontend::rules::definer_rule_scope`] says, without one of them.
+#[cfg(feature = "instrument-faults")]
+pub(super) fn definer_scope_fault(
+    fault: Option<FrontendFault>,
+    written: crate::command::cmd_macro::RuleScope,
+    right: crate::command::cmd_macro::RuleScope,
+) -> crate::command::cmd_macro::RuleScope {
+    match fault {
+        Some(FrontendFault::DefinerRuleScopeAsWritten) => written,
+        Some(FrontendFault::DefinerRuleScopeGlobal) => crate::command::cmd_macro::RuleScope::Global,
+        _ => right,
+    }
+}
+
+/// The fault of the file's rule table ([`crate::frontend::rules::RulesFault`]) that a driver
+/// fault plants (step S4w, package 9).
+pub(super) fn rules_fault(
+    fault: Option<FrontendFault>,
+) -> Option<crate::frontend::rules::RulesFault> {
+    use crate::frontend::rules::RulesFault as R;
+    Some(match fault? {
+        FrontendFault::RulesDelimitsTopOnly => R::DelimitsTopOnly,
+        FrontendFault::RulesPushKeepsDelimits => R::PushKeepsDelimits,
+        FrontendFault::RulesActivationAlwaysResets => R::ActivationAlwaysResets,
+        FrontendFault::RulesActivationNeverResets => R::ActivationNeverResets,
+        FrontendFault::ScopedRulesEverywhere => R::ScopedEverywhere,
+        FrontendFault::ActivatedRulesOldest => R::ActivatedOldest,
+        FrontendFault::RulesActivationSurvivesEnd => R::ActivationSurvivesEnd,
+        FrontendFault::RulesErasureAllLevels => R::ErasureAllLevels,
+        _ => return None,
+    })
+}
+
+/// The planted fault of the searches of rule E ([`crate::frontend::usercode::planted`]; fix
+/// turn 5 of package 9 of step S4w).
+#[cfg(feature = "instrument-faults")]
+pub(super) fn search_fault(
+    fault: Option<FrontendFault>,
+) -> Option<crate::frontend::usercode::planted::Fault> {
+    use crate::frontend::usercode::planted::Fault as F;
+    Some(match fault? {
+        FrontendFault::ConfigItemsByKind => F::ConfigItemsByKind,
+        FrontendFault::AttributeNameRaw => F::AttributeNameRaw,
+        FrontendFault::ErasureNameRaw => F::ErasureNameRaw,
+        FrontendFault::PatternBelowQuotationFree => F::PatternBelowQuotation,
+        FrontendFault::QuotByLastComponent => F::QuotByLastComponent,
+        FrontendFault::MacroAttributeNotAsked => F::MacroAttributeNotAsked,
+        FrontendFault::RuleAttributeNotAsked => F::RuleAttributeNotAsked,
+        FrontendFault::RuleAttributeAlwaysEntry => F::RuleAttributeAlwaysEntry,
+        FrontendFault::ParserAttributesExemptEverywhere => F::ParserAttributesExemptEverywhere,
+        FrontendFault::AttributeOutsideInstanceNotAsked => F::AttributeOutsideInstanceNotAsked,
+        FrontendFault::UserQuotKeepsCommand => F::UserQuotKeepsCommand,
+        FrontendFault::PrivateKindsNotTried => F::PrivateKindsNotTried,
+        _ => return None,
+    })
 }

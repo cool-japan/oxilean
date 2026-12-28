@@ -1,0 +1,2 @@
+a4_local_in_list.lean:6:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

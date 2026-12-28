@@ -1,0 +1,2 @@
+t5b_unmac.lean:9:0: error: elaboration function for `zzk` has not been implemented
+rc=1

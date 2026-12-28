@@ -1,0 +1,2 @@
+t7_r_use.lean:5:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

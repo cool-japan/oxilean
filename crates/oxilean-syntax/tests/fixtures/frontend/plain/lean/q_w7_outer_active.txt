@@ -1,0 +1,2 @@
+q_w7_outer_active.lean:18:9: error: unexpected token 'zzmid'; expected '_' or identifier
+rc=1

@@ -1,0 +1,3 @@
+t7_term.lean:9:19: error: Unexpected attribute argument
+t7_term.lean:10:0: error: elaboration function for `zzK` has not been implemented
+rc=1

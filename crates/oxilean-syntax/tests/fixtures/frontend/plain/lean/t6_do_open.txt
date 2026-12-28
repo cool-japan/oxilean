@@ -1,0 +1,5 @@
+t6_do_open.lean:11:6: error: elaboration function for `Lean.Parser.Command.declaration` has not been implemented
+  def zzq✝ : Nat✝ :=
+    (__do_lift✝)
+t6_do_open.lean:13:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

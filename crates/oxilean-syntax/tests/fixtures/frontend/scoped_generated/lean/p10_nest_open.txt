@@ -1,0 +1,2 @@
+p10_nest_open.lean:10:9: error: unexpected token 'zzt2'; expected '_' or identifier
+rc=1

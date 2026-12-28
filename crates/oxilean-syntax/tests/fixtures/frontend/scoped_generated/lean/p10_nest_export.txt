@@ -1,0 +1,2 @@
+p10_nest_export.lean:10:9: error: unexpected token 'zzt3'; expected '_' or identifier
+rc=1

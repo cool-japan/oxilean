@@ -1,0 +1,2 @@
+p9i_ls_er.lean:5:9: error: unexpected token 'zzfoo'; expected '_' or identifier
+rc=1

@@ -183,10 +183,12 @@ fn the_table_of_reads_names_every_reader() {
         "env/context/mod.rs",
         "env/context/decls.rs",
         "env/context/mutual.rs",
+        "env/context/joined.rs",
         "env/context/locals.rs",
         "env/generated/records.rs",
         "env/generated/absorbed.rs",
         "env/generated/cones.rs",
+        "env/generated/scoped.rs",
         "env/names.rs",
         "env/structure_parents.rs",
         "frontend/export.rs",
@@ -223,7 +225,12 @@ fn the_table_of_reads_names_every_reader() {
 }
 
 /// The functions the search finds that conclude nothing about a name, so they have no row.
-const NO_CONCLUSION: [&str; 84] = [
+const NO_CONCLUSION: [&str; 86] = [
+    // Step S4w, package 10 (names with macro scopes, module `scoped`): the index of the records'
+    // keys by their scopes, which every recorder writes, and the check of the unit tests that no
+    // key is missing in it.
+    "note_scoped_key",
+    "no_key_is_missing",
     // Step S4w, part 3b (the parts of one command in Lean's order): hands what a leaf's
     // handlers declared to `enter_handler_constants` (which has its row) between the parts of
     // the command. Its own reads of the declarations and the namespaces are the copies two

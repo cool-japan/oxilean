@@ -1,0 +1,2 @@
+p9n_nc_imp2.lean:2:0: error: elaboration function for `zzq` has not been implemented
+rc=1

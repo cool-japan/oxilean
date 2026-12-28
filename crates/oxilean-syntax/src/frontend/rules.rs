@@ -10,23 +10,52 @@
 //! kind (`macro_rules | `(#check $x) => …`, `@[command_elab Lean.Parser.Command.check]`):
 //! `elabCommand` tries the macros first (`expandMacroImpl?`, `Lean/Elab/Command.lean`, line
 //! 794) and the newest elaborator first, so such a command's effect is not the toolchain's
-//! unless every one of the file's entries is a macro that declines it
-//! ([`OwnRules::foreign_outcome`], step S4e).
+//! where the file has an entry in force for its kind ([`OwnRules::may_have_rules`]).
+//!
+//! **A macro written as Lean code** (`@[macro k] def f : Macro := …`, `attribute [macro k] f`,
+//! `local` and `scoped` ones, an import's constant) is an opaque entry here, whatever its body:
+//! the attribute is USER CODE IN FORCE from its command on, decided at one point for the file
+//! and, by the summary, for every importer: rule E's `attribute_entry`
+//! ([`crate::frontend::usercode`]). Steps S4c to S4w ran the bodies of a closed set of functions
+//! (Mathlib's `lemma`); fix turn 6 of package 9 of step S4w took that out: Lean runs the code
+//! wherever a node of the kind stands, not only where the port sees one, and what it makes
+//! there no question of the port was asked about. `lemma` is a named gap until item
+//! `s4w-macro-code`.
 //!
 //! The entries are kept per scope level (step S4d, entry 2 (a)), as Lean keeps the state of
 //! `macroAttribute` and `commandElabAttribute` (`KeyedDeclsAttribute`, a `ScopedEnvExtension`,
-//! `Lean/KeyedDeclsAttribute.lean`, lines 63-183): a global or scoped entry is added at every
-//! level, a local entry (`attribute [local command_elab k] f`) and an erasure (`attribute
-//! [-command_elab] f`, every entry of the constant `f`, of any kind) at the current level, and
-//! `popScope` drops the level with both. A scoped entry counts at every level (the activation of
-//! its namespace is not followed: more carried rows, never a wrong state).
+//! `Lean/KeyedDeclsAttribute.lean`, lines 63-183). Since step S4w, package 9 (entries S4w-44
+//! and S4w-45), [`OwnRules`] is a port of the state stack (`Lean/ScopedEnvExtension.lean`) for
+//! the file's entries of the two extensions:
+//!
+//! | operation | Lean (`ScopedEnvExtension.lean`) | here |
+//! |---|---|---|
+//! | `pushScope` | 227-235: a copy of the top with `delimitsLocal := true` | [`OwnRules::push_scope`] |
+//! | `popScope` | 236-240 | [`OwnRules::pop_scope`] |
+//! | `setDelimitsLocal depth` | 246-255: `delimitsLocal := false` on the top `depth` levels, in EVERY scoped extension (343-345) | [`OwnRules::set_delimits_local`] (rule R-9a) |
+//! | a global entry | 139-143: every level | `add_entry` |
+//! | a scoped entry | 144-153: `scopedEntries`, and the levels whose `activeScopes` hold its namespace | `add_entry` (rule R-9b) |
+//! | a local entry | `stateStackModify`, 275-285: the top, and the level below while the level above does not delimit | `add_entry` (rule R-9a) |
+//! | `activateScoped ns` | 305-322: nothing when `ns` is active at the top; else its entries folded into the top in their order, each put first, and `delimitsLocal := true` ONLY WHEN the extension has entries for `ns` | [`OwnRules::activate`] (rules R-9b, R-9c) |
+//! | an erasure | `modifyState`, 324-330: the top level only | [`OwnRules::erase`] |
+//!
+//! **Rule R-9c, the doubt.** Whether an extension has scoped entries for a namespace is not a
+//! fact the port holds in general (the toolchain's scoped entries of kinds that are no
+//! commands, such as a `scoped notation`'s `macro_rules`, are in no data of the crate; an
+//! opaque rule may be one Lean refused, or an `elab_rules` of another category). So an
+//! activation leaves a cleared flag in [`Delimits::Doubt`], and a local entry whose levels
+//! that flag decides is a named gap at its command ([`OwnRules::take_doubt`]). The two
+//! extensions have a flag each: an activation can set one and not the other in Lean (real Lean:
+//! `p9_reset_macro_only`, `p9_reset_elab_only`).
 
-use crate::command::cmd_macro::{resolve_syntax_kind, rule_targets_with, CommandMacro, RuleScope};
-use crate::command::macro_code::MacroCode;
+use crate::command::cmd_macro::{
+    resolve_syntax_kind_in, rule_targets_with, CommandMacro, RuleScope,
+};
+use crate::command::names::is_private_name;
 use crate::command::outcome::AttrKind;
 use crate::name::Name;
 use crate::syntax::Syntax;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 /// One macro or elaborator of a kind, in the order the file declares them.
@@ -34,10 +63,9 @@ use std::sync::Arc;
 pub(crate) enum KindRule {
     /// The rule of a `macro` command (`elabMacro`'s `macro_rules`), with its template.
     Template(Arc<CommandMacro>),
-    /// A macro written as Lean code from the closed set of [`crate::command::macro_code`]
-    /// (`@[macro k] def f : Macro := …`).
-    Code(Arc<MacroCode>),
-    /// A rule whose expansion or elaboration is Lean code (`elab`, `elab_rules`, `macro_rules`
+    /// A rule whose expansion or elaboration is Lean code (`@[macro k]` and
+    /// `@[command_elab k]` on a definition, whatever its body: the attribute is user code in
+    /// force, [`crate::frontend::usercode`]; `elab`, `elab_rules`, `macro_rules`
     /// with a pattern of its own, a `notation` or mixfix command, whose template the command
     /// side does not instantiate for commands).
     Opaque,
@@ -57,9 +85,6 @@ pub(crate) struct AddedRule {
     pub(crate) elab: bool,
     /// The attribute kind, with the namespace of a scoped entry.
     pub(crate) scope: AttrKind,
-    /// A macro given by `@[macro k]` on a definition: its compiled body, or why it is outside
-    /// the closed set ([`MacroCode`]).
-    pub(crate) code: Option<Arc<MacroCode>>,
     /// The template of a `macro` command's rule ([`KindRule::Template`]): what the summary
     /// records of it ([`crate::command::cmd_macro::TemplateRecord`]).
     pub(crate) template: Option<Arc<CommandMacro>>,
@@ -74,6 +99,50 @@ struct Entry {
     decl: Option<Name>,
     /// An entry of `commandElabAttribute`, not of `macroAttribute`.
     elab: bool,
+}
+
+/// `delimitsLocal` of one extension at one level (`ScopedEnvExtension.State`,
+/// `Lean/ScopedEnvExtension.lean`, line 24), as far as the port knows it (rule R-9c).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Delimits {
+    /// `true` (the default of a level): a local entry does not pass below the level.
+    #[default]
+    Yes,
+    /// `false` (`end_local_scope`): a local entry also enters the level below.
+    No,
+    /// Cleared by `end_local_scope`, and a namespace was activated afterwards of which the
+    /// port cannot say whether the extension has scoped entries for it (Lean sets the flag
+    /// again exactly then).
+    Doubt,
+}
+
+/// A planted defect of the table (the feature `instrument-faults` only sets one; the driver's
+/// `FrontendFault` of the same meaning names it): the wrong forms of step S4w, package 9.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RulesFault {
+    /// `setDelimitsLocal` clears the flag of the top level only, whatever the depth.
+    DelimitsTopOnly,
+    /// `pushScope` copies the flags of the level below.
+    PushKeepsDelimits,
+    /// Every activation sets the flags again.
+    ActivationAlwaysResets,
+    /// No activation sets a flag, and none is put in doubt.
+    ActivationNeverResets,
+    /// A scoped entry is entered at every level (the form before the package, entry S4w-45).
+    ScopedEverywhere,
+    /// The entries an activation folds in are entered as the oldest of their kind.
+    ActivatedOldest,
+    /// `popScope` keeps what the popped level activated.
+    ActivationSurvivesEnd,
+    /// An erasure reaches every level.
+    ErasureAllLevels,
+    /// The entries an activation folds in are entered as entries of `macroAttribute` (form
+    /// w6 of the run check of package 9; the unit tests only).
+    ActivationForgetsExtension,
+    /// `setDelimitsLocal` takes the doubt from the levels below its depth (form w8).
+    DelimitsClearDoubtBelow,
+    /// A flag in doubt below the top level records no doubt (form w12).
+    DoubtAtTopOnly,
 }
 
 /// The state of `macroAttribute` and `commandElabAttribute` at one scope level, as far as the
@@ -93,6 +162,12 @@ struct Level {
     /// `ExtensionState.erase`, lines 112-115): their entries of that attribute are not returned
     /// (`getEntries`, lines 177-183).
     erased: HashSet<(Name, bool)>,
+    /// `activeScopes` (`Lean/ScopedEnvExtension.lean`, line 23). One set for the two
+    /// extensions: `pushScope` copies it and `activateScoped` inserts into it in every scoped
+    /// extension, whether or not the extension has entries for the namespace (lines 309-317).
+    active: BTreeSet<Name>,
+    /// `delimitsLocal` of `macroAttribute` (index 0) and of `commandElabAttribute` (index 1).
+    delimits: [Delimits; 2],
 }
 
 impl Level {
@@ -116,28 +191,6 @@ impl Level {
     }
 }
 
-/// What the file's own entries do with a command of a kind the file did not register
-/// ([`OwnRules::foreign_outcome`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ForeignOutcome {
-    /// The file has no entry of the kind.
-    NoRules,
-    /// The own macro entry at this position of [`OwnRules::foreign_macros`] (newest first)
-    /// expands the command; the ones before it decline.
-    Expands(usize),
-    /// Every own entry is a macro of the closed set and declines the command
-    /// (`unsupportedSyntax`): `expandMacroImpl?` goes on with the imports' and the toolchain's
-    /// entries, as without the file's; the number of declining entries (each took a macro
-    /// scope).
-    AllDecline(usize),
-    /// An own entry the port cannot run is reached: `macro_first` when it is a macro (or the
-    /// port does not know whether it is one).
-    Unknown {
-        /// The entry reached first that the port cannot follow is a macro.
-        macro_first: bool,
-    },
-}
-
 /// What an erasure (`attribute [-command_elab] f`, `attribute [-macro] f`) did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Erasure {
@@ -154,18 +207,26 @@ pub(crate) enum Erasure {
 }
 
 /// The rules of the file's own kinds so far: the attributes' state at the current scope level
-/// and at the levels around it (`ScopedEnvExtension`'s state stack, `Lean/ScopedEnvExtension.lean`:
-/// a global or scoped entry is added at every level, a local entry and an erasure at the
-/// current one only, and `popScope` drops the current level).
+/// and at the levels around it (`ScopedEnvExtension`'s state stack,
+/// `Lean/ScopedEnvExtension.lean`; the table of the [module documentation](self) says what
+/// each operation does).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OwnRules {
     top: Level,
+    /// The levels around the top, the outermost first.
     outer: Vec<Level>,
+    /// `scopedEntries` (`Lean/ScopedEnvExtension.lean`, lines 40-42) as far as the file adds
+    /// them: per namespace the entries of both extensions in the order they were added, each
+    /// with its kind (`None`: a kind the port cannot name).
+    scoped: HashMap<Name, Vec<(Option<Name>, Entry)>>,
+    /// Rule R-9c: a local entry was added whose levels a flag in doubt decides (the words of
+    /// the gap), until the observer takes it ([`OwnRules::take_doubt`]).
+    doubt: Option<String>,
+    /// The planted fault of the table ([`RulesFault`]).
+    #[cfg(feature = "instrument-faults")]
+    pub(crate) fault: Option<RulesFault>,
     /// Every macro and elaborator entry the file added, in order ([`AddedRule`]).
     added: Vec<AddedRule>,
-    /// The file's definitions of type `Macro`, compiled where they are defined, in order
-    /// (step S4e, entry 1 (b)).
-    codes: Vec<(Name, Arc<MacroCode>)>,
     /// The planted fault `ErasureAnyAttribute`: an erasure erases the constant's entries of
     /// both attributes (the rule before step S4f, finding B1).
     #[cfg(feature = "instrument-faults")]
@@ -188,8 +249,8 @@ pub(crate) struct AttrConsts<'a> {
     pub(crate) resolve: &'a dyn Fn(&Name) -> Option<Name>,
     /// Whether the file declared the constant.
     pub(crate) is_own: &'a dyn Fn(&Name) -> bool,
-    /// The compiled body of an imported definition of type `Macro`.
-    pub(crate) imported_code: &'a dyn Fn(&Name) -> Option<Arc<MacroCode>>,
+    /// The module of the file (its `local` kinds are private names of it).
+    pub(crate) module: &'a Name,
 }
 
 /// The attribute kind of a rule declared in the namespace `curr_namespace`.
@@ -201,6 +262,45 @@ pub(crate) fn rule_attr_kind(scope: RuleScope, curr_namespace: &Name) -> AttrKin
     }
 }
 
+/// The attribute kind of the RULE that a `macro`, `elab`, `notation` or mixfix command of the
+/// kind `definer_kind` writes, from the kind `written` on the command (step S4w, package 9;
+/// before it the command's own kind was taken, which the table read at every level):
+/// - `macro`: the written kind, `scoped` elided (`Lean/Elab/Macro.lean`, lines 32-36: a
+///   `scoped macro` has a GLOBAL rule, real Lean `a1_scoped_gone`; a `local macro` a local
+///   one, `p9_local_macro`);
+/// - `elab`, `binder_predicate`: none, the rule is global (`Lean/Elab/ElabRules.lean`,
+///   `elabElab`; `Lean/Elab/BinderPredicates.lean`, line 29; real Lean `p9_local_elab`, and
+///   behind the `end` of the section or namespace `p9_def_local_elab`, `p9_def_scoped_elab`);
+/// - `notation` and mixfix: the written kind (`Lean/Elab/Notation.lean`, line 151).
+///
+/// Which arm a row of real Lean holds (`tests/frontend_rules_in_force_lean.rs`): the `scoped
+/// macro` (`a1_scoped_gone`, `a2_scoped_quot`), the `local macro` whose rule ends with its
+/// section (`p9_def_local_macro`), the `local elab` and the `scoped elab` (above; a command
+/// with an elaborator is user code, so these two are rows of the opt-in run). The arms of
+/// `notation`, of the mixfix commands and of `binder_predicate` decide rules of kinds that
+/// are no commands: no state of a file depends on them (the port expands no term), and they
+/// show only in what the summary records (`ModuleSummary::command_rules`), which the test
+/// `the_summary_records_the_rule_of_each_definer` pins for every arm from Lean's source.
+///
+/// **The rule of a `binder_predicate`** is recorded on the kind of the predicate, where
+/// Lean's `macro_rules` is keyed on the toolchain's term kind of `satisfies_binder_pred%`
+/// with the predicate's node as its only pattern (`BinderPredicates.lean`, lines 29-31): the
+/// rule answers `unsupportedSyntax` on every node that does not hold a predicate of this
+/// kind, so "a rule on the predicate's kind" says where it can act, and the record keeps a
+/// `binder_predicate` from counting as a rule on a toolchain kind (the foreign rule of
+/// `frontend::plain`'s entry 3). Nothing reads the record for a command, the kind being of
+/// the category `binderPred`.
+pub(crate) fn definer_rule_scope(definer_kind: &Name, written: RuleScope) -> RuleScope {
+    use crate::command::macro_cmd::{binder_predicate_kind, elab_kind, macro_kind};
+    let no_kind = definer_kind == elab_kind() || definer_kind == binder_predicate_kind();
+    let scoped_elided = definer_kind == macro_kind() && written == RuleScope::Scoped;
+    if no_kind || scoped_elided {
+        RuleScope::Global
+    } else {
+        written
+    }
+}
+
 /// What a command of an own kind does when it is elaborated.
 #[derive(Clone, Debug)]
 pub(crate) enum OwnElaboration<'a> {
@@ -208,9 +308,6 @@ pub(crate) enum OwnElaboration<'a> {
     NoElaborator,
     /// Exactly one rule, the template of a `macro` command, and nothing else that could apply.
     Template(&'a Arc<CommandMacro>),
-    /// Exactly one rule, a macro written as Lean code of the closed set, and nothing else that
-    /// could apply.
-    Code(&'a Arc<MacroCode>),
     /// Rules the port cannot follow; `template` says whether one of them is a `macro`'s.
     Unknown {
         /// One of the rules comes from a `macro`, `notation` or mixfix command.
@@ -219,23 +316,143 @@ pub(crate) enum OwnElaboration<'a> {
 }
 
 impl OwnRules {
-    /// The level a scope opens (`pushScope`): a copy of the current one.
-    pub(crate) fn push_scope(&mut self) {
-        self.outer.push(self.top.clone());
-    }
-
-    /// The end of a scope (`popScope`): its local entries and erasures end with it.
-    pub(crate) fn pop_scope(&mut self) {
-        if let Some(level) = self.outer.pop() {
-            self.top = level;
+    /// Whether the fault `fault` is planted (never without the feature `instrument-faults`).
+    fn planted(&self, fault: RulesFault) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.fault == Some(fault)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            let _ = fault;
+            false
         }
     }
 
-    /// An entry added with the attribute kind `scope`: a local one at the current level
-    /// (`addLocalEntry`), a global or scoped one at every level (`addEntry`, `addScopedEntry`;
-    /// the port does not follow the activation of a scoped entry's namespace, so a scoped
-    /// entry counts everywhere, which only carries more). `ExtensionState.insert` (lines
-    /// 97-102) puts it first and takes its constant out of `erased`.
+    /// The level a scope opens (`pushScope`, `Lean/ScopedEnvExtension.lean`, lines 227-235): a
+    /// copy of the current one that delimits local entries again (rule R-9a).
+    pub(crate) fn push_scope(&mut self) {
+        self.outer.push(self.top.clone());
+        if !self.planted(RulesFault::PushKeepsDelimits) {
+            self.top.delimits = [Delimits::Yes; 2];
+        }
+    }
+
+    /// The end of a scope (`popScope`, lines 236-240): the level goes with its local entries,
+    /// its erasures, the namespaces it activated and their entries.
+    pub(crate) fn pop_scope(&mut self) {
+        if let Some(level) = self.outer.pop() {
+            let popped = std::mem::replace(&mut self.top, level);
+            if self.planted(RulesFault::ActivationSurvivesEnd) {
+                let kept: Vec<Name> = popped
+                    .active
+                    .difference(&self.top.active)
+                    .cloned()
+                    .collect();
+                for ns in &kept {
+                    self.activate(ns);
+                }
+            }
+        }
+    }
+
+    /// `setDelimitsLocal depth` (lines 246-255; `end_local_scope`, which reaches every scoped
+    /// extension, lines 343-345): the top `depth` levels no longer delimit local entries, in
+    /// both extensions (rule R-9a).
+    pub(crate) fn set_delimits_local(&mut self, depth: usize) {
+        let depth = if self.planted(RulesFault::DelimitsTopOnly) {
+            depth.min(1)
+        } else {
+            depth
+        };
+        let clears_doubt = self.planted(RulesFault::DelimitsClearDoubtBelow);
+        let levels = std::iter::once(&mut self.top).chain(self.outer.iter_mut().rev());
+        for (at, level) in levels.enumerate() {
+            if at < depth {
+                level.delimits = [Delimits::No; 2];
+            } else if clears_doubt {
+                level.delimits = level.delimits.map(|d| match d {
+                    Delimits::Doubt => Delimits::Yes,
+                    d => d,
+                });
+            } else {
+                break;
+            }
+        }
+    }
+
+    /// `activateScoped ns` (lines 305-322) on the top level: nothing when `ns` is active
+    /// there; else it is marked active and the file's scoped entries of `ns` enter the top in
+    /// the order they were added, each as the newest of its kind (rule R-9b: an activated
+    /// entry is newer than every entry that stood; real Lean: `p9_sc_order_scoped_newer`).
+    /// The flags (rule R-9c): Lean sets `delimitsLocal := true` exactly when the extension has
+    /// scoped entries for `ns`, which the port does not know (the module documentation): a set
+    /// flag stays set (Lean leaves or sets `true`), a cleared one is in doubt from here on.
+    pub(crate) fn activate(&mut self, ns: &Name) {
+        if self.top.active.contains(ns) {
+            return;
+        }
+        self.top.active.insert(ns.clone());
+        if self.planted(RulesFault::ScopedEverywhere) {
+            return;
+        }
+        let stored = self.scoped.get(ns).cloned().unwrap_or_default();
+        let oldest = self.planted(RulesFault::ActivatedOldest);
+        let forgets = self.planted(RulesFault::ActivationForgetsExtension);
+        for (at, (kind, entry)) in stored.iter().enumerate() {
+            let mut entry = entry.clone();
+            entry.elab = entry.elab && !forgets;
+            Self::enter(&mut self.top, kind.as_ref(), entry, oldest.then_some(at));
+        }
+        if self.planted(RulesFault::ActivationNeverResets) {
+            return;
+        }
+        let always = self.planted(RulesFault::ActivationAlwaysResets);
+        for flag in &mut self.top.delimits {
+            if always {
+                *flag = Delimits::Yes;
+            } else if *flag == Delimits::No {
+                *flag = Delimits::Doubt;
+            }
+        }
+    }
+
+    /// The words of the gap of rule R-9c when the last additions put a local entry at levels
+    /// a flag in doubt decides; taken once.
+    pub(crate) fn take_doubt(&mut self) -> Option<String> {
+        self.doubt.take()
+    }
+
+    /// One entry into one level: `ExtensionState.insert` (`Lean/KeyedDeclsAttribute.lean`,
+    /// lines 97-102) puts it first (here: last of the oldest-first list; `oldest`: at that
+    /// position from the front, a planted fault only) and takes its constant out of `erased`.
+    fn enter(level: &mut Level, kind: Option<&Name>, entry: Entry, oldest: Option<usize>) {
+        match &entry.decl {
+            Some(d) => {
+                level.erased.remove(&(d.clone(), entry.elab));
+            }
+            None => level.unknown_decls = true,
+        }
+        match kind {
+            Some(kind) => {
+                let entries = level.by_kind.entry(kind.clone()).or_default();
+                match oldest {
+                    Some(at) => entries.insert(at.min(entries.len()), entry),
+                    None => entries.push(entry),
+                }
+            }
+            None => level.unknown_targets = true,
+        }
+    }
+
+    /// An entry added with the attribute kind `scope` (`ScopedEnvExtension.addCore`, lines
+    /// 287-291):
+    /// - a global one at every level (`addEntryFn`, lines 139-143);
+    /// - a scoped one in `scopedEntries` and at the levels whose active namespaces hold its
+    ///   namespace (lines 144-153; rule R-9b);
+    /// - a local one at the top, and at the level below while the level just entered does not
+    ///   delimit (`stateStackModify`, lines 275-281; rule R-9a). At a level whose flag is in
+    ///   doubt with a level below it, the walk stops and the doubt is recorded (rule R-9c).
     fn add_entry(
         &mut self,
         kind: Option<&Name>,
@@ -243,22 +460,52 @@ impl OwnRules {
         decl: Option<Name>,
         scope: &AttrKind,
     ) {
-        let local = matches!(scope, AttrKind::Local);
-        let levels = std::iter::once(&mut self.top).chain(self.outer.iter_mut().filter(|_| !local));
-        for level in levels {
-            match kind {
-                Some(kind) => level.by_kind.entry(kind.clone()).or_default().push(Entry {
-                    rule: rule.clone(),
-                    decl: decl.clone(),
-                    elab,
-                }),
-                None => level.unknown_targets = true,
-            }
-            match &decl {
-                Some(d) => {
-                    level.erased.remove(&(d.clone(), elab));
+        let entry = Entry { rule, decl, elab };
+        let everywhere = self.planted(RulesFault::ScopedEverywhere);
+        match scope {
+            AttrKind::Scoped(ns) if !everywhere => {
+                let levels = std::iter::once(&mut self.top).chain(self.outer.iter_mut());
+                for level in levels.filter(|l| l.active.contains(ns)) {
+                    Self::enter(level, kind, entry.clone(), None);
                 }
-                None => level.unknown_decls = true,
+                self.scoped
+                    .entry(ns.clone())
+                    .or_default()
+                    .push((kind.cloned(), entry));
+            }
+            AttrKind::Global | AttrKind::Scoped(_) => {
+                let levels = std::iter::once(&mut self.top).chain(self.outer.iter_mut());
+                for level in levels {
+                    Self::enter(level, kind, entry.clone(), None);
+                }
+            }
+            AttrKind::Local => {
+                let x = usize::from(elab);
+                let top_only = self.planted(RulesFault::DoubtAtTopOnly);
+                let below = self.outer.len();
+                let levels = std::iter::once(&mut self.top).chain(self.outer.iter_mut().rev());
+                for (depth, level) in levels.enumerate() {
+                    Self::enter(level, kind, entry.clone(), None);
+                    match level.delimits[x] {
+                        Delimits::No => {}
+                        Delimits::Yes => break,
+                        Delimits::Doubt => {
+                            if depth < below && !(top_only && depth > 0) {
+                                let attribute = if elab { "command_elab" } else { "macro" };
+                                let of = kind.map_or_else(
+                                    || "a kind the port cannot name".to_owned(),
+                                    |k| format!("`{k}`"),
+                                );
+                                self.doubt.get_or_insert(format!(
+                                    "a local `{attribute}` entry of {of} behind `end_local_scope`: \
+                                     a namespace was activated in a scope that did not delimit, \
+                                     and whether Lean set the scope's flag again is not known"
+                                ));
+                            }
+                            break;
+                        }
+                    }
+                }
             }
         }
     }
@@ -266,16 +513,16 @@ impl OwnRules {
     /// The rules after one more command of the file (`stx`, a leaf of the tracker, elaborated in
     /// the namespace `curr_namespace`): the pattern kinds, `(kind := k)` and elaborator
     /// attributes of the command ([`crate::command::cmd_macro::rule_targets`]), the named kinds resolved by
-    /// [`resolve_syntax_kind`] over `is_kind` (`isValidSyntaxNodeKind`). A name that does not
+    /// [`resolve_syntax_kind_in`] over `is_kind` (`isValidSyntaxNodeKind`). A name that does not
     /// resolve is Lean's error ("invalid syntax node kind") only when `is_kind` is exact; the
     /// port's `is_kind` reads the active kinds, so an unresolved name is kept as an unknown
-    /// target. The constants of an `attribute […] f g` command are resolved by `consts.resolve`
+    /// target, and so is one that Lean resolves to the private kind of a `local syntax`
+    /// ([`resolve_syntax_kind_in`]): never the public kind of that name further out. The
+    /// constants of an `attribute […] f g` command are resolved by `consts.resolve`
     /// (`realizeGlobalConstNoOverloadWithInfo`: `None` when the name is not exactly one
     /// constant); its erasures of `command_elab` and `macro` entries are applied
     /// ([`OwnRules::erase`], `consts.is_own` saying which constants the file declared), and the
-    /// returned value is [`Erasure::Unknown`] when one of them cannot be followed. A `macro`
-    /// entry of a constant runs its compiled body ([`AttrConsts::imported_code`] for an
-    /// import's).
+    /// returned value is [`Erasure::Unknown`] when one of them cannot be followed.
     pub(crate) fn note_command(
         &mut self,
         stx: &Syntax,
@@ -284,8 +531,7 @@ impl OwnRules {
         quotations_as_data: bool,
         consts: &AttrConsts<'_>,
     ) -> Option<Erasure> {
-        let (resolve, is_own, imported_code) =
-            (consts.resolve, consts.is_own, consts.imported_code);
+        let (resolve, is_own) = (consts.resolve, consts.is_own);
         let attribute_command = stx.is_of_kind(attribute_kind());
         // `attribute "[" sepBy1 (eraseAttr <|> attrInstance) ", " "]" many1 ident`
         // (`Lean/Parser/Command.lean`): the entries are added for every constant.
@@ -308,8 +554,12 @@ impl OwnRules {
         for k in targets.kinds {
             adds.push((Some(k), targets.rules_elab, rules_scope.clone(), None));
         }
+        let named = |k: &Name, default_namespace: Option<&Name>| {
+            resolve_syntax_kind_in(consts.module, k, curr_namespace, default_namespace, is_kind)
+                .filter(|kind| !is_private_name(kind))
+        };
         for k in &targets.explicit_kinds {
-            let resolved = resolve_syntax_kind(k, curr_namespace, None, is_kind);
+            let resolved = named(k, None);
             adds.push((resolved, targets.rules_elab, rules_scope.clone(), None));
         }
         let attributes: Vec<(Option<Name>, bool, AttrKind)> = targets
@@ -317,12 +567,7 @@ impl OwnRules {
             .iter()
             .map(|a| {
                 let scope = rule_attr_kind(a.scope, curr_namespace);
-                let resolved = resolve_syntax_kind(
-                    &a.kind,
-                    curr_namespace,
-                    Some(&a.default_namespace),
-                    is_kind,
-                );
+                let resolved = named(&a.kind, Some(&a.default_namespace));
                 (resolved, a.elab, scope)
             })
             .collect();
@@ -332,7 +577,7 @@ impl OwnRules {
             }
         }
         for (kind, elab, scope, decl) in adds {
-            self.add_rule(kind, elab, scope, decl, None);
+            self.add_rule(kind, elab, scope, decl);
         }
         if !attribute_command {
             return None;
@@ -352,12 +597,24 @@ impl OwnRules {
                 if !attr.is_ident() {
                     return None;
                 }
-                if attr.get_id().eq_str("command_elab") {
-                    Some(true)
-                } else if attr.get_id().eq_str("macro") {
-                    Some(false)
+                let name = attr.get_id();
+                #[cfg(feature = "instrument-faults")]
+                let raw = crate::frontend::usercode::planted::is(
+                    crate::frontend::usercode::planted::Fault::ErasureNameRaw,
+                );
+                #[cfg(not(feature = "instrument-faults"))]
+                let raw = false;
+                // `attrKindStx[1].getId.eraseMacroScopes` (`Lean/Elab/Declaration.lean`, line
+                // 306; real Lean: `t5b_sib`, finding F-2 of the check of fix turn 4).
+                let name = if raw {
+                    name.clone()
                 } else {
-                    None
+                    name.erase_macro_scopes()
+                };
+                if name.eq_str("command_elab") {
+                    Some(true)
+                } else {
+                    name.eq_str("macro").then_some(false)
                 }
             })
             .collect();
@@ -366,13 +623,7 @@ impl OwnRules {
         let mut outcome = None;
         'decls: for decl in &decls {
             for (kind, elab, scope) in &attributes {
-                // `attribute [macro k] f`: the entry runs the constant's body (the file's own
-                // definition, else an import's).
-                let code = match decl {
-                    Some(d) if !*elab => self.code_of(d).or_else(|| imported_code(d)),
-                    _ => None,
-                };
-                self.add_rule(kind.clone(), *elab, scope.clone(), decl.clone(), code);
+                self.add_rule(kind.clone(), *elab, scope.clone(), decl.clone());
             }
             for elab in &erasures {
                 let e = match decl {
@@ -392,47 +643,15 @@ impl OwnRules {
     }
 
     /// One entry added by a command ([`OwnRules::note_command`]): recorded in
-    /// [`OwnRules::added`] and in force as the macro `code` when it is compiled, else as an
-    /// opaque rule.
-    fn add_rule(
-        &mut self,
-        kind: Option<Name>,
-        elab: bool,
-        scope: AttrKind,
-        decl: Option<Name>,
-        code: Option<Arc<MacroCode>>,
-    ) {
-        let rule = match &code {
-            Some(c) if matches!(**c, MacroCode::Code { .. }) => KindRule::Code(c.clone()),
-            _ => KindRule::Opaque,
-        };
+    /// [`OwnRules::added`] and in force as an opaque rule.
+    fn add_rule(&mut self, kind: Option<Name>, elab: bool, scope: AttrKind, decl: Option<Name>) {
         self.added.push(AddedRule {
             kind: kind.clone(),
             elab,
             scope: scope.clone(),
-            code,
             template: None,
         });
-        self.add_entry(kind.as_ref(), (rule, elab), decl, &scope);
-    }
-
-    /// A definition of type `Macro` of the file (`constant`), compiled where it is defined.
-    pub(crate) fn note_code(&mut self, constant: Name, code: MacroCode) {
-        self.codes.push((constant, Arc::new(code)));
-    }
-
-    /// The compiled body of the file's definition `constant`, the newest first.
-    fn code_of(&self, constant: &Name) -> Option<Arc<MacroCode>> {
-        self.codes
-            .iter()
-            .rev()
-            .find(|(c, _)| c == constant)
-            .map(|(_, code)| code.clone())
-    }
-
-    /// The file's definitions of type `Macro`, in order.
-    pub(crate) fn codes(&self) -> impl Iterator<Item = (&Name, &MacroCode)> + '_ {
-        self.codes.iter().map(|(n, c)| (n, &**c))
+        self.add_entry(kind.as_ref(), (KindRule::Opaque, elab), decl, &scope);
     }
 
     /// `ExtensionState.erase` (`Lean/KeyedDeclsAttribute.lean`, lines 112-115) at the current
@@ -461,70 +680,29 @@ impl OwnRules {
         if any_attribute {
             self.top.erased.insert((decl.clone(), !elab));
         }
+        if self.planted(RulesFault::ErasureAllLevels) {
+            for level in &mut self.outer {
+                level.erased.insert(key.clone());
+            }
+        }
         self.top.erased.insert(key);
         Erasure::Erased
     }
 
-    /// The file's own macro entries of `kind` in force, newest first (`getEntries`: the table
-    /// keeps the newest entry first, `ExtensionState.insert`, lines 97-102); `None` when an
-    /// entry of an unknown kind may be among them. `newest_first` is `false` only under a
-    /// planted fault.
-    pub(crate) fn foreign_macros(&self, kind: &Name, newest_first: bool) -> Option<Vec<&KindRule>> {
-        if self.top.unknown_targets {
-            return None;
-        }
-        let mut macros: Vec<&KindRule> = self
-            .top
-            .entries_with(kind)
-            .filter(|e| !e.elab)
-            .map(|e| &e.rule)
-            .collect();
-        if newest_first {
-            macros.reverse();
-        }
-        Some(macros)
+    /// Whether a macro entry of the file may be in force for `kind` (an entry of an unknown
+    /// kind may be one).
+    pub(crate) fn may_have_macro(&self, kind: &Name) -> bool {
+        self.top.unknown_targets || self.top.entries_with(kind).any(|e| !e.elab)
     }
 
-    /// What the file's own entries do with the command `stx` of a kind the file did not
-    /// register, in Lean's order: `elabCommand` (`Lean/Elab/Command.lean`, lines 794-860)
-    /// tries every macro (`expandMacroImpl?`, `Lean/Elab/Util.lean`, lines 160-170: the
-    /// entries newest first, the file's before the imports' and the toolchain's, the next one
-    /// on `unsupportedSyntax`) before any elaborator. The macros of the closed set are run
-    /// here with the macro scope 0 (their expansion does not depend on its value, only the
-    /// names in the tree do), to decide; the driver runs the one that expands again with
-    /// Lean's scope.
-    pub(crate) fn foreign_outcome(
-        &self,
-        kind: &Name,
-        stx: &Syntax,
-        newest_first: bool,
-    ) -> ForeignOutcome {
-        let Some(macros) = self.foreign_macros(kind, newest_first) else {
-            return ForeignOutcome::Unknown { macro_first: true };
-        };
-        let has_elab = self.top.entries_with(kind).any(|e| e.elab);
-        for (i, rule) in macros.iter().enumerate() {
-            let KindRule::Code(code) = rule else {
-                return ForeignOutcome::Unknown { macro_first: true };
-            };
-            match code.run(stx, &Name::anonymous(), 0) {
-                Ok(crate::command::macro_code::CodeRun::Expanded(_)) => {
-                    return ForeignOutcome::Expands(i)
-                }
-                Ok(crate::command::macro_code::CodeRun::Unsupported) => {}
-                Err(_) => return ForeignOutcome::Unknown { macro_first: true },
-            }
-        }
-        if has_elab {
-            // The imports' and the toolchain's macros come next, then the file's newest
-            // elaborator: Lean code the port does not run.
-            return ForeignOutcome::Unknown { macro_first: false };
-        }
-        if macros.is_empty() {
-            ForeignOutcome::NoRules
-        } else {
-            ForeignOutcome::AllDecline(macros.len())
-        }
+    /// Whether an entry of the file, macro or elaborator, may be in force for a command of
+    /// `kind`, a kind the file did not register. `elabCommand` (`Lean/Elab/Command.lean`, lines
+    /// 794-860) tries every macro (`expandMacroImpl?`, `Lean/Elab/Util.lean`, lines 160-170: the
+    /// file's entries before the imports' and the toolchain's) and then the newest elaborator,
+    /// and every such entry of the file is Lean code or a `macro_rules` rule, which the port
+    /// does not run.
+    pub(crate) fn may_have_rules(&self, kind: &Name) -> bool {
+        self.top.unknown_targets || self.top.entries_with(kind).next().is_some()
     }
 
     /// A kind registered by a command that also declares its macro or elaborator (`macro`,
@@ -539,37 +717,9 @@ impl OwnRules {
             kind: Some(kind.clone()),
             elab,
             scope: scope.clone(),
-            code: None,
             template,
         });
         self.add_entry(Some(kind), (rule, elab), None, &scope);
-    }
-
-    /// The macros the entries from `from` on add (the `@[macro k]` attributes of one
-    /// definition) are `code`: recorded for the summary, and the file's own rule of each such
-    /// kind becomes [`KindRule::Code`] when `code` is compiled.
-    pub(crate) fn attach_code(&mut self, from: usize, code: MacroCode) {
-        let code = Arc::new(code);
-        for r in self.added.iter_mut().skip(from) {
-            if r.elab || r.code.is_some() {
-                continue;
-            }
-            r.code = Some(code.clone());
-            if let (Some(kind), MacroCode::Code { .. }) = (&r.kind, &*code) {
-                let levels = std::iter::once(&mut self.top).chain(self.outer.iter_mut());
-                for level in levels {
-                    if let Some(rules) = level.by_kind.get_mut(kind) {
-                        if let Some(last) = rules
-                            .iter_mut()
-                            .rev()
-                            .find(|x| matches!(x.rule, KindRule::Opaque))
-                        {
-                            last.rule = KindRule::Code(code.clone());
-                        }
-                    }
-                }
-            }
-        }
     }
 
     /// Every macro and elaborator entry the file added so far, in order.
@@ -578,20 +728,20 @@ impl OwnRules {
     }
 
     /// The ONE entry of `macroAttribute` in force for the own kind `kind`, when it is a
-    /// template or code of the closed set and no entry has an unknown target; the entries of
+    /// template and no entry has an unknown target; the entries of
     /// `commandElabAttribute` are not asked. `elabCommand` asks the elaborators only when no
     /// macro expands (`expandMacroImpl?` first: `Lean/Elab/Command.lean`, lines 793-809), so
     /// an elaborator entry beside the kind's one macro does not change the expansion (rule
     /// R-3c of step S4w, part 3c, reads it for an entry an earlier part of the same command
     /// added; real Lean: `r3c_elab_in`).
-    pub(crate) fn sole_macro(&self, kind: &Name) -> Option<&KindRule> {
+    pub(crate) fn sole_template(&self, kind: &Name) -> Option<&Arc<CommandMacro>> {
         if self.top.unknown_targets {
             return None;
         }
         let mut macros = self.top.entries_with(kind).filter(|e| !e.elab);
         let first = macros.next()?;
         match (&first.rule, macros.next()) {
-            (KindRule::Template(_) | KindRule::Code(_), None) => Some(&first.rule),
+            (KindRule::Template(m), None) => Some(m),
             _ => None,
         }
     }
@@ -599,15 +749,367 @@ impl OwnRules {
     /// How a command of the own kind `kind` is elaborated.
     pub(crate) fn elaboration(&self, kind: &Name) -> OwnElaboration<'_> {
         let rules: Vec<&KindRule> = self.top.entries(kind).collect();
-        let macro_like = rules
-            .iter()
-            .any(|r| matches!(r, KindRule::Template(_) | KindRule::Code(_)));
+        let macro_like = rules.iter().any(|r| matches!(r, KindRule::Template(_)));
         let unknown = self.top.unknown_targets;
         match rules.as_slice() {
             [] if !unknown => OwnElaboration::NoElaborator,
             [KindRule::Template(m)] if !unknown => OwnElaboration::Template(m),
-            [KindRule::Code(c)] if !unknown => OwnElaboration::Code(c),
             _ => OwnElaboration::Unknown { macro_like },
         }
+    }
+}
+
+/// The state stack of the file's rules against `Lean/ScopedEnvExtension.lean` (step S4w,
+/// package 9): each scenario is a sequence of Lean's operations, its expectation read off
+/// Lean's lines (and, where a fixture of `tests/frontend_rules_in_force_lean.rs` shows the
+/// same sequence, off real Lean's answer); each planted fault of the table turns its
+/// scenario wrong.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table(fault: Option<RulesFault>) -> OwnRules {
+        #[cfg(feature = "instrument-faults")]
+        {
+            OwnRules {
+                fault,
+                ..OwnRules::default()
+            }
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            let _ = fault;
+            OwnRules::default()
+        }
+    }
+
+    fn name(n: &str) -> Name {
+        Name::mk_simple(n)
+    }
+
+    /// The constant of the entry number `i`.
+    fn entry(i: usize) -> Name {
+        name(&format!("e{i}"))
+    }
+
+    /// Adds an opaque entry of the kind `k` for the constant [`entry`] of its number.
+    fn add(r: &mut OwnRules, k: &str, elab: bool, scope: AttrKind) -> usize {
+        let i = r.added.len();
+        r.add_rule(Some(name(k)), elab, scope, Some(entry(i)));
+        i
+    }
+
+    /// The numbers of the entries of `k` in force at the top, oldest first.
+    fn in_force(r: &OwnRules, k: &str) -> Vec<usize> {
+        r.top
+            .entries_with(&name(k))
+            .filter_map(|e| (0..r.added.len()).find(|i| e.decl.as_ref() == Some(&entry(*i))))
+            .collect()
+    }
+
+    /// `section; end_local_scope 1; local rule; end` (`C₁ in C₂`): in force behind the `end`
+    /// (real Lean: `p9_local_mr_own`); without `end_local_scope` it ends with the section.
+    fn local_behind_in(fault: Option<RulesFault>, told: bool) -> Vec<usize> {
+        let mut r = table(fault);
+        r.push_scope();
+        if told {
+            r.set_delimits_local(1);
+        }
+        add(&mut r, "k", false, AttrKind::Local);
+        r.pop_scope();
+        in_force(&r, "k")
+    }
+
+    /// `namespace A.B; end_local_scope 2; local rule; end A.B` (real Lean: `p9_namespaced_two`).
+    fn local_depth_two(fault: Option<RulesFault>) -> Vec<usize> {
+        let mut r = table(fault);
+        r.push_scope();
+        r.push_scope();
+        r.set_delimits_local(2);
+        add(&mut r, "k", false, AttrKind::Local);
+        r.pop_scope();
+        r.pop_scope();
+        in_force(&r, "k")
+    }
+
+    /// `section; end_local_scope 1; section; local rule; end; <here>` (real Lean:
+    /// `p9_push_resets`): the inner section delimits again.
+    fn pushed_level_delimits(fault: Option<RulesFault>) -> Vec<usize> {
+        let mut r = table(fault);
+        r.push_scope();
+        r.set_delimits_local(1);
+        r.push_scope();
+        add(&mut r, "k", false, AttrKind::Local);
+        r.pop_scope();
+        in_force(&r, "k")
+    }
+
+    /// Behind `end_local_scope`, `open N` of a namespace for which the file holds a scoped
+    /// macro entry, then a local rule of each extension: the doubts of the two rules. Real
+    /// Lean resets the macro extension's flag there (`p9_reset_code`) and not the elaborator
+    /// extension's (`p9_reset_code_elab`); the port holds the entry for Lean code whose
+    /// acceptance by Lean it does not know, so both levels are in doubt.
+    fn reset_with_entry(fault: Option<RulesFault>) -> [bool; 2] {
+        let mut r = table(fault);
+        r.push_scope();
+        r.activate(&name("N"));
+        add(&mut r, "q", false, AttrKind::Scoped(name("N")));
+        r.pop_scope();
+        r.push_scope();
+        r.set_delimits_local(1);
+        r.activate(&name("N"));
+        [false, true].map(|elab| {
+            add(&mut r, "k", elab, AttrKind::Local);
+            r.take_doubt().is_some()
+        })
+    }
+
+    /// Behind `end_local_scope`, `open E` of a namespace the file has no entry for,
+    /// then a local rule: the doubt (real Lean decides either way: `p9_reset_with`,
+    /// `p9_reset_without`).
+    fn reset_unknown(fault: Option<RulesFault>) -> bool {
+        let mut r = table(fault);
+        r.push_scope();
+        r.set_delimits_local(1);
+        r.activate(&name("E"));
+        add(&mut r, "k", false, AttrKind::Local);
+        r.take_doubt().is_some()
+    }
+
+    /// A scoped entry: in force inside its namespace, not behind its `end`, in force after
+    /// `open N` in a section, not behind that section's `end` (real Lean: `p9_sc_inside`,
+    /// `p9_sc_outside`, `p9_sc_open`, `p9_sc_section_end`).
+    fn scoped_where_active(fault: Option<RulesFault>) -> [Vec<usize>; 4] {
+        let mut r = table(fault);
+        r.push_scope();
+        r.activate(&name("N"));
+        add(&mut r, "k", false, AttrKind::Scoped(name("N")));
+        let inside = in_force(&r, "k");
+        r.pop_scope();
+        let outside = in_force(&r, "k");
+        r.push_scope();
+        r.activate(&name("N"));
+        r.activate(&name("N"));
+        let opened = in_force(&r, "k");
+        r.pop_scope();
+        [inside, outside, opened, in_force(&r, "k")]
+    }
+
+    /// A scoped entry (record 0), a global one behind it (record 1), then `open N`: the
+    /// activated entry is the newest (real Lean: `p9_sc_order_scoped_newer`); a global one
+    /// added after the activation (record 2) is newer still (`p9_sc_order_global_newer`).
+    fn activated_order(fault: Option<RulesFault>) -> Vec<usize> {
+        let mut r = table(fault);
+        r.push_scope();
+        r.activate(&name("N"));
+        add(&mut r, "k", false, AttrKind::Scoped(name("N")));
+        r.pop_scope();
+        add(&mut r, "k", false, AttrKind::Global);
+        r.activate(&name("N"));
+        add(&mut r, "k", false, AttrKind::Global);
+        in_force(&r, "k")
+    }
+
+    /// An erasure inside a section ends with the section (real Lean: `p9_erase_in`).
+    fn erasure_ends(fault: Option<RulesFault>) -> (Erasure, Vec<usize>, Vec<usize>) {
+        let mut r = table(fault);
+        add(&mut r, "k", false, AttrKind::Global);
+        r.push_scope();
+        let done = r.erase(&entry(0), false, true);
+        let inside = in_force(&r, "k");
+        r.pop_scope();
+        (done, inside, in_force(&r, "k"))
+    }
+
+    /// A scoped ELABORATOR entry activated in a section is an entry of
+    /// `commandElabAttribute` there (form w6 of the run check: entered as a macro entry).
+    fn activation_keeps_extension(fault: Option<RulesFault>) -> bool {
+        let mut r = table(fault);
+        r.push_scope();
+        r.activate(&name("N"));
+        add(&mut r, "k", true, AttrKind::Scoped(name("N")));
+        r.pop_scope();
+        r.push_scope();
+        r.activate(&name("N"));
+        in_force(&r, "k") == vec![0] && r.top.entries_with(&name("k")).all(|e| e.elab)
+    }
+
+    /// A level whose flag is in doubt, a level above it that `end_local_scope 1` cleared,
+    /// then a local rule: its walk reaches the level in doubt, and the doubt is recorded
+    /// (form w8: the second `end_local_scope` took the doubt from the level below its depth;
+    /// form w12: a doubt below the top level was not recorded).
+    fn doubt_below_the_top(fault: Option<RulesFault>) -> bool {
+        let mut r = table(fault);
+        r.push_scope();
+        r.set_delimits_local(1);
+        r.activate(&name("E"));
+        r.push_scope();
+        r.set_delimits_local(1);
+        add(&mut r, "k", false, AttrKind::Local);
+        r.take_doubt().is_some()
+    }
+
+    /// `ExtensionState.insert` takes the constant out of `erased`
+    /// (`Lean/KeyedDeclsAttribute.lean`, lines 97-102): an entry of an erased constant added
+    /// again is in force, and with it the older entry of the same constant, which the table
+    /// still holds (form w10 of the run check: the constant stayed erased).
+    #[test]
+    fn an_entry_added_again_leaves_the_erased_set() {
+        let mut r = table(None);
+        r.add_rule(Some(name("k")), false, AttrKind::Global, Some(entry(0)));
+        assert_eq!(r.erase(&entry(0), false, true), Erasure::Erased);
+        assert!(in_force(&r, "k").is_empty());
+        r.add_rule(Some(name("k")), false, AttrKind::Global, Some(entry(0)));
+        assert_eq!(in_force(&r, "k"), vec![0, 0]);
+    }
+
+    #[test]
+    fn a_local_entry_behind_end_local_scope_survives_the_end() {
+        assert_eq!(local_behind_in(None, true), vec![0]);
+        assert_eq!(local_behind_in(None, false), Vec::<usize>::new());
+        assert_eq!(local_depth_two(None), vec![0]);
+        assert_eq!(pushed_level_delimits(None), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn an_activation_behind_end_local_scope_leaves_a_doubt() {
+        assert_eq!(reset_with_entry(None), [true, true]);
+        assert!(reset_unknown(None));
+        // At a level that delimits, an activation changes nothing the port reads: no doubt.
+        let mut r = table(None);
+        r.push_scope();
+        r.activate(&name("E"));
+        add(&mut r, "k", false, AttrKind::Local);
+        assert!(r.take_doubt().is_none());
+        r.pop_scope();
+        assert!(in_force(&r, "k").is_empty());
+        // A doubt at the outermost level decides nothing: there is no level below.
+        let mut r = table(None);
+        r.set_delimits_local(1);
+        r.activate(&name("E"));
+        add(&mut r, "k", false, AttrKind::Local);
+        assert!(r.take_doubt().is_none());
+    }
+
+    #[test]
+    fn a_scoped_entry_is_in_force_where_its_namespace_is_active() {
+        assert_eq!(
+            scoped_where_active(None),
+            [vec![0], Vec::new(), vec![0], Vec::new()]
+        );
+    }
+
+    #[test]
+    fn an_activated_entry_is_the_newest() {
+        assert_eq!(activated_order(None), vec![1, 0, 2]);
+    }
+
+    #[test]
+    fn an_erasure_ends_with_its_level() {
+        assert_eq!(erasure_ends(None), (Erasure::Erased, Vec::new(), vec![0]));
+    }
+
+    #[test]
+    fn an_activation_keeps_the_extension_of_an_entry() {
+        assert!(activation_keeps_extension(None));
+    }
+
+    #[test]
+    fn a_doubt_is_recorded_below_the_top_level() {
+        assert!(doubt_below_the_top(None));
+    }
+
+    /// Every planted fault of the table turns its scenario wrong, and no other.
+    #[cfg(feature = "instrument-faults")]
+    #[test]
+    fn planted_table_faults_are_caught() {
+        use RulesFault as F;
+        let all = [
+            F::DelimitsTopOnly,
+            F::PushKeepsDelimits,
+            F::ActivationAlwaysResets,
+            F::ActivationNeverResets,
+            F::ScopedEverywhere,
+            F::ActivatedOldest,
+            F::ActivationSurvivesEnd,
+            F::ErasureAllLevels,
+            F::ActivationForgetsExtension,
+            F::DelimitsClearDoubtBelow,
+            F::DoubtAtTopOnly,
+        ];
+        // (scenario, the faults that turn it wrong)
+        let wrong = |f: F| -> Vec<&'static str> {
+            let f = Some(f);
+            let mut out = Vec::new();
+            if local_behind_in(f, true) != vec![0] || !local_behind_in(f, false).is_empty() {
+                out.push("local_behind_in");
+            }
+            if local_depth_two(f) != vec![0] {
+                out.push("local_depth_two");
+            }
+            if !pushed_level_delimits(f).is_empty() {
+                out.push("pushed_level_delimits");
+            }
+            if reset_with_entry(f) != [true, true] {
+                out.push("reset_with_entry");
+            }
+            if !reset_unknown(f) {
+                out.push("reset_unknown");
+            }
+            if scoped_where_active(f) != [vec![0], Vec::new(), vec![0], Vec::new()] {
+                out.push("scoped_where_active");
+            }
+            if activated_order(f) != vec![1, 0, 2] {
+                out.push("activated_order");
+            }
+            if erasure_ends(f) != (Erasure::Erased, Vec::new(), vec![0]) {
+                out.push("erasure_ends");
+            }
+            if !activation_keeps_extension(f) {
+                out.push("activation_keeps_extension");
+            }
+            if !doubt_below_the_top(f) {
+                out.push("doubt_below_the_top");
+            }
+            out
+        };
+        let found: Vec<(F, Vec<&str>)> = all.iter().map(|f| (*f, wrong(*f))).collect();
+        eprintln!("{found:#?}");
+        let expected: Vec<(F, Vec<&str>)> = vec![
+            (F::DelimitsTopOnly, vec!["local_depth_two"]),
+            (F::PushKeepsDelimits, vec!["pushed_level_delimits"]),
+            (
+                F::ActivationAlwaysResets,
+                vec!["reset_with_entry", "reset_unknown", "doubt_below_the_top"],
+            ),
+            (
+                F::ActivationNeverResets,
+                vec!["reset_with_entry", "reset_unknown", "doubt_below_the_top"],
+            ),
+            (
+                F::ScopedEverywhere,
+                vec![
+                    "reset_with_entry",
+                    "reset_unknown",
+                    "scoped_where_active",
+                    "activated_order",
+                    "doubt_below_the_top",
+                ],
+            ),
+            (F::ActivatedOldest, vec!["activated_order"]),
+            (
+                F::ActivationSurvivesEnd,
+                // `N` stays active behind its `end`, so its next activation does nothing.
+                vec!["reset_with_entry", "scoped_where_active", "activated_order"],
+            ),
+            (F::ErasureAllLevels, vec!["erasure_ends"]),
+            (
+                F::ActivationForgetsExtension,
+                vec!["activation_keeps_extension"],
+            ),
+            (F::DelimitsClearDoubtBelow, vec!["doubt_below_the_top"]),
+            (F::DoubtAtTopOnly, vec!["doubt_below_the_top"]),
+        ];
+        assert_eq!(found, expected);
     }
 }

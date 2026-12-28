@@ -1,0 +1,2 @@
+c2_where_hidden.lean:6:19: error: `zzh` has already been declared
+rc=1

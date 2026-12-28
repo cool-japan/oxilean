@@ -1,0 +1,4 @@
+t5_sc_forms2.lean:10:0: error: elaboration function for `zza` has not been implemented
+t5_sc_forms2.lean:12:0: error: elaboration function for `zza` has not been implemented
+t5_sc_forms2.lean:16:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

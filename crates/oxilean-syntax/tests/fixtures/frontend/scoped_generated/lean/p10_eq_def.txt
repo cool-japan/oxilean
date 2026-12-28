@@ -1,0 +1,2 @@
+p10_eq_def.lean:5:9: error: unexpected token 'zzk1'; expected '_' or identifier
+rc=1

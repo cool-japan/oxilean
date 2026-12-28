@@ -1,0 +1,2 @@
+p9i_le_cmd.lean:3:9: error: unexpected token 'zznew'; expected '_' or identifier
+rc=1

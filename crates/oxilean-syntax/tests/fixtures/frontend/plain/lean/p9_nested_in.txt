@@ -1,0 +1,3 @@
+p9_nested_in.lean:7:9: error: unexpected token 'zznew'; expected '_' or identifier
+p9_nested_in.lean:8:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

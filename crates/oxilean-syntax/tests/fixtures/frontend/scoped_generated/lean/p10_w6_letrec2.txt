@@ -1,0 +1,2 @@
+p10_w6_letrec2.lean:5:19: error: `zzh` has already been declared
+rc=1

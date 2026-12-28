@@ -1,0 +1,2 @@
+p10_ctl_free_below.lean:5:9: error: unexpected token 'zzh1'; expected '_' or identifier
+rc=1

@@ -1,0 +1,2 @@
+a1_scoped_gone.lean:6:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

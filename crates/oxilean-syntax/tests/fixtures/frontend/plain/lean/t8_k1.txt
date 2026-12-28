@@ -1,0 +1,5 @@
+t8_k1.lean:5:0: error: unexpected syntax
+  macro_rules (kind:=X.c)
+    | _ => `(notation "zzold" => 0)
+t8_k1.lean:6:0: error: elaboration function for `_private.t8_k1.0.N.X.c` has not been implemented
+rc=1
