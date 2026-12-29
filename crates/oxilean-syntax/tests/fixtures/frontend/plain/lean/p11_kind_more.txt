@@ -1,0 +1,4 @@
+p11_kind_more.lean:26:0: error: invalid macro_rules alternative, unexpected syntax node kind `D.k`
+p11_kind_more.lean:27:0: error: elaboration function for `D.k` has not been implemented
+p11_kind_more.lean:39:9: error: unexpected token 'zze2'; expected '_' or identifier
+rc=1

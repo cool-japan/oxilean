@@ -1,0 +1,5 @@
+p11_field_forms.lean:7:19: error: invalid declaration name `zzy`, structure `zzS` has field `zzy`
+p11_field_forms.lean:9:19: error: invalid declaration name `zzi`, structure `zzS` has field `zzi`
+p11_field_forms.lean:11:19: error: invalid declaration name `zzj`, structure `zzS` has field `zzj`
+p11_field_forms.lean:18:9: error: unexpected token 'zzk65'; expected '_' or identifier
+rc=1

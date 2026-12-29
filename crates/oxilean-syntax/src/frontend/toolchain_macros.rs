@@ -157,7 +157,7 @@ fn read_templates(
 ) -> Result<Vec<CommandMacro>, String> {
     let frontend = super::Frontend::toolchain().map_err(|e| e.to_string())?;
     let out = frontend.parse_file(text, &super::FileConfig::plain(file));
-    let resolve = |id: &Name| -> Option<Vec<(Name, Vec<String>)>> { Some(resolve(id)) };
+    let resolve = |id: &Name| Ok(resolve(id));
     out.commands
         .iter()
         .filter(|c| {
@@ -220,9 +220,7 @@ fn templates() -> Result<&'static Templates, String> {
             TEMPLATE_TEXT,
             &super::FileConfig::plain("Lean/Data/Options.lean"),
         );
-        let resolve = |id: &Name| -> Option<Vec<(Name, Vec<String>)>> {
-            Some(resolve_in_options(&decls, id))
-        };
+        let resolve = |id: &Name| Ok(resolve_in_options(&decls, id));
         let mut macros = out.commands.iter().map(|c| {
             CommandMacro::of_macro_in(&c.output.syntax, &resolve)
                 .ok_or_else(|| "a template of register_option does not read".to_string())

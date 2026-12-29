@@ -301,7 +301,7 @@ fn run(rec: &Recorded, fault: Fault) -> Vec<Ours> {
                         errors: 1,
                         ..Changes::default()
                     },
-                    vec![m],
+                    vec![m.text],
                 )));
                 continue;
             }

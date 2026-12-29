@@ -1,0 +1,4 @@
+p11_quot_body.lean:3:27: error: elaboration function for `Zz.quot` has not been implemented
+  zzq(notation "zzold53" => 0)
+p11_quot_body.lean:4:0: error: elaboration function for `commandZzk53` has not been implemented
+rc=1

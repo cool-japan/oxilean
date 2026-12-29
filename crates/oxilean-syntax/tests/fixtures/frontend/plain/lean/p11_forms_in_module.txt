@@ -1,0 +1,10 @@
+p11_forms_in_module.lean:6:0: error: invalid macro_rules alternative, unexpected syntax node kind `N.X.c`
+p11_forms_in_module.lean:7:0: error: elaboration function for `N.X.c` has not been implemented
+p11_forms_in_module.lean:13:2: warning: Private declaration `_private.p11_forms_in_module.0.zzpMe.formatter` accessed publicly; this is allowed only because the `backward.privateInPublic` option is enabled. 
+
+Disable `backward.privateInPublic.warn` to silence this warning.
+p11_forms_in_module.lean:13:2: error: Cannot add attribute `[Lean.PrettyPrinter.formatterAttribute]`: Declaration `_private.p11_forms_in_module.0.zzpMe.formatter` must be public
+p11_forms_in_module.lean:14:7: error: Scoped attributes must be used inside namespaces
+p11_forms_in_module.lean:16:9: error: unexpected token 'zztMe'; expected '_' or identifier
+p11_forms_in_module.lean:21:9: error: unexpected token 'zzkv5'; expected '_' or identifier
+rc=1

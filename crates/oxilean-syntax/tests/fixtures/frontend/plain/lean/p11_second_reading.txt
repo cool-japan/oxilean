@@ -1,0 +1,199 @@
+p11_second_reading.lean:5:0: error: invalid macro_rules alternative, unexpected syntax node kind `N.X.c`
+p11_second_reading.lean:6:0: error: elaboration function for `N.X.c` has not been implemented
+p11_second_reading.lean:13:16: error: Application type mismatch: The argument
+  zzsv1
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkv1 ") zzsv1
+p11_second_reading.lean:13:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:20:0: error: Application type mismatch: The argument
+  instReprSv3
+has type
+  Repr Sv3
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkv3 ") instReprSv3
+p11_second_reading.lean:20:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:29:0: error: Application type mismatch: The argument
+  instReprSv4
+has type
+  Repr Sv4
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkv4 ") instReprSv4
+p11_second_reading.lean:29:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:37:9: error: unexpected token 'zzku5'; expected '_' or identifier
+p11_second_reading.lean:47:16: error: ambiguous parser zzxu6
+p11_second_reading.lean:55:23: error: unexpected token; expected 'zzvu17'
+p11_second_reading.lean:56:17: error: elaboration function for `Nu17.termZzku17_` has not been implemented
+  zzku17 zzvu17
+p11_second_reading.lean:66:16: error: ambiguous parser zzxu18
+p11_second_reading.lean:75:22: error: unexpected identifier; expected 'zzinz7'
+p11_second_reading.lean:76:17: error: elaboration function for `Nu7.termZzku7_` has not been implemented
+  zzku7 zzinz7
+p11_second_reading.lean:81:9: error: unexpected token 'zzku9'; expected '_' or identifier
+p11_second_reading.lean:90:7: error: Scoped attributes must be used inside namespaces
+p11_second_reading.lean:92:9: error: unexpected token 'zztu3'; expected '_' or identifier
+p11_second_reading.lean:102:0: error: `zzkku2` has already been declared
+p11_second_reading.lean:104:9: error: unexpected token 'zztu2'; expected '_' or identifier
+p11_second_reading.lean:111:9: error: unexpected token 'zztu12'; expected '_' or identifier
+p11_second_reading.lean:114:7: error: Scoped attributes must be used inside namespaces
+p11_second_reading.lean:114:7: error: invalid syntax node kind `zzkku14`
+p11_second_reading.lean:122:16: error: fail to show termination for
+  Qr1.zzra1
+with errors
+failed to infer structural recursion:
+no parameters suitable for structural recursion
+
+well-founded recursion cannot be used, `Qr1.zzra1` does not take any (non-fixed) arguments
+p11_second_reading.lean:122:0: error: (interpreter) unknown declaration 'Qr1.zzra1'
+p11_second_reading.lean:132:9: error: unexpected token 'zzkr2'; expected '_' or identifier
+p11_second_reading.lean:139:9: error: unexpected token 'zzkr3'; expected '_' or identifier
+p11_second_reading.lean:147:9: error: unexpected token 'zzkr7'; expected '_' or identifier
+p11_second_reading.lean:157:9: error: unexpected token 'zzkr8'; expected '_' or identifier
+p11_second_reading.lean:164:9: error: unexpected token 'zzkr9'; expected '_' or identifier
+p11_second_reading.lean:171:37: error: Application type mismatch: The argument
+  Br4.zzra4
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkr4 ") Br4.zzra4
+p11_second_reading.lean:171:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:180:16: error(lean.invalidField): Invalid field `zzra5`: The environment does not contain `Nat.zzra5`, so it is not possible to project the field `zzra5` from an expression
+  Sr5
+of type `Nat`
+p11_second_reading.lean:180:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:192:9: error: unexpected token 'zzkr6'; expected '_' or identifier
+p11_second_reading.lean:200:9: error: unexpected token 'zzku8'; expected '_' or identifier
+p11_second_reading.lean:208:9: error: unexpected token 'zzku10'; expected '_' or identifier
+p11_second_reading.lean:214:9: error: unexpected token 'zzkw1'; expected '_' or identifier
+p11_second_reading.lean:223:22: error: unexpected identifier; expected 'zzinx2'
+p11_second_reading.lean:224:17: error: elaboration function for `Nw2.termZzkw2_` has not been implemented
+  zzkw2 zzinx2
+p11_second_reading.lean:234:22: error: unexpected identifier; expected 'zzinx5'
+p11_second_reading.lean:235:17: error: elaboration function for `termZzkw5_` has not been implemented
+  zzkw5 zzinx5
+p11_second_reading.lean:242:16: error: Application type mismatch: The argument
+  zzwa3
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.nodeWithAntiquot "zzwb3" `Nw3.zzwb3 zzwa3
+p11_second_reading.lean:243:0: error: cannot evaluate code because 'Nw3.zzwb3' uses 'sorry' and/or contains errors
+p11_second_reading.lean:251:26: error: Application type mismatch: The argument
+  zzwa4
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzmid4 ") zzwa4
+p11_second_reading.lean:253:0: error: cannot evaluate code because 'zzwb4' uses 'sorry' and/or contains errors
+p11_second_reading.lean:263:23: error: unexpected identifier; expected 'zzinbt1'
+p11_second_reading.lean:264:17: error: elaboration function for `Bt1.termZzkat1_` has not been implemented
+  zzkat1 zzinbt1
+p11_second_reading.lean:272:23: error: unexpected token 'zzmat2'; expected 'zzinbt2'
+p11_second_reading.lean:273:17: error: elaboration function for `Bt2.termZzkat2_` has not been implemented
+  zzkat2 zzinbt2
+p11_second_reading.lean:282:0: error: Ambiguous term
+  zzst3
+Possible interpretations:
+  _root_.zzst3 : Lean.ParserDescr
+  
+  Bt3.zzst3 : Lean.ParserDescr
+p11_second_reading.lean:282:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:290:0: error: Application type mismatch: The argument
+  zzst4
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkat4 ") zzst4
+p11_second_reading.lean:290:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:303:23: error: unexpected identifier; expected 'zzinbt5'
+p11_second_reading.lean:304:17: error: elaboration function for `Bt5.termZzkat5_` has not been implemented
+  zzkat5 zzinbt5
+p11_second_reading.lean:310:17: error: Application type mismatch: The argument
+  zzst6
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkat6 ") zzst6
+p11_second_reading.lean:310:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:319:0: error: Application type mismatch: The argument
+  zzst7
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkat7 ") zzst7
+p11_second_reading.lean:319:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:326:16: error: fail to show termination for
+  Bt8.zzst8
+with errors
+failed to infer structural recursion:
+no parameters suitable for structural recursion
+
+well-founded recursion cannot be used, `Bt8.zzst8` does not take any (non-fixed) arguments
+p11_second_reading.lean:326:0: error: (interpreter) unknown declaration 'Bt8.zzst8'
+p11_second_reading.lean:333:0: error: fail to show termination for
+  Bt10.Ct10.zzst10
+with errors
+failed to infer structural recursion:
+no parameters suitable for structural recursion
+
+well-founded recursion cannot be used, `Bt10.Ct10.zzst10` does not take any (non-fixed) arguments
+p11_second_reading.lean:333:0: error: (interpreter) unknown declaration 'Bt10.Ct10.zzst10'
+p11_second_reading.lean:346:24: error: unexpected identifier; expected 'zzinbt13'
+p11_second_reading.lean:347:17: error: elaboration function for `Nt13.termZzkbt13_` has not been implemented
+  zzkbt13 zzinbt13
+p11_second_reading.lean:352:8: error: fail to show termination for
+  Bt21.zzst21
+with errors
+failed to infer structural recursion:
+no parameters suitable for structural recursion
+
+well-founded recursion cannot be used, `Bt21.zzst21` does not take any (non-fixed) arguments
+p11_second_reading.lean:352:0: error: (interpreter) unknown declaration 'Bt21.zzst21'
+p11_second_reading.lean:360:0: error: Application type mismatch: The argument
+  zzst22
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkat22 ") zzst22
+p11_second_reading.lean:360:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:368:0: error: Application type mismatch: The argument
+  zzst23
+has type
+  Nat
+but is expected to have type
+  Lean.ParserDescr
+in the application
+  Lean.ParserDescr.binary `andthen (Lean.ParserDescr.symbol "zzkat23 ") zzst23
+p11_second_reading.lean:368:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:378:0: error: Ambiguous term
+  zzst24
+Possible interpretations:
+  _root_.zzst24 : Lean.ParserDescr
+  
+  Bt24.zzst24 : Lean.ParserDescr
+p11_second_reading.lean:378:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_second_reading.lean:386:17: error: elaboration function for `Bt25.termZzkat25_` has not been implemented
+  zzkat25 zzmat25
+p11_second_reading.lean:387:24: error: unexpected identifier; expected 'zzmat25'
+rc=1

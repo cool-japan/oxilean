@@ -158,9 +158,13 @@ fn is_alias_item(item: &Syntax) -> bool {
 fn has_init_attribute(stx: &Syntax) -> bool {
     let k = kinds();
     if stx.is_of_kind(&k.attr_instance) {
-        // `attrInstance := attrKind attr`; `Attr.simple := ident (priority <|> ident)?`.
+        // `attrInstance := attrKind attr`; `Attr.simple := ident (priority <|> ident)?`. Lean
+        // erases the macro scopes of the name (`Lean/Elab/Attributes.lean`, line 60; step S4w,
+        // part B, entry S4w-61).
         let attr = stx.get_arg(1);
-        if attr.is_of_kind(&k.attr_simple) && attr.get_arg(0).get_id() == &Name::mk_simple("init") {
+        if attr.is_of_kind(&k.attr_simple)
+            && attr.get_arg(0).get_id().erase_macro_scopes() == Name::mk_simple("init")
+        {
             return true;
         }
     }
@@ -1020,6 +1024,32 @@ fn reg_row_calls(stx: &Syntax, r: &Resolution<'_>, out: &mut Vec<(Name, Name, Ve
 
 #[cfg(test)]
 mod tests {
+    /// The name of an attribute without its macro scopes (`Lean/Elab/Attributes.lean`, line 60;
+    /// step S4w, part B, entry S4w-61): `@[init]` of a template is `init`.
+    #[test]
+    fn init_of_a_template_is_init() {
+        use crate::name::{add_macro_scope, Name};
+        use crate::syntax::Syntax;
+        let instance = |name: Name| {
+            let simple = Syntax::mk_node(
+                Name::dotted("Lean.Parser.Attr.simple"),
+                vec![Syntax::mk_ident(name), Syntax::mk_null_node(Vec::new())],
+            );
+            let kind = Syntax::mk_null_node(Vec::new());
+            Syntax::mk_node(
+                Name::dotted("Lean.Parser.Term.attrInstance"),
+                vec![kind, simple],
+            )
+        };
+        let init = Name::mk_simple("init");
+        let scoped = |n: &Name| add_macro_scope(&Name::dotted("M._hygCtx"), n, 3);
+        assert!(super::has_init_attribute(&instance(init.clone())));
+        assert!(super::has_init_attribute(&instance(scoped(&init))));
+        assert!(!super::has_init_attribute(&instance(scoped(
+            &Name::mk_simple("inline")
+        ))));
+    }
+
     /// **`CLOSED` against the door table** (finding B2-F2 of the second review): for every
     /// registration of `CLOSED` that has `reg` rows, every field a row names is a function slot
     /// of its description (a parameter or a field of a described structure), so a stored

@@ -104,6 +104,14 @@ pub(super) fn open_kinds() -> &'static OpenKinds {
     })
 }
 
+/// Whether a node of the kind writes one namespace first and behind it names that are looked up
+/// in it: the forms `N (x)`, `N hiding x` and `N renaming x → y` of `open`
+/// (`Lean/Elab/Open.lean`, `elabOpenDecl`).
+pub(crate) fn names_one_namespace_first(kind: &Name) -> bool {
+    let k = open_kinds();
+    *kind == k.only || *kind == k.hiding || *kind == k.renaming
+}
+
 /// The identifiers among the children of a node (separators and other atoms skipped).
 pub(super) fn idents(stx: &Syntax) -> impl Iterator<Item = &Name> {
     stx.get_args()

@@ -1,0 +1,2 @@
+c10_preres_open.lean:8:9: error: unexpected token 'zzk30'; expected '_' or identifier
+rc=1

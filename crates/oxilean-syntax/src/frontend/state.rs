@@ -624,6 +624,11 @@ impl FileParsers {
         }
     }
 
+    /// The definition of a constant, the file's own or an imported one.
+    pub(crate) fn const_def(&self, name: &Name) -> Option<ConstDef> {
+        self.source.const_def(name)
+    }
+
     /// Whether `name` is a constant the file declared.
     pub fn is_own_const(&self, name: &Name) -> bool {
         self.source.own.contains_key(name)
@@ -666,6 +671,12 @@ impl ParserBuilder for FileParsers {
 
     fn alias(&self, alias: &Name) -> Option<&AliasEntry<Parser>> {
         self.source.aliases.get(alias, &**self.modules.parsers())
+    }
+
+    fn builtin_alias(&self, alias: &Name) -> Option<&AliasEntry<Parser>> {
+        self.source
+            .aliases
+            .builtin(alias, &**self.modules.parsers())
     }
 
     fn eval_parser_const(&self, decl_name: &Name) -> Result<ParserConst, ParserConstError> {
@@ -715,6 +726,12 @@ pub struct FrontendState {
     /// The node kinds of the file's own registrations, with the kind of the command that
     /// registered each (which says how a command of that kind is elaborated).
     pub own_kinds: Arc<HashMap<Name, Name>>,
+    /// The node kinds inside the parsers the file registered, whatever became of the scope of the
+    /// registration (`addSyntaxNodeKind`, step S4w, part B, entry S4w-73).
+    pub(crate) own_node_kinds: Arc<HashSet<Name>>,
+    /// The node kinds inside the parsers of the imports that are not active, collected at the
+    /// first question of the file.
+    pub(crate) imported_kinds: Arc<std::sync::OnceLock<super::driver::kinds::ImportedKinds>>,
     /// The number of parser registrations the file made so far (the `reg_index` of the next,
     /// and its place in the in-file part of the scoped index).
     pub own_registrations: u32,

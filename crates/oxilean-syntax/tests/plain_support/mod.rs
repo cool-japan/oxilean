@@ -194,6 +194,7 @@ pub fn regenerate(lean: &std::ffi::OsStr, tag: &str, modules: &[(&str, &str)], i
         let output = std::process::Command::new(lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)
+            .env("LEAN_BACKTRACE", "0")
             .current_dir(dir().join("use"))
             .output()
             .expect("the Lean binary can be started");

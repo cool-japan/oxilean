@@ -1,0 +1,3 @@
+p11_generated_function_open.lean:13:9: error: unexpected token 'zzu2'; expected '_' or identifier
+p11_generated_function_open.lean:18:9: error: unexpected token 'zzu3'; expected '_' or identifier
+rc=1

@@ -26,9 +26,11 @@
 
 use super::effects::Effects;
 use super::*;
+use crate::command::outcome::UnknownParser;
 use crate::frontend::plain::{
     plain_elaboration, ElabDecision, PlainChecks, PlainCondition, PlainContext,
 };
+use crate::syntax::Preresolved;
 
 impl Effects<'_> {
     /// The branches of the predicate the planted faults leave on.
@@ -432,30 +434,83 @@ impl Effects<'_> {
     }
 
     /// **The consumer rule** (step S4n, entry 1; findings C3, C4): the declared constant that
-    /// the name `id` of Lean's "unknown parser" error resolves to (`resolveGlobalName` in the
+    /// the item `item` of Lean's "unknown parser" error resolves to (`resolveGlobalName` in the
     /// command's scope, over the file's and the imported declarations) when the constant table
     /// lacks it and it is not certainly no parser: of the file, unless its written type rules
     /// a parser out (`not_parsers`, step S4l); of a module outside the toolchain, always (the
     /// declaration set does not hold the type); a name only the toolchain declares is no parser
     /// (the grammar data lists every parser constant of the toolchain).
-    pub(super) fn undecided_parser_name(&self, id: &Name, scope: &CommandScope) -> Option<Name> {
+    ///
+    /// Asked are the name with the macro scopes it has in the command (what the template that
+    /// writes the item declares has them too: step S4w, part B, entry S4w-93; real Lean:
+    /// `p11_unread_item`), the constants a quotation recorded at it, and, wider than Lean, the
+    /// name without its scopes.
+    pub(super) fn undecided_parser_name(
+        &self,
+        item: &UnknownParser,
+        scope: &CommandScope,
+    ) -> Option<Name> {
+        let plain = item.ident.erase_macro_scopes();
         #[cfg(feature = "instrument-faults")]
         if self.frontend.fault == Some(FrontendFault::ConsumerRuleIgnored) {
-            return self.section_var_doubt_name(id, scope);
+            return self.section_var_doubt_name(&plain, scope);
+        }
+        let named = [&plain, &item.ident]
+            .into_iter()
+            .find_map(|id| self.undecided_constant_named(id, scope));
+        let recorded = || item.recorded.iter();
+        named.or_else(|| {
+            recorded()
+                .find(|c| self.undecided_parser_constant(c))
+                .cloned()
+        })
+    }
+
+    /// The consumer rule for a command whose items all name a parser the port knows (step S4w,
+    /// part B, entry S4w-94; real Lean: `p11_unread_beside`), and for one the port refuses though
+    /// it knows them all (an alias without its arguments: `p11_arity_alias`): an item whose name
+    /// denotes an undecided constant besides. Lean then has two parsers of the name ("ambiguous
+    /// parser"), or takes the constant where the port goes on to an alias
+    /// (`resolveParserNameCore`, `Lean/Parser/Extension.lean`, lines 794-826). Not asked where
+    /// Lean does not come to the constants of the name: a recorded parser and a category stand
+    /// before them.
+    pub(super) fn undecided_item(&self, command: &Syntax, scope: &CommandScope) -> Option<Name> {
+        #[cfg(feature = "instrument-faults")]
+        if self.frontend.fault == Some(FrontendFault::ConsumerRuleIgnored) {
+            return None;
+        }
+        let categories = self.state.parser_ext.top().categories();
+        let recorded = |p: &Preresolved| match p {
+            Preresolved::Decl(c, fields) => fields.is_empty() && self.state.consts.get(c).is_some(),
+            _ => false,
+        };
+        crate::command::macro_cmd::named_items(command)
+            .into_iter()
+            .filter(|id| !id.preresolved.iter().any(recorded))
+            .filter(|id| !categories.contains_key(&id.val.erase_macro_scopes()))
+            .find_map(|id| self.undecided_constant_named(&id.val, scope))
+    }
+
+    /// The first undecided constant among those the identifier `id` denotes in `scope`.
+    fn undecided_constant_named(&self, id: &Name, scope: &CommandScope) -> Option<Name> {
+        let decls = self.state.scopes.declarations();
+        let (ns, opens) = (&scope.curr_namespace, &scope.open_decls);
+        let found = crate::env::resolve_global_name(decls, ns, opens, id);
+        found.into_iter().find_map(|(c, fields)| {
+            (fields.is_empty() && self.undecided_parser_constant(&c)).then_some(c)
+        })
+    }
+
+    /// Whether the port cannot tell that the declared constant `c` is, or is no, parser.
+    pub(super) fn undecided_parser_constant(&self, c: &Name) -> bool {
+        if self.state.consts.get(c).is_some() {
+            return false;
         }
         let decls = self.state.scopes.declarations();
         let source = &self.frontend.source;
-        let found =
-            crate::env::resolve_global_name(decls, &scope.curr_namespace, &scope.open_decls, id);
-        found.into_iter().find_map(|(c, fields)| {
-            if !fields.is_empty() || self.state.consts.get(&c).is_some() {
-                return None;
-            }
-            let undecided = decls.declaring_modules(&c).iter().any(|m| match m {
-                None => !self.state.not_parsers.contains(&c),
-                Some(m) => !source.is_toolchain_module(m),
-            });
-            undecided.then_some(c)
+        decls.declaring_modules(c).iter().any(|m| match m {
+            None => !self.state.not_parsers.contains(c),
+            Some(m) => !source.is_toolchain_module(m),
         })
     }
 

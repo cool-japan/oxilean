@@ -1,0 +1,8 @@
+u_template.lean:11:17: error: elaboration function for `M.termZzk_` has not been implemented
+  zzk zzinp
+u_template.lean:12:20: error: unexpected token; expected 'zzinp'
+u_template.lean:21:14: error: unknown parser declaration/category/alias `zzag`
+u_template.lean:29:20: error: unexpected identifier; expected 'zzms'
+u_template.lean:30:17: error: elaboration function for `termZzj_` has not been implemented
+  zzj zzms a
+rc=1

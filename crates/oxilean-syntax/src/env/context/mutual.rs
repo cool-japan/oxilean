@@ -81,9 +81,9 @@
 //! `r3g_nonrec_certain`; a block of one is accepted: `r3g_ctl_nonrec_one`).
 //!
 //! **What is still called known here and refused by Lean** (entries of the landed tree).
-//! S4w-51: a declared name Lean refuses by the text (`protected` on an atomic name, a
-//! universe name written twice or already of the scope, a section variable of the name,
-//! `_root_`), in a block and outside. S4w-52: a block of TYPES whose headers do not agree
+//! S4w-51: a declared name Lean refuses by the text (a section variable of the name,
+//! `_root_`), in a block and outside; `protected` on an atomic name and the universe names
+//! are named gaps since step S4w, part B (module `refused`). S4w-52: a block of TYPES whose headers do not agree
 //! (a `meta` or `unsafe` mix, parameter counts). S4w-53: the universe names Lean
 //! auto-binds (a universe bound in one header refuses the block; lists made equal by
 //! auto-binding pay the gap of rule R-3f-2).
@@ -127,22 +127,34 @@ pub(super) struct MutualBlock {
 
 /// `expandMutualNamespace` (`Lean/Elab/Declaration.lean:234-250`) with `findCommonPrefix`
 /// (`:215-232`): the common namespace and the elements without it; `None` where Lean's macro is
-/// `throwUnsupported`.
-pub(super) fn expand_mutual_namespace(elems: &[Syntax]) -> Option<(Name, Vec<Syntax>)> {
+/// `throwUnsupported`; an error where `expandDeclNamespace?` throws one for the name of an
+/// element (`ensureValidNamespace`: [`decls::refused_root_name`]). The elements are asked in
+/// order and the first without a namespace ends the loop, so a refused `_root_` name behind it is
+/// asked by nobody (real Lean: `p11_root_mutual`).
+pub(super) fn expand_mutual_namespace(
+    elems: &[Syntax],
+) -> Result<Option<(Name, Vec<Syntax>)>, super::ElabIssue> {
     let mut common: Option<Name> = None;
     for elem in elems {
-        let (ns, _) = decls::expand_decl_namespace(elem)?;
+        if let Some(issue) = decls::refused_declaration_name(elem) {
+            return Err(issue);
+        }
+        let Some((ns, _)) = decls::expand_decl_namespace(elem) else {
+            return Ok(None);
+        };
         common = Some(match common {
             None => ns,
             Some(c) => common_prefix(&c, &ns),
         });
     }
-    let common = common.filter(|c| !c.is_anonymous())?;
+    let Some(common) = common.filter(|c| !c.is_anonymous()) else {
+        return Ok(None);
+    };
     let renamed = elems
         .iter()
         .map(|e| decls::without_decl_prefix(e, &common))
-        .collect::<Option<Vec<_>>>()?;
-    Some((common, renamed))
+        .collect::<Option<Vec<_>>>();
+    Ok(renamed.map(|r| (common, r)))
 }
 
 /// The longest common prefix of two names, by components.
@@ -265,7 +277,19 @@ impl ContextTracker {
             self.expansion_depth -= 1;
             return;
         }
-        if let Some((common, renamed)) = expand_mutual_namespace(elems) {
+        let namespaced = match expand_mutual_namespace(elems) {
+            Ok(namespaced) => namespaced,
+            Err(issue) => {
+                // The macro throws, `elabCommand` logs the error, nothing of the block enters
+                // (step S4w, part B, entry S4w-72).
+                if let Some(expander) = &self.expander {
+                    expander.refused_block(elems);
+                }
+                self.effects.issues.push(issue);
+                return;
+            }
+        };
+        if let Some((common, renamed)) = namespaced {
             // `namespace N mutual … end end N`: no `end_local_scope`, so a local entry of an
             // element ends with the namespace. Its `namespace` and `end` are commands Lean
             // elaborates by `elabCommand`: the rules of the moment are asked (finding N-3).
@@ -339,6 +363,10 @@ impl ContextTracker {
             );
             return;
         }
+        // What the text of an element shows (module `refused`): the views of all elements are
+        // made, and the levels of all are collected, before anything is added. The block is a
+        // gap then; what its elements enter below says nothing, as for a single declaration.
+        self.refused_by_text(elems);
         if checks {
             let certain = elems.iter().flat_map(full_names).find_map(|full| {
                 let (held, certain) = self.standing_declaration(&full)?;

@@ -173,6 +173,7 @@ fn the_table_of_reads_names_every_reader() {
         "env/generated.rs",
         "env/decls.rs",
         "env/context/record.rs",
+        "env/context/refused.rs",
         "env/context/structs.rs",
         "env/context/open.rs",
         "env/context/possible.rs",
@@ -225,7 +226,11 @@ fn the_table_of_reads_names_every_reader() {
 }
 
 /// The functions the search finds that conclude nothing about a name, so they have no row.
-const NO_CONCLUSION: [&str; 86] = [
+const NO_CONCLUSION: [&str; 87] = [
+    // Step S4w, part B, entry S4w-73: hands the parser-typed constants to the collection of the
+    // node kinds (`frontend`, module `driver::kinds`), which concludes about kinds and not about
+    // what a name resolves to.
+    "every_parser_constant",
     // Step S4w, package 10 (names with macro scopes, module `scoped`): the index of the records'
     // keys by their scopes, which every recorder writes, and the check of the unit tests that no
     // key is missing in it.

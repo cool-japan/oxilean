@@ -1,0 +1,7 @@
+p11_root_forms.lean:3:0: error: invalid namespace `zzN.zzc._@.p11_root_forms.562987083._hygCtx._hyg.3`, it must not contain numeric parts
+p11_root_forms.lean:5:0: error: invalid namespace `zzP._root_`, `_root_` is a reserved namespace
+p11_root_forms.lean:7:0: error: invalid namespace `_root_`, `_root_` is a reserved namespace
+p11_root_forms.lean:9:0: error: invalid namespace `_root_`, `_root_` is a reserved namespace
+p11_root_forms.lean:11:0: error: invalid namespace `_root_`, `_root_` is a reserved namespace
+p11_root_forms.lean:11:0: error: invalid syntax node kind `_root_._root_.zzt`
+rc=1

@@ -32,7 +32,8 @@
 //!
 //! **The rule**: every name a command handler asks its environment about while it runs (the
 //! constants it resolves and unfolds, at any depth, the toolchain's and the user's alike) is
-//! recorded by [`RecordingEnv`]; with the names each text-evaluated constant of the file or of
+//! recorded by [`RecordingEnv`] (not one that is asked only because Lean may have generated it:
+//! [`CommandEnv::without_reading`]); with the names each text-evaluated constant of the file or of
 //! an import read in turn ([`super::summary::SummaryTextDeps`]), they are checked against the
 //! hatches in force (the import closure's and the file's so far, the command's own included):
 //! a hit is the gap [`super::StateGapCause::TextEvaluationDiffers`] when the command declares
@@ -45,7 +46,8 @@
 //! A definition the evaluator cannot read as a term it knows is a named gap already, never a
 //! guessed value: `partial` (`command::pdef::decl`, the `partial` modifier; an `unsafe`
 //! definition is read, since every form the evaluator reads compiles to its text's value, see
-//! `command::pdef::decl::classify_definition`),
+//! `command::pdef::decl::classify_definition`, but for an `unsafe` `ParserDescr`, a gap there
+//! for what the kernel says to an item that names it),
 //! `opaque`, `theorem`, `axiom` (not read as definitions: no value), a `match`, an `if` or any
 //! term outside the evaluator's closed set (`command::pdef::elab`: "not implemented", and
 //! `command::pdef::descr_val`, which stops at any form other than a constructor application).
@@ -128,7 +130,8 @@ impl Declarations for RecordingDecls<'_> {
 
 /// **A [`CommandEnv`] that records every constant a handler asks about** (the names given to
 /// `const_info`, `parser_const_type`, `contains`, the declarations' lookups, and the parser
-/// constants resolution returns), answering everything as the environment it wraps.
+/// constants resolution returns), answering everything as the environment it wraps; what is asked
+/// [aside](CommandEnv::without_reading) is not recorded.
 pub(crate) struct RecordingEnv<'a> {
     inner: &'a dyn CommandEnv,
     log: &'a NameLog,
@@ -229,8 +232,21 @@ impl CommandEnv for RecordingEnv<'_> {
         self.inner.section_variables()
     }
 
+    fn section_variable_may_be(&self, name: &Name) -> bool {
+        self.inner.section_variable_may_be(name)
+    }
+
     fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {
         self.inner.mutual_locals()
+    }
+
+    /// What `ask` asks about is taken out of the record again.
+    fn without_reading(&self, ask: &mut dyn FnMut()) {
+        let before = self.log.try_borrow().map(|l| l.len());
+        self.inner.without_reading(ask);
+        if let (Ok(n), Ok(mut l)) = (before, self.log.try_borrow_mut()) {
+            l.truncate(n);
+        }
     }
 
     fn category_needs_public_import(&self, cat: &Name) -> bool {

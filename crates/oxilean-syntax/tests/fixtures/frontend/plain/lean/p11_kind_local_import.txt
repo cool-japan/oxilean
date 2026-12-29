@@ -1,0 +1,9 @@
+p11_kind_local_import.lean:3:5: error: unknown namespace `zzR`
+p11_kind_local_import.lean:4:5: error: unknown namespace `zzR2`
+p11_kind_local_import.lean:5:5: error: unknown namespace `zzR3`
+p11_kind_local_import.lean:9:0: error: invalid macro_rules alternative, unexpected syntax node kind `N.X.a`
+p11_kind_local_import.lean:10:0: error: elaboration function for `N.X.a` has not been implemented
+p11_kind_local_import.lean:14:9: error: unexpected token 'zzold66'; expected '_' or identifier
+p11_kind_local_import.lean:15:0: error: invalid macro_rules alternative, unexpected syntax node kind `N.X.l`
+p11_kind_local_import.lean:16:0: error: elaboration function for `N.X.l` has not been implemented
+rc=1

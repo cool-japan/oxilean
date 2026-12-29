@@ -1,0 +1,2 @@
+p11_doubt_eq_1_import.lean:3:0: error: failed to declare `zzbrm1` because `zzbrm1.eq_1` has already been declared
+rc=1

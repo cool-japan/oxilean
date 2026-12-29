@@ -118,6 +118,9 @@ impl CommandEnv for InEnv<'_> {
     fn contains(&self, name: &Name) -> bool {
         self.base.contains(name)
     }
+    fn section_variables(&self) -> Option<bool> {
+        self.base.section_variables()
+    }
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<oxilean_syntax::command::CommandFault> {
         None

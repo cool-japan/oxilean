@@ -1,0 +1,2 @@
+c2_root_scoped2.lean:3:0: error: invalid namespace `zzN.zzr._@.c2_root_scoped2.1136020849._hygCtx._hyg.3`, it must not contain numeric parts
+rc=1

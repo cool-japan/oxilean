@@ -2,8 +2,11 @@
 //! out of the driver's module by content (step S4e); see the parent module for the rules.
 
 use super::expansions::has_unknown_scope_ident;
+use super::template_site::{TemplateSite, MAY_BE_GENERATED, MAY_BE_LOCAL};
 use super::*;
 use crate::command::cmd_macro::TemplateError;
+use crate::command::env::CommandEnv;
+use crate::env::context::{may_name_local, no_global_answer};
 
 /// The kinds of command that define a command kind together with its macro (class 2 of the
 /// no-handler rule): `macro`, `notation` and the mixfix commands. A kind registered by `syntax`
@@ -272,18 +275,28 @@ impl Effects<'_> {
             }
             (!unknown).then_some(false)
         };
-        // What a `macro` command's antiquotation terms resolve to.
+        // What a `macro` command's antiquotation terms resolve to. The constant of the macro's own
+        // parser is not among them yet: it is no function, and a rule that calls it is refused.
         let locals = self.body_locals(innermost, scope);
+        let site = TemplateSite {
+            found: decls,
+            generated: decls,
+            own: &[],
+            curr_namespace: &scope.curr_namespace,
+            open_decls: &scope.open_decls,
+        };
         let macro_resolve = |id: &Name| {
-            if crate::env::context::may_name_local(&scope.curr_namespace, &locals, id) {
-                return None;
+            if may_name_local(&scope.curr_namespace, &locals, id, &no_global_answer) {
+                return Err(MAY_BE_LOCAL);
             }
-            Some(crate::env::resolve_global_name(
-                decls,
-                &scope.curr_namespace,
-                &scope.open_decls,
-                id,
-            ))
+            let found = site.denoted(id);
+            // Where nothing is found and a namespace of the place may hold the name, the reader
+            // behind the registration records the constant in doubt: the gap that names it.
+            let recorded = found.constants.is_empty() && site.in_doubt_in_a_namespace(id);
+            if found.in_doubt && !recorded && !self.frontend.takes_generated_idents_as_found() {
+                return Err(MAY_BE_GENERATED);
+            }
+            Ok(found.constants)
         };
         let categories = self.state.parser_ext.top().categories();
         let is_parser_attribute = |a: &Name| {
@@ -333,13 +346,13 @@ impl Effects<'_> {
         // The kinds of the category `attr` and all kinds, the parsers of every scope counted
         // (fix turn 7 of package 9 of step S4w: a rule is judged whatever is active).
         let parsers = &self.state.parser_ext;
-        let scoped_kinds = |cat: Option<&str>| -> std::collections::HashSet<Name> {
+        let scoped_kinds = |cat: &str| -> std::collections::HashSet<Name> {
             let scoped = parsers.scoped();
             let mut kinds = std::collections::HashSet::new();
             for ns in scoped.namespaces() {
                 for p in scoped.entries(ns).iter() {
                     if let crate::env::scoped::ScopedItem::Parser(spec) = &p.item {
-                        if cat.is_none_or(|c| spec.cat.eq_str(c)) {
+                        if spec.cat.eq_str(cat) {
                             kinds.insert(spec.decl.clone());
                         }
                     }
@@ -353,13 +366,15 @@ impl Effects<'_> {
         let is_attr_kind = |kind: &Name| {
             attr_kinds.is_some_and(|c| c.kinds.contains(kind))
                 || scoped_attr_kinds
-                    .get_or_init(|| scoped_kinds(Some("attr")))
+                    .get_or_init(|| scoped_kinds("attr"))
                     .contains(kind)
         };
-        let is_kind = |kind: &Name| {
-            parsers.top().has_kind(kind)
-                || self.state.own_kinds.contains_key(kind)
-                || scoped_kinds(None).contains(kind)
+        let source = &self.frontend.source;
+        let is_toolchain = |m: &Name| source.is_toolchain_module(m);
+        let kinds = super::kinds::ValidKinds::of(self.state, &is_toolchain);
+        let is_kind = crate::frontend::rules::KindTest {
+            may_hold: &|n| kinds.may_hold(n),
+            in_doubt: &|n| kinds.in_doubt(n),
         };
         let ctx = crate::frontend::usercode::RegistrationContext {
             module: &self.state.main_module,
@@ -581,10 +596,27 @@ impl Effects<'_> {
         definer: &Syntax,
         curr_namespace: &Name,
         resolve: &crate::command::cmd_macro::Resolver<'_>,
+        open_decls: &[crate::parser::OpenDecl],
         unhygienic: bool,
     ) {
         let definer_kind = definer.get_kind();
-        let rule = if let Some(m) = CommandMacro::of_macro_in(definer, resolve) {
+        let read = {
+            let decls = self.state.scopes.declarations();
+            let own: Vec<Name> = effect.constants.iter().map(|c| c.name.clone()).collect();
+            let place = TemplateSite {
+                found: decls,
+                generated: decls,
+                own: &own,
+                curr_namespace,
+                open_decls,
+            };
+            let site = crate::command::cmd_macro::MacroSite {
+                constants: &|id| place.denoted(id),
+                undecided_parser: &|c| self.undecided_parser_constant(c),
+            };
+            CommandMacro::of_macro_at(definer, resolve, Some(&site))
+        };
+        let rule = if let Some(m) = read {
             if let Some(error) = m.rules_error() {
                 self.texts.push(error.to_owned());
                 return;
@@ -622,13 +654,55 @@ impl Effects<'_> {
         #[cfg(feature = "instrument-faults")]
         let rule_scope =
             super::faults::definer_scope_fault(self.frontend.fault, written, rule_scope);
+        if rule_scope == crate::command::cmd_macro::RuleScope::Scoped
+            && curr_namespace.is_anonymous()
+        {
+            // `scoped notation (name := X.c) ..` outside a namespace: its parser is in `X`, but
+            // the `scoped macro_rules` it writes has no namespace: Lean logs the error and adds
+            // no rule (`toAttributeKind`, `Lean/Elab/Attributes.lean`, line 38; real Lean:
+            // `p11_scope_root`).
+            self.texts
+                .push(crate::command::syntax_cmd::SCOPED_OUTSIDE_NAMESPACE.to_owned());
+            return;
+        }
         let scope = crate::frontend::rules::rule_attr_kind(rule_scope, curr_namespace);
+        // The rule is a `macro_rules` or `elab_rules` without a kind: what Lean makes of it for
+        // the kind of the syntax ([`super::kinds::ValidKinds::definer_rule`]).
+        let own: Vec<super::kinds::DefinerRule> = {
+            let source = &self.frontend.source;
+            let is_toolchain = |m: &Name| source.is_toolchain_module(m);
+            let kinds = super::kinds::ValidKinds::of(self.state, &is_toolchain);
+            let command = if elab { "elab_rules" } else { "macro_rules" };
+            let made = |reg: &crate::command::outcome::ParserRegistration| {
+                kinds.definer_rule(&reg.kind, curr_namespace, command)
+            };
+            effect.parsers.iter().map(made).collect()
+        };
         let mut rules = self.rules_to_change();
-        for reg in &effect.parsers {
-            rules.note_rule(&reg.kind, rule.clone(), elab, scope.clone());
+        let mut elsewhere = None;
+        for (reg, made) in effect.parsers.iter().zip(own) {
+            use super::kinds::DefinerRule;
+            let rule = match made {
+                DefinerRule::Stands => rule.clone(),
+                DefinerRule::NotFollowed => KindRule::Opaque,
+                DefinerRule::Refused(error) => {
+                    self.texts.push(error);
+                    continue;
+                }
+                DefinerRule::Elsewhere(other) => {
+                    elsewhere = Some(other);
+                    continue;
+                }
+            };
+            rules.note_rule(&reg.kind, rule, elab, scope.clone());
         }
         self.rules_doubt(&mut rules);
         self.state.own_rules = Arc::new(rules);
+        // A rule for a kind another command registered: from here on a node of that kind may run
+        // it, one that follows in the same command too.
+        if let Some(other) = elsewhere {
+            self.set_gap(StateGapCause::ElabCommandEffectUnknown(other));
+        }
     }
 
     /// The compute kind Batteries' `alias` gives a description constant it declares
@@ -741,7 +815,9 @@ impl Effects<'_> {
         if !name.is_ident() {
             return;
         }
-        let local = name.get_id().erase_macro_scopes();
+        // The name with the scopes of the template that wrote it: another constant than the one
+        // of the same letters by hand (step S4w, part B, entry S4w-76).
+        let local = name.get_id();
         if local
             .components()
             .first()
@@ -763,12 +839,18 @@ impl Effects<'_> {
             };
             let decls = self.state.scopes.declarations();
             let resolves_to_other = |t: &Syntax| {
-                let found = crate::env::resolve_global_name(
-                    decls,
-                    &scope.curr_namespace,
-                    &scope.open_decls,
-                    &t.get_id().erase_macro_scopes(),
-                );
+                // The type a template wrote denotes the constants recorded with it.
+                let found = match t {
+                    Syntax::Ident(id) if id.val.has_macro_scopes() => {
+                        crate::command::pdef::decl::recorded_with(id)
+                    }
+                    _ => crate::env::resolve_global_name(
+                        decls,
+                        &scope.curr_namespace,
+                        &scope.open_decls,
+                        t.get_id(),
+                    ),
+                };
                 match found.as_slice() {
                     [(c, fields)] if fields.is_empty() => ![
                         "Lean.Parser.Parser",
@@ -791,7 +873,7 @@ impl Effects<'_> {
         };
         if certainly_not {
             let mut set = (*self.state.not_parsers).clone();
-            set.insert(scope.curr_namespace.append(&local));
+            set.insert(scope.curr_namespace.append(local));
             self.state.not_parsers = Arc::new(set);
         }
     }
@@ -912,11 +994,13 @@ impl Effects<'_> {
             crate::env::ParserBuilder::entry_parser(&*parsers, spec)
         };
         let mut own_kinds = (*self.state.own_kinds).clone();
+        let mut own_node_kinds = (*self.state.own_node_kinds).clone();
         for reg in &effect.parsers {
             let index = self.state.own_registrations;
             self.state.own_registrations = index.saturating_add(1);
             own_kinds.insert(reg.kind.clone(), kind.clone());
             let spec = entry_spec(reg, &self.state.main_module, Some(index));
+            own_node_kinds.extend(super::kinds::kinds_of_registration(&*parsers, &spec));
             let place = InFilePlace {
                 step: self.step,
                 activation: self.seq,
@@ -928,6 +1012,7 @@ impl Effects<'_> {
             }
         }
         self.state.own_kinds = Arc::new(own_kinds);
+        self.state.own_node_kinds = Arc::new(own_node_kinds);
     }
 }
 
@@ -1219,12 +1304,16 @@ impl Effects<'_> {
         let rule_context = self.rule_not_plain_before(stx);
         let erasure;
         {
-            let top = self.state.parser_ext.top();
-            let own_kinds = &self.state.own_kinds;
-            let is_kind = |n: &Name| top.has_kind(n) || own_kinds.contains_key(n);
+            let source = &self.frontend.source;
+            let is_toolchain = |m: &Name| source.is_toolchain_module(m);
+            let kinds = super::kinds::ValidKinds::of(self.state, &is_toolchain);
+            let test = crate::frontend::rules::KindTest {
+                may_hold: &|n| kinds.may_hold(n),
+                in_doubt: &|n| kinds.in_doubt(n),
+            };
             let (ns, as_data) = (&scope.curr_namespace, self.quotations_as_data());
             erasure = self.with_attr_consts(scope, |consts| {
-                rules.note_command(stx, ns, &is_kind, as_data, consts)
+                rules.note_command(stx, ns, &test, as_data, consts)
             });
         }
         // A leaf nested in the command (inside `… in`, an expansion, …) that adds an entry for
@@ -1292,7 +1381,6 @@ impl Effects<'_> {
             let decls = self.state.scopes.declarations().clone();
             let handler_consts = self.state.handler_consts.clone();
             let contains = |n: &Name| decls.contains(n) || handler_consts.contains(n);
-            let vars = self.state.section_vars.in_scope();
             let own_consts = self.state.own_consts.clone();
             let consts = move |n: &Name| {
                 own_consts
@@ -1309,7 +1397,7 @@ impl Effects<'_> {
                 ModuleContextEnv::new(&context, self.state.main_module.clone(), &contains)
                     .with_declarations(&decls)
                     .with_consts(&consts)
-                    .with_section_variables(vars);
+                    .with_section_variable_names(self.vars_here());
             handler_env.mutual_locals = scope.mutual_locals.clone();
             if export_view.is_some() {
                 handler_env = handler_env.with_exporting(&public_contains);
@@ -1479,6 +1567,12 @@ impl Effects<'_> {
                     if let Some((c, d)) = self.generating_not_plain(innermost, &e, rule_definer) {
                         self.not_plain_gap(c, d);
                     }
+                    if let Some(name) = self.undecided_item(innermost, scope) {
+                        self.not_plain_gap(
+                            crate::frontend::plain::PlainCondition::UndecidedParserName { name },
+                            "entry 1",
+                        );
+                    }
                     let mut runtime_decl = !scope.is_meta && is_runtime_declaration(innermost);
                     match self.alias_compute_kind(&e, innermost, decls.is_module) {
                         None => {}
@@ -1504,21 +1598,25 @@ impl Effects<'_> {
                     let unscoped = self.frontend.fault == Some(FrontendFault::MacroTermsUnscoped);
                     #[cfg(not(feature = "instrument-faults"))]
                     let unscoped = false;
-                    #[cfg(feature = "instrument-faults")]
-                    let idents_unchecked =
-                        self.frontend.fault == Some(FrontendFault::GeneratedIdentsUnchecked);
-                    #[cfg(not(feature = "instrument-faults"))]
-                    let idents_unchecked = false;
+                    let idents_unchecked = self.frontend.takes_generated_idents_as_found();
                     let locals = self.body_locals(innermost, scope);
+                    let own: Vec<Name> = e.constants.iter().map(|c| c.name.clone()).collect();
+                    // Asked through `recording`: what the template reads is read by the command.
+                    let site = TemplateSite {
+                        found: recording.declarations().unwrap_or(&decls),
+                        generated: &decls,
+                        own: &own,
+                        curr_namespace: &ns,
+                        open_decls: &scope.open_decls,
+                    };
                     let resolve = |id: &Name| {
                         // The definition itself and the elements of its block are locals of the
                         // body (step S4v, eighth run): not followed.
-                        if crate::env::context::may_name_local(&ns, &locals, id) {
-                            return None;
+                        if may_name_local(&ns, &locals, id, &no_global_answer) {
+                            return Err(MAY_BE_LOCAL);
                         }
-                        let found =
-                            crate::command::pdef::elab::resolve_global_in(&recording, &ns, id);
-                        if found.is_empty() && !idents_unchecked {
+                        let found = site.denoted(id);
+                        if found.constants.is_empty() && !idents_unchecked {
                             // Step S4t (finding B1 of the S4b review): the identifier of a
                             // macro's term is read as unknown; every candidate of
                             // `resolveGlobalName` (`ns'' ++ id` for each prefix of the current
@@ -1535,16 +1633,27 @@ impl Effects<'_> {
                                 p = p.get_prefix();
                             }
                         }
-                        if found.is_empty() && unscoped {
+                        if found.constants.is_empty() && unscoped {
                             let lean = Name::mk_simple("Lean").append(id);
-                            return Some(crate::command::pdef::elab::resolve_global_in(
-                                &recording, &ns, &lean,
-                            ));
+                            return Ok(site.denoted(&lean).constants);
                         }
-                        Some(found)
+                        if found.in_doubt && !idents_unchecked {
+                            return Err(MAY_BE_GENERATED);
+                        }
+                        Ok(found.constants)
                     };
                     let unhygienic = self.unhygienic(scope);
-                    self.note_definer_rules(&e, innermost, &ns, &resolve, unhygienic);
+                    self.note_definer_rules(
+                        &e,
+                        innermost,
+                        &ns,
+                        &resolve,
+                        &scope.open_decls,
+                        unhygienic,
+                    );
+                    if e.parsers.is_empty() {
+                        self.note_rule_without_parser(&recording, innermost, &ns);
+                    }
                     let logged = looked_up.take();
                     self.check_text_evaluation(&e, logged);
                 }
@@ -1576,17 +1685,22 @@ impl Effects<'_> {
                     // its section variables (step S4m, entry 2): Lean may have a parser there.
                     // The consumer rule (step S4n, entry 1; it covers S4m's section-variable
                     // doubts, S4l's undecided classes and the imported candidates).
-                    if let Some(id) = unknown_parser_name(&m) {
-                        if let Some(name) = self.undecided_parser_name(&id, scope) {
-                            self.not_plain_gap(
-                                crate::frontend::plain::PlainCondition::UndecidedParserName {
-                                    name,
-                                },
-                                "entry 1",
-                            );
-                            return;
-                        }
+                    // Any other refusal may come from what the port took an item for (an alias
+                    // that wants arguments, step S4w, part B, entry S4w-94) where Lean takes the
+                    // undecided constant before it: the items are asked as in a command that
+                    // succeeds.
+                    let undecided = match &m.unknown_parser {
+                        Some(item) => self.undecided_parser_name(item, scope),
+                        None => self.undecided_item(registry.innermost(stx), scope),
+                    };
+                    if let Some(name) = undecided {
+                        self.not_plain_gap(
+                            crate::frontend::plain::PlainCondition::UndecidedParserName { name },
+                            "entry 1",
+                        );
+                        return;
                     }
+                    let m = m.text;
                     // Step S4r, instance 2 (`command::pdef::accept`, "Where the gap goes"): a
                     // definition whose evaluation the port rejects is still added by Lean, with
                     // `sorry` (`exceptionToSorry`); whether a parser attribute on it, an
@@ -1615,7 +1729,9 @@ impl Effects<'_> {
                         self.set_gap(cause);
                         return;
                     }
-                    self.texts.push(m)
+                    self.texts.push(m);
+                    let definer = registry.innermost(stx);
+                    self.note_rule_without_parser(&recording, definer, &scope.curr_namespace);
                 }
                 Some(Outcome::NotImplemented(r)) => {
                     self.set_gap(StateGapCause::CommandNotImplemented(r))
@@ -1780,22 +1896,12 @@ fn is_runtime_declaration(stx: &Syntax) -> bool {
     !has_meta_modifier(stx)
 }
 
-/// The identifier of Lean's "unknown parser declaration/category/alias `X`" error
-/// (`Lean/Elab/Syntax.lean`, `command::descr`), if `message` is that error.
-fn unknown_parser_name(message: &str) -> Option<Name> {
-    let rest = message
-        .split("unknown parser declaration/category/alias `")
-        .nth(1)?;
-    let id = rest.split('`').next()?;
-    Name::from_display(id).ok()
-}
-
 /// The full name a declaration command declares (`declaration`'s `declId`, in `ns`), for the
 /// declarations in doubt for their section variables whose evaluation the port rejected.
 fn doubt_decl_names(stx: &Syntax, ns: &Name) -> Vec<Name> {
     let id = crate::env::context::decl_id_ident(stx.get_arg(1).get_arg(1));
     if id.is_ident() {
-        vec![ns.append(&id.get_id().erase_macro_scopes())]
+        vec![ns.append(id.get_id())]
     } else {
         Vec::new()
     }

@@ -1,0 +1,5 @@
+p11_scope_kind.lean:6:40: error: unexpected identifier; expected command
+p11_scope_kind.lean:6:72: error: unexpected token ')'; expected command
+p11_scope_kind.lean:7:9: error: unexpected identifier; expected command
+p11_scope_kind.lean:10:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

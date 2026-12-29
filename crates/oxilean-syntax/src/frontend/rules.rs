@@ -253,6 +253,15 @@ pub(crate) struct AttrConsts<'a> {
     pub(crate) module: &'a Name,
 }
 
+/// Which names are node kinds for Lean ([`OwnRules::note_command`]; the driver's module
+/// `kinds` has the sets behind the two questions).
+pub(crate) struct KindTest<'a> {
+    /// The name is a node kind, or may be one.
+    pub(crate) may_hold: &'a dyn Fn(&Name) -> bool,
+    /// The port cannot say whether it is one.
+    pub(crate) in_doubt: &'a dyn Fn(&Name) -> bool,
+}
+
 /// The attribute kind of a rule declared in the namespace `curr_namespace`.
 pub(crate) fn rule_attr_kind(scope: RuleScope, curr_namespace: &Name) -> AttrKind {
     match scope {
@@ -514,9 +523,10 @@ impl OwnRules {
     /// the namespace `curr_namespace`): the pattern kinds, `(kind := k)` and elaborator
     /// attributes of the command ([`crate::command::cmd_macro::rule_targets`]), the named kinds resolved by
     /// [`resolve_syntax_kind_in`] over `is_kind` (`isValidSyntaxNodeKind`). A name that does not
-    /// resolve is Lean's error ("invalid syntax node kind") only when `is_kind` is exact; the
-    /// port's `is_kind` reads the active kinds, so an unresolved name is kept as an unknown
-    /// target, and so is one that Lean resolves to the private kind of a `local syntax`
+    /// resolve is Lean's error ("invalid syntax node kind") only when `is_kind` is exact: an
+    /// unresolved name is kept as an unknown target, so is one that resolves to a name of which
+    /// the port cannot say whether it is a kind ([`KindTest`]), and so is one that Lean resolves
+    /// to the private kind of a `local syntax`
     /// ([`resolve_syntax_kind_in`]): never the public kind of that name further out. The
     /// constants of an `attribute […] f g` command are resolved by `consts.resolve`
     /// (`realizeGlobalConstNoOverloadWithInfo`: `None` when the name is not exactly one
@@ -527,7 +537,7 @@ impl OwnRules {
         &mut self,
         stx: &Syntax,
         curr_namespace: &Name,
-        is_kind: &dyn Fn(&Name) -> bool,
+        is_kind: &KindTest<'_>,
         quotations_as_data: bool,
         consts: &AttrConsts<'_>,
     ) -> Option<Erasure> {
@@ -555,8 +565,14 @@ impl OwnRules {
             adds.push((Some(k), targets.rules_elab, rules_scope.clone(), None));
         }
         let named = |k: &Name, default_namespace: Option<&Name>| {
-            resolve_syntax_kind_in(consts.module, k, curr_namespace, default_namespace, is_kind)
-                .filter(|kind| !is_private_name(kind))
+            resolve_syntax_kind_in(
+                consts.module,
+                k,
+                curr_namespace,
+                default_namespace,
+                is_kind.may_hold,
+            )
+            .filter(|kind| !is_private_name(kind) && !(is_kind.in_doubt)(kind))
         };
         for k in &targets.explicit_kinds {
             let resolved = named(k, None);

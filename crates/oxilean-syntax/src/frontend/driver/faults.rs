@@ -45,7 +45,7 @@ pub enum FrontendFault {
     /// `env::generated::DoubtRule::Redeclared` are dropped: the behaviour of the fifth run).
     /// Behind a first declaration the port holds and Lean refused, Lean accepts the second:
     /// its members exist, a parser definition has the second value, `declare_syntax_cat`
-    /// registers its quotation parser (`pl_gen_redecl`, `pl_gen_redeclpdef`,
+    /// registers its quotation parser (`pl_gen_redecl`, `pl_gen_redeclpfield`,
     /// `pl_gen_redeclcat`).
     RedeclaredUnchecked,
     /// Step S4v, seventh run (findings F-a1 and F-a2 of the check of the sixth run): the open
@@ -133,6 +133,14 @@ pub enum FrontendFault {
     /// `checkNotAlreadyDeclared` asks as well) is not asked: `syntax (name := foo)` after
     /// `private def foo` registers.
     PrivateFormUnchecked,
+    /// Step S4w, part B (entry S4w-101): the companions of a definition (`f.eq_1`, `f.eq_def`,
+    /// `f.eq_unfold`; `f.induct`, `f.mutual_induct`) are not asked: `syntax (name := f)` after
+    /// `def f.eq_1` registers.
+    EqnCompanionUnchecked,
+    /// Step S4w, part B (entries S4w-104 to S4w-106): what the text of a declaration shows of its
+    /// refusal (`protected` outside every namespace, an unused universe name) is not asked:
+    /// `@[term_parser] protected def p` at the root registers a token.
+    RefusedHeaderUnchecked,
     /// Step S4v (finding B-F1): the candidates the resolution of a parser name passes over are
     /// taken as absent.
     ParserNameCandidatesUnchecked,

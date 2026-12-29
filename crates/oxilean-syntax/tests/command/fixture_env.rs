@@ -123,6 +123,13 @@ impl CommandEnv for FixtureEnv<'_> {
         (self.contains)(name)
     }
 
+    /// No command of these fixtures stands in a scope with a `variable` (the one fixture that
+    /// has some, `parser_attr_cases`, puts an environment over this one that says so). Without
+    /// this answer the handlers do not know, and an item read a second time is a gap.
+    fn section_variables(&self) -> Option<bool> {
+        Some(false)
+    }
+
     #[cfg(feature = "instrument-faults")]
     fn fault(&self) -> Option<oxilean_syntax::command::CommandFault> {
         self.fault

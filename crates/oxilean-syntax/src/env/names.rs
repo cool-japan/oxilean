@@ -285,6 +285,11 @@ impl ConstTable {
         self.consts.contains_key(name)
     }
 
+    /// Every constant, in no order.
+    pub(crate) fn every_parser_constant(&self) -> impl Iterator<Item = (&Name, &ParserConstInfo)> {
+        self.consts.iter()
+    }
+
     /// The number of constants.
     pub fn len(&self) -> usize {
         self.consts.len()

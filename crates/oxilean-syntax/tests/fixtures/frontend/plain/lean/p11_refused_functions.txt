@@ -1,0 +1,21 @@
+p11_refused_functions.lean:6:0: error: failed to declare `Qrg1.zzxrg1.zzp` because `Qrg1.zzxrg1.zzp.eq_1` has already been declared
+p11_refused_functions.lean:11:9: error: unexpected token 'zzkrg1'; expected '_' or identifier
+p11_refused_functions.lean:16:0: error: failed to declare `Qrg2.zzxrg2.zzp` because `Qrg2.zzxrg2.zzp.eq_1` has already been declared
+p11_refused_functions.lean:21:9: error: unexpected token 'zzkrg2'; expected '_' or identifier
+p11_refused_functions.lean:26:0: error: failed to declare `Qrg3.zzxrg3.zzp.zzq` because `Qrg3.zzxrg3.zzp.zzq.eq_def` has already been declared
+p11_refused_functions.lean:31:9: error: unexpected token 'zzkrg3'; expected '_' or identifier
+p11_refused_functions.lean:36:0: error: failed to declare `Qrg4.zzxrg4` because `Qrg4.zzxrg4.eq_1` has already been declared
+p11_refused_functions.lean:44:9: error: unexpected token 'zzkrg4'; expected '_' or identifier
+p11_refused_functions.lean:49:4: error: failed to declare `Qrg5.zzxrg5` because `Qrg5.zzxrg5.induct` has already been declared
+p11_refused_functions.lean:54:9: error: unexpected token 'zzkrg5'; expected '_' or identifier
+p11_refused_functions.lean:59:4: error: failed to declare `Qrg6.zzxrg6` because `Qrg6.zzxrg6.mutual_induct` has already been declared
+p11_refused_functions.lean:64:9: error: unexpected token 'zzkrg6'; expected '_' or identifier
+p11_refused_functions.lean:71:4: error: failed to declare `Qrg7.zzy` because `Qrg7.zzy.induct` has already been declared
+p11_refused_functions.lean:77:9: error: unexpected token 'zzkrg7'; expected '_' or identifier
+p11_refused_functions.lean:82:41: error: failed to declare `Qrg8.zzxrg8.zzp` because `Qrg8.zzxrg8.zzp.induct` has already been declared
+p11_refused_functions.lean:87:9: error: unexpected token 'zzkrg8'; expected '_' or identifier
+p11_refused_functions.lean:93:8: error: failed to declare `Qrg9.zzxrg9` because `Qrg9.zzxrg9.induct` has already been declared
+p11_refused_functions.lean:98:9: error: unexpected token 'zzkrg9'; expected '_' or identifier
+p11_refused_functions.lean:105:18: error: unknown parser declaration/category/alias `zzxrg10`
+p11_refused_functions.lean:116:18: error: unknown parser declaration/category/alias `zzxrg11`
+rc=1

@@ -1,0 +1,14 @@
+p11_kind_builtin.lean:8:17: error: elaboration function for `A.zzd._@.p11_kind_builtin.1431175947._hygCtx._hyg.3` has not been implemented
+  zzk1 zzina
+p11_kind_builtin.lean:13:0: error: expected non-overloaded constant name
+p11_kind_builtin.lean:25:9: error: unexpected token 'zzk5'; expected '_' or identifier
+p11_kind_builtin.lean:28:9: error: unexpected token 'zzk6'; expected '_' or identifier
+p11_kind_builtin.lean:30:44: error: don't know how to synthesize placeholder for argument `self`
+context:
+f✝ : Lean.TSyntax `ident
+info✝ : Lean.SourceInfo
+scp✝ : Lean.MacroScope
+quotCtx✝ : Lean.Name
+⊢ Lean.TSyntax `num
+p11_kind_builtin.lean:31:7: error: unexpected precedence
+rc=1

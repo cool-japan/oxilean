@@ -1,2 +1,2 @@
-o15_start_gone.lean:5:10: error: elaboration function for `_private.o15_start_gone.0.commandFoo1` has not been implemented
+r3e_start_gone.lean:5:10: error: elaboration function for `_private.r3e_start_gone.0.commandFoo1` has not been implemented
 rc=1

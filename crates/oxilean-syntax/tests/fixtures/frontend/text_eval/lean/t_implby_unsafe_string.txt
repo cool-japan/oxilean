@@ -1,0 +1,4 @@
+t_implby_unsafe_string.lean:10:16: error: unexpected identifier; expected 'unsafeStrB'
+t_implby_unsafe_string.lean:11:7: error: elaboration function for `termStrunsafe_` has not been implemented
+  strunsafe unsafeStrB
+rc=1

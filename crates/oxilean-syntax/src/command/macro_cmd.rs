@@ -13,13 +13,15 @@
 
 use super::env::CommandEnv;
 use super::macro_arg::expand_macro_arg;
+use super::notation;
 use super::outcome::{elab_error, CommandEffect, HandlerResult, Outcome};
 use super::prec::eval_opt_prio;
 use super::quote::{ident, named_prio_num, null, syntax_command, SyntaxCommandParts};
+use super::stx_macros::stx_kinds;
 use super::syntax_cmd::elab_syntax;
 use crate::name::Name;
 use crate::parser::Prio;
-use crate::syntax::Syntax;
+use crate::syntax::{Syntax, SyntaxIdent};
 use std::sync::OnceLock;
 
 struct Kinds {
@@ -176,6 +178,61 @@ pub fn elab_elab(env: &dyn CommandEnv, stx: &Syntax) -> Outcome {
 /// **`elabBinderPred`**: the registration of the `syntax` command it stands for.
 pub fn elab_binder_predicate(env: &dyn CommandEnv, stx: &Syntax) -> Outcome {
     via_syntax(env, stx, binder_predicate_syntax_command)
+}
+
+/// The kind for which a definer (`macro`, `elab`, `binder_predicate`, `notation`, a mixfix
+/// command, Mathlib's `notation3`) goes on to write its rule though no parser of it enters
+/// ([`super::syntax_cmd::kind_without_parser`]); `None` for every other command.
+///
+/// `macro` leaves `scoped` out of its rule (`Lean/Elab/Macro.lean`, lines 32-36) and `elab`
+/// writes no attribute kind at all (`Lean/Elab/ElabRules.lean`, line 101); the rule of `notation`
+/// and the mixfix commands is `scoped` as the parser is, and refused with it.
+pub(crate) fn kind_without_parser(env: &dyn CommandEnv, stx: &Syntax) -> Option<Name> {
+    let (kind, k) = (stx.get_kind(), cmd_kinds());
+    let rule_unscoped = kind == k.macro_ || kind == k.elab;
+    let command = if kind == k.macro_ {
+        macro_syntax_command(env, stx)
+    } else if kind == k.elab {
+        elab_syntax_command(env, stx)
+    } else if kind == k.binder_predicate {
+        binder_predicate_syntax_command(env, stx)
+    } else if kind == *notation::notation_kind() {
+        notation::notation_syntax_command(stx)
+    } else if kind == *notation::mixfix_kind() {
+        notation::expand_mixfix(stx).and_then(|n| notation::notation_syntax_command(&n))
+    } else if kind == *super::notation3::notation3_kind() {
+        super::notation3::notation3_syntax_command(env, stx)
+    } else {
+        return None;
+    };
+    super::syntax_cmd::kind_without_parser(env, &command.ok()?, rule_unscoped)
+}
+
+/// The names of the items (`Lean.Parser.Syntax.cat`) from which `syntax`, a syntax abbreviation,
+/// `macro`, `elab` and `binder_predicate` make a parser, in no order; none for any other command.
+/// What stands in a quotation (the right side of a `macro`) is no item of the command.
+pub(crate) fn named_items(command: &Syntax) -> Vec<&SyntaxIdent> {
+    let (kind, k) = (command.get_kind(), cmd_kinds());
+    let mut out = Vec::new();
+    if !(kind == k.macro_
+        || kind == k.elab
+        || kind == k.binder_predicate
+        || kind == *super::syntax_cmd::syntax_kind()
+        || kind == *super::syntax_cmd::syntax_abbrev_kind())
+    {
+        return out;
+    }
+    let mut todo = vec![command];
+    while let Some(stx) = todo.pop() {
+        if super::cmd_macro::is_quotation(stx) {
+            continue;
+        }
+        if let (true, Syntax::Ident(name)) = (stx.is_of_kind(&stx_kinds().cat), stx.get_arg(0)) {
+            out.push(name);
+        }
+        todo.extend(stx.get_args());
+    }
+    out
 }
 
 /// **`elabMacroRules`** and **`elabElabRules`**: no parser effect.

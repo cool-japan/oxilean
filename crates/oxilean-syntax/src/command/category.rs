@@ -13,7 +13,9 @@
 //!
 //! Steps 2 and 3 are `def` commands of their own (`elabCommand`): each runs
 //! `checkNotAlreadyDeclared`, and a refused one logs its error and leaves the rest of the
-//! command in force (step S4v, fourth run; `declares`).
+//! command in force (step S4v, fourth run; `declares`). Step 3 names its constant below
+//! `_root_`, so `ensureValidNamespace` refuses it for a category whose name has macro scopes or
+//! a component `_root_` (step S4w, part B, entry S4w-72, by reading).
 
 use super::env::CommandEnv;
 use super::names::name_prefixes;
@@ -78,9 +80,17 @@ pub fn quot_parser(env: &dyn CommandEnv, cat_name: &Name) -> Option<ParserRegist
             )),
         }),
     };
+    // `def $(mkIdent name)` in the current namespace: a name below `_root_` is the constant
+    // without it (`mkDeclName`; step S4w, part B, entry S4w-78; real Lean: `p11_cat_root`).
+    let root = Name::mk_simple("_root_");
+    let decl = if root.is_prefix_of(&name) {
+        name.replace_prefix(&root, &Name::anonymous())
+    } else {
+        env.curr_namespace().append(&name)
+    };
     Some(ParserRegistration {
         cat: Name::mk_simple("term"),
-        decl: env.curr_namespace().append(&name),
+        decl,
         kind: quot_kind,
         leading: true,
         prec: MAX_PREC,
@@ -112,7 +122,7 @@ fn declares(env: &dyn CommandEnv, name: &Name, effect: &mut CommandEffect) -> Ha
     ) {
         Ok(()) => Ok(true),
         Err(super::outcome::HandlerError::Elab(message)) => {
-            effect.errors.push(message);
+            effect.errors.push(message.text);
             Ok(false)
         }
         Err(e) => Err(e),
@@ -142,7 +152,10 @@ pub fn syntax_cat_effect(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Co
         // `checkNotAlreadyDeclared` (step S4v, fourth run): a refused name logs Lean's error,
         // the attribute `term_parser` is never applied (a quotation of the category is then
         // read by `Lean.Parser.Term.dynamicQuot`), and the command goes on.
-        if declares(env, &quot.decl, &mut effect)? {
+        let written = cat_name.append(&Name::mk_simple("quot"));
+        if let Some(issue) = crate::env::context::refused_root_name(&written) {
+            effect.errors.push(issue.to_string());
+        } else if declares(env, &quot.decl, &mut effect)? {
             effect.constants.push(DeclaredConst {
                 name: quot.decl.clone(),
                 value: ConstValue::Descr {
@@ -155,7 +168,10 @@ pub fn syntax_cat_effect(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Co
     }
     // The category's constant (`elabCommand cmd`, line 323): the same check; the category
     // registered at line 320 stays.
-    if declares(env, &category.decl_name, &mut effect)? {
+    let rooted = Name::mk_simple("_root_").append(&category.decl_name);
+    if let Some(issue) = crate::env::context::refused_root_name(&rooted) {
+        effect.errors.push(issue.to_string());
+    } else if declares(env, &category.decl_name, &mut effect)? {
         effect.constants.push(DeclaredConst {
             name: category.decl_name.clone(),
             value: ConstValue::Category,

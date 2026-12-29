@@ -1,0 +1,4 @@
+t_import_unsafe.lean:3:0: error: (interpreter) unknown declaration 'huP'
+t_import_unsafe.lean:4:7: error(lean.unknownIdentifier): Unknown identifier `huuse`
+t_import_unsafe.lean:5:7: error(lean.unknownIdentifier): Unknown identifier `huuse`
+rc=1

@@ -146,7 +146,20 @@ use std::fmt;
 /// toolchain, whatever body its definition has, is an entry of user code in force
 /// ([`ModuleSummary::user_code`]), which every importer reads at its header; its rule is
 /// recorded without a body. A summary of format 29 is refused and rebuilt.
-pub const SUMMARY_FORMAT: u32 = 30;
+///
+/// Format 31 (step S4w, part B): one new field and other values. `constants` of a
+/// macro's template ([`crate::command::cmd_macro::TemplateRecord`]) holds the constants its
+/// identifiers denote where the macro is written, for the names whose reader is the parser
+/// extension or a definition (S4w-75, S4w-76): a use in another namespace reads them. The scope of
+/// a `scoped` parser that a command with a dotted name makes (`scoped syntax (name := X.c)` in `N`)
+/// is `N.X`, where the writer of format 30 recorded `N` (entry S4w-74); the fields of a structure
+/// a template declares are recorded without the template's macro scopes (S4w-67); a rule Lean
+/// refuses for its kind is not recorded, and one it writes for another kind, or matches in a way
+/// of its own, is recorded without its template (S4w-73, S4w-77); a
+/// declaration Lean refuses for its name below `_root_` is not recorded (S4w-72). An importer
+/// that read the old values would hold a parser active that Lean does not. A summary of format
+/// 30 is refused and rebuilt.
+pub const SUMMARY_FORMAT: u32 = 31;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

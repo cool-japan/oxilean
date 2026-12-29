@@ -1,0 +1,17 @@
+p11_own_constant.lean:7:17: error: elaboration function for `termZzk1_` has not been implemented
+  zzk1 zzm1
+p11_own_constant.lean:8:21: error: unexpected identifier; expected 'zzm1'
+p11_own_constant.lean:18:17: error: elaboration function for `termZzk2_` has not been implemented
+  zzk2 zzina
+p11_own_constant.lean:19:21: error: unexpected identifier; expected 'zzina'
+p11_own_constant.lean:20:17: error: elaboration function for `termZzk3_` has not been implemented
+  zzk3 zznew3
+p11_own_constant.lean:21:21: error: unexpected token 'zzina'; expected 'zznew3'
+p11_own_constant.lean:26:0: error: unknown parser declaration/category/alias `zzlate`
+p11_own_constant.lean:32:0: error: unknown parser declaration/category/alias `zznot`
+p11_own_constant.lean:38:17: error: elaboration function for `termZzk5_` has not been implemented
+  zzk5 zzin6
+p11_own_constant.lean:42:0: error: invalid namespace `Lean.Parser.Category.zzct._@.p11_own_constant.3332630747._hygCtx._hyg.3`, it must not contain numeric parts
+p11_own_constant.lean:42:0: error: unknown category `zzct`
+p11_own_constant.lean:42:0: error: unknown parser declaration/category/alias `zzct`
+rc=1

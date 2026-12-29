@@ -18,6 +18,7 @@
 use super::outcome::{
     not_implemented, AttrKind, CategoryRegistration, HandlerResult, ParserRegistration,
 };
+use super::pdef::vars::ScopeVars;
 use super::pdef::ConstInfo;
 use crate::env::context::Visibility;
 use crate::env::stack::{ParserStateStack, StackError, StackReport};
@@ -180,12 +181,30 @@ pub trait CommandEnv {
         None
     }
 
+    /// Whether a section variable may win over the constant `name` where a definition of the
+    /// command names it by an identifier (`resolveLocalName`, `Lean/ResolveName.lean`, line 477:
+    /// a variable of the name, or of a prefix of it, before every constant). `true` wherever the
+    /// environment has variables, or does not know, and cannot say their names.
+    fn section_variable_may_be(&self, name: &Name) -> bool {
+        let _ = name;
+        self.section_variables() != Some(false)
+    }
+
     /// `Some` when the command is an element of a `mutual` block, whose declarations are
     /// elaborated in the current namespace whatever their names (`expandMutualElement`,
     /// `Lean/Elab/Declaration.lean:252-270`: no `expandNamespacedDeclaration` for an element):
     /// the local declarations of the block's elements (short name, full user name).
     fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {
         None
+    }
+
+    /// Runs `ask`, whose questions look for a name Lean may have generated
+    /// ([`Declarations::note_absent`]) and read no value: an environment that records what a
+    /// handler reads (`frontend::text_eval`) does not record them, or a definition would
+    /// depend on every constant its body names, evaluated or not (`dq_user_detect`; step S4w, part
+    /// B, entry S4w-100). The default runs it; an environment that wraps another hands it on.
+    fn without_reading(&self, ask: &mut dyn FnMut()) {
+        ask();
     }
 
     /// Whether the declaration of the category `cat` is hidden by the module system where the
@@ -257,6 +276,8 @@ pub struct ModuleContextEnv<'a> {
     pub consts: Option<&'a ConstInfoFn<'a>>,
     /// Whether the scope has section variables ([`CommandEnv::section_variables`]).
     pub section_vars: Option<bool>,
+    /// The section variables ([`CommandEnv::section_variable_may_be`]), when they are known.
+    pub section_var_names: Option<ScopeVars>,
     /// `env.contains` with exporting on (`Environment.isExporting`: the public part of the
     /// environment), when the command is elaborated with exporting on; `None`: exporting off.
     pub exporting: Option<&'a dyn Fn(&Name) -> bool>,
@@ -292,6 +313,7 @@ impl<'a> ModuleContextEnv<'a> {
             declarations: None,
             consts: None,
             section_vars: None,
+            section_var_names: None,
             exporting: None,
             module_scope_public: None,
             runtime_only: None,
@@ -405,9 +427,17 @@ impl<'a> ModuleContextEnv<'a> {
         self
     }
 
-    /// The environment that knows whether the scope has section variables.
+    /// The environment that knows whether the scope has section variables, and not which.
     pub fn with_section_variables(mut self, vars: bool) -> ModuleContextEnv<'a> {
         self.section_vars = Some(vars);
+        self.section_var_names = None;
+        self
+    }
+
+    /// The environment that knows the section variables of the scope.
+    pub fn with_section_variable_names(mut self, vars: ScopeVars) -> ModuleContextEnv<'a> {
+        self.section_vars = Some(vars.any);
+        self.section_var_names = Some(vars);
         self
     }
 
@@ -500,6 +530,13 @@ impl CommandEnv for ModuleContextEnv<'_> {
 
     fn section_variables(&self) -> Option<bool> {
         self.section_vars
+    }
+
+    fn section_variable_may_be(&self, name: &Name) -> bool {
+        match &self.section_var_names {
+            Some(vars) => vars.may_name(name),
+            None => self.section_vars != Some(false),
+        }
     }
 
     fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {

@@ -1,0 +1,2 @@
+p11_kind_null.lean:3:0: error: unexpected command
+rc=1

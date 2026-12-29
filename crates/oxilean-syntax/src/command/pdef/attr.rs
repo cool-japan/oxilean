@@ -247,7 +247,7 @@ pub fn parser_registrations(
     for a in attrs {
         match add_one(env, a, decl_name, parser) {
             Ok(reg) => regs.push(reg),
-            Err(HandlerError::Elab(m)) => errors.push(m),
+            Err(HandlerError::Elab(m)) => errors.push(m.text),
             Err(e @ HandlerError::NotImplemented(_)) => return Err(e),
         }
     }

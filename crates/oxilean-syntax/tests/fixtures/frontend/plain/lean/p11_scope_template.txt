@@ -1,0 +1,3 @@
+p11_scope_template.lean:8:9: error: unexpected token 'zzk15'; expected '_' or identifier
+p11_scope_template.lean:14:9: error: unexpected token 'zzk15'; expected '_' or identifier
+rc=1

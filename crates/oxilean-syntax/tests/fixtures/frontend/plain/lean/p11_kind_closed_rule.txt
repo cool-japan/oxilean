@@ -1,0 +1,11 @@
+p11_kind_closed_rule.lean:5:28: warning: Variable name `x` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _x
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_kind_closed_rule.lean:6:5: warning: Ambiguous namespace `A`: it is interpreted as `_root_.N.A` because this `open` occurs inside `namespace N`, while `_root_.A` is silently not opened. Specify the namespace unambiguously, e.g. `_root_.N.A`. The warning can sometimes also be addressed by moving the `open` outside of the surrounding `namespace`.
+
+Note: This linter can be disabled with `set_option linter.ambiguousOpen false`
+p11_kind_closed_rule.lean:9:9: error: unexpected token 'zzold'; expected '_' or identifier
+rc=1

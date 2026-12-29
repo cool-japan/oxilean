@@ -230,8 +230,16 @@ impl CommandEnv for LayerEnv<'_> {
         self.base.section_variables()
     }
 
+    fn section_variable_may_be(&self, name: &Name) -> bool {
+        self.base.section_variable_may_be(name)
+    }
+
     fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {
         self.base.mutual_locals()
+    }
+
+    fn without_reading(&self, ask: &mut dyn FnMut()) {
+        self.base.without_reading(ask);
     }
 
     /// A category the layer declared is the file's own (its declaration is public, as

@@ -1,0 +1,12 @@
+p11_item_site.lean:12:17: error: elaboration function for `termZzk1_` has not been implemented
+  zzk1 zzina
+p11_item_site.lean:19:17: error: elaboration function for `termZzk2_` has not been implemented
+  zzk2 zzina
+p11_item_site.lean:20:21: error: unexpected identifier; expected 'zzina'
+p11_item_site.lean:27:17: error: elaboration function for `termZzk3_` has not been implemented
+  zzk3 zzinpr
+p11_item_site.lean:28:21: error: unexpected identifier; expected 'zzinpr'
+p11_item_site.lean:39:17: error: elaboration function for `termZzk4_` has not been implemented
+  zzk4 zzinr
+p11_item_site.lean:40:21: error: unexpected identifier; expected 'zzinr'
+rc=1

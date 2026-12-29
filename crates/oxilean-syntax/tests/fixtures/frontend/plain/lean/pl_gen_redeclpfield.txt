@@ -1,0 +1,5 @@
+pl_gen_redeclpfield.lean:5:2: error: Field `x` has already been declared
+pl_gen_redeclpfield.lean:8:7: error: elaboration function for `termX_` has not been implemented
+  x bb
+pl_gen_redeclpfield.lean:9:8: error: unexpected identifier; expected 'bb'
+rc=1

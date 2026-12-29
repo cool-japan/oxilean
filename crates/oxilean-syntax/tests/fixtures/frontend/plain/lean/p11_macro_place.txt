@@ -1,0 +1,50 @@
+p11_macro_place.lean:7:65: error: Function expected at
+  mkIdent
+but this term has type
+  ParserDescr
+
+Note: Expected a function because this term is being applied to the argument
+  `term
+p11_macro_place.lean:9:0: error: elaboration function for `T1.mkIdent` has not been implemented
+p11_macro_place.lean:11:9: error: unexpected token 'zzu1c'; expected '_' or identifier
+p11_macro_place.lean:17:47: error: Function expected at
+  mkIdent
+but this term has type
+  Nat
+
+Note: Expected a function because this term is being applied to the argument
+  `term
+p11_macro_place.lean:18:0: error: elaboration function for `T2.f.commandZzt2` has not been implemented
+p11_macro_place.lean:29:9: error: unexpected token 'zzu3'; expected '_' or identifier
+p11_macro_place.lean:37:21: error: unexpected token; expected 'zzv4'
+p11_macro_place.lean:43:9: error: unexpected token 'zzu9'; expected '_' or identifier
+p11_macro_place.lean:48:17: error: elaboration function for `T5.termZzu5_` has not been implemented
+  zzu5 zzt5
+p11_macro_place.lean:49:21: error: unexpected identifier; expected 'zzt5'
+p11_macro_place.lean:59:17: error: elaboration function for `termZzu8_` has not been implemented
+  zzu8 zzin8
+p11_macro_place.lean:60:21: error: unexpected token; expected 'zzin8'
+p11_macro_place.lean:68:17: error: elaboration function for `Lean.Parser.Command.declaration` has not been implemented
+  @[term_parser✝]
+  def zzd12✝ : Lean.ParserDescr✝ :=
+    zzself12✝
+p11_macro_place.lean:78:17: error: elaboration function for `termZzu13_` has not been implemented
+  zzu13 zzin13
+p11_macro_place.lean:79:22: error: unexpected token; expected 'zzin13'
+p11_macro_place.lean:80:40: error: Application type mismatch: The argument
+  a
+has type
+  Lean.TSyntax `attr
+but is expected to have type
+  Lean.TSyntax `Lean.Parser.Term.attrInstance
+in the application
+  a.raw
+p11_macro_place.lean:81:0: error: elaboration function for `commandZzx20_` has not been implemented
+p11_macro_place.lean:83:0: error: `Nat.succ` has already been declared
+p11_macro_place.lean:83:0: error: invalid syntax node kind `Nat.succ`
+p11_macro_place.lean:86:0: error: `zzdup` has already been declared
+p11_macro_place.lean:88:9: error: unexpected token 'zzold22'; expected '_' or identifier
+p11_macro_place.lean:89:0: error: `Lean.Parser.Command.check` has already been declared
+p11_macro_place.lean:91:9: error: unexpected token 'zzold23'; expected '_' or identifier
+p11_macro_place.lean:92:0: error: unknown parser declaration/category/alias `instReprS`
+rc=1

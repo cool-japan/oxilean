@@ -1,0 +1,11 @@
+p11_scope_more.lean:9:9: error: unexpected token 'zzold10'; expected '_' or identifier
+p11_scope_more.lean:18:9: error: unexpected token 'zzold12'; expected '_' or identifier
+p11_scope_more.lean:28:9: error: unexpected token 'zzk16'; expected '_' or identifier
+p11_scope_more.lean:30:9: error: unexpected token 'zzk16'; expected '_' or identifier
+p11_scope_more.lean:38:9: error: unexpected token 'zzk16'; expected '_' or identifier
+p11_scope_more.lean:42:9: error: unexpected token 'zzk17'; expected '_' or identifier
+p11_scope_more.lean:56:9: error: unexpected token 'zzk19'; expected '_' or identifier
+p11_scope_more.lean:65:9: error: unexpected token 'zzk20'; expected '_' or identifier
+p11_scope_more.lean:79:9: error: unexpected token 'zzk21'; expected '_' or identifier
+p11_scope_more.lean:85:9: error: unexpected token 'zzk22'; expected '_' or identifier
+rc=1

@@ -18,7 +18,8 @@
 //! error) and `use/u_attr.lean` (a parser attribute on an alias: a named gap of the port, step
 //! S4c, generator `handover/w11-s4c-work/alias/gen-alias-attr.sh`); `use/u_gen_*.lean`, aliases
 //! under names Lean refuses although the port's declaration set lacks them (step S4v, fourth
-//! run, generator `handover/w11-s4v-work/i10/gen-alias-gen.sh`). Real Lean built the three modules with `lean -o` and answered every file with
+//! run, generator `handover/w11-s4v-work/i10/gen-alias-gen.sh`); `use/u_template*.lean`, an `alias`
+//! in a macro's template (step S4w, part B; `lean/` only). Real Lean built the three modules with `lean -o` and answered every file with
 //! `goldparse` of `gold-tools-v2` (`gold-src/…`, `gold/<id>.jsonl`, `stats.seconds` removed) and
 //! with `lean` (`lean/<id>.txt`). The generator is `handover/w11-s4b-work/alias/gen-alias.sh` of
 //! the corpus directory; [`alias_fixtures_regenerate`] runs the same commands when
@@ -623,6 +624,96 @@ fn alias_names_follow_check_not_already_declared() {
     }
 }
 
+/// A `macro` whose template holds an `alias`: the file of `use/`, its lines (the import is put
+/// before them), and what is expected of the port: Lean's parse errors at the places in the part,
+/// or a gap at the command with these words.
+type TemplateRow = (
+    &'static str,
+    (usize, usize),
+    Result<&'static [&'static str], Gap>,
+);
+type Gap = (&'static str, &'static [&'static str]);
+
+/// **The target of an `alias` in a macro's template** (step S4w, part B): Lean records the
+/// constants it denotes where the macro is defined (`quoteSyntax`), and `alias` takes them
+/// (`realizeAliasTarget` through `preprocessSyntaxAndResolve`).
+const TEMPLATE_ALIASES: &[TemplateRow] = &[
+    // S4w-76: another constant of the name at the use.
+    ("u_template_target", (2, 21), Ok(&["12:20", "21:20"])),
+    // S4w-82: the template hands its identifier to another macro, which writes the `alias`.
+    (
+        "u_template",
+        (2, 12),
+        Err(("zzmo zzal", &["MacroNotExpanded(`N.«commandZzma_:=_»)"])),
+    ),
+    // S4w-83: Lean finds the instance of a `deriving` first.
+    (
+        "u_template",
+        (13, 22),
+        Err(("zzmg zzag", &["MacroNotExpanded(`K.A.commandZzmg_)"])),
+    ),
+    // S4w-84: the constant of the macro itself.
+    ("u_template", (23, 30), Ok(&["8:20"])),
+];
+
+#[test]
+fn the_target_of_a_template_follows_lean() {
+    let assumed = |s| Frontend::new(layered(s)).assume_user_code(true);
+    let (summaries, _, _) = runs(&assumed);
+    let frontend = assumed(summaries);
+    let mut wrong = Vec::new();
+    for &(id, (first, last), expected) in TEMPLATE_ALIASES {
+        let whole = read(&dir().join("use").join(format!("{id}.lean")));
+        let lines: Vec<&str> = whole.lines().collect();
+        let text = format!("{}\n{}\n", lines[0], lines[first - 1..last].join("\n"));
+        // Lean's parse errors in these lines, at their places in the part.
+        let lean: Vec<String> = read(&dir().join("lean").join(format!("{id}.txt")))
+            .lines()
+            .filter(|l| l.contains(": error: unexpected "))
+            .filter_map(|l| {
+                let mut at = l.split(':').skip(1);
+                let line: usize = at.next()?.parse().ok()?;
+                let here = (first..=last).contains(&line);
+                here.then(|| format!("{}:{}", line - first + 2, at.next().unwrap_or_default()))
+            })
+            .collect();
+        let run = frontend.parse_file(&text, &FileConfig::plain(&format!("{id}.lean")));
+        let ours: Vec<String> = run
+            .commands
+            .iter()
+            .flat_map(|c| &c.output.messages)
+            .map(|m| format!("{}:{}", m.position.line, m.position.column))
+            .collect();
+        let gap = run.commands.last().and_then(|c| c.after.unknown.clone());
+        let cause = gap.as_ref().map(|g| format!("{:?}", g.cause));
+        let cause = cause.unwrap_or_default();
+        let as_expected = match expected {
+            Ok(places) => {
+                (cause.is_empty() || cause.starts_with("UserCodeAssumed"))
+                    && ours == lean
+                    && lean == places
+            }
+            Err((command, words)) => {
+                let at = run.commands.iter().position(|c| {
+                    c.range.is_some_and(|(start, _)| {
+                        text.get(run.clamped_byte_offset(start)..)
+                            .is_some_and(|t| t.starts_with(command))
+                    })
+                });
+                at.is_some()
+                    && gap.as_ref().is_some_and(|g| g.command_index == at)
+                    && words.iter().all(|w| cause.contains(w))
+            }
+        };
+        if !as_expected {
+            wrong.push(format!(
+                "{id} {first}-{last}: ours {ours:?}, lean {lean:?}, gap {gap:?}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The planted fault `AliasNameUnchecked` (the alias's name entered after the bare `contains`
 /// test, as before the repair): every input of [`GEN_IMPORTERS`] differs (the alias Lean
 /// refuses is entered in a state counted as assumed, and the `syntax` naming it registers).
@@ -733,6 +824,7 @@ fn alias_fixtures_regenerate() {
         .chain(GAP_IMPORTERS)
         .chain(META_IMPORTERS)
         .chain(gen_ids.iter())
+        .chain(&["u_template", "u_template_target"])
     {
         let output = std::process::Command::new(&lean)
             .arg(format!("{id}.lean"))
@@ -752,6 +844,9 @@ fn alias_fixtures_regenerate() {
             recorded.trim_end(),
             "{id}: lean's answer changed"
         );
+        if id.starts_with("u_template") {
+            continue;
+        }
         run_goldparse(
             &dir().join("use"),
             &format!("{id}.lean"),

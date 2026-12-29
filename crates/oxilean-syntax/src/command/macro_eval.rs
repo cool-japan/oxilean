@@ -40,7 +40,7 @@
 //! exactly `Lean.mkIdent` or `Lean.Quote.quote` (the `export Quote (quote)` alias,
 //! `Init/Meta/Defs.lean`, line 1426) is a function of the set; anything else is outside it.
 
-use super::cmd_macro::TemplateError;
+use super::cmd_macro::{Denoted, TemplateError};
 use crate::name::{escape_part, Name, NameView};
 use crate::syntax::lit::{is_nat_lit, is_str_lit};
 use crate::syntax::{kinds, Syntax};
@@ -83,8 +83,9 @@ fn func_of_constant(n: &Name) -> Option<Func> {
 }
 
 /// `resolveGlobalName` in the scope of the `macro` command: the constants with their field
-/// accesses, or `None` when no scope is known (the template is then not instantiated).
-pub(crate) type Resolver<'r> = dyn Fn(&Name) -> Option<Vec<(Name, Vec<String>)>> + 'r;
+/// accesses, or why the port does not say (no scope is known, a local may have the name, Lean may
+/// have found a constant it generated); the template is then not instantiated.
+pub(crate) type Resolver<'r> = dyn Fn(&Name) -> Result<Denoted, &'static str> + 'r;
 
 /// What [`check_term`] found for the identifiers of the antiquotation terms.
 #[derive(Default)]
@@ -120,9 +121,7 @@ pub(super) fn check_term(
                 Err(outside(id.to_string()))
             };
         }
-        let Some(found) = resolve(id) else {
-            return Err(outside(format!("{id} (no scope to resolve it in)")));
-        };
+        let found = resolve(id).map_err(|why| outside(format!("{id} ({why})")))?;
         return match found.as_slice() {
             [] => {
                 res.unknown.push(id.clone());

@@ -1,0 +1,5 @@
+p11_cat_root.lean:3:0: error: invalid namespace `Lean.Parser.Category._root_`, `_root_` is a reserved namespace
+p11_cat_root.lean:5:5: error: unknown namespace `N.zzc37`
+p11_cat_root.lean:7:5: error: unknown namespace `N._root_.zzc37`
+p11_cat_root.lean:8:19: error: `zzc37.quot` has already been declared
+rc=1

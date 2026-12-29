@@ -1,0 +1,9 @@
+p11_item_opens.lean:17:0: error: unexpected precedence
+p11_item_opens.lean:18:17: error(lean.unknownIdentifier): Unknown identifier `zzk3`
+p11_item_opens.lean:21:17: error: elaboration function for `termZzk1_` has not been implemented
+  zzk1 zzina
+p11_item_opens.lean:22:21: error: unexpected token 'zzinaa'; expected 'zzina'
+p11_item_opens.lean:23:17: error: elaboration function for `termZzk2_` has not been implemented
+  zzk2 zzinaa
+p11_item_opens.lean:24:21: error: unexpected token 'zzina'; expected 'zzinaa'
+rc=1

@@ -1,0 +1,5 @@
+p11_root_more.lean:6:0: error: invalid namespace `Lean.Parser.Category.zzcat._@.p11_root_more.3500902138._hygCtx._hyg.3`, it must not contain numeric parts
+p11_root_more.lean:7:9: error: unexpected token 'zzk80'; expected '_' or identifier
+p11_root_more.lean:13:0: error: invalid namespace `ZzP.zzabbr._@.p11_root_more.69018179._hygCtx._hyg.3`, it must not contain numeric parts
+p11_root_more.lean:14:9: error: unexpected token 'zzk81'; expected '_' or identifier
+rc=1

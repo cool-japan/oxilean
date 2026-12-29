@@ -1,0 +1,28 @@
+p11_forms_more.lean:12:9: error: unexpected token 'zzk64'; expected '_' or identifier
+p11_forms_more.lean:20:19: error: invalid declaration name `zzf`, structure `zzS29` has field `zzf`
+p11_forms_more.lean:29:19: error: invalid declaration name `zzc`, structure `zzS35` has field `zzc`
+PANIC at Option.get! Init.Data.Option.BasicAux:22:14: value is none
+p11_forms_more.lean:34:0: error: elaboration function for `str` has not been implemented
+p11_forms_more.lean:35:9: warning: Variable name `zzolds1` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzolds1
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+PANIC at Option.get! Init.Data.Option.BasicAux:22:14: value is none
+p11_forms_more.lean:37:0: error: elaboration function for `num` has not been implemented
+p11_forms_more.lean:38:9: warning: Variable name `zzolds2` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzolds2
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+PANIC at Option.get! Init.Data.Option.BasicAux:22:14: value is none
+p11_forms_more.lean:40:0: error: elaboration function for `name` has not been implemented
+p11_forms_more.lean:41:9: warning: Variable name `zzolds3` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzolds3
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+rc=1

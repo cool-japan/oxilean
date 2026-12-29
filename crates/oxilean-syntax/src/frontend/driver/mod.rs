@@ -74,7 +74,9 @@ mod effects;
 mod expansions;
 #[cfg(feature = "instrument-faults")]
 mod faults;
+pub(crate) mod kinds;
 mod plain_checks;
+mod template_site;
 
 use super::cache::HeaderStateCache;
 use super::cmdkinds::ImportedClass;
@@ -469,6 +471,19 @@ impl Frontend {
         }
     }
 
+    /// The planted fault `GeneratedIdentsUnchecked`: what the port finds for an identifier of a
+    /// macro's term is taken as Lean's.
+    fn takes_generated_idents_as_found(&self) -> bool {
+        #[cfg(feature = "instrument-faults")]
+        {
+            self.fault == Some(FrontendFault::GeneratedIdentsUnchecked)
+        }
+        #[cfg(not(feature = "instrument-faults"))]
+        {
+            false
+        }
+    }
+
     fn ignores_foreign_rules(&self) -> bool {
         #[cfg(feature = "instrument-faults")]
         {
@@ -678,6 +693,8 @@ impl Frontend {
                     hit.rule == DoubtRule::InheritedField
                 }
                 Some(FrontendFault::PrivateFormUnchecked) => hit.rule == DoubtRule::PrivateForm,
+                Some(FrontendFault::EqnCompanionUnchecked) => hit.rule == DoubtRule::EqnCompanion,
+                Some(FrontendFault::RefusedHeaderUnchecked) => hit.rule == DoubtRule::RefusedHeader,
                 Some(FrontendFault::RedeclaredUnchecked) => hit.rule == DoubtRule::Redeclared,
                 Some(FrontendFault::ParserNameCandidatesUnchecked) => {
                     hit.site == AbsentSite::ParserName
@@ -1160,6 +1177,8 @@ impl Frontend {
             own_consts: Arc::new(FileConsts::new()),
             parsers: Arc::new(self.file_parsers(aliases)),
             own_kinds: Arc::new(HashMap::new()),
+            own_node_kinds: Arc::new(std::collections::HashSet::new()),
+            imported_kinds: Arc::new(std::sync::OnceLock::new()),
             own_registrations: 0,
             handler_consts: Arc::new(std::collections::HashSet::new()),
             section_vars: SectionVars::new(),

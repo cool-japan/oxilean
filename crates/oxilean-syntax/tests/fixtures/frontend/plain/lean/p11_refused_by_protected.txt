@@ -1,0 +1,25 @@
+p11_refused_by_protected.lean:4:29: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:10:29: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:14:29: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:19:37: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:24:14: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:27:9: error: unexpected token 'zzkrp5'; expected '_' or identifier
+p11_refused_by_protected.lean:30:18: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:33:9: error: unexpected token 'zzkrp6'; expected '_' or identifier
+p11_refused_by_protected.lean:36:20: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:39:9: error: unexpected token 'zzkrp7'; expected '_' or identifier
+p11_refused_by_protected.lean:42:20: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:45:9: error: unexpected token 'zzkrp8'; expected '_' or identifier
+p11_refused_by_protected.lean:48:16: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:51:9: error: unexpected token 'zzkrp9'; expected '_' or identifier
+p11_refused_by_protected.lean:54:19: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:57:9: error: unexpected token 'zzkrp10'; expected '_' or identifier
+p11_refused_by_protected.lean:61:14: error: protected declarations must be in a namespace
+p11_refused_by_protected.lean:66:9: error: unexpected token 'zzkrp12'; expected '_' or identifier
+p11_refused_by_protected.lean:69:0: error: invalid initialization command, unexpected modifiers
+p11_refused_by_protected.lean:72:9: error: unexpected token 'zzkrp13'; expected '_' or identifier
+p11_refused_by_protected.lean:76:0: error: `Qrp14.zzrp14` has already been declared
+p11_refused_by_protected.lean:85:0: error: `Qrp15.zzrp15` has already been declared
+p11_refused_by_protected.lean:93:9: error: unexpected token 'zzkrp16'; expected '_' or identifier
+p11_refused_by_protected.lean:99:0: error: `Qrp17.zzrp17` has already been declared
+rc=1

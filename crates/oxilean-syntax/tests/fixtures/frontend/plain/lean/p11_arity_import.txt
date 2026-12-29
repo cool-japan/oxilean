@@ -1,0 +1,3 @@
+p11_arity_import.lean:4:0: error: refusing to generate code for imported parser declaration `Aar6.optional`; use `@[run_parser_attribute_hooks]` on its definition instead.
+p11_arity_import.lean:5:9: error: unexpected token 'zzkar6'; expected '_' or identifier
+rc=1

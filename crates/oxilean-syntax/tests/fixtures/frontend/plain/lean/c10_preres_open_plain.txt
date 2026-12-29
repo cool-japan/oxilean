@@ -1,0 +1,2 @@
+c10_preres_open_plain.lean:8:9: error: unexpected token 'zzk31'; expected '_' or identifier
+rc=1

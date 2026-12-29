@@ -5,6 +5,7 @@ use crate::env::EntryScope;
 use crate::grammar::{DefRecord, DescrTree, ExprTree};
 use crate::name::Name;
 use crate::parser::{LeadingIdentBehavior, Prec, Prio};
+use crate::syntax::{Preresolved, Syntax};
 use std::fmt;
 use std::sync::Arc;
 
@@ -202,6 +203,8 @@ pub struct ParserDef {
     pub record: DefRecord,
     /// The signature.
     pub sig: ParserSig,
+    /// `unsafe def`: the kernel refuses a safe definition that uses the constant.
+    pub is_unsafe: bool,
 }
 
 /// **A parser alias registered by `register_parser_alias`** inside `initialize` (task 4.5): a
@@ -274,6 +277,69 @@ impl fmt::Display for NotImplemented {
     }
 }
 
+/// The message of an elaboration error, with what the program reads of the error beside it: no
+/// reader takes a message apart (step S4w, part B, entry S4w-93).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ElabMessage {
+    /// The message (Lean's, or the name of the Lean check).
+    pub text: String,
+    /// The error is Lean's "unknown parser declaration/category/alias": the item it is about.
+    pub unknown_parser: Option<UnknownParser>,
+}
+
+/// An item of a syntax-defining command that names no parser the port knows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnknownParser {
+    /// The identifier as it stands in the command, with the macro scopes the message leaves out:
+    /// a macro's template that declares the name declares it with them.
+    pub ident: Name,
+    /// The constants a quotation recorded at the identifier (`Syntax.Preresolved.decl`), which
+    /// Lean asks first (`resolveParserNameCore`, `Lean/Parser/Extension.lean`, line 794).
+    pub recorded: Vec<Name>,
+}
+
+impl ElabMessage {
+    /// The error of the item `ident` that names no parser; `shown` is the name in the message.
+    pub fn unknown_parser(ident: &Syntax, shown: &Name) -> ElabMessage {
+        let recorded = match ident {
+            Syntax::Ident(node) => node.preresolved.as_slice(),
+            _ => &[],
+        };
+        let constant = |p: &Preresolved| match p {
+            Preresolved::Decl(name, fields) if fields.is_empty() => Some(name.clone()),
+            _ => None,
+        };
+        ElabMessage {
+            text: format!("unknown parser declaration/category/alias `{shown}`"),
+            unknown_parser: Some(UnknownParser {
+                ident: ident.get_id().clone(),
+                recorded: recorded.iter().filter_map(constant).collect(),
+            }),
+        }
+    }
+}
+
+impl From<String> for ElabMessage {
+    fn from(text: String) -> ElabMessage {
+        ElabMessage {
+            text,
+            unknown_parser: None,
+        }
+    }
+}
+
+impl From<&str> for ElabMessage {
+    fn from(text: &str) -> ElabMessage {
+        text.to_owned().into()
+    }
+}
+
+impl fmt::Display for ElabMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
 /// The result of a command handler.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
@@ -285,7 +351,7 @@ pub enum Outcome {
     NoParserEffect(CommandEffect),
     /// Lean's elaborator rejects the command (the message is Lean's, or names the Lean check):
     /// nothing is registered.
-    ElabError(String),
+    ElabError(ElabMessage),
     /// The handler does not treat the command.
     NotImplemented(NotImplemented),
 }
@@ -323,7 +389,7 @@ impl Outcome {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HandlerError {
     /// Lean throws here (the message says which check).
-    Elab(String),
+    Elab(ElabMessage),
     /// The port does not cover this input.
     NotImplemented(String),
 }
@@ -351,7 +417,7 @@ impl fmt::Display for HandlerError {
 pub type HandlerResult<T> = Result<T, HandlerError>;
 
 /// Shorthand for an elaboration error.
-pub fn elab_error<T>(msg: impl Into<String>) -> HandlerResult<T> {
+pub fn elab_error<T>(msg: impl Into<ElabMessage>) -> HandlerResult<T> {
     Err(HandlerError::Elab(msg.into()))
 }
 

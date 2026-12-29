@@ -27,6 +27,16 @@ pub trait ParserBuilder: Send + Sync {
     fn entry_parser(&self, spec: &EntrySpec) -> Result<Parser, ParserConstError>;
     /// The parser alias `alias`.
     fn alias(&self, alias: &Name) -> Option<&AliasEntry<Parser>>;
+    /// The parser alias `alias` as a parser NAME finds it, one the `lean` process registers
+    /// itself. `resolveParserNameCore` (`Lean/Parser/Extension.lean`, lines 820-823) does not ask
+    /// the table of aliases but `aliasExtension` (lines 775-776), a copy of it made when the
+    /// environment is created (`mkEmptyEnvironment`), before the initializers of the imports run
+    /// (`finalizeImport`): `syntax "a " x : term` never finds an alias `x` an import registered,
+    /// while `x(term)` does (`getUnaryAlias`). Real Lean: `p11_alias_use` (step S4w, part B, entry
+    /// S4w-79). The default knows no import.
+    fn builtin_alias(&self, alias: &Name) -> Option<&AliasEntry<Parser>> {
+        self.alias(alias)
+    }
     /// `evalParserConst`: the parser a constant denotes.
     fn eval_parser_const(&self, decl_name: &Name) -> Result<ParserConst, ParserConstError>;
     /// The parser of a toolchain definition applied to arguments
@@ -343,7 +353,7 @@ impl ParserEnv for StateEnv {
         if !resolved.is_empty() {
             return resolved;
         }
-        if self.builder.alias(&erased).is_some() {
+        if self.builder.builtin_alias(&erased).is_some() {
             return vec![ParserResolution::Alias(erased)];
         }
         Vec::new()

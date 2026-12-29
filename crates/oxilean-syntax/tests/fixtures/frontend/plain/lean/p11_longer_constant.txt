@@ -1,0 +1,41 @@
+p11_longer_constant.lean:20:9: error: unexpected token 'zztlo2'; expected '_' or identifier
+p11_longer_constant.lean:24:9: error: unexpected token 'zzklo3'; expected '_' or identifier
+p11_longer_constant.lean:28:9: error: unexpected token 'zzklo4'; expected '_' or identifier
+p11_longer_constant.lean:33:9: error: unexpected token 'zzklo5'; expected '_' or identifier
+p11_longer_constant.lean:34:9: error: unexpected token 'zzjlo5'; expected '_' or identifier
+p11_longer_constant.lean:35:9: error: unexpected token 'zznlo5'; expected '_' or identifier
+p11_longer_constant.lean:38:9: error: unexpected token 'zzklo6'; expected '_' or identifier
+p11_longer_constant.lean:40:33: warning: Variable name `s` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _s
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_longer_constant.lean:42:9: error: unexpected token 'zzklo7'; expected '_' or identifier
+p11_longer_constant.lean:50:9: error: unexpected token 'zzklo8'; expected '_' or identifier
+p11_longer_constant.lean:51:9: error: unexpected token 'zzilo8'; expected '_' or identifier
+p11_longer_constant.lean:57:9: error: unexpected token 'zzklo9'; expected '_' or identifier
+p11_longer_constant.lean:58:9: error: unexpected token 'zzilo9'; expected '_' or identifier
+p11_longer_constant.lean:67:9: error: unexpected token 'zzklo11'; expected '_' or identifier
+p11_longer_constant.lean:68:9: error: unexpected token 'zznlo11'; expected '_' or identifier
+p11_longer_constant.lean:72:19: error: fail to show termination for
+  Nlo12.zzblo12
+with errors
+failed to infer structural recursion:
+no parameters suitable for structural recursion
+
+well-founded recursion cannot be used, `Nlo12.zzblo12` does not take any (non-fixed) arguments
+p11_longer_constant.lean:72:2: error: (interpreter) unknown declaration 'Nlo12.zzblo12'
+p11_longer_constant.lean:77:76: error(lean.invalidField): Invalid field `alts`: The environment does not contain `Lean.Parser.Parser.alts`, so it is not possible to project the field `alts` from an expression
+  zzblo13
+of type `Parser`
+p11_longer_constant.lean:77:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_longer_constant.lean:87:76: error(lean.invalidField): Invalid field `alts`: The environment does not contain `Lean.Parser.Parser.alts`, so it is not possible to project the field `alts` from an expression
+  zzblo14
+of type `Parser`
+p11_longer_constant.lean:87:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_longer_constant.lean:94:0: error(lean.invalidField): Invalid field `alts`: The environment does not contain `Lean.Parser.Parser.alts`, so it is not possible to project the field `alts` from an expression
+  zzblo15✝
+of type `Lean.Parser.Parser`
+p11_longer_constant.lean:94:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+rc=1

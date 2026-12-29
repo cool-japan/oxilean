@@ -1,0 +1,15 @@
+p11_template_more.lean:7:9: error: unexpected token 'zzkc'; expected '_' or identifier
+p11_template_more.lean:15:9: error: unexpected token 'zzkd'; expected '_' or identifier
+p11_template_more.lean:24:21: error: unexpected token at this precedence level; consider parenthesizing the term
+p11_template_more.lean:32:9: error: unexpected token 'zzkj'; expected '_' or identifier
+p11_template_more.lean:34:9: error: unexpected token 'zzkk'; expected '_' or identifier
+p11_template_more.lean:40:9: error: unexpected token 'zzkl'; expected '_' or identifier
+p11_template_more.lean:40:13: error: unexpected token ':'; expected 'zzin'
+p11_template_more.lean:43:0: error: elaboration function for `Lean.Parser.Command.section.antiquot` has not been implemented
+p11_template_more.lean:45:9: warning: Variable name `zzn4` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzn4
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+rc=1

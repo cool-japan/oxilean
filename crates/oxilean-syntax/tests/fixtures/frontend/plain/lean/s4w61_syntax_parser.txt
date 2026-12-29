@@ -1,0 +1,3 @@
+s4w61_syntax_parser.lean:4:17: error: elaboration function for `zzk._@.s4w61_syntax_parser.269100062._hygCtx._hyg.3` has not been implemented
+  zzold
+rc=1

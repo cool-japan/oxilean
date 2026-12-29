@@ -1,0 +1,2 @@
+p11_scope_template_forms.lean:13:9: error: unexpected token 'zzk15b'; expected '_' or identifier
+rc=1

@@ -1,0 +1,2 @@
+p11_attr_other_imp.lean:9:2: error: Unexpected attribute argument
+rc=1

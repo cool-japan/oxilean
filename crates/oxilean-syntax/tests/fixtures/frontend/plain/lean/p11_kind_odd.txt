@@ -1,0 +1,31 @@
+p11_kind_odd.lean:5:27: error: elaboration function for `Zz.quotSeq` has not been implemented
+  zzq(notation "zzold76" => 0)
+p11_kind_odd.lean:6:0: error: elaboration function for `commandZzk76` has not been implemented
+p11_kind_odd.lean:11:33: error: unexpected antiquotation splice
+p11_kind_odd.lean:12:0: error: elaboration function for `X.antiquot_scope` has not been implemented
+p11_kind_odd.lean:13:9: warning: Variable name `zzold80` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzold80
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_kind_odd.lean:17:37: error: unexpected antiquotation splice
+p11_kind_odd.lean:18:0: error: elaboration function for `sepBy.antiquot_scope` has not been implemented
+p11_kind_odd.lean:19:9: warning: Variable name `zzold81` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzold81
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_kind_odd.lean:25:9: error: unexpected token 'zzold82'; expected '_' or identifier
+p11_kind_odd.lean:29:0: error: invalid macro_rules alternative, multiple interpretations for pattern (solution: specify node kind using `macro_rules (kind := ...) ...`)
+p11_kind_odd.lean:30:0: error: unexpected command
+p11_kind_odd.lean:37:9: error: unexpected token 'zzold78'; expected '_' or identifier
+p11_kind_odd.lean:42:0: error: elaboration function for `ident` has not been implemented
+p11_kind_odd.lean:43:9: warning: Variable name `zzold77` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzold77
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+rc=1

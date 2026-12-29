@@ -1,0 +1,22 @@
+p11_item_category.lean:16:0: error: unexpected precedence
+p11_item_category.lean:23:17: error: elaboration function for `termZzk1_` has not been implemented
+  zzk1 zzina
+p11_item_category.lean:24:21: error: unexpected token 'zzcat'; expected 'zzina'
+p11_item_category.lean:26:17: error: elaboration function for `termZzuse_` has not been implemented
+  zzuse zzcat zzk3
+p11_item_category.lean:27:17: error: elaboration function for `termZzuse_` has not been implemented
+  zzuse zzk4 zzina
+p11_item_category.lean:28:27: error: unexpected token 'zzcat'; expected 'zzina'
+p11_item_category.lean:29:17: error: elaboration function for `termZzk5_` has not been implemented
+  zzk5 zzina
+p11_item_category.lean:30:21: error: unexpected token 'zzcat'; expected 'zzina'
+p11_item_category.lean:31:21: error: unexpected token 'zzina'; expected zzitem
+p11_item_category.lean:32:17: error: elaboration function for `A.termZzk6_` has not been implemented
+  zzk6 zzcat
+p11_item_category.lean:37:21: error: unexpected identifier; expected 'conv'
+p11_item_category.lean:38:17: error: elaboration function for `termZzl1_` has not been implemented
+  zzl1 conv => skip
+p11_item_category.lean:42:17: error: elaboration function for `termZzl2_Zzle` has not been implemented
+  zzl2 a zzle
+p11_item_category.lean:43:21: error: unexpected token; expected identifier
+rc=1

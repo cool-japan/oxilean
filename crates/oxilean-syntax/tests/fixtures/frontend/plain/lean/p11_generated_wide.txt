@@ -1,0 +1,4 @@
+p11_generated_wide.lean:10:0: error: unknown parser declaration/category/alias `casesOn`
+p11_generated_wide.lean:22:9: error: unexpected token 'zzk2'; expected '_' or identifier
+p11_generated_wide.lean:24:9: error: unexpected token 'zzk3'; expected '_' or identifier
+rc=1

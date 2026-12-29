@@ -1,0 +1,11 @@
+p11_own_constant_import.lean:5:17: error: elaboration function for `termZzk1_` has not been implemented
+  zzk1 zzinp
+p11_own_constant_import.lean:6:21: error: unexpected identifier; expected 'zzinp'
+p11_own_constant_import.lean:7:0: error: refusing to generate code for imported parser declaration `_private.R6P.0.A.zzq`; use `@[run_parser_attribute_hooks]` on its definition instead.
+p11_own_constant_import.lean:8:17: error: elaboration function for `termZzk2_` has not been implemented
+  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)
+p11_own_constant_import.lean:9:21: error: unexpected identifier; expected 'zzinq'
+p11_own_constant_import.lean:11:17: error: elaboration function for `termZzk3_` has not been implemented
+  zzk3 zzm3
+p11_own_constant_import.lean:12:21: error: unexpected identifier; expected 'zzm3'
+rc=1

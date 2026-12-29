@@ -202,12 +202,13 @@ fn joins(stx: &Syntax, around: &Around<'_>) -> Vec<Join> {
         found.extend(parents.iter().filter_map(hidden_join));
     }
     // `quoted`: the text of a quotation is syntax, nothing of it is declared below this command
-    // but what stands in an antiquotation.
+    // but what stands in an antiquotation. A quotation by its KIND (entry S4w-62): the content of
+    // a node that a user's `syntax (name := X.quot)` makes is elaborated.
     let mut stack: Vec<(&Syntax, usize, bool)> =
         (0..parents.len()).map(|i| (stx, i, false)).collect();
     while let Some((t, mut at, quoted)) = stack.pop() {
         let Syntax::Node(node) = t else { continue };
-        let quoted = (quoted || t.is_quot()) && !t.is_antiquot();
+        let quoted = (quoted || t.is_toolchain_quot()) && !t.is_antiquot();
         let of_type = parents[at].structure;
         let joined = if quoted {
             None
@@ -345,6 +346,18 @@ impl ContextTracker {
             rule: DoubtRule::JoinedScopes,
         });
     }
+}
+
+/// How many joins the text of the command `stx` shows, for the unit tests of the module above.
+#[cfg(test)]
+pub(super) fn joined_places(stx: &Syntax, declared: &[DeclaredName]) -> usize {
+    let around = Around {
+        curr: &Name::anonymous(),
+        declared,
+        hidden: false,
+        hidden_within: false,
+    };
+    joins(stx, &around).len()
 }
 
 /// The planted faults of clause W6: the clause as a whole, and one per place.

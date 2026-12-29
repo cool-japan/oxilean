@@ -88,6 +88,20 @@ pub fn lean_errors(id: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// [`lean_errors`] with those Lean gives an error code (`error(lean.unknownIdentifier): ..`).
+pub fn lean_errors_and_coded(id: &str) -> Vec<(String, String)> {
+    let file = format!("{id}.lean:");
+    read(&dir().join("lean").join(format!("{id}.txt")))
+        .lines()
+        .filter_map(|l| {
+            let (at, rest) = l.strip_prefix(&file)?.split_once(": error")?;
+            let (code, text) = rest.split_once(": ")?;
+            let coded = code.starts_with('(') && code.ends_with(')');
+            (code.is_empty() || coded).then(|| (at.to_owned(), text.to_owned()))
+        })
+        .collect()
+}
+
 /// The errors of a run of the port: place and text.
 pub fn port_errors(run: &FileOutput) -> Vec<(String, String)> {
     run.commands

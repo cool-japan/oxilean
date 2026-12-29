@@ -595,6 +595,15 @@ pub struct FileDecls {
     pub generated: Option<super::generated::GeneratedDoubt>,
 }
 
+/// The sites at which the name of a DEFINITION is taken as free: what `syntax`, `macro`, a syntax
+/// abbreviation and `declare_syntax_cat` write is one, and a parser definition.
+fn is_definition_site(site: AbsentSite) -> bool {
+    matches!(
+        site,
+        AbsentSite::DeclName | AbsentSite::ParserDef | AbsentSite::KindName
+    )
+}
+
 impl FileDecls {
     /// Who declared the constant `c` when it is the file's or a module's whose declaration set
     /// is a lower bound (step S4t): `the file`, the module; `None` otherwise.
@@ -642,6 +651,10 @@ impl FileDecls {
                 .or_else(|| self.reserved_doubt(name))
                 .or_else(|| self.inherited_field_doubt(name, site))
                 .or_else(|| self.other_form_doubt(name, site, doubt, &declared, &is_constant))
+                .or_else(|| {
+                    self.companion_doubt(name, false)
+                        .filter(|_| is_definition_site(site))
+                })
         };
         if let Some((generator, rule)) = why {
             doubt.record(DoubtHit {
@@ -649,6 +662,24 @@ impl FileDecls {
                 namespace,
                 generator,
                 site,
+                rule,
+            });
+        }
+    }
+
+    /// The question of [`Self::companion_doubt`] for a definition the tracker enters
+    /// (`ContextTracker::register_declarations` of `env::context`), recorded at
+    /// [`AbsentSite::Declaration`]. `recurs`: it may be one of a recursion.
+    pub(crate) fn record_companion(&self, name: &Name, recurs: bool) {
+        let Some(doubt) = &self.generated else {
+            return;
+        };
+        if let Some((generator, rule)) = self.companion_doubt(name, recurs) {
+            doubt.record(DoubtHit {
+                name: name.clone(),
+                namespace: false,
+                generator,
+                site: AbsentSite::Declaration,
                 rule,
             });
         }
@@ -676,6 +707,15 @@ impl FileDecls {
         doubt
             .possibly_generated_rule_in(name, &declared, &is_constant)
             .is_some()
+    }
+
+    /// Whether Lean may find a constant `name` the port's set lacks where `resolveGlobalName` asks
+    /// for it at the place of a macro (`quoteSyntax`, `Lean/Elab/Quotation.lean`, lines 114-130;
+    /// step S4w, part B, entries S4w-83, 85, 88): the rules of [`Self::record_absent`] that hold
+    /// for a name a program writes, without the record. The two others are not asked: an
+    /// inherited field is no constant, and another form of a name is one of a declaration.
+    pub(crate) fn template_name_in_doubt(&self, name: &Name) -> bool {
+        self.generated_constant_in_doubt(name) || self.reserved_doubt(name).is_some()
     }
 
     /// The constant `c` is declared by the file being read (whatever else declares it).
@@ -993,6 +1033,54 @@ impl FileDecls {
                     DoubtRule::PrivateForm,
                 )
             })
+    }
+
+    /// **The companions of a definition** (step S4w, part B, entry S4w-101): where one of
+    /// `f.eq_unfold`, `f.eq_def`, `f.eq_1` is a constant, Lean refuses the definition `f`
+    /// ("failed to declare `f` because `f.eq_1` has already been declared":
+    /// `ensureEqnReservedNamesAvailable`, `Lean/Meta/Eqns.lean:89-92`). The hit is the named gap
+    /// [`DoubtRule::EqnCompanion`]. A definition that recurs (`recurs`) is refused as well where
+    /// `f.induct` or `f.mutual_induct` is one (`ensureFunIndReservedNamesAvailable`,
+    /// `Lean/Elab/PreDefinition/Main.lean:152-155`).
+    ///
+    /// Lean asks it where it adds a definition: `addPreDefinitions`
+    /// (`Lean/Elab/PreDefinition/Main.lean:306`) for each that does not recur, `registerEqnsInfo`
+    /// of the three recursions for the others (`Structural/Eqns.lean:159`, `WF/Eqns.lean:35`,
+    /// `PartialFixpoint/Eqns.lean:76`): `def`, `abbrev`, `instance`, `opaque`, `theorem`,
+    /// `initialize`, a function of a `where` or a `let rec` (the definition around it is then not added
+    /// either), and the definition a `syntax`, a
+    /// `macro` or a `declare_syntax_cat` writes. It does not ask at an axiom, an inductive type or
+    /// a structure, nor does Batteries' `alias`, which adds its constant itself. So the question
+    /// belongs to the sites of a definition ([`is_definition_site`]) and to the definitions the
+    /// tracker enters ([`Self::record_companion`]), not to [`AbsentSite::AliasName`] nor to
+    /// every [`AbsentSite::Declaration`].
+    ///
+    /// The name is asked in the definition's own form, as Lean asks it: a private `f.eq_1` does
+    /// not stop a public `f`. WIDER than Lean where the constant stands all the same: a theorem
+    /// alone in its command, whose name is declared before its body unless `Elab.async` is off or
+    /// its type has a hole (`Lean/Elab/MutualDef.lean:1240`); a definition that recurs and has an
+    /// equation's name below it, which is added again with `sorry` (`PreDefinition/Main.lean:349`),
+    /// or, if it is `partial` or `unsafe`, is not asked. And where `recurs` is only possible: every
+    /// element of a `mutual` block, every function of a `let rec`, a definition whose text has the
+    /// last component of its name again.
+    fn companion_doubt(&self, name: &Name, recurs: bool) -> Option<(String, DoubtRule)> {
+        const EQUATIONS: &str = "ensureEqnReservedNamesAvailable";
+        const INDUCTION: &str = "ensureFunIndReservedNamesAvailable";
+        let (held, asked) = [
+            ("eq_unfold", EQUATIONS),
+            ("eq_def", EQUATIONS),
+            ("eq_1", EQUATIONS),
+            ("induct", INDUCTION),
+            ("mutual_induct", INDUCTION),
+        ]
+        .into_iter()
+        .filter(|(_, asked)| recurs || *asked == EQUATIONS)
+        .map(|(s, asked)| (Name::mk_str(name, s), asked))
+        .find(|(n, _)| self.contains(n))?;
+        Some((
+            format!("the declaration `{held}` (`{asked}` refuses the definition above it)"),
+            DoubtRule::EqnCompanion,
+        ))
     }
 
     /// Rule (e) (step S4v, finding A-F1): `isReservedName env name`
@@ -1636,6 +1724,60 @@ mod tests {
         for site in [AbsentSite::ParserName, AbsentSite::OpenId] {
             assert!(rules(&n("foo"), site).is_empty());
             assert!(rules(&n("T.casesOn"), site).is_empty());
+        }
+    }
+
+    /// Entry S4w-101 (step S4w, part B): the companions of a definition are asked where Lean adds
+    /// a definition, in the form of its name, and nowhere else.
+    #[test]
+    fn the_companions_of_a_definition() {
+        let main = n("F");
+        let private = |s: &str| mk_private_name(&main, &n(s));
+        let doubt = crate::env::generated::GeneratedDoubt::new(vec![], Some(Default::default()));
+        let mut own = OwnDecls::default();
+        for c in ["a.eq_1", "b.eq_def", "c.eq_unfold", "d.eq_2", "g.induct"].map(n) {
+            own.add_const(c, false);
+        }
+        own.add_const(private("e.eq_1"), false);
+        let f = FileDecls {
+            own,
+            main_module: main.clone(),
+            generated: Some(doubt.clone()),
+            ..FileDecls::default()
+        };
+        let hits = || -> Vec<DoubtRule> { doubt.take_hits().into_iter().map(|h| h.rule).collect() };
+        for (name, refused) in [
+            (n("a"), true),
+            (n("b"), true),
+            (n("c"), true),
+            (private("e"), true),
+            (n("d"), false),
+            (n("e"), false),
+            (n("g"), false),
+            (private("a"), false),
+        ] {
+            let expected = vec![DoubtRule::EqnCompanion; usize::from(refused)];
+            for site in [
+                AbsentSite::DeclName,
+                AbsentSite::ParserDef,
+                AbsentSite::KindName,
+            ] {
+                f.record_absent(&name, site);
+                assert_eq!(hits(), expected, "{name} at {site:?}");
+            }
+            f.record_companion(&name, false);
+            assert_eq!(hits(), expected, "{name}");
+            f.record_companion(&name, true);
+            let recursion = usize::from(refused || name == n("g"));
+            assert_eq!(hits().len(), recursion, "{name}, a recursion");
+            for site in [
+                AbsentSite::AliasName,
+                AbsentSite::Declaration,
+                AbsentSite::ParserName,
+            ] {
+                f.record_absent(&name, site);
+                assert!(hits().is_empty(), "{name} at {site:?}");
+            }
         }
     }
 

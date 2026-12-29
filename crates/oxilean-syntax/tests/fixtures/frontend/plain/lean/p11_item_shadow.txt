@@ -1,0 +1,3 @@
+p11_item_shadow.lean:9:0: error: elaboration function for `commandZzk61_` has not been implemented
+p11_item_shadow.lean:10:5: error: unexpected token 'zzjn'; expected 'zzin'
+rc=1

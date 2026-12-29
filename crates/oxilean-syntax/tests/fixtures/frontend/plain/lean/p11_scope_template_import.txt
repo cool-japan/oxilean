@@ -1,0 +1,47 @@
+p11_scope_template_import.lean:10:5: error: unknown namespace `N.L7.S`
+p11_scope_template_import.lean:11:14: warning: Variable name `zzl2` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzl2
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_scope_template_import.lean:12:9: error: unexpected token 'zzl3'; expected '_' or identifier
+p11_scope_template_import.lean:15:9: error: unexpected token 'zzrx'; expected '_' or identifier
+p11_scope_template_import.lean:16:14: warning: Variable name `zznxi` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zznxi
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_scope_template_import.lean:18:14: warning: Variable name `zznxi` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zznxi
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_scope_template_import.lean:18:20: warning: Variable name `zzrx` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzrx
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_scope_template_import.lean:21:9: error: unexpected token 'zznx'; expected '_' or identifier
+p11_scope_template_import.lean:22:9: error: unexpected token 'zznxi'; expected '_' or identifier
+p11_scope_template_import.lean:26:5: warning: Ambiguous namespace `X`: it is interpreted as `_root_.N.X` because this `open` occurs inside `namespace N`, while `_root_.X` is silently not opened. Specify the namespace unambiguously, e.g. `_root_.N.X`. The warning can sometimes also be addressed by moving the `open` outside of the surrounding `namespace`.
+
+Note: This linter can be disabled with `set_option linter.ambiguousOpen false`
+p11_scope_template_import.lean:27:9: error: unexpected token 'zznx'; expected '_' or identifier
+p11_scope_template_import.lean:28:9: warning: Variable name `zzrx` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zzrx
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_scope_template_import.lean:31:14: warning: Variable name `zznx` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _zznx
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_scope_template_import.lean:33:9: error: unexpected token 'zznxi'; expected '_' or identifier
+rc=1

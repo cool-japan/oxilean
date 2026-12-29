@@ -582,7 +582,7 @@ pub fn run_pass(
                 || kind_name
                     .as_ref()
                     .is_some_and(|kind| registry.owner(kind).is_some());
-            let vars_now = vars.in_scope();
+            let vars_now = vars.innermost();
             if kind_name.as_ref().is_some_and(is_scope_kind) {
                 let oracle = view.oracle(k);
                 vars.apply(&read_tree_text(&key, k, &oracle.tree));
@@ -633,7 +633,7 @@ pub fn run_pass(
                     .with_in_scope(&in_scope)
                     .with_declarations(decls)
                     .with_consts(&consts)
-                    .with_section_variables(vars_now);
+                    .with_section_variable_names(vars_now.clone());
                 #[cfg(feature = "instrument-faults")]
                 {
                     env = env.with_fault(plant.fault);
@@ -673,7 +673,7 @@ pub fn run_pass(
                             ModuleContextEnv::new(&context, main_module.clone(), &contains)
                                 .with_declarations(decls)
                                 .with_consts(&consts)
-                                .with_section_variables(vars_now);
+                                .with_section_variable_names(vars_now.clone());
                         #[cfg(feature = "instrument-faults")]
                         {
                             leaf_env = leaf_env.with_fault(plant.fault);
@@ -791,7 +791,7 @@ pub fn run_pass(
                     outcome: outcome.label(),
                     detail: match &outcome {
                         Outcome::NotImplemented(r) => r.0.clone(),
-                        Outcome::ElabError(m) => m.clone(),
+                        Outcome::ElabError(m) => m.text.clone(),
                         _ => String::new(),
                     },
                 });

@@ -746,7 +746,7 @@ impl Tally {
                 *self.not_implemented.entry(r.0.clone()).or_insert(0) += 1;
             }
             Outcome::ElabError(m) => {
-                *self.elab_errors.entry(m.clone()).or_insert(0) += 1;
+                *self.elab_errors.entry(m.text.clone()).or_insert(0) += 1;
             }
             _ => {}
         }

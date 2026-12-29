@@ -1,0 +1,34 @@
+p11_template_forms.lean:11:0: error: unknown parser declaration/category/alias `instReprS`
+p11_template_forms.lean:21:0: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  HAndThen String (Repr A.S) ?m.10
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_template_forms.lean:21:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_template_forms.lean:30:17: error: elaboration function for `A.zzd._@.p11_template_forms.1431175947._hygCtx._hyg.3` has not been implemented
+  zzk1 zzina
+p11_template_forms.lean:32:0: error: fail to show termination for
+  A.zzp✝
+with errors
+failed to infer structural recursion:
+no parameters suitable for structural recursion
+
+well-founded recursion cannot be used, `A.zzp._@.p11_template_forms.1242880454._hygCtx._hyg.3` does not take any (non-fixed) arguments
+p11_template_forms.lean:32:0: error: (interpreter) unknown declaration 'A.zzp._@.p11_template_forms.1242880454._hygCtx._hyg.3'
+p11_template_forms.lean:35:0: error: fail to show termination for
+  A.X.zzp✝
+with errors
+failed to infer structural recursion:
+no parameters suitable for structural recursion
+
+well-founded recursion cannot be used, `A.X.zzp._@.p11_template_forms.2648780516._hygCtx._hyg.3` does not take any (non-fixed) arguments
+p11_template_forms.lean:35:0: error: (interpreter) unknown declaration 'A.X.zzp._@.p11_template_forms.2648780516._hygCtx._hyg.3'
+p11_template_forms.lean:41:0: error: expected non-overloaded constant name
+p11_template_forms.lean:45:44: error: don't know how to synthesize placeholder for argument `self`
+context:
+f✝ : Lean.TSyntax `ident
+info✝ : Lean.SourceInfo
+scp✝ : Lean.MacroScope
+quotCtx✝ : Lean.Name
+⊢ Lean.TSyntax `num
+p11_template_forms.lean:46:7: error: unexpected precedence
+rc=1

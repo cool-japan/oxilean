@@ -562,7 +562,7 @@ const S4V_PORT_SIDE: &[(&str, Expected)] = &[
         ),
     ),
     // CHANGED in the sixth run (point 3): Lean refuses the second `def p` here and accepts
-    // it in `pl_gen_redeclpdef`; the text does not tell the two files apart, so the second
+    // it in `pl_gen_redeclpfield`; the text does not tell the two files apart, so the second
     // definition of a parser name of the file is the named gap (known before that run).
     (
         "pl_gen_pdef2",
@@ -698,8 +698,8 @@ const S4V_PORT_SIDE: &[(&str, Expected)] = &[
     // first declaration is refused by Lean for a reason the port does not read and the port
     // holds it; Lean ACCEPTS the second: `pl_gen_redecl` (a field written twice; the second
     // `structure X` brings the field `X.Glob`, which Lean then refuses as a declaration
-    // name), `pl_gen_redeclpdef` (`protected def p` at the root; `p` is the second value
-    // "bb"), `pl_gen_redeclcat` (`structure foocat.quot` with a field written twice;
+    // name), `pl_gen_redeclpfield` (`structure p` with a field written twice; `p` is the second
+    // value "bb"), `pl_gen_redeclcat` (`structure foocat.quot` with a field written twice;
     // `declare_syntax_cat foocat` registers its quotation parser). The port: the named gap
     // at the second declaration. The control `pl_gen_redeclimp`: a name a toolchain module
     // declares (`Prod`) is refused for certain, nothing enters and `Prod.Glob` registers.
@@ -711,7 +711,7 @@ const S4V_PORT_SIDE: &[(&str, Expected)] = &[
         ),
     ),
     ("pl_gen_redeclimp", Expected::Known),
-    // `pl_gen_redeclpdef` runs in `S4V_TWO_RUNS` (also under the opt-in).
+    // `pl_gen_redeclpfield` runs in `S4V_TWO_RUNS` (also under the opt-in).
     (
         "pl_gen_redeclcat",
         Expected::GapAt(
@@ -1149,7 +1149,7 @@ const S4V_TWO_RUNS: &[(&str, Expected, Expected)] = &[
     // under the opt-in (Lean's tree of `x bb` differs from the one the kept value "aa" gives:
     // no row may be Assumed there).
     (
-        "pl_gen_redeclpdef",
+        "pl_gen_redeclpfield",
         Expected::GapAt(
             "def p : Lean.ParserDescr := Lean.ParserDescr.symbol \"bb\"",
             &[NOT_PLAIN, "GeneratedNameInDoubt", REDECLARED],
@@ -1157,6 +1157,27 @@ const S4V_TWO_RUNS: &[(&str, Expected, Expected)] = &[
         Expected::GapAt(
             "def p : Lean.ParserDescr := Lean.ParserDescr.symbol \"bb\"",
             &[NOT_PLAIN, "GeneratedNameInDoubt", REDECLARED],
+        ),
+    ),
+    // The first declaration of `p` is refused by what its text shows (`protected` at the root):
+    // the gap of `DoubtRule::RefusedHeader` there, before the second one (step S4w, part B).
+    (
+        "pl_gen_redeclpdef",
+        Expected::GapAt(
+            "protected def p",
+            &[
+                NOT_PLAIN,
+                "GeneratedNameInDoubt",
+                "Lean refuses the declaration, or may, by its text",
+            ],
+        ),
+        Expected::GapAt(
+            "protected def p",
+            &[
+                NOT_PLAIN,
+                "GeneratedNameInDoubt",
+                "Lean refuses the declaration, or may, by its text",
+            ],
         ),
     ),
     (
@@ -1293,7 +1314,7 @@ fn s4v_planted_faults_are_caught_port_side() {
         // declaration, and not by the control of an imported name.
         (
             FrontendFault::RedeclaredUnchecked,
-            &["pl_gen_redecl", "pl_gen_redeclpdef", "pl_gen_redeclcat"][..],
+            &["pl_gen_redecl", "pl_gen_redeclpfield", "pl_gen_redeclcat"][..],
         ),
         (
             FrontendFault::TouchedConstantsUnchecked,
@@ -1463,7 +1484,7 @@ fn s4v_sixth_run_faults_are_caught() {
         // (the fifth run), where Lean accepted it.
         (
             FrontendFault::RedeclaredUnchecked,
-            &["pl_gen_redecl", "pl_gen_redeclpdef", "pl_gen_redeclcat"][..],
+            &["pl_gen_redecl", "pl_gen_redeclpfield", "pl_gen_redeclcat"][..],
             &["pl_gen_redeclimp"][..],
         ),
     ] {
@@ -1554,7 +1575,7 @@ fn s4v_seventh_run_faults_are_caught() {
                 "pl_gen_parentrefopen",
                 "pl_gen_parentown",
                 "pl_gen_redecl",
-                "pl_gen_redeclpdef",
+                "pl_gen_redeclpfield",
                 "pl_gen_redeclcat",
                 "pl_gen_redeclimp",
             ][..],
@@ -1571,7 +1592,7 @@ fn s4v_seventh_run_faults_are_caught() {
                 "pl_gen_parentrefopen",
                 "pl_gen_parentown",
                 "pl_gen_redecl",
-                "pl_gen_redeclpdef",
+                "pl_gen_redeclpfield",
                 "pl_gen_redeclcat",
                 "pl_gen_redeclimp",
             ][..],

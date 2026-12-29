@@ -1,0 +1,64 @@
+p11_refused_forms.lean:5:0: error: failed to declare `zzbrf1` because `zzbrf1.eq_1` has already been declared
+p11_refused_forms.lean:11:0: error: failed to declare `zzbrf2` because `zzbrf2.eq_1` has already been declared
+p11_refused_forms.lean:17:0: error: failed to declare `zzbrf3` because `zzbrf3.eq_1` has already been declared
+p11_refused_forms.lean:23:0: error: failed to declare `zzbrf4` because `zzbrf4.eq_def` has already been declared
+p11_refused_forms.lean:29:0: error: failed to declare `zzbrf5` because `zzbrf5.eq_1` has already been declared
+p11_refused_forms.lean:35:0: error: failed to declare `zzbrf6` because `zzbrf6.eq_def` has already been declared
+p11_refused_forms.lean:36:17: error: unknown parser declaration/category/alias `zzbrf6`
+p11_refused_forms.lean:42:2: error: (interpreter) unknown declaration 'zzbrf7'
+p11_refused_forms.lean:42:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zzbrf7.alts'
+p11_refused_forms.lean:48:2: error: (interpreter) unknown declaration 'zzbrf8'
+p11_refused_forms.lean:48:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zzbrf8.w'
+p11_refused_forms.lean:54:2: error: (interpreter) unknown declaration 'zzbrf9'
+p11_refused_forms.lean:54:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zzgrf9'
+p11_refused_forms.lean:60:2: error: (interpreter) unknown declaration 'zzbrf10'
+p11_refused_forms.lean:60:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zzsrf10'
+p11_refused_forms.lean:66:4: error: (kernel) invalid declaration, it uses unsafe declaration 'zzgrf11'
+p11_refused_forms.lean:67:0: error: (interpreter) unknown declaration 'zzbrf11'
+p11_refused_forms.lean:75:9: error: unexpected token 'zzkrf12'; expected '_' or identifier
+p11_refused_forms.lean:79:0: error: failed to declare `termZzkrf13_` because `termZzkrf13_.eq_1` has already been declared
+p11_refused_forms.lean:85:0: error: failed to declare `_private.p11_refused_forms.0.zzbrf14` because `zzbrf14.eq_1` has already been declared
+p11_refused_forms.lean:91:0: error: failed to declare `zzbrf15` because `zzbrf15.eq_unfold` has already been declared
+p11_refused_forms.lean:97:0: error: failed to declare `zzbrf16` because `zzbrf16.eq_1` has already been declared
+p11_refused_forms.lean:97:0: error: invalid syntax node kind `zzbrf16`
+p11_refused_forms.lean:104:0: error: failed to declare `zzbrf17` because `zzbrf17.eq_1` has already been declared
+p11_refused_forms.lean:111:0: error: failed to declare `Qrf18.zzxrf18` because `Qrf18.zzxrf18.eq_1` has already been declared
+p11_refused_forms.lean:116:9: error: unexpected token 'zzkrf18'; expected '_' or identifier
+p11_refused_forms.lean:121:0: error: failed to declare `Qrf19.zzxrf19` because `Qrf19.zzxrf19.eq_1` has already been declared
+p11_refused_forms.lean:123:18: error: unknown parser declaration/category/alias `zzxrf19`
+p11_refused_forms.lean:131:0: error: failed to declare `Qrf20.zzxrf20` because `Qrf20.zzxrf20.eq_1` has already been declared
+p11_refused_forms.lean:136:9: error: unexpected token 'zzkrf20'; expected '_' or identifier
+p11_refused_forms.lean:141:0: error: failed to declare `Qrf21.zzxrf21` because `Qrf21.zzxrf21.eq_1` has already been declared
+p11_refused_forms.lean:146:9: error: unexpected token 'zzkrf21'; expected '_' or identifier
+p11_refused_forms.lean:151:4: error: fail to show termination for
+  zzxrf22
+with errors
+failed to declare `zzxrf22` because `Qrf22.zzxrf22.eq_1` has already been declared
+
+failed to declare `zzxrf22` because `Qrf22.zzxrf22.eq_1` has already been declared
+p11_refused_forms.lean:153:18: error: unknown parser declaration/category/alias `zzxrf22`
+p11_refused_forms.lean:162:9: error: unexpected token 'zzkrf23'; expected '_' or identifier
+p11_refused_forms.lean:169:9: error: unexpected token 'zzkrf24'; expected '_' or identifier
+p11_refused_forms.lean:176:9: error: unexpected token 'zzkrf25'; expected '_' or identifier
+p11_refused_forms.lean:183:18: error: unknown parser declaration/category/alias `zzxrf26`
+p11_refused_forms.lean:190:2: error: (interpreter) unknown declaration 'zzbrf27'
+p11_refused_forms.lean:190:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zzgrf27'
+p11_refused_forms.lean:196:2: error: (interpreter) unknown declaration 'zzbrf28'
+p11_refused_forms.lean:196:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zzsrf28'
+p11_refused_forms.lean:202:2: error: (interpreter) unknown declaration 'zzbrf29'
+p11_refused_forms.lean:202:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zzgrf29'
+p11_refused_forms.lean:208:2: error: (interpreter) unknown declaration 'zzbrf30'
+p11_refused_forms.lean:208:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zznrf30'
+p11_refused_forms.lean:214:4: error: (kernel) invalid declaration, it uses unsafe declaration 'zzsrf31'
+p11_refused_forms.lean:215:2: error: (interpreter) unknown declaration 'zzbrf31'
+p11_refused_forms.lean:215:19: error: failed to compile definition, compiler IR check failed at `zzbrf31._closed_5`. Error: unknown join point 'block_0'
+PANIC at _private.Lean.Compiler.LCNF.ExplicitBoxing.0.Lean.Compiler.LCNF.Code.explicitBoxing.tryCorrectLetDeclType Lean.Compiler.LCNF.ExplicitBoxing:301:45: unreachable code has been reached
+PANIC at _private.Lean.Compiler.LCNF.ExplicitBoxing.0.Lean.Compiler.LCNF.Code.explicitBoxing.visitLet Lean.Compiler.LCNF.ExplicitBoxing:336:45: unreachable code has been reached
+PANIC at Std.DTreeMap.Internal.Impl.Const.get! Std.Data.DTreeMap.Internal.Queries:227:13: Key is not present in map
+PANIC at Option.get! Init.Data.Option.BasicAux:22:14: value is none
+PANIC at Std.DHashMap.Internal.AssocList.get! Std.Data.DHashMap.Internal.AssocList.Basic:163:11: key is not present in hash table
+p11_refused_forms.lean:221:2: error: (interpreter) unknown declaration 'zzbrf32'
+p11_refused_forms.lean:221:19: error: (kernel) invalid declaration, it uses unsafe declaration 'zzgrf32'
+p11_refused_forms.lean:229:9: error: unexpected token 'zzkrf33'; expected '_' or identifier
+p11_refused_forms.lean:234:9: error: unexpected token 'zzkrf34'; expected '_' or identifier
+rc=1

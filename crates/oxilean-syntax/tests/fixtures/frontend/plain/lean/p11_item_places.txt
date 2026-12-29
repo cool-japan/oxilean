@@ -1,0 +1,32 @@
+p11_item_places.lean:31:17: error: elaboration function for `B.termZzk1_Zze` has not been implemented
+  zzk1 zzina, zzina zze
+p11_item_places.lean:32:21: error: unexpected identifier; expected 'zzina'
+p11_item_places.lean:33:17: error: elaboration function for `B.termZzk2_ZzsZze` has not been implemented
+  zzk2 zzina zzs zzina zze
+p11_item_places.lean:34:21: error: unexpected identifier; expected 'zze'
+p11_item_places.lean:35:17: error: elaboration function for `B.termZzk3_Zze` has not been implemented
+  zzk3 zzina zze
+p11_item_places.lean:36:21: error: unexpected identifier; expected 'zze'
+p11_item_places.lean:37:17: error: elaboration function for `B.termZzk4_Zze` has not been implemented
+  zzk4 zzina zze
+p11_item_places.lean:38:21: error: unexpected identifier; expected 'zze'
+p11_item_places.lean:39:17: error: elaboration function for `B.termZzk5_ZzorZze` has not been implemented
+  zzk5 zzina zze
+p11_item_places.lean:40:17: error: elaboration function for `B.termZzk5_ZzorZze` has not been implemented
+  zzk5 zzor zze
+p11_item_places.lean:41:21: error: unexpected identifier; expected 'zzina' or 'zzor'
+p11_item_places.lean:42:17: error: elaboration function for `B.termZzk6Zza_Zze` has not been implemented
+  zzk6 zza zzina zze
+p11_item_places.lean:43:25: error: unexpected identifier; expected 'zzina'
+p11_item_places.lean:44:17: error: elaboration function for `B.termZzk7_Zze` has not been implemented
+  zzk7 zzina zze
+p11_item_places.lean:45:21: error: unexpected identifier; expected 'zzina'
+p11_item_places.lean:46:17: error: elaboration function for `B.termZzk9__` has not been implemented
+  zzk9 a
+p11_item_places.lean:47:17: error: elaboration function for `B.termZzkx_` has not been implemented
+  zzkx zzina
+p11_item_places.lean:48:21: error: unexpected identifier; expected 'zzina'
+p11_item_places.lean:49:17: error: elaboration function for `B.zzp._@.p11_item_places.3542530830._hygCtx._hyg.3` has not been implemented
+  zzkz zzina
+p11_item_places.lean:50:21: error: unexpected identifier; expected 'zzina'
+rc=1

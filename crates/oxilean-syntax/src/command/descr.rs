@@ -15,7 +15,7 @@
 
 use super::env::{AliasInfo, CommandEnv};
 use super::lit::is_valid_atom;
-use super::outcome::{elab_error, not_implemented, HandlerResult};
+use super::outcome::{elab_error, not_implemented, ElabMessage, HandlerResult};
 use super::prec::expand_opt_precedence;
 use super::stx_macros::{expand, stx_kinds};
 use crate::grammar::DescrTree;
@@ -48,6 +48,9 @@ pub struct ParserDescrResult {
     pub lhs_prec: Option<Prec>,
     /// The parser constants the description refers to (`ref` and `parser` nodes), in order.
     pub refs: Vec<Name>,
+    /// Those of them that are descriptions (`ref` nodes): they stand in the definition as
+    /// identifiers, which Lean reads again.
+    pub idents: Vec<Name>,
 }
 
 /// The recursion bound of macro expansion (`maxRecDepth` default).
@@ -57,6 +60,7 @@ struct Process<'e> {
     env: &'e dyn CommandEnv,
     lhs_prec: Option<Prec>,
     refs: Vec<Name>,
+    idents: Vec<Name>,
     depth: usize,
 }
 
@@ -75,6 +79,7 @@ pub fn to_parser_descr(
         env,
         lhs_prec: None,
         refs: Vec::new(),
+        idents: Vec::new(),
         depth: 0,
     };
     let ctx = Ctx {
@@ -88,6 +93,7 @@ pub fn to_parser_descr(
         tree: item.tree,
         lhs_prec: p.lhs_prec,
         refs: p.refs,
+        idents: p.idents,
     })
 }
 
@@ -356,6 +362,7 @@ impl Process<'_> {
                 super::env::check_parser_meta(self.env, &decl_name)?;
                 ensure_no_prec(stx)?;
                 self.refs.push(decl_name.clone());
+                self.idents.push(decl_name.clone());
                 Ok(Item {
                     tree: DescrTree::Ref { decl: decl_name },
                     stack_sz: 1,
@@ -386,7 +393,7 @@ impl Process<'_> {
                 ensure_no_prec(stx)?;
                 self.process_alias(ident, &[], ctx)
             }
-            None => elab_error(format!("unknown parser declaration/category/alias `{id}`")),
+            None => elab_error(ElabMessage::unknown_parser(ident, &id)),
         }
     }
 

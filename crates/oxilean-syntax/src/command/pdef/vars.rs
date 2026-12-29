@@ -187,6 +187,33 @@ fn is_variable(id: &Syntax, earlier: &[Name]) -> bool {
 }
 
 impl ScopeVars {
+    /// The variables the command `stx` adds to a scope without any (`variable`; none for any
+    /// other command).
+    pub fn of_command(stx: &Syntax) -> ScopeVars {
+        let mut vars = SectionVars::new();
+        vars.add_at_top(stx);
+        vars.innermost()
+    }
+
+    /// Whether the identifier `name` may name one of the variables, whole or with a field access
+    /// (`resolveLocalName`, `Lean/ResolveName.lean`, line 477). Wider than Lean: a binder that is
+    /// not read may have any name, and the names are compared without macro scopes.
+    ///
+    /// ```
+    /// use oxilean_syntax::command::pdef::vars::ScopeVars;
+    /// use oxilean_syntax::name::Name;
+    /// let mut vars = ScopeVars::default();
+    /// assert!(!vars.may_name(&Name::dotted("n")));
+    /// (vars.any, vars.names) = (true, vec![Name::dotted("n")]);
+    /// assert!(vars.may_name(&Name::dotted("n")) && vars.may_name(&Name::dotted("n.succ")));
+    /// assert!(!vars.may_name(&Name::dotted("N.n")));
+    /// vars.unreadable = true; // `variable (_ : Nat)`
+    /// assert!(vars.may_name(&Name::dotted("N.n")));
+    /// ```
+    pub fn may_name(&self, name: &Name) -> bool {
+        self.any && (self.unreadable || self.names.iter().any(|v| v.is_prefix_of(name)))
+    }
+
     /// Adds the binders of a `variable` command (`optional visibility >> "variable" >> many1
     /// bracketedBinder`, `Lean/Parser/Command.lean:523-524`: the binders are its last argument;
     /// the binder kinds of `Lean/Parser/Term.lean`).

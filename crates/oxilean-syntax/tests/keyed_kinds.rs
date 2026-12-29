@@ -535,6 +535,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.quotedName", Kind),
     ("Lean.Parser.Term.scoped", Kind),
     ("Lean.Parser.Term.set_option", Kind),
+    ("Lean.Parser.Term.show", Kind),
     ("Lean.Parser.Term.sort", Kind),
     ("Lean.Parser.Term.strictImplicitBinder", Kind),
     ("Lean.Parser.Term.structInst", Kind),
@@ -548,6 +549,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.typeAscription", Kind),
     ("Lean.Parser.Term.typeSpec", Kind),
     ("Lean.Parser.Term.withDeclName", Kind),
+    ("Lean.Parser.Termination.suffix", Kind),
     ("Lean.Parser.Token", Other(TYPE_CONST)),
     ("Lean.Parser.TokenTable", Other(LOW_LEVEL)),
     ("Lean.Parser.TrailingParser", Other(TYPE_CONST)),
@@ -985,8 +987,10 @@ const KEYED: &[(&str, Is)] = &[
 /// its fix turn 6: `command::macro_code` is gone, and with it the names of Lean's functions,
 /// types, tokens and node kinds that only it read, and the attribute name `macro` that rule E
 /// exempted (527); its fix turn 7: the category `attr`, whose parsers' kinds rule E asks for
-/// (`src/frontend/driver/effects.rs`) (528).
-const KEYED_COUNT: usize = 528;
+/// (`src/frontend/driver/effects.rs`) (528); step S4w, part B: the kinds `Lean.Parser.Term.show`
+/// and `Lean.Parser.Termination.suffix`, in which a universe name counts for no use
+/// (`src/env/context/refused.rs`) (530).
+const KEYED_COUNT: usize = 530;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

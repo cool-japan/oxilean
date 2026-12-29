@@ -37,7 +37,8 @@ use crate::env::context::Visibility;
 use crate::grammar::{DefRecord, DescrTree, ExprTree, ParamRecord};
 use crate::name::Name;
 use crate::syntax::lit::{is_nat_lit, is_str_lit};
-use crate::syntax::Syntax;
+use crate::syntax::{Preresolved, Syntax, SyntaxIdent};
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 struct Kinds {
@@ -113,6 +114,7 @@ pub use super::attr::DEFAULT_PRIO;
 struct DefView<'s> {
     private: bool,
     partial: bool,
+    is_unsafe: bool,
     ident: &'s Syntax,
     binders: &'s [Syntax],
     ty: Option<&'s Syntax>,
@@ -147,6 +149,7 @@ fn read_def<'s>(env: &dyn CommandEnv, stx: &'s Syntax) -> Option<DefView<'s>> {
     }
     let private = is_private_decl(env, mods.get_arg(2));
     let partial = opt(mods.get_arg(6)).is_some_and(|v| v.is_of_kind(&k.partial));
+    let is_unsafe = !mods.get_arg(5).is_none();
     let decl_id = decl.get_arg(1);
     let sig = decl.get_arg(2);
     let val = decl.get_arg(3);
@@ -164,6 +167,7 @@ fn read_def<'s>(env: &dyn CommandEnv, stx: &'s Syntax) -> Option<DefView<'s>> {
     Some(DefView {
         private,
         partial,
+        is_unsafe,
         ident,
         binders: sig.get_arg(0).get_args(),
         ty: opt(sig.get_arg(1)).map(|spec| spec.get_arg(1)),
@@ -448,24 +452,28 @@ fn resym(leaf: ExprTree, sym: Option<Name>) -> Option<ExprTree> {
 /// and constants with values), none of which an `unsafe` body can compile to anything but the
 /// value the text denotes; a body with anything else (`unsafeCast`, `ptrAddrUnsafe`, an
 /// `implemented_by` function, …) is "not implemented" for any definition, and a constant under
-/// a hatch is the driver's gap `TextEvaluationDiffers`.
+/// a hatch is the driver's gap `TextEvaluationDiffers`. An `unsafe` `ParserDescr` is "not
+/// implemented" for another reason, what an item that names it does (step S4w, part B).
 pub fn classify_definition(
     env: &dyn CommandEnv,
     stx: &Syntax,
 ) -> HandlerResult<(Name, Classified)> {
     let classified = classify_definition_text(env, stx);
+    let classified = of_template(env, stx, classified)?;
     // The body sees the definition itself and the other elements of its `mutual` block as local
     // declarations, before every constant (step S4v, eighth run; `resolveLocalName`,
     // `Lean/ResolveName.lean:477-636`). The evaluator resolves global names only: a body that
-    // can name one of them is not evaluated. Real Lean: `pl_gen_mutpsib` (the element declared
-    // after it, where the evaluator took the root constant of the name), `pl_gen_selfpdef` (a
-    // recursion Lean refuses).
+    // can name one of them is not evaluated. A longer name than the definition's own is the
+    // constant the evaluator finds for it (`def f := .. f.alts ..`: `p11_longer_body`), if it
+    // finds exactly one and Lean cannot have generated a nearer one. Real Lean:
+    // `pl_gen_mutpsib` (the element declared after it, where the evaluator took the root constant
+    // of the name), `pl_gen_selfpdef` (a recursion Lean refuses).
     #[cfg(feature = "instrument-faults")]
     if super::super::has_fault(env, super::super::CommandFault::PdefLocalsIgnored) {
-        return classified;
+        return Ok(classified);
     }
     let Some(view) = read_def(env, stx) else {
-        return classified;
+        return Ok(classified);
     };
     let block = env.mutual_locals();
     let locals =
@@ -475,10 +483,12 @@ pub fn classify_definition(
     // Without a written type and with no other element named, a definition the evaluator reads
     // as no parser is none in Lean either: its own local has no parser type to give.
     let own_only: Vec<(Name, Name)> = locals.iter().filter(|(_, f)| *f == full).cloned().collect();
-    let other = matches!(classified, Ok((_, Classified::Other)));
+    let other = matches!(classified, (_, Classified::Other));
+    let global = |id: &Name| super::elab::the_global_in(env, &ns, id);
     let names = |locals: &[(Name, Name)]| {
-        view.body
-            .is_some_and(|(body, _)| crate::env::context::body_may_name_local(&ns, locals, body))
+        view.body.is_some_and(|(body, _)| {
+            crate::env::context::body_may_name_local(&ns, locals, body, &global)
+        })
     };
     let in_doubt = if other {
         view.ty.is_none() && locals.len() > own_only.len() && names(&locals)
@@ -490,7 +500,104 @@ pub fn classify_definition(
             "the body of `{full}` names the definition itself or another element of its `mutual` block"
         ));
     }
-    classified
+    // A name Lean may have generated and would find before the constant the evaluator took leaves
+    // the command in doubt, for every identifier of a definition the evaluator gave a value
+    // (step S4w, part B, entries S4w-100 and S4w-102). Not asked for the others: no generated
+    // constant is a parser or the type of one, so such a definition is none in Lean either.
+    if matches!(
+        classified,
+        (
+            _,
+            Classified::Parser(_) | Classified::Descr { .. } | Classified::Scalar(_)
+        )
+    ) {
+        for part in view.binders.iter().chain(view.ty) {
+            super::elab::note_generated_before(env, &ns, part);
+        }
+        if let Some((body, _)) = view.body {
+            super::elab::note_generated_before(env, &ns, body);
+        }
+    }
+    Ok(classified)
+}
+
+/// What becomes of the definition `stx`, read as `classified`, when a macro's template wrote
+/// identifiers of it: the evaluator reads an identifier without its macro scopes at the place of
+/// the use, and Lean takes the constants recorded with it where the macro is defined
+/// ([`template_names_differ`]; step S4w, part B, entry S4w-76; real Lean: `p11_template_body`,
+/// `p11_template_type`, `p11_template_type_root`). Where the two are not the same constants, a definition with a
+/// parser attribute is not evaluated, and any other one is a constant of which nothing is known:
+/// a later command that names it as a parser, or reads its value, says so.
+fn of_template(
+    env: &dyn CommandEnv,
+    stx: &Syntax,
+    classified: HandlerResult<(Name, Classified)>,
+) -> HandlerResult<(Name, Classified)> {
+    let Some(view) = read_def(env, stx) else {
+        return classified;
+    };
+    let registers = !parser_attrs(env, stx).is_empty();
+    let unread = matches!(classified, Ok((_, Classified::Other)));
+    if (unread && !registers) || matches!(classified, Err(HandlerError::NotImplemented(_))) {
+        return classified;
+    }
+    let (ns, full) = decl_names(env, view.ident.get_id(), view.private);
+    let mut parts: Vec<&Syntax> = view.binders.iter().collect();
+    parts.extend(view.ty);
+    parts.extend(view.body.map(|(body, _)| body));
+    if !template_names_differ(env, &ns, &parts) {
+        return classified;
+    }
+    if registers {
+        return not_implemented(format!(
+            "a parser attribute on `{full}`, whose type or value a macro's template wrote with names that denote other constants where the macro is defined"
+        ));
+    }
+    Ok((full, Classified::Other))
+}
+
+/// The constants recorded with an identifier (`Syntax.Preresolved.decl`).
+pub(crate) fn recorded_with(id: &SyntaxIdent) -> crate::command::cmd_macro::Denoted {
+    let decl = |p: &Preresolved| match p {
+        Preresolved::Decl(n, fields) => Some((n.clone(), fields.clone())),
+        Preresolved::Namespace(_) => None,
+    };
+    id.preresolved.iter().filter_map(decl).collect()
+}
+
+/// Whether an identifier with macro scopes in `parts` can denote another constant than the
+/// evaluator takes for it in the namespace `ns`.
+///
+/// `resolveName` (`Lean/Elab/Term/TermElabM.lean`) takes a local of the name WITH its scopes, then
+/// the constants recorded with the identifier, and only where there are none it resolves the name
+/// with its scopes. The evaluator takes a local or a constant of the name without them. The two
+/// agree where the recorded constants are the ones found here (both may be none: a local), no
+/// constant has the scoped name, and no other identifier of the definition is the same name with
+/// other scopes, which the evaluator would take for the same local.
+fn template_names_differ(env: &dyn CommandEnv, ns: &Name, parts: &[&Syntax]) -> bool {
+    let mut idents = Vec::new();
+    for part in parts {
+        idents.extend(part.top_down(false).filter_map(|s| match s {
+            Syntax::Ident(id) => Some(id),
+            _ => None,
+        }));
+    }
+    if !idents.iter().any(|id| id.val.has_macro_scopes()) {
+        return false;
+    }
+    let mut seen: HashMap<Name, &Name> = HashMap::new();
+    idents.iter().any(|id| {
+        let plain = id.val.erase_macro_scopes();
+        if *seen.entry(plain.clone()).or_insert(&id.val) != &id.val {
+            return true;
+        }
+        if !id.val.has_macro_scopes() {
+            return false;
+        }
+        let recorded = recorded_with(id);
+        recorded != super::elab::resolve_global_in(env, ns, &plain)
+            || (recorded.is_empty() && !super::elab::resolve_global_in(env, ns, &id.val).is_empty())
+    })
 }
 
 fn classify_definition_text(
@@ -536,6 +643,15 @@ fn classify_definition_text(
             let Some((body, has_where)) = view.body else {
                 return not_implemented("a `ParserDescr` definition by equations or `where`");
             };
+            // An item that names an `unsafe` description is a term in the definition the
+            // `syntax` command writes: the kernel refuses that definition (step S4w, part B,
+            // entry S4w-95; real Lean: `p11_unsafe_item`; an `unsafe` `Parser` stands there as a
+            // name literal and is taken, `p11_unsafe_parser`). Asked here and not at the item, which
+            // costs a definition Lean takes: an implementation of `@[implemented_by]` for instance
+            // (entry S4w-107; `t_import` of `tests/frontend_text_eval_lean.rs`).
+            if view.is_unsafe {
+                return not_implemented("an `unsafe` `ParserDescr` definition");
+            }
             if view.partial || has_where {
                 return not_implemented(
                     "a `partial` `ParserDescr` definition or one with `where` declarations",
@@ -618,6 +734,8 @@ fn classify_definition_text(
     };
     let (trailing, result_arity) = match shape {
         TypeShape::Parser { trailing, arity } => (trailing, arity),
+        // The kernel refuses a safe definition that uses the constant: its value is not kept.
+        TypeShape::Scalar(_) if view.is_unsafe => return Ok((full, Classified::Other)),
         TypeShape::Scalar(s) if view.binders.is_empty() => {
             return Ok(match scalar_value(&mut elab, &full, s, body)? {
                 Some(leaf) => (full, Classified::Scalar(leaf)),
@@ -747,7 +865,11 @@ fn classify_definition_text(
     };
     Ok((
         full,
-        Classified::Parser(Arc::new(ParserDef { record, sig })),
+        Classified::Parser(Arc::new(ParserDef {
+            record,
+            sig,
+            is_unsafe: view.is_unsafe,
+        })),
     ))
 }
 
@@ -844,10 +966,10 @@ fn structure_declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Ou
 /// Step S4v, sixth run (point 3), corrected in the seventh: the refusal is Lean's for certain
 /// only where a module of the TOOLCHAIN declares the name (shipped data). The port holds a
 /// constant entered from text, of the file or of the summary of a module outside the
-/// toolchain (it compiles although `#guard_msgs` swallowed a refusal), whether Lean accepted its declaration or refused it (`protected` on an atomic name at the
-/// root, a field written twice, …), and after a refused first declaration Lean accepts the
+/// toolchain (it compiles although `#guard_msgs` swallowed a refusal), whether Lean accepted its declaration or refused it (a field
+/// written twice, …), and after a refused first declaration Lean accepts the
 /// second: `p` is the second value, `declare_syntax_cat` registers its quotation parser (real
-/// Lean: `pl_gen_redeclpdef`, `pl_gen_redeclcat`). So a hit on such a constant is
+/// Lean: `pl_gen_redeclpfield`, `pl_gen_redeclcat`). So a hit on such a constant is
 /// recorded as the named gap ([`crate::env::generated::DoubtRule::Redeclared`], through
 /// `Declarations::note_redeclared`) besides the refusal; `pl_gen_pdef2`, `pl_gen_catquot`
 /// and `pl_gen_catquotpriv`, where Lean does refuse, are gaps too (the text does not tell
@@ -878,7 +1000,7 @@ pub(crate) fn check_not_already_declared(
     // Sixth run of S4v (point 3), corrected in the seventh: the refusal is certain where a
     // toolchain module declares the name; a constant entered from text is held by the port
     // whether Lean accepted its declaration or refused it, and then Lean accepts THIS one (real Lean:
-    // `pl_gen_redeclpdef`, `pl_gen_redeclcat`): the hit is told to the environment, which
+    // `pl_gen_redeclpfield`, `pl_gen_redeclcat`): the hit is told to the environment, which
     // records the named gap, at every site that calls this function (the alias site too:
     // the tracker names the same gap at a second declaration by Batteries' `alias`).
     let in_doubt = |held: &Name| {
@@ -945,7 +1067,7 @@ fn declaration(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<Outcome> {
             check_not_already_declared(env, &full, crate::env::generated::AbsentSite::ParserDef)
         {
             return Ok(Outcome::NoParserEffect(CommandEffect {
-                errors: vec![message],
+                errors: vec![message.text],
                 ..CommandEffect::default()
             }));
         }

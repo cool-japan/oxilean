@@ -816,7 +816,6 @@ const PREDICTED_NOT_SHOWN: &[(&str, &str)] = &[(
 /// the run is made under it. A regeneration answers a row under its own id: its entry is then
 /// taken out.
 const ASKED_AS: &[(&str, &str)] = &[
-    ("r3e_start_gone", "o15_start_gone"),
     ("r3e_setkind_syntax", "a8_setkind_syntax"),
     ("r3e_setkind_macro", "a8m_setkind_macro"),
     ("r3e_block_earlier", "b10_block_refused_earlier"),
@@ -1303,8 +1302,12 @@ fn part_faults_are_caught() {
         // step): the later part of the same command does not see them. `open Foo` takes the
         // root's `Foo` (its scoped `zzq` becomes a token), the later `syntax … quot` the
         // root's `Foo.quot`, and the doubt below the generated kind `termFoo` is not raised.
-        // The controls need no handler constant; the record's five forms differ behind the
-        // scaffolding's gap only (the opt-in rows).
+        // The controls need no handler constant. The record's five forms stop one command
+        // earlier, at the later `syntax`, and so do their `_nomac` twins, known without the
+        // fault: the root's `Foo.quot` is written into the definition and read there again,
+        // where `A.Foo.quot`, which has entered by then, is nearer (the gap of entry S4w-91;
+        // without the fault the item is `A.Foo.quot` itself). What the fault makes wrong and
+        // known: the token `zzq` of `w3_open`, `w3_scoped`, `w3_hiding`, and `w4_in_first`.
         (
             FrontendFault::HandlerConstantsBehindCommand,
             strs(&[
@@ -1316,6 +1319,11 @@ fn part_faults_are_caught() {
                 "w3_export_nomac",
                 "w3_export_in_nomac",
                 "w3_open_in_nomac",
+                "w3_only",
+                "w3_renaming",
+                "w3_export",
+                "w3_export_in",
+                "w3_open_in",
                 "w4_in_first",
                 "w3_open (opt-in)",
                 "w3_scoped (opt-in)",
@@ -1329,7 +1337,9 @@ fn part_faults_are_caught() {
         ),
         // They enter between the parts without the namespaces of their prefixes: `A.Foo` is
         // no namespace for the later `open` / `export` (nor for the `open Foo in` of the next
-        // command, `g2_ctl_twocmd`); the constant itself is there (`w4_in_first` stays).
+        // command, `g2_ctl_twocmd`); the constant itself is there (`w4_in_first` stays). The
+        // five forms, their twins and `g2_ctl_twocmd` stop as under the fault above; wrong and
+        // known are `w3_open`, `w3_scoped`, `w3_hiding`.
         (
             FrontendFault::HandlerConstantsWithoutNamespaces,
             strs(&[
@@ -1342,6 +1352,11 @@ fn part_faults_are_caught() {
                 "w3_export_nomac",
                 "w3_export_in_nomac",
                 "w3_open_in_nomac",
+                "w3_only",
+                "w3_renaming",
+                "w3_export",
+                "w3_export_in",
+                "w3_open_in",
                 "w3_open (opt-in)",
                 "w3_scoped (opt-in)",
                 "w3_hiding (opt-in)",

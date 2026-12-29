@@ -1,0 +1,33 @@
+p11_refused_items.lean:6:9: error: unexpected token 'zzkar1'; expected '_' or identifier
+p11_refused_items.lean:10:9: error: unexpected token 'zzkar2'; expected '_' or identifier
+p11_refused_items.lean:14:16: warning: Variable name `a` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _a
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_refused_items.lean:16:9: error: unexpected token 'zzkar3'; expected '_' or identifier
+p11_refused_items.lean:17:9: error: unexpected token 'zzcar3'; expected '_' or identifier
+1 : Nat
+p11_refused_items.lean:24:9: error: unexpected token 'zzkar4'; expected '_' or identifier
+1 : Nat
+p11_refused_items.lean:30:9: error: unexpected token 'zzkar5'; expected '_' or identifier
+p11_refused_items.lean:32:0: error: (interpreter) unknown declaration 'termZzkun1_'
+p11_refused_items.lean:32:0: error: (kernel) invalid declaration, it uses unsafe declaration 'zzbun1'
+p11_refused_items.lean:35:7: error: (kernel) invalid declaration, it uses unsafe declaration 'zzbun2'
+p11_refused_items.lean:36:0: error: (interpreter) unknown declaration 'termZzkun2_'
+p11_refused_items.lean:36:0: error: failed to compile definition, compiler IR check failed at `termZzkun2_._closed_4`. Error: unknown join point 'block_0'
+PANIC at _private.Lean.Compiler.LCNF.ExplicitBoxing.0.Lean.Compiler.LCNF.Code.explicitBoxing.tryCorrectLetDeclType Lean.Compiler.LCNF.ExplicitBoxing:301:45: unreachable code has been reached
+PANIC at _private.Lean.Compiler.LCNF.ExplicitBoxing.0.Lean.Compiler.LCNF.Code.explicitBoxing.visitLet Lean.Compiler.LCNF.ExplicitBoxing:336:45: unreachable code has been reached
+PANIC at Std.DTreeMap.Internal.Impl.Const.get! Std.Data.DTreeMap.Internal.Queries:227:13: Key is not present in map
+PANIC at Option.get! Init.Data.Option.BasicAux:22:14: value is none
+PANIC at Std.DHashMap.Internal.AssocList.get! Std.Data.DHashMap.Internal.AssocList.Basic:163:11: key is not present in hash table
+p11_refused_items.lean:41:9: error: unexpected token 'zzkun3'; expected '_' or identifier
+p11_refused_items.lean:43:0: error: (interpreter) unknown declaration 'termZzkun4_'
+p11_refused_items.lean:43:0: error: invalid syntax node kind `termZzkun4_`
+p11_refused_items.lean:43:0: error: (kernel) invalid declaration, it uses unsafe declaration 'zzbun4'
+p11_refused_items.lean:47:0: error: (interpreter) unknown declaration 'termZzkun5_'
+p11_refused_items.lean:47:0: error: (kernel) invalid declaration, it uses unsafe declaration 'zzbun5._@.p11_refused_items.3084853191._hygCtx._hyg.3'
+p11_refused_items.lean:50:0: error: (interpreter) unknown declaration 'termZzkun6_'
+p11_refused_items.lean:50:0: error: (kernel) invalid declaration, it uses unsafe declaration '_private.p11_refused_items.0.zzbun6'
+rc=1

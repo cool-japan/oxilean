@@ -48,6 +48,7 @@ use super::super::env::CommandEnv;
 use super::super::outcome::{Binder, HandlerError, ParamDefault, ParserClass, ParserSig, SigParam};
 use super::sig::ConstInfo;
 use super::ty::TypeShape;
+use crate::env::generated::AbsentSite;
 use crate::env::{resolve_global_name, Declarations};
 use crate::grammar::ExprTree;
 use crate::name::Name;
@@ -63,7 +64,7 @@ fn ni<T>(msg: impl Into<String>) -> R<T> {
 }
 
 fn elab_err<T>(msg: impl Into<String>) -> R<T> {
-    Err(HandlerError::Elab(msg.into()))
+    super::super::outcome::elab_error(msg.into())
 }
 
 /// The reason `touchesFn` gives for `Parser.mk` (a structure instance at type `Parser`).
@@ -278,6 +279,67 @@ pub fn resolve_global_in(env: &dyn CommandEnv, ns: &Name, id: &Name) -> Vec<(Nam
     match env.declarations() {
         Some(decls) => resolve_global_name(decls, ns, &open, id),
         None => resolve_global_name(&ContainsOnly(env), ns, &open, id),
+    }
+}
+
+/// The declarations of the environment, where a name Lean may have generated is noted when it is
+/// asked for and absent ([`Declarations::note_absent`]): the command is then in doubt.
+struct AbsentNoted<'e>(&'e dyn Declarations);
+
+impl Declarations for AbsentNoted<'_> {
+    fn contains(&self, name: &Name) -> bool {
+        self.contains_decl(name)
+    }
+    fn contains_decl(&self, name: &Name) -> bool {
+        let found = self.0.contains_decl(name);
+        if !found {
+            self.0.note_absent(name, AbsentSite::ParserName);
+        }
+        found
+    }
+    fn is_protected(&self, name: &Name) -> bool {
+        self.0.is_protected(name)
+    }
+    fn aliases(&self, alias: &Name, skip_protected: bool) -> Vec<Name> {
+        self.0.aliases(alias, skip_protected)
+    }
+    fn private_candidates(&self, name: &Name) -> Vec<Name> {
+        self.0.private_candidates(name)
+    }
+}
+
+/// Asks for every identifier of `part`, in the namespace `ns`, and keeps no answer: what counts is
+/// the note each name leaves that Lean may have generated and would find before the constant there
+/// is ([`the_global_in`], [`AbsentNoted`]). Nothing of it is a reading of the definition's value
+/// ([`CommandEnv::without_reading`]). WIDER than Lean where a binder of the definition itself
+/// (a parameter, `fun x`) has the name: it is asked as a global name too, which leaves a doubt
+/// only where the name has a generated shape in `ns` (`p11_doubt_cases_on_binder`).
+pub(crate) fn note_generated_before(env: &dyn CommandEnv, ns: &Name, part: &Syntax) {
+    env.without_reading(&mut || {
+        for s in part.top_down(false).filter(|s| s.is_ident()) {
+            the_global_in(env, ns, &s.get_id().erase_macro_scopes());
+        }
+    });
+}
+
+/// The one constant `id` denotes in the namespace `ns`, with the fields it leaves; empty where it
+/// denotes none, or several (Lean elaborates every reading and may refuse the definition,
+/// "Ambiguous term"). For an identifier that a local declaration competes for
+/// (`env::context::may_name_local`): a name Lean may have generated and would find first
+/// (`N.f.casesOn` before `f.casesOn`) leaves the command in doubt.
+pub(crate) fn the_global_in(
+    env: &dyn CommandEnv,
+    ns: &Name,
+    id: &Name,
+) -> Vec<(Name, Vec<String>)> {
+    let found = match env.declarations() {
+        Some(decls) => resolve_global_name(&AbsentNoted(decls), ns, &env.open_decls(), id),
+        None => resolve_global_in(env, ns, id),
+    };
+    if found.len() == 1 {
+        found
+    } else {
+        Vec::new()
     }
 }
 

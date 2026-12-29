@@ -1,0 +1,142 @@
+p11_definer_forms.lean:5:7: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:7:9: error: unexpected token 'zztA'; expected '_' or identifier
+p11_definer_forms.lean:14:9: error: unexpected token 'zztB'; expected '_' or identifier
+p11_definer_forms.lean:20:0: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:22:9: error: unexpected token 'zztC'; expected '_' or identifier
+p11_definer_forms.lean:26:7: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:26:7: error: `zzkD` has already been declared
+p11_definer_forms.lean:28:9: error: unexpected token 'zztD'; expected '_' or identifier
+p11_definer_forms.lean:33:0: error: a private declaration `zzkE` has already been declared
+p11_definer_forms.lean:35:9: error: unexpected token 'zztE'; expected '_' or identifier
+p11_definer_forms.lean:40:6: error: a non-private declaration `zzkF` has already been declared
+p11_definer_forms.lean:40:6: error: invalid syntax node kind `_private.p11_definer_forms.0.zzkF`
+p11_definer_forms.lean:41:0: error: elaboration function for `zzkF` has not been implemented
+p11_definer_forms.lean:47:0: error: a private declaration `zzkG` has already been declared
+p11_definer_forms.lean:47:0: error: invalid macro_rules alternative, unexpected syntax node kind `zzkG`
+p11_definer_forms.lean:48:0: error: elaboration function for `_private.p11_definer_forms.0.zzkG` has not been implemented
+p11_definer_forms.lean:55:0: error: `zzkI` has already been declared
+p11_definer_forms.lean:56:0: error: elaboration function for `num` has not been implemented
+p11_definer_forms.lean:62:0: error: `zzkK` has already been declared
+p11_definer_forms.lean:65:9: error: unexpected token 'zztK'; expected '_' or identifier
+p11_definer_forms.lean:70:0: error: `zzkL` has already been declared
+p11_definer_forms.lean:70:0: error: invalid syntax node kind `N12._root_.zzkL`
+p11_definer_forms.lean:72:0: error: elaboration function for `zzkL` has not been implemented
+p11_definer_forms.lean:78:0: error: `zzkN` has already been declared
+p11_definer_forms.lean:84:0: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:84:0: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:85:17: error: elaboration function for `zzk21` has not been implemented
+  zzold21
+p11_definer_forms.lean:91:7: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:93:9: error: unexpected token 'zzt22'; expected '_' or identifier
+p11_definer_forms.lean:100:7: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:102:9: error: unexpected token 'zzt23'; expected '_' or identifier
+p11_definer_forms.lean:108:0: error: unexpected syntax
+  macro_rules (kind:=zzk24)
+    | _ => `(notation "zztA24" => 0)
+p11_definer_forms.lean:110:7: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:113:9: error: unexpected token 'zztB24'; expected '_' or identifier
+p11_definer_forms.lean:122:17: error: elaboration function for `termZzka1_` has not been implemented
+  zzka1 zzina1
+p11_definer_forms.lean:123:22: error: unexpected token 'zzma1'; expected 'zzina1'
+p11_definer_forms.lean:130:17: error: elaboration function for `termZzka2_` has not been implemented
+  zzka2 zzma2
+p11_definer_forms.lean:131:22: error: unexpected identifier; expected 'zzma2'
+p11_definer_forms.lean:138:17: error: elaboration function for `termZzka3_` has not been implemented
+  zzka3 zzma3
+p11_definer_forms.lean:139:22: error: unexpected token 'zzina3'; expected 'zzma3'
+p11_definer_forms.lean:148:17: error: elaboration function for `termZzka4_` has not been implemented
+  zzka4 zzma4
+p11_definer_forms.lean:149:22: error: unexpected identifier; expected 'zzma4'
+p11_definer_forms.lean:159:17: error: elaboration function for `termZzka5_` has not been implemented
+  zzka5 zzina5
+p11_definer_forms.lean:160:22: error: unexpected token 'zzma5'; expected 'zzina5'
+p11_definer_forms.lean:161:17: error: overloaded, errors 
+  elaboration function for `termZzkb5__1` has not been implemented
+    zzkb5 zzma5
+  
+  elaboration function for `termZzkb5_` has not been implemented
+    zzkb5 zzma5
+p11_definer_forms.lean:162:22: error: unexpected identifier; expected 'zzma5'
+p11_definer_forms.lean:172:17: error: elaboration function for `termZzka6_` has not been implemented
+  zzka6 zzma6
+p11_definer_forms.lean:173:22: error: unexpected identifier; expected 'zzma6'
+p11_definer_forms.lean:178:7: error: Scoped attributes must be used inside namespaces
+p11_definer_forms.lean:178:7: error: invalid syntax node kind `zzs7`
+p11_definer_forms.lean:181:9: error: unexpected token 'zzkb7'; expected '_' or identifier
+p11_definer_forms.lean:192:17: error: elaboration function for `termZzka9_` has not been implemented
+  zzka9 zzma9
+p11_definer_forms.lean:193:22: error: unexpected identifier; expected 'zzma9'
+p11_definer_forms.lean:198:15: error: fail to show termination for
+  N10.zzs10
+with errors
+failed to infer structural recursion:
+no parameters suitable for structural recursion
+
+well-founded recursion cannot be used, `N10.zzs10` does not take any (non-fixed) arguments
+p11_definer_forms.lean:198:0: error: (interpreter) unknown declaration 'N10.zzs10'
+p11_definer_forms.lean:198:0: error: invalid syntax node kind `N10.zzs10`
+p11_definer_forms.lean:200:0: error: unexpected identifier; expected command
+p11_definer_forms.lean:201:17: error(lean.unknownIdentifier): Unknown identifier `zzka10`
+p11_definer_forms.lean:202:17: error(lean.unknownIdentifier): Unknown identifier `zzka10`
+p11_definer_forms.lean:214:17: error: elaboration function for `termZzka11_` has not been implemented
+  zzka11 zzma11
+p11_definer_forms.lean:215:23: error: unexpected token 'zzina11'; expected 'zzma11'
+p11_definer_forms.lean:216:17: error: elaboration function for `termZzkb11_` has not been implemented
+  zzkb11 zzina11
+p11_definer_forms.lean:217:23: error: unexpected token 'zzma11'; expected 'zzina11'
+p11_definer_forms.lean:228:17: error: elaboration function for `termZzka12_` has not been implemented
+  zzka12 zzma12
+p11_definer_forms.lean:229:23: error: unexpected identifier; expected 'zzma12'
+p11_definer_forms.lean:236:17: error: elaboration function for `N13a.termZzka13_` has not been implemented
+  zzka13 zzma13
+p11_definer_forms.lean:237:9: error: unexpected token 'zzma13'; expected '_' or identifier
+p11_definer_forms.lean:253:17: error: elaboration function for `termZzka14_` has not been implemented
+  zzka14 zzma14
+p11_definer_forms.lean:254:17: error: elaboration function for `termZzkb14_` has not been implemented
+  zzkb14 zzina14
+p11_definer_forms.lean:255:17: error: elaboration function for `termZzkc14_` has not been implemented
+  zzkc14 zzma14
+p11_definer_forms.lean:256:23: error: unexpected token 'zzina14'; expected 'zzma14'
+p11_definer_forms.lean:266:17: error: elaboration function for `N15.termZzka15_` has not been implemented
+  zzka15 zzma15
+p11_definer_forms.lean:267:23: error: unexpected token 'zzina15'; expected 'zzma15'
+p11_definer_forms.lean:268:17: error: elaboration function for `termZzkb15_` has not been implemented
+  zzkb15 zzina15
+p11_definer_forms.lean:278:17: error: elaboration function for `termZzka16_Zzalt16` has not been implemented
+  zzka16 zzma16
+p11_definer_forms.lean:279:23: error: unexpected identifier; expected 'zzalt16' or 'zzma16'
+p11_definer_forms.lean:280:17: error: elaboration function for `termZzkb16_` has not been implemented
+  zzkb16 zzma16
+p11_definer_forms.lean:281:23: error: unexpected identifier; expected 'zzma16'
+p11_definer_forms.lean:282:17: error: elaboration function for `termZzkc16_` has not been implemented
+  zzkc16 zzma16
+p11_definer_forms.lean:283:23: error: unexpected identifier; expected 'zzma16'
+p11_definer_forms.lean:292:17: error: elaboration function for `termZzka17_` has not been implemented
+  zzka17 zzma17
+p11_definer_forms.lean:293:23: error: unexpected identifier; expected 'zzma17'
+p11_definer_forms.lean:302:17: error: elaboration function for `zzq18._@.p11_definer_forms.580695085._hygCtx._hyg.3` has not been implemented
+  zzka18 zzma18
+p11_definer_forms.lean:303:23: error: unexpected identifier; expected 'zzma18'
+p11_definer_forms.lean:317:17: error: elaboration function for `termZzka19_` has not been implemented
+  zzka19 zzina19
+p11_definer_forms.lean:318:23: error: unexpected token 'zzma19'; expected 'zzina19'
+p11_definer_forms.lean:319:17: error: elaboration function for `termZzkb19_` has not been implemented
+  zzkb19 zzmb19
+p11_definer_forms.lean:320:17: error: elaboration function for `termZzkc19_` has not been implemented
+  zzkc19 zzmc19
+p11_definer_forms.lean:331:9: error: unexpected token 'zzke1'; expected '_' or identifier
+p11_definer_forms.lean:344:17: error: elaboration function for `termZzke3_` has not been implemented
+  zzke3 zzv3
+p11_definer_forms.lean:345:22: error: unexpected identifier; expected 'zzv3'
+p11_definer_forms.lean:356:17: error: elaboration function for `zzy4` has not been implemented
+  zzkg4 zzv4
+p11_definer_forms.lean:357:22: error: unexpected identifier; expected 'zzv4'
+p11_definer_forms.lean:367:16: error: unknown parser declaration/category/alias `zzx5`
+p11_definer_forms.lean:379:9: error: unexpected token 'zzke7'; expected '_' or identifier
+p11_definer_forms.lean:385:9: error: unexpected token 'zzke11'; expected '_' or identifier
+p11_definer_forms.lean:390:0: error: don't know how to generate formatter for non-definition `zzx12✝`
+p11_definer_forms.lean:391:9: error: unexpected token 'zzke12'; expected '_' or identifier
+p11_definer_forms.lean:396:9: error: unexpected token 'zzke13'; expected '_' or identifier
+p11_definer_forms.lean:407:9: error: unexpected token 'zzke16'; expected '_' or identifier
+p11_definer_forms.lean:418:17: error: maximum number of errors (100; from option `maxErrors`) reached, exiting
+rc=1

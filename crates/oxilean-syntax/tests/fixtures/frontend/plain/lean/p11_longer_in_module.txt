@@ -1,0 +1,3 @@
+p11_longer_in_module.lean:19:9: error: unexpected token 'zzklm'; expected '_' or identifier
+p11_longer_in_module.lean:21:9: error: unexpected token 'zznlm'; expected '_' or identifier
+rc=1

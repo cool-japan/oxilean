@@ -43,20 +43,28 @@
 //! `_hyg.5` for a nested use, `_hyg.11` under `open X in`; module `frontend::hygiene`, step
 //! S4d). After an elaborator whose scopes the port does not count, a hygienic registration is
 //! the named gap `MacroScopeUnknown` (the number reaches the parser state when the template
-//! declares `syntax (name := k) …`, whose kind is the hygienic name). Quoted identifiers carry no
+//! declares `syntax (name := k) …`, whose kind is the hygienic name). Quoted identifiers carry
 //! `preresolved` bindings (`resolveGlobalName` and `resolveNamespaceCore` at the quotation,
-//! `Lean/Elab/Quotation.lean`, lines 114-130). They reach the parser state where a command
+//! `Lean/Elab/Quotation.lean`, lines 114-130) only where the port reads them, in the parser
+//! names of a `syntax`, in the type and body of a definition and in the target of Batteries'
+//! `alias` (`recorded_constants`, step S4w, part B, entries S4w-75, 76 and 82 to 85). They reach
+//! the parser state too where a command
 //! resolves the identifier as a namespace or constant (`open Inner` in a macro defined inside
 //! `namespace P` opens `P.Inner` wherever it is used: real Lean, fixture `u_tmpl_preres` of
 //! `tests/frontend_imported_rules_lean.rs`), so a template with an identifier of its own text
 //! inside `open`, `export` or `attribute` is not instantiated
-//! ([`TemplateError::Preresolved`]).
+//! ([`TemplateError::Preresolved`]). The bindings travel with the identifier: a template that
+//! hands a name of its own to a second macro (`` `(zzopen zzN) ``, and `zzopen n` is `open $n`)
+//! has `open` read what the FIRST quotation recorded (real Lean: `c10_preres_open`;
+//! through two macros: `p11_preres_forms`), so the second template is not instantiated either where such a name, one
+//! with macro scopes, takes the place of a namespace or constant Lean resolves (step S4w,
+//! part B, entry S4w-66: `Reads`).
 
 pub(crate) use super::macro_eval::Resolver;
 use super::macro_eval::{check_term, eval_antiquot, Func, Resolution};
 use super::names::{is_private_name, mk_private_name};
 use crate::name::{add_macro_scope, Name};
-use crate::syntax::{kinds, SourceInfo, Syntax};
+use crate::syntax::{kinds, Preresolved, SourceInfo, Syntax};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::OnceLock;
@@ -96,7 +104,10 @@ pub enum TemplateError {
     /// defined (`quoteSyntax` records the namespaces and constants it denotes there as
     /// `preresolved`, `Lean/Elab/Quotation.lean`, lines 114-130, and `resolveNamespace` /
     /// `resolveGlobalConst` read those first, `Lean/ResolveName.lean`, lines 358-367); the port
-    /// does not record them.
+    /// does not record them. The template may be the one of another macro that handed the
+    /// identifier over. Also an identifier the port records a constant for (the kind is then
+    /// `Lean.Parser.Syntax.cat`, a definition's or `alias`), where Lean may have found one it
+    /// generated and the port lacks (step S4w, part B, entries S4w-83 and S4w-85).
     Preresolved(Name),
 }
 
@@ -145,6 +156,10 @@ struct Kinds {
     local: Name,
     /// The commands that resolve an identifier as a namespace or a constant.
     resolving: [Name; 3],
+    /// `Lean.Parser.Syntax.cat`: an item of a `syntax`, `macro` or `elab` that names a parser.
+    syntax_cat: Name,
+    /// `def` and `abbrev`, whose type and body the parser reads.
+    definitions: [Name; 2],
 }
 
 fn cmd_kinds() -> &'static Kinds {
@@ -168,6 +183,11 @@ fn cmd_kinds() -> &'static Kinds {
             Name::dotted("Lean.Parser.Command.export"),
             Name::dotted("Lean.Parser.Command.attribute"),
         ],
+        syntax_cat: Name::dotted("Lean.Parser.Syntax.cat"),
+        definitions: [
+            Name::dotted("Lean.Parser.Command.definition"),
+            Name::dotted("Lean.Parser.Command.abbrev"),
+        ],
     })
 }
 
@@ -190,7 +210,7 @@ pub(crate) fn quotation_body(stx: &Syntax) -> Option<&Syntax> {
     None
 }
 
-fn is_quotation(stx: &Syntax) -> bool {
+pub(crate) fn is_quotation(stx: &Syntax) -> bool {
     matches!(stx, Syntax::Node(_)) && quotation_body(stx).is_some()
 }
 
@@ -204,6 +224,9 @@ pub struct CommandMacro {
     body: Result<Syntax, TemplateError>,
     /// The identifiers of antiquotation terms that are functions of the closed set.
     funcs: HashMap<Name, Func>,
+    /// What the identifiers of the template's own text denote where the macro is defined
+    /// ([`recorded_constants`]).
+    constants: HashMap<Name, Denoted>,
     /// Lean's error when the right-hand side does not elaborate (an unknown identifier).
     rules_error: Option<String>,
 }
@@ -219,13 +242,23 @@ impl CommandMacro {
     /// assert!(CommandMacro::of_macro(&Syntax::mk_atom("macro")).is_none());
     /// ```
     pub fn of_macro(stx: &Syntax) -> Option<CommandMacro> {
-        CommandMacro::of_macro_in(stx, &|_: &Name| None)
+        CommandMacro::of_macro_in(stx, &|_: &Name| Err("no scope to resolve it in"))
     }
 
     /// [`CommandMacro::of_macro`] with the identifiers of antiquotation terms resolved by
-    /// `resolve` (`resolveGlobalName` in the scope of the `macro` command; `None` when no scope
+    /// `resolve` (`resolveGlobalName` in the scope of the `macro` command; an error when no scope
     /// is known, and the template is then not instantiated).
     pub(crate) fn of_macro_in(stx: &Syntax, resolve: &Resolver<'_>) -> Option<CommandMacro> {
+        CommandMacro::of_macro_at(stx, resolve, None)
+    }
+
+    /// [`CommandMacro::of_macro_in`] at the place `site`, where the constants of the template's
+    /// identifiers are recorded.
+    pub(crate) fn of_macro_at(
+        stx: &Syntax,
+        resolve: &Resolver<'_>,
+        site: Option<&MacroSite<'_>>,
+    ) -> Option<CommandMacro> {
         let k = cmd_kinds();
         if !(stx.is_of_kind(&k.macro_) && stx.get_num_args() == 9) {
             return None;
@@ -255,7 +288,13 @@ impl CommandMacro {
         let mut res = Resolution::default();
         // `rhs.getArgs.size == 1`: the right-hand side is a term (`elabMacro`, line 35).
         let body = if rhs.get_num_args() == 1 {
-            match quotation_body(rhs.get_arg(0)) {
+            // A quotation by its KIND: `Lean.Parser.Term.quot` and the others have an elaborator
+            // (`elab_stx_quot`, `Lean/Elab/Quotation.lean`, lines 255-259); a user's node whose
+            // kind ends in `quot` or `quotSeq` is a term Lean has no elaborator for, and the
+            // rule is not added (step S4w, part B, entry S4w-62; real Lean: `p11_quot_body`,
+            // `p11_kind_odd`).
+            let quoted = rhs.get_arg(0);
+            match quotation_body(quoted).filter(|_| is_data_quotation(quoted)) {
                 Some(body) => {
                     let ctx = Check {
                         vars: &names,
@@ -279,10 +318,18 @@ impl CommandMacro {
             Some(kind) => Err(TemplateError::Preresolved(kind)),
             None => Ok(b),
         });
+        let (body, constants) = match (body, site) {
+            (Ok(b), Some(site)) => match recorded_constants(&b, site) {
+                Ok(found) => (Ok(b), found),
+                Err(e) => (Err(e), HashMap::new()),
+            },
+            (body, _) => (body, HashMap::new()),
+        };
         Some(CommandMacro {
             vars,
             body,
             funcs: res.funcs,
+            constants,
             rules_error,
         })
     }
@@ -357,6 +404,7 @@ impl CommandMacro {
         let quote = Quote {
             binds: &binds,
             funcs: &self.funcs,
+            constants: &self.constants,
             main_module,
             scope,
             info: expansion_info(use_),
@@ -409,11 +457,18 @@ impl CommandMacro {
             }
             Err(e) => (None, Some(e.to_string())),
         };
+        let mut constants: Vec<RecordedConstants> = self
+            .constants
+            .iter()
+            .map(|(id, found)| (id.clone(), found.clone()))
+            .collect();
+        constants.sort();
         TemplateRecord {
             vars: self.vars.clone(),
             body,
             outside,
             funcs,
+            constants,
         }
     }
 
@@ -430,6 +485,7 @@ impl CommandMacro {
             vars: record.vars.clone(),
             body,
             funcs: record.funcs.iter().cloned().collect(),
+            constants: record.constants.iter().cloned().collect(),
             rules_error: None,
         }
     }
@@ -462,7 +518,18 @@ pub struct TemplateRecord {
     /// The identifiers of antiquotation terms that are functions of the closed set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     funcs: Vec<(Name, Func)>,
+    /// What the identifiers of the template's own text denote where the macro is defined (format
+    /// 31, step S4w, part B, entries S4w-75 and S4w-76).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    constants: Vec<RecordedConstants>,
 }
+
+/// The constants an identifier denotes, each with the field accesses behind it
+/// (`Syntax.Preresolved.decl`).
+pub(crate) type Denoted = Vec<(Name, Vec<String>)>;
+
+/// An identifier of a template with the constants it denotes.
+type RecordedConstants = (Name, Denoted);
 
 /// Whether two trees are equal up to source information (kinds, atoms, identifiers' raw text,
 /// names and bindings).
@@ -489,6 +556,100 @@ pub(crate) fn same_tree(a: &Syntax, b: &Syntax) -> bool {
 struct Check<'c, 'r> {
     vars: &'c [Name],
     resolve: &'c Resolver<'r>,
+}
+
+/// What an identifier of a macro's right-hand side denotes where the macro is defined.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Found {
+    pub(crate) constants: Denoted,
+    /// On the way Lean may have found a constant it generated, which the port lacks.
+    pub(crate) in_doubt: bool,
+}
+
+/// The place of a `macro` command, for what its template denotes there.
+pub(crate) struct MacroSite<'a> {
+    /// `resolveGlobalName` at the place, the constant of the macro's own parser included
+    /// (`elabMacro` elaborates its `syntax` before its `macro_rules`, `Lean/Elab/Macro.lean`, lines
+    /// 27-41).
+    pub(crate) constants: &'a dyn Fn(&Name) -> Found,
+    /// Whether the port cannot tell that the constant is, or is no, parser.
+    pub(crate) undecided_parser: &'a dyn Fn(&Name) -> bool,
+}
+
+/// **The constants recorded with the identifiers of a template** (`quoteSyntax`,
+/// `Lean/Elab/Quotation.lean`, lines 114-130: `resolveGlobalName` where the quotation is
+/// elaborated, stored as `preresolved`), for the places whose readers the port has:
+///
+/// * the parser an item of `syntax`, `macro` or `elab` names (`Lean.Parser.Syntax.cat`;
+///   `resolveParserNameCore`, `Lean/Parser/Extension.lean`, lines 794-826, takes a recorded
+///   constant of a parser type before the category and everything the place of the use has; real
+///   Lean: `p11_item_shadow`, `p11_item_open`; entry S4w-75). A constant of which the port cannot
+///   tell whether it is a parser makes the template one that is not instantiated, and so does,
+///   here and below, a name Lean may have generated, asked before one is found or where none is
+///   (real Lean: `p11_generated_item`, `p11_generated_parser`, `p11_generated_body`; entries
+///   S4w-83, S4w-85);
+/// * the type and the body of a definition (`resolveName`, `Lean/Elab/Term/TermElabM.lean`: the
+///   recorded constants and nothing else, where there are some; real Lean: `p11_template_body`,
+///   `p11_template_type`, `p11_template_type_root`; entry S4w-76, read by [`super::pdef::decl`]),
+///   and the target of Batteries' `alias` (`preprocessSyntaxAndResolve`; read by
+///   [`super::pdef::decl_alias`]; real Lean: `u_template_target`, `u_template`).
+///
+/// The constant of a category is `Lean.Parser.Category.c`: the identifier `term` does not denote
+/// it (or, below an `open Lean.Parser.Category`, denotes a constant of another type), so an item
+/// that names a category stays one.
+fn recorded_constants(
+    body: &Syntax,
+    site: &MacroSite<'_>,
+) -> Result<HashMap<Name, Denoted>, TemplateError> {
+    let k = cmd_kinds();
+    let mut out = HashMap::new();
+    // With the innermost node whose reader looks at the identifiers below it.
+    let mut todo: Vec<(&Syntax, Option<&Name>)> = vec![(body, None)];
+    while let Some((stx, reader)) = todo.pop() {
+        let Syntax::Node(node) = stx else {
+            if let (Syntax::Ident(id), Some(kind)) = (stx, reader) {
+                let Found {
+                    constants,
+                    in_doubt,
+                } = (site.constants)(&id.val);
+                // A name of a definition for which nothing is found is one of its locals, or a
+                // constant Lean generated, which the evaluator does not find at the use either.
+                // Then the definition stands in Lean, and here its constant is one the port cannot
+                // read: a gap where an attribute reads it and where an item names it, by its name
+                // with macro scopes too (real Lean: `p11_unread_item_name`; entry S4w-93).
+                let nothing_recorded = constants.is_empty() && k.definitions.contains(kind);
+                if in_doubt && !nothing_recorded {
+                    return Err(TemplateError::Preresolved(kind.clone()));
+                }
+                if !constants.is_empty() {
+                    out.insert(id.val.clone(), constants);
+                }
+            }
+            continue;
+        };
+        if stx.is_antiquots() || is_quotation(stx) {
+            continue;
+        }
+        let item = node.kind == k.syntax_cat;
+        if let (true, Some(Syntax::Ident(id))) = (item, node.args.first()) {
+            let found = (site.constants)(&id.val).constants;
+            let undecided =
+                |(n, fields): &(Name, Vec<String>)| fields.is_empty() && (site.undecided_parser)(n);
+            if found.iter().any(undecided) {
+                return Err(TemplateError::Preresolved(k.syntax_cat.clone()));
+            }
+        }
+        let definition = k.definitions.contains(&node.kind);
+        let alias = node.kind == *super::pdef::decl_alias::alias_kind();
+        for (i, arg) in node.args.iter().enumerate() {
+            // Not the `declId` (argument 1), nor the name of an alias (argument 2; its target is
+            // argument 4): Lean records there too, and nobody reads it.
+            let named = (definition && i != 1) || (alias && i == 4);
+            let here = (item || named).then_some(&node.kind);
+            todo.push((arg, here.or(reader)));
+        }
+    }
+    Ok(out)
 }
 
 /// The first command of the template body that resolves an identifier of the template's own
@@ -576,9 +737,69 @@ fn antiquot_var(antiquot: &Syntax) -> Result<&Name, TemplateError> {
     }
 }
 
+/// Where the bindings recorded for an identifier (`preresolved`) are read: the command that
+/// resolves the identifiers of the place (`open`, `export`, `attribute`), or none.
+#[derive(Clone, Copy)]
+struct Reads<'k>(Option<&'k Name>);
+
+impl<'k> Reads<'k> {
+    /// The place of argument `i` of a node of kind `node` that stands at `self`: the namespaces of
+    /// `open` (`resolveNamespace`, `resolveUniqueNamespace`: `Lean/Elab/Open.lean`; of
+    /// `open N (x)`, `hiding` and `renaming` only `N`, the names behind it are looked up as
+    /// `N ++ x`, `resolveId`), the namespace of `export N (x)`, the constants of
+    /// `attribute [..] x` (`realizeGlobalConst`).
+    fn argument(self, k: &'k Kinds, node: &Name, i: usize) -> Reads<'k> {
+        let [open, export, attribute] = &k.resolving;
+        if *node == k.syntax_cat {
+            // The parser another template named (entry S4w-75).
+            return Reads((i == 0).then_some(&k.syntax_cat));
+        }
+        let alias = super::pdef::decl_alias::alias_kind();
+        if node == alias {
+            // The target of Batteries' `alias` (entry S4w-82). Its new name, argument 2, is taken
+            // as written.
+            return Reads((i == 4).then_some(alias));
+        }
+        if node == open {
+            Reads(Some(open))
+        } else if node == export {
+            Reads((i == 1).then_some(export))
+        } else if node == attribute {
+            Reads((i == 4).then_some(attribute))
+        } else if i > 0 && crate::env::context::names_one_namespace_first(node) {
+            Reads(None)
+        } else {
+            self
+        }
+    }
+
+    /// `value`, which stands for an antiquotation at this place, unless Lean reads there what
+    /// another quotation recorded for one of its identifiers. An identifier has macro scopes
+    /// exactly when a template wrote it (no source text can: `hasMacroScopes` is the last
+    /// component `_hyg` and a number).
+    fn holds(self, value: &Syntax) -> Result<(), TemplateError> {
+        match self.0 {
+            Some(kind) if holds_scoped_ident(value) => {
+                Err(TemplateError::Preresolved(kind.clone()))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Whether an identifier with macro scopes stands in `stx`.
+fn holds_scoped_ident(stx: &Syntax) -> bool {
+    match stx {
+        Syntax::Ident(id) => id.val.has_macro_scopes(),
+        Syntax::Node(node) => node.args.iter().any(holds_scoped_ident),
+        Syntax::Atom(_) | Syntax::Missing => false,
+    }
+}
+
 struct Quote<'a> {
     binds: &'a HashMap<Name, Syntax>,
     funcs: &'a HashMap<Name, Func>,
+    constants: &'a HashMap<Name, Denoted>,
     main_module: &'a Name,
     scope: u64,
     info: SourceInfo,
@@ -592,15 +813,29 @@ impl Quote<'_> {
             .ok_or_else(|| TemplateError::AntiquotTerm(var.to_string()))
     }
 
+    /// The constants recorded with an identifier of the template.
+    fn recorded(&self, id: &Name) -> Vec<Preresolved> {
+        self.constants
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(|(n, fields)| Preresolved::Decl(n.clone(), fields.clone()))
+            .collect()
+    }
+
     /// `quoteSyntax` evaluated with the bindings.
     fn syntax(&self, stx: &Syntax) -> Result<Syntax, TemplateError> {
+        self.syntax_at(stx, Reads(None))
+    }
+
+    fn syntax_at(&self, stx: &Syntax, reads: Reads<'_>) -> Result<Syntax, TemplateError> {
         match stx {
             Syntax::Missing => Err(TemplateError::Missing),
             Syntax::Ident(id) => Ok(Syntax::ident(
                 self.info,
                 &id.raw_val,
                 add_macro_scope(self.main_module, &id.val, self.scope),
-                Vec::new(),
+                self.recorded(&id.val),
             )),
             Syntax::Atom(atom) => Ok(Syntax::atom(self.info, &atom.val)),
             Syntax::Node(node) => {
@@ -610,7 +845,9 @@ impl Quote<'_> {
                     if !term.is_ident() || !self.binds.contains_key(term.get_id()) {
                         // A term of the closed set of [`super::macro_eval`].
                         let kind = antiquot.antiquot_kind().map(|(k, _)| k);
-                        return eval_antiquot(term, self.binds, self.funcs, kind.as_ref());
+                        let value = eval_antiquot(term, self.binds, self.funcs, kind.as_ref())?;
+                        reads.holds(&value)?;
+                        return Ok(value);
                     }
                     let value = self.bound(antiquot)?;
                     if value.is_of_kind(kinds::null()) {
@@ -618,6 +855,7 @@ impl Quote<'_> {
                             antiquot_var(stx.get_canonical_antiquot())?.clone(),
                         ));
                     }
+                    reads.holds(value)?;
                     return Ok(value.clone());
                 }
                 if is_quotation(stx)
@@ -630,16 +868,18 @@ impl Quote<'_> {
                 }
                 let in_null = node.kind == *kinds::null();
                 let mut args = Vec::with_capacity(node.args.len());
-                for arg in &node.args {
+                for (i, arg) in node.args.iter().enumerate() {
+                    let reads = reads.argument(cmd_kinds(), &node.kind, i);
                     if in_null && arg.is_antiquot_suffix_splice() {
                         let inner = arg.get_arg(0).get_canonical_antiquot();
                         let value = self.bound(inner)?;
+                        reads.holds(value)?;
                         if !value.is_of_kind(kinds::null()) {
                             return Err(TemplateError::BindingShape(antiquot_var(inner)?.clone()));
                         }
                         args.extend(value.get_args().iter().cloned());
                     } else {
-                        args.push(self.syntax(arg)?);
+                        args.push(self.syntax_at(arg, reads)?);
                     }
                 }
                 Ok(Syntax::node(SourceInfo::None, node.kind.clone(), args))
@@ -1088,8 +1328,12 @@ mod tests {
     /// `macro "mx4 " x:ident " := " v:term : command => `(def $x := $v)`, reduced to the parts
     /// the template reads.
     fn mx4(body: Syntax) -> Syntax {
+        mx4_of("Lean.Parser.Command.quot", body)
+    }
+
+    fn mx4_of(quot: &str, body: Syntax) -> Syntax {
         let quot = Syntax::mk_node(
-            Name::dotted("Cmd.quot"),
+            Name::dotted(quot),
             vec![Syntax::mk_atom("`("), body, Syntax::mk_atom(")")],
         );
         let tail = Syntax::mk_node(
@@ -1167,6 +1411,115 @@ mod tests {
             m.expand(&use_node(), &Name::mk_simple("M"), 1).err(),
             Some(TemplateError::BindingShape(Name::mk_simple("xs")))
         );
+    }
+
+    /// The constants of an identifier are recorded for the places whose readers the port has
+    /// (S4w-75, S4w-76), they reach the expansion, also through a summary, and nothing is said
+    /// about a name without a constant.
+    #[test]
+    fn identifiers_of_a_template_carry_the_constants_of_its_place() {
+        let name = |s: &str| Name::dotted(s);
+        let site_of = |n: &Name| {
+            let known = ["zzitem", "P", "v", "f", "behind"]
+                .iter()
+                .any(|k| n.eq_str(k));
+            let full = Name::dotted(&format!("A.{n}"));
+            Found {
+                constants: Vec::from_iter(known.then(|| (full, Vec::new()))),
+                in_doubt: ["behind", "missed"].iter().any(|k| n.eq_str(k)),
+            }
+        };
+        let read = |body: Syntax, undecided: bool| {
+            let site = MacroSite {
+                constants: &site_of,
+                undecided_parser: &|_| undecided,
+            };
+            let m = CommandMacro::of_macro_at(&mx4(body), &|_| Ok(Vec::new()), Some(&site));
+            m.expect("a macro")
+        };
+        let recorded = |stx: &Syntax| match stx {
+            Syntax::Ident(id) => super::super::pdef::decl::recorded_with(id),
+            _ => Vec::new(),
+        };
+        let of = |n: &str| vec![(name(n), Vec::new())];
+        let item = |id: &str| {
+            let prec = Syntax::mk_null_node(Vec::new());
+            Syntax::mk_node(name("Lean.Parser.Syntax.cat"), vec![ident(id), prec])
+        };
+        let expand = |m: &CommandMacro| {
+            m.expand(&use_node(), &Name::mk_simple("M"), 7)
+                .expect("expands")
+        };
+        let syntax = |id: &str| Syntax::mk_node(name("L"), vec![item(id), ident("v")]);
+        let m = read(syntax("zzitem"), false);
+        for m in [&m, &CommandMacro::of_record(&m.record())] {
+            let out = expand(m);
+            assert_eq!(recorded(out.get_arg(0).get_arg(0)), of("A.zzitem"));
+            // No reader of the port looks at another identifier.
+            assert!(recorded(out.get_arg(1)).is_empty());
+        }
+        // A category is no constant of its name.
+        let out = expand(&read(syntax("term"), true));
+        assert!(recorded(out.get_arg(0).get_arg(0)).is_empty());
+        // Whether the constant is a parser is in doubt.
+        assert!(matches!(
+            read(syntax("zzitem"), true).instantiable(),
+            Err(TemplateError::Preresolved(_))
+        ));
+        // Lean may have found a constant it generated (S4w-83, S4w-85): the reader is named.
+        let refused_in = |body: Syntax| match read(body, false).instantiable() {
+            Err(TemplateError::Preresolved(kind)) => kind.to_string(),
+            other => panic!("{other:?}"),
+        };
+        for id in ["behind", "missed"] {
+            assert_eq!(refused_in(syntax(id)), "Lean.Parser.Syntax.cat");
+        }
+        // The type and the value of a definition; not its own name.
+        let def_of = |kind: &str, value: &str| {
+            let sig = Syntax::mk_node(name("S"), vec![ident("P")]);
+            Syntax::mk_node(
+                name(kind),
+                vec![Syntax::mk_atom("def"), ident("f"), sig, ident(value)],
+            )
+        };
+        let def = |kind: &str| def_of(kind, "v");
+        let out = expand(&read(def("Lean.Parser.Command.definition"), true));
+        assert!(recorded(out.get_arg(1)).is_empty());
+        assert_eq!(recorded(out.get_arg(2).get_arg(0)), of("A.P"));
+        assert_eq!(recorded(out.get_arg(3)), of("A.v"));
+        let out = expand(&read(def("Lean.Parser.Command.theorem"), true));
+        assert!(recorded(out.get_arg(3)).is_empty());
+        // Nothing found: a local, or a name the evaluator rejects.
+        let definition = "Lean.Parser.Command.definition";
+        assert_eq!(refused_in(def_of(definition, "behind")), definition);
+        let out = expand(&read(def_of(definition, "missed"), true));
+        assert!(recorded(out.get_arg(3)).is_empty());
+        // The target of an `alias`; not its name.
+        let atom = |s: &str| Syntax::mk_atom(s);
+        let alias = vec![
+            Syntax::mk_null_node(Vec::new()),
+            atom("alias"),
+            ident("f"),
+            atom(":="),
+            ident("v"),
+        ];
+        let alias = Syntax::mk_node(super::super::pdef::decl_alias::alias_kind().clone(), alias);
+        let out = expand(&read(alias, true));
+        assert!(recorded(out.get_arg(2)).is_empty());
+        assert_eq!(recorded(out.get_arg(4)), of("A.v"));
+    }
+
+    /// S4w-62: a user's node whose kind ends in `quot` is a term without an elaborator, and no
+    /// template.
+    #[test]
+    fn the_right_side_is_a_quotation_by_its_kind() {
+        let of = |quot: &str| {
+            let text = mx4_of(quot, def_body(ident("a"), ident("b")));
+            let m = CommandMacro::of_macro(&text).expect("a macro");
+            m.instantiable()
+        };
+        assert_eq!(of("Lean.Parser.Term.quot"), Ok(()));
+        assert!(of("Zz.quot").is_err());
     }
 
     #[test]

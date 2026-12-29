@@ -200,7 +200,9 @@ pub fn scoped_ns_arm(stx: &Syntax) -> ScopedNsArm {
             }
             let attr = el.get_arg(1);
             if attr.is_of_kind(&k.attr_simple) {
-                names.push(attr.get_arg(0).get_id().clone());
+                // Without macro scopes, as Lean looks the attribute up
+                // (`Lean/Elab/Attributes.lean`, line 60).
+                names.push(attr.get_arg(0).get_id().erase_macro_scopes());
             }
         }
         return ScopedNsArm::Attribute(names);
@@ -360,7 +362,7 @@ pub fn elab_in(reg: &Registry, env: &dyn CommandEnv, stx: &Syntax) -> Option<Out
     }
     let mut layer = LayerEnv::new(env);
     let mut merged = CommandEffect::default();
-    let mut errors: Vec<String> = Vec::new();
+    let mut errors: Vec<super::outcome::ElabMessage> = Vec::new();
     let mut succeeded = 0usize;
     for (i, prefix) in prefixes.iter().enumerate() {
         if !reg.handles(prefix) {
@@ -396,7 +398,7 @@ pub fn elab_in(reg: &Registry, env: &dyn CommandEnv, stx: &Syntax) -> Option<Out
         }
         return Some(Outcome::NoParserEffect(merged));
     }
-    merged.errors.extend(errors);
+    merged.errors.extend(errors.into_iter().map(|m| m.text));
     Some(
         if merged.parsers.is_empty() && merged.categories.is_empty() {
             Outcome::NoParserEffect(merged)
@@ -528,5 +530,36 @@ pub(super) fn carried_command(kind: &Name) -> Option<super::Carried> {
         Some(unsuppress_carried)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canon::read_tree;
+    use crate::name::add_macro_scope;
+
+    /// The attributes of the `scoped[NS] attribute` arm without the macro scopes a template gives
+    /// their names (`Lean/Elab/Attributes.lean`, line 60; step S4w, part B, entry S4w-61).
+    #[test]
+    fn the_attribute_arm_drops_macro_scopes() {
+        let text = "(Mathlib.Tactic.scopedNS [] [] \"scoped\" \"[\" N \"]\" (Lean.Parser.Command.attribute \"attribute\" \"[\" [(Lean.Parser.Term.attrInstance (Lean.Parser.Term.attrKind []) (Lean.Parser.Attr.simple term_parser []))] \"]\" [x]))";
+        let read = read_tree(text).unwrap_or_else(|e| panic!("{e}"));
+        let of_template = |stx: &Syntax| {
+            let list = stx.get_arg(6).get_arg(2);
+            let instance = list.get_arg(0);
+            let attr = instance.get_arg(1);
+            let name = attr.get_arg(0).get_id().clone();
+            let scoped = add_macro_scope(&Name::dotted("M._hygCtx"), &name, 3);
+            let attr = attr.set_arg(0, Syntax::mk_ident(scoped));
+            let list = list.set_arg(0, instance.set_arg(1, attr));
+            stx.set_arg(6, stx.get_arg(6).set_arg(2, list))
+        };
+        for stx in [read.syntax.clone(), of_template(&read.syntax)] {
+            let ScopedNsArm::Attribute(names) = scoped_ns_arm(&stx) else {
+                panic!("another arm of {stx:?}");
+            };
+            assert_eq!(names, [Name::mk_simple("term_parser")]);
+        }
     }
 }

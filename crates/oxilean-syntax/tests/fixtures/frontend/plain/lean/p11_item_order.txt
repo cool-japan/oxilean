@@ -1,0 +1,28 @@
+p11_item_order.lean:47:17: error: elaboration function for `D.termZzk1_` has not been implemented
+  zzk1 zzina
+p11_item_order.lean:48:21: error: unexpected token 'zzinb'; expected 'zzina'
+p11_item_order.lean:49:21: error: unexpected token 'zzina'; expected 'zzinb'
+p11_item_order.lean:50:17: error: elaboration function for `D.termZzk2_` has not been implemented
+  zzk2 zzinb
+p11_item_order.lean:51:21: error: unexpected token 'zzina'; expected 'zzinb'
+p11_item_order.lean:52:17: error: elaboration function for `D.termZzk3_` has not been implemented
+  zzk3 zzinb
+p11_item_order.lean:53:17: error: elaboration function for `D.termZzk4_` has not been implemented
+  zzk4 zzina
+p11_item_order.lean:54:21: error: unexpected token 'zzinb'; expected 'zzina'
+p11_item_order.lean:55:21: error: unexpected token 'zzina'; expected 'zzinb'
+p11_item_order.lean:56:17: error: elaboration function for `D.termZzk5_` has not been implemented
+  zzk5 zzinb
+p11_item_order.lean:57:21: error: unexpected token 'zzina'; expected 'zzinb'
+p11_item_order.lean:58:17: error: elaboration function for `D.termZzk6_` has not been implemented
+  zzk6 zzinb
+p11_item_order.lean:59:17: error: elaboration function for `D.termZzk7_` has not been implemented
+  zzk7 zzina
+p11_item_order.lean:60:21: error: unexpected token 'zzinb'; expected 'zzina'
+p11_item_order.lean:61:21: error: unexpected token 'zzina'; expected 'zzinb'
+p11_item_order.lean:62:17: error: elaboration function for `D.termZzk8_` has not been implemented
+  zzk8 zzinb
+p11_item_order.lean:63:17: error: elaboration function for `D.termZzk9_` has not been implemented
+  zzk9 zzina
+p11_item_order.lean:64:21: error: unexpected token 'zzinb'; expected 'zzina'
+rc=1

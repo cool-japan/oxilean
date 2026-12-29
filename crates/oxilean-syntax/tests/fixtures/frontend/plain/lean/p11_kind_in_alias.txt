@@ -1,0 +1,14 @@
+p11_kind_in_alias.lean:4:0: error: invalid macro_rules alternative, unexpected syntax node kind `N.X.d`
+p11_kind_in_alias.lean:5:0: error: elaboration function for `N.X.d` has not been implemented
+p11_kind_in_alias.lean:6:0: error: invalid macro_rules alternative, unexpected syntax node kind `N.X.c`
+p11_kind_in_alias.lean:7:0: error: elaboration function for `N.X.c` has not been implemented
+p11_kind_in_alias.lean:16:17: error: elaboration function for `B.termZzk2_` has not been implemented
+  zzk2 zzinp
+p11_kind_in_alias.lean:17:21: error: unexpected identifier; expected 'zzinp'
+p11_kind_in_alias.lean:18:17: error: elaboration function for `B.termZzk1_` has not been implemented
+  zzk1 zzina
+p11_kind_in_alias.lean:19:21: error: unexpected identifier; expected 'zzina'
+p11_kind_in_alias.lean:20:17: error: elaboration function for `B.termZzk3_` has not been implemented
+  zzk3 zzinl
+p11_kind_in_alias.lean:21:21: error: unexpected identifier; expected 'zzinl'
+rc=1

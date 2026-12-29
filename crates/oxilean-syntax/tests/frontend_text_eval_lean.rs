@@ -5,10 +5,15 @@
 //! `Lean/Parser/Extension.lean`, lines 268-290) where the port evaluates its text; the two
 //! differ under `@[implemented_by]`, `@[extern]` and a `@[csimp]` lemma
 //! (`frontend::text_eval`). The fixtures (`tests/fixtures/frontend/text_eval/`):
-//! `use/s3_implby.lean` (the decision's fixture: an `unsafe` implementation, then
-//! `@[implemented_by]` on a literal `ParserDescr`: the `syntax` naming the constant is the gap
-//! `TextEvaluationDiffers`), `use/t_implby_safe.lean` (the same with a safe implementation), `use/t_implby_after.lean` (`attribute
-//! [implemented_by]` after the definition), `use/t_extern.lean` (`@[extern]`: Lean's `syntax`
+//! `use/t_implby_safe.lean` (`@[implemented_by]` on a literal `ParserDescr`: the `syntax` naming
+//! the constant is the gap `TextEvaluationDiffers`), `use/t_implby_unsafe.lean` (an `unsafe`
+//! implementation on a `Parser`, for which Lean makes no code: it refuses the `syntax`; the same
+//! gap), `use/t_implby_unsafe_string.lean` (an `unsafe` implementation of a `String` a description
+//! reads: Lean's token is the implementation's; the same gap), `use/s3_implby.lean` (the decision's
+//! fixture, with an `unsafe` `ParserDescr` as the implementation) and `use/t_implby_after.lean`
+//! (`attribute [implemented_by]` after such a definition): since step S4w, part B, an `unsafe`
+//! `ParserDescr` is a gap at its own definition, before the hatch (Lean takes the definition;
+//! the cost is entry S4w-107), `use/t_extern.lean` (`@[extern]`: Lean's `syntax`
 //! fails, the port's is the gap), `use/t_csimp.lean` (a `csimp` lemma on a `ParserDescr`
 //! constant, then a definition naming it: the port does not evaluate a description that names
 //! another, its answer today), `use/t_csimp_scalar.lean` (a `csimp` lemma on a `String` constant
@@ -16,8 +21,10 @@
 //! constant no description reads: known, Lean's trees), `use/parserref3.lean` (the probe of the
 //! doors work: a `Parser` whose body calls an `implemented_by` function in an `if`; the port's
 //! answer today is the `if` it does not evaluate), and the importers `use/t_import.lean`,
-//! `use/t_import_attr.lean` (of `src/H/Impl.lean`, with an `unsafe` implementation) and `use/t_import_safe.lean` (of `src/H/Safe.lean`: the module's constant is under
-//! the hatch at its end, so every importer is the header gap `TextEvaluationDiffers`). Real Lean
+//! `use/t_import_attr.lean` (of `src/H/Impl.lean`, with an `unsafe` `ParserDescr` as the
+//! implementation), `use/t_import_safe.lean` (of `src/H/Safe.lean`) and `use/t_import_unsafe.lean`
+//! (of `src/H/Unsafe.lean`, an `unsafe` `Parser`): the module's constant is under the hatch at
+//! its end, so every importer is the header gap `TextEvaluationDiffers`. Real Lean
 //! built the modules with `lean -o` and answered every file with `goldparse` of
 //! `gold-tools-v2` and with `lean` (`lean/<id>.txt`); the generator is
 //! `handover/w11-s4h-work/te/gen-te.sh` of the corpus directory, and
@@ -46,11 +53,20 @@ fn read(path: &Path) -> String {
 }
 
 /// The declaring modules (path below `src/` without `.lean`, module name).
-const MODULES: &[(&str, &str)] = &[("H/Impl", "H.Impl"), ("H/Safe", "H.Safe")];
+const MODULES: &[(&str, &str)] = &[
+    ("H/Impl", "H.Impl"),
+    ("H/Safe", "H.Safe"),
+    ("H/Unsafe", "H.Unsafe"),
+];
+
+/// The gap at the definition of an `unsafe` description (step S4w, part B, entry S4w-107).
+const UNSAFE_DESCR: &str = "an `unsafe` `ParserDescr` definition";
 
 const IMPORTERS: &[&str] = &[
     "s3_implby",
     "t_implby_safe",
+    "t_implby_unsafe",
+    "t_implby_unsafe_string",
     "t_implby_after",
     "t_extern",
     "t_csimp",
@@ -60,6 +76,7 @@ const IMPORTERS: &[&str] = &[
     "t_import",
     "t_import_attr",
     "t_import_safe",
+    "t_import_unsafe",
 ];
 
 /// What the port must answer for a file.
@@ -68,8 +85,8 @@ enum Expected {
     /// Every command known with Lean's trees (the port does not predict the errors of term
     /// elaboration inside `#check`).
     Known,
-    /// The command at the index is "not implemented" (`CommandNotImplemented`).
-    NotImplemented(usize),
+    /// The command at the index is "not implemented" (`CommandNotImplemented`) with the text.
+    NotImplemented(usize, &'static str),
     /// The command at the index (`usize::MAX`: the header) is `TextEvaluationDiffers` through
     /// the constant (its last component) under the hatch.
     Differs(usize, &'static str, TextEvalHatch),
@@ -79,19 +96,21 @@ fn expected(id: &str) -> Expected {
     use Expected::*;
     use TextEvalHatch::*;
     match id {
-        "H.Impl" | "H.Safe" | "t_csimp_other" => Known,
-        "s3_implby" => Differs(4, "pdA", ImplementedBy),
-        "t_implby_after" => Differs(5, "pdA2", ImplementedBy),
+        "H.Safe" | "H.Unsafe" | "t_csimp_other" => Known,
+        "H.Impl" | "s3_implby" | "t_implby_after" => NotImplemented(2, UNSAFE_DESCR),
+        "t_implby_unsafe" => Differs(4, "pxText", ImplementedBy),
+        "t_implby_unsafe_string" => Differs(4, "strText", ImplementedBy),
         "t_implby_safe" => Differs(4, "pdSafe", ImplementedBy),
         "t_extern" => Differs(3, "pdE", Extern),
         // `def pdUse : ParserDescr := pdC`: a description naming another is not evaluated.
-        "t_csimp" => NotImplemented(5),
+        "t_csimp" => NotImplemented(5, "a reference to the constant 'pdC'"),
         "t_csimp_scalar" => Differs(5, "symA", Csimp),
         // `def myP : Parser := if hij `num 1 then ident else strLit`: the `if` is not
         // evaluated.
-        "parserref3" => NotImplemented(4),
+        "parserref3" => NotImplemented(4, "parser term of kind termIfThenElse"),
         "t_import" | "t_import_attr" => Differs(usize::MAX, "hPd", ImplementedBy),
         "t_import_safe" => Differs(usize::MAX, "hsPd", ImplementedBy),
+        "t_import_unsafe" => Differs(usize::MAX, "huP", ImplementedBy),
         _ => Known,
     }
 }
@@ -123,7 +142,7 @@ fn compare(id: &str, run: &FileOutput, gold: &Path, out: &mut Vec<String>) {
     let exp = expected(id);
     let last_known = match exp {
         Expected::Known => usize::MAX,
-        Expected::NotImplemented(i) | Expected::Differs(i, _, _) => i,
+        Expected::NotImplemented(i, _) | Expected::Differs(i, _, _) => i,
     };
     let header_gap = last_known == usize::MAX && !matches!(exp, Expected::Known);
     if run.header.after.unknown.is_some() != header_gap {
@@ -146,7 +165,10 @@ fn compare(id: &str, run: &FileOutput, gold: &Path, out: &mut Vec<String>) {
         .map(|g| (g.command_index.unwrap_or(usize::MAX), g.cause.clone()));
     let ok = match (&exp, &gap) {
         (Expected::Known, None) => true,
-        (Expected::NotImplemented(i), Some((j, StateGapCause::CommandNotImplemented(_)))) => i == j,
+        (
+            Expected::NotImplemented(i, text),
+            Some((j, cause @ StateGapCause::CommandNotImplemented(_))),
+        ) => i == j && format!("{cause:?}").contains(text),
         (
             Expected::Differs(i, through, hatch),
             Some((j, StateGapCause::TextEvaluationDiffers { diff })),
@@ -236,7 +258,8 @@ fn text_evaluation_follows_lean() {
 
 /// The planted fault `TextHatchIgnored` (the check before step S4h): values computed from text
 /// are taken for Lean's under every hatch; the files whose `syntax` names a constant under one
-/// then differ from real Lean in a state counted as known.
+/// then differ from real Lean in a state counted as KNOWN. The importers of `H.Impl` differ too,
+/// and are no known states: the summary of that module stops at its `unsafe` description.
 #[cfg(feature = "instrument-faults")]
 #[test]
 fn planted_text_hatch_ignored_is_caught() {
@@ -247,18 +270,27 @@ fn planted_text_hatch_ignored_is_caught() {
         .filter_map(|l| l.split_once(':').map(|(f, _)| f))
         .collect();
     let expected: std::collections::BTreeSet<&str> = [
-        "s3_implby",
-        "t_implby_after",
         "t_implby_safe",
+        "t_implby_unsafe",
+        "t_implby_unsafe_string",
         "t_extern",
         "t_csimp_scalar",
         "t_import",
         "t_import_attr",
         "t_import_safe",
+        "t_import_unsafe",
     ]
     .into_iter()
     .collect();
     assert_eq!(files, expected, "{}", d.join("\n"));
+    let partial: std::collections::BTreeSet<&str> = d
+        .iter()
+        .filter(|l| l.contains("gap: ours Some("))
+        .filter_map(|l| l.split_once(':').map(|(f, _)| f))
+        .collect();
+    let importers: std::collections::BTreeSet<&str> =
+        ["t_import", "t_import_attr"].into_iter().collect();
+    assert_eq!(partial, importers, "{}", d.join("\n"));
 }
 
 /// The regeneration: real Lean builds the modules (`lean -o`, below `std::env::temp_dir()`) and

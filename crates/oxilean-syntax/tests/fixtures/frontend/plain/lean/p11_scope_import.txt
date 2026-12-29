@@ -1,0 +1,4 @@
+p11_scope_import.lean:6:9: error: unexpected token 'zzs'; expected '_' or identifier
+p11_scope_import.lean:6:9: error: elaboration function for `N.A.X.c` has not been implemented
+p11_scope_import.lean:6:13: error: unexpected token ':'; expected command
+rc=1

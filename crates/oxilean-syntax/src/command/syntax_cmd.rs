@@ -1,18 +1,23 @@
 //! **`Lean.Elab.Command.elabSyntax`** (`Lean/Elab/Syntax.lean`, lines 427-484) and
 //! **`elabSyntaxAbbrev`** (lines 489-499).
 
-use super::descr::to_parser_descr;
+use super::descr::{to_parser_descr, ParserDescrResult};
 use super::env::CommandEnv;
-use super::names::{is_atom_like_syntax, mk_private_name, name_prefixes, syntax_generated_name};
+use super::names::{
+    is_atom_like_syntax, is_private_name, mk_private_name, name_prefixes, private_to_user_name,
+    syntax_generated_name,
+};
 use super::outcome::{
     elab_error, not_implemented, AttrKind, CommandEffect, ConstValue, DeclaredConst, HandlerResult,
     Outcome, ParserRegistration,
 };
 use super::prec::{expand_opt_named_prio, expand_opt_precedence};
-use crate::env::context::Visibility;
+use crate::env::context::{may_name_local, written_definition_local, Visibility};
+use crate::env::generated::AbsentSite;
+use crate::env::Declarations;
 use crate::grammar::DescrTree;
 use crate::name::Name;
-use crate::parser::{LEAD_PREC, MAX_PREC};
+use crate::parser::{Prec, Prio, LEAD_PREC, MAX_PREC};
 use crate::syntax::Syntax;
 use std::sync::{Arc, OnceLock};
 
@@ -143,7 +148,9 @@ fn check_attributes(stx: &Syntax) -> HandlerResult<()> {
             return elab_error("`[deprecated]` on syntax cannot specify a replacement declaration");
         }
         if attr.is_of_kind(&k.attr_simple) {
-            let name = attr.get_arg(0).get_id();
+            // `attrInstance[1][0].getId.eraseMacroScopes` (`elabAttr`,
+            // `Lean/Elab/Attributes.lean`, line 60): the name a template writes has scopes.
+            let name = attr.get_arg(0).get_id().erase_macro_scopes();
             if name.last_str().is_some_and(|s| s.ends_with("_parser")) {
                 return not_implemented(format!(
                     "user parser attribute `{name}` on a syntax command"
@@ -187,6 +194,30 @@ fn decl_name(env: &dyn CommandEnv, n: &Name, private: bool) -> Name {
     }
 }
 
+/// The namespace a `scoped` attribute of the definition `def n` names in the namespace `ns`:
+/// `expandNamespacedDeclaration` (`Lean/Elab/Declaration.lean`, lines 86-100, 150-158) opens the
+/// namespace of a dotted name around the definition before its attributes are elaborated, so
+/// `scoped syntax (name := X.c) ..` in `N` puts its parser in `N.X`, and outside every namespace
+/// in `X`. A name below `_root_`, an atomic one (each without its macro scopes) and one that
+/// ends in a number open none. The RULE of a `scoped notation` is written in a `macro_rules` of
+/// its own and stays in `ns` ([`crate::frontend::rules::rule_attr_kind`]). Real Lean:
+/// `p11_scope_forms`, `p11_scope_root` (step S4w, part B, entry S4w-74).
+fn scope_of_declaration(ns: &Name, n: &Name) -> Name {
+    match crate::env::context::declared_namespace(n) {
+        Some((pre, _)) => ns.append(&pre),
+        None => ns.clone(),
+    }
+}
+
+/// The error of `ensureValidNamespace` for the definition `def n` a command generates
+/// ([`crate::env::context::refused_root_name`]): the definition does not enter.
+fn check_root_name(n: &Name) -> HandlerResult<()> {
+    match crate::env::context::refused_root_name(n) {
+        Some(issue) => elab_error(issue.to_string()),
+        None => Ok(()),
+    }
+}
+
 fn namespaces_of(decl: &Name) -> Vec<Name> {
     let mut v = name_prefixes(decl);
     v.reverse();
@@ -199,7 +230,8 @@ fn namespaces_of(decl: &Name) -> Vec<Name> {
 /// `elabSyntax` elaborates `@[attrs, attrKind cat_parser prio] def declName : ParserDescr :=
 /// …` (`Lean/Elab/Syntax.lean`, lines 340-380). The attribute's kind goes through
 /// `toAttributeKind` (`Lean/Elab/Attributes.lean`, line 38): `scoped` outside any namespace
-/// throws "Scoped attributes must be used inside namespaces". The definition elaborates and
+/// throws "Scoped attributes must be used inside namespaces" (a dotted name of the definition
+/// opens one: `scope_of_declaration`). The definition elaborates and
 /// stays declared, the attribute is logged and dropped (each attribute under its own
 /// `logException`, as in [`super::pdef`]): the command declares the constant and registers
 /// no parser (the W9 gatekeeper's fix GK-10; checked against real Lean by the mini corpus
@@ -212,8 +244,7 @@ pub fn elab_syntax(env: &dyn CommandEnv, stx: &Syntax) -> Outcome {
             let decl = reg.decl.clone();
             let trailing = !reg.leading;
             let tree = reg.tree.clone();
-            let scoped_outside_namespace =
-                matches!(reg.attr_kind, AttrKind::Scoped(_)) && env.curr_namespace().is_anonymous();
+            let scoped_outside_namespace = is_scoped_outside_namespace(&reg.attr_kind);
             let constants = vec![DeclaredConst {
                 name: decl.clone(),
                 value: ConstValue::Descr { trailing, tree },
@@ -238,15 +269,165 @@ pub fn elab_syntax(env: &dyn CommandEnv, stx: &Syntax) -> Outcome {
     )
 }
 
+/// Whether `toAttributeKind` (`Lean/Elab/Attributes.lean`, line 38) refuses the attribute kind:
+/// `scoped`, and no namespace is open.
+fn is_scoped_outside_namespace(kind: &AttrKind) -> bool {
+    matches!(kind, AttrKind::Scoped(ns) if ns.is_anonymous())
+}
+
 /// The message of `toAttributeKind` (`Lean/Elab/Attributes.lean`, line 38) for `scoped` outside
 /// any namespace.
 pub const SCOPED_OUTSIDE_NAMESPACE: &str = "Scoped attributes must be used inside namespaces";
 
-/// The registration `elabSyntax` makes, with the parser constants the description refers to.
-pub fn syntax_registration(
+/// What `elabSyntax` has made of its command when it elaborates the definition it writes.
+struct SyntaxRead {
+    cat: Name,
+    /// The name of the definition as the command has it.
+    name: Name,
+    /// The name is written (`(name := n)`), not made from the items.
+    given: bool,
+    prec: Prec,
+    prio: Prio,
+    attr_kind: AttrKind,
+    kind: Name,
+    /// The constant.
+    decl: Name,
+    descr: ParserDescrResult,
+}
+
+impl SyntaxRead {
+    /// The errors of the definition itself, which the nested `elabCommand` (`Lean/Elab/Syntax.lean`,
+    /// line 481) logs: what follows it runs all the same.
+    fn check_definition(&self, env: &dyn CommandEnv) -> HandlerResult<()> {
+        check_root_name(&self.name)?;
+        if self.given && env.contains(&self.decl) {
+            return elab_error(format!("'{}' has already been declared", self.decl));
+        }
+        Ok(())
+    }
+}
+
+/// The node kind a `syntax` command hands to the definer that wrote it (`elabSyntax` returns it)
+/// though no parser of it enters; `None` when one does, or when `elabSyntax` itself stops. The
+/// definer goes on with its rule for that kind:
+///
+/// * Lean refuses the definition of the parser (step S4w, part B, entry S4w-89; real Lean:
+///   `p11_refused_own`, `p11_refused_toolchain`);
+/// * the definition stands and its attribute is refused, `scoped` outside a namespace, where the
+///   definer writes its rule without `scoped` (`rule_unscoped`; entry S4w-92; real Lean:
+///   `p11_unscoped_rule`, `p11_unscoped_module`).
+pub(crate) fn kind_without_parser(
     env: &dyn CommandEnv,
     stx: &Syntax,
-) -> HandlerResult<(ParserRegistration, Vec<Name>)> {
+    rule_unscoped: bool,
+) -> Option<Name> {
+    let read = read_syntax(env, stx).ok()?;
+    let left_out = read.check_definition(env).is_err()
+        || (rule_unscoped && is_scoped_outside_namespace(&read.attr_kind));
+    left_out.then_some(read.kind)
+}
+
+/// **An item that is a description is read twice** (step S4w, part B, entry S4w-91). It stands
+/// in the definition the command writes as an identifier, the constant's full name
+/// (`mkIdentFrom stx c`, `processNullaryOrCat`, `Lean/Elab/Syntax.lean`, line 220), and Lean
+/// reads that name again, as a term, where it elaborates the definition `written` (`decl`, lines
+/// 481 and 499): a section variable comes before every constant, by any prefix of the name; the
+/// definition itself by the whole name only, since the item is a constant and leaves no field
+/// where the definition would ([`may_name_local`]; `syntax (name := f) .. f.side ..` takes
+/// `f.side`: real Lean, `p11_longer_item`, `p11_longer_abbrev`); and the constants are asked from
+/// the definition's namespace on, with the scope's open declarations. Where the answer is not
+/// certainly the constant alone, the parser is another one, or Lean refuses the definition: a
+/// gap. (An item that is a `Parser` stands there as a name literal, line 229.) Real Lean:
+/// `p11_second_use`, `p11_second_own`, `p11_second_hand_own`.
+fn check_second_reading(
+    env: &dyn CommandEnv,
+    written: &Name,
+    decl: &Name,
+    items: &[Name],
+) -> HandlerResult<()> {
+    let full = private_to_user_name(decl);
+    let (ns, own) = written_definition_local(env.curr_namespace(), written, full);
+    let the_constant = |item: &Name| match names_the_constant(env, &ns, item) {
+        true => vec![(item.clone(), Vec::new())],
+        false => Vec::new(),
+    };
+    for item in items {
+        // `matchAuxRecDecl?` compares the macro scopes too: a name with some and one without
+        // are not the same.
+        let own_scopes = own.0.has_macro_scopes() == item.has_macro_scopes();
+        let own = std::slice::from_ref(&own);
+        let other = if own_scopes && may_name_local(&ns, own, item, &the_constant) {
+            "the definition itself"
+        } else if env.section_variable_may_be(item) {
+            "a section variable"
+        } else if !names_the_constant(env, &ns, item) {
+            "another constant, or several"
+        } else {
+            continue;
+        };
+        return not_implemented(format!(
+            "the item `{item}` is read again as a term in the definition the command writes, where it may name {other}"
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the full name `item` of a constant, read as an identifier in the namespace `ns`, is
+/// certainly that constant and no other.
+fn names_the_constant(env: &dyn CommandEnv, ns: &Name, item: &Name) -> bool {
+    let decls = SecondReading { env, item };
+    let found = crate::env::resolve_global_name(&decls, ns, &env.open_decls(), item);
+    matches!(found.as_slice(), [(name, fields)] if name == item && fields.is_empty())
+}
+
+/// What the second reading of `item` asks: every constant of the environment (the ones the
+/// handlers declared too, [`CommandEnv::contains`]), and `item` itself, which the first reading
+/// found among the parsers.
+///
+/// A name Lean may have generated, asked before the constant is found, is noted as the first
+/// reading notes it. Not for a private constant: every other name asked then has the private
+/// prefix below a namespace, where no declaration puts one.
+struct SecondReading<'a> {
+    env: &'a dyn CommandEnv,
+    item: &'a Name,
+}
+
+impl Declarations for SecondReading<'_> {
+    fn contains(&self, name: &Name) -> bool {
+        let decls = self.env.declarations();
+        let found = name == self.item
+            || self.env.contains(name)
+            || decls.is_some_and(|d| d.contains_decl(name));
+        if let (false, false, Some(d)) = (found, is_private_name(self.item), decls) {
+            d.note_absent(name, AbsentSite::ParserName);
+        }
+        found
+    }
+
+    fn contains_decl(&self, name: &Name) -> bool {
+        self.contains(name)
+    }
+
+    fn is_protected(&self, name: &Name) -> bool {
+        let decls = self.env.declarations();
+        decls.is_some_and(|d| d.is_protected(name))
+    }
+
+    fn aliases(&self, alias: &Name, skip_protected: bool) -> Vec<Name> {
+        let decls = self.env.declarations();
+        decls.map_or_else(Vec::new, |d| d.aliases(alias, skip_protected))
+    }
+
+    fn private_candidates(&self, name: &Name) -> Vec<Name> {
+        match self.env.declarations() {
+            Some(d) => d.private_candidates(name),
+            None => vec![mk_private_name(self.env.main_module(), name)],
+        }
+    }
+}
+
+/// `elabSyntax` up to the definition it writes.
+fn read_syntax(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<SyntaxRead> {
     let k = cmd_kinds();
     if !(stx.is_of_kind(&k.syntax) && stx.get_num_args() == 10) {
         return elab_error("unsupported syntax (not a `syntax` command)");
@@ -281,6 +462,10 @@ pub fn syntax_registration(
         None => syntax_generated_name(env, &cat_id, &syntax_parser),
     };
     let prio = expand_opt_named_prio(stx.get_arg(6))?;
+    let attr_kind = match attr_kind {
+        AttrKind::Scoped(ns) => AttrKind::Scoped(scope_of_declaration(&ns, &name)),
+        other => other,
+    };
     let local = attr_kind == AttrKind::Local;
     let mut kind = env.curr_namespace().append(&name);
     #[cfg(feature = "instrument-faults")]
@@ -292,14 +477,43 @@ pub fn syntax_registration(
     }
     let descr = to_parser_descr(env, &syntax_parser, &cat_id)?;
     let decl = decl_name(env, &name, local);
-    if given.is_some() && env.contains(&decl) {
-        return elab_error(format!("'{decl}' has already been declared"));
-    }
-    if given.is_some() {
+    Ok(SyntaxRead {
+        cat: cat_id,
+        name,
+        given: given.is_some(),
+        prec,
+        prio,
+        attr_kind,
+        kind,
+        decl,
+        descr,
+    })
+}
+
+/// The registration `elabSyntax` makes, with the parser constants the description refers to.
+pub fn syntax_registration(
+    env: &dyn CommandEnv,
+    stx: &Syntax,
+) -> HandlerResult<(ParserRegistration, Vec<Name>)> {
+    let read = read_syntax(env, stx)?;
+    read.check_definition(env)?;
+    check_second_reading(env, &read.name, &read.decl, &read.descr.idents)?;
+    let SyntaxRead {
+        cat,
+        given,
+        prec,
+        prio,
+        attr_kind,
+        kind,
+        decl,
+        descr,
+        ..
+    } = read;
+    if given {
         // Step S4t (finding A-F1): the name is taken as free; Lean refuses it when a generator
         // made it (`env::generated`).
         if let Some(d) = env.declarations() {
-            d.note_absent(&decl, crate::env::generated::AbsentSite::DeclName);
+            d.note_absent(&decl, AbsentSite::DeclName);
         }
     }
     let (leading, tree) = match descr.lhs_prec {
@@ -323,7 +537,7 @@ pub fn syntax_registration(
     };
     Ok((
         ParserRegistration {
-            cat: cat_id,
+            cat,
             decl,
             kind,
             leading,
@@ -353,13 +567,15 @@ pub fn syntax_abbrev_const(
     let ps = Syntax::mk_null_node(stx.get_arg(5).get_args().to_vec());
     let descr = to_parser_descr(env, &ps, &Name::anonymous())?;
     let stx_node_kind = env.curr_namespace().append(&id);
+    check_root_name(&id)?;
     let decl = decl_name(env, &id, private);
     if env.contains(&decl) {
         return elab_error(format!("'{decl}' has already been declared"));
     }
+    check_second_reading(env, &id, &decl, &descr.idents)?;
     // Step S4t (finding A-F1): the name is taken as free (`env::generated`).
     if let Some(d) = env.declarations() {
-        d.note_absent(&decl, crate::env::generated::AbsentSite::DeclName);
+        d.note_absent(&decl, AbsentSite::DeclName);
     }
     let tree = DescrTree::NodeWithAntiquot {
         name: id.to_string(),

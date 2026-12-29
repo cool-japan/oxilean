@@ -1,0 +1,7 @@
+p11_item_module.lean:6:0: error: unknown parser declaration/category/alias `zzp`
+p11_item_module.lean:7:17: error(lean.unknownIdentifier): Unknown identifier `zzk1`
+p11_item_module.lean:8:17: error(lean.unknownIdentifier): Unknown identifier `zzk1`
+p11_item_module.lean:9:0: error: unknown parser declaration/category/alias `zzpr`
+p11_item_module.lean:10:17: error(lean.unknownIdentifier): Unknown identifier `zzk2`
+p11_item_module.lean:11:17: error(lean.unknownIdentifier): Unknown identifier `zzk2`
+rc=1

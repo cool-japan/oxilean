@@ -1,0 +1,3 @@
+p11_kind_inner.lean:4:0: error: invalid macro_rules alternative, unexpected syntax node kind `N.X.c`
+p11_kind_inner.lean:5:0: error: elaboration function for `N.X.c` has not been implemented
+rc=1

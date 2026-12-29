@@ -15,6 +15,7 @@
 //! library has Lean's rule only ([`LeanRegistration`]), and a caller with another rule (the gold
 //! dump's scoped mode replaces declarations by placeholders) passes its own.
 
+use super::ElabIssue;
 use crate::name::{Name, NameView};
 use crate::syntax::Syntax;
 use std::sync::OnceLock;
@@ -194,13 +195,12 @@ impl DeclRegistration for LeanRegistration {
             name_prefixes(&Name::mk_str(curr, "inst"), out);
             return;
         };
-        let root = Name::mk_simple("_root_");
-        if d.namespaced && !root.is_prefix_of(&d.name) {
-            // `expandNamespacedDeclaration`: `namespace pre … end pre` around the declaration.
-            if let NameView::Str(pre, _) = d.name.view() {
-                if !pre.is_anonymous() {
-                    scope_names(curr, pre, out);
-                }
+        if d.namespaced {
+            // `expandNamespacedDeclaration`: `namespace pre … end pre` around the declaration,
+            // for the name a macro's template declares too, whose scopes stay on the short name
+            // (step S4w, part B, entry S4w-74; real Lean: `p11_scope_template`).
+            if let Some((pre, _)) = declared_namespace(&d.name) {
+                scope_names(curr, &pre, out);
             }
         }
         name_prefixes(&full, out);
@@ -308,6 +308,12 @@ fn modifier_flags(modifiers: &Syntax) -> (Visibility, bool) {
 /// The members of a type declaration `d` (`inductive`, `class inductive`, `coinductive`,
 /// `structure`, `class`): its constructors and fields as the tree names them. Only the
 /// declaration's own children, their lists and `structFields` are searched (terms are not).
+///
+/// The name of a FIELD loses its macro scopes before Lean makes the projection
+/// (`expandFields`, `Lean/Elab/Structure.lean`, lines 384-389: `declName := structDeclName ++
+/// rawName.eraseMacroScopes`); the name of a constructor keeps them (line 284, and
+/// `Lean/Elab/MutualInductive.lean` for the constructors of an inductive type); real Lean:
+/// `p11_field_forms` (step S4w, part B, entry S4w-67).
 fn members(d: &Syntax, structure: bool) -> Vec<Member> {
     let k = decl_kinds();
     let mut out = Vec::new();
@@ -322,16 +328,22 @@ fn members(d: &Syntax, structure: bool) -> Vec<Member> {
                 protected,
             })
         };
+        let field = |id: &Syntax, modifiers: &Syntax| {
+            member(id, modifiers).map(|m| Member {
+                name: m.name.erase_macro_scopes(),
+                ..m
+            })
+        };
         if node.kind == k.ctor {
             out.extend(member(stx.get_arg(3), stx.get_arg(2)));
         } else if node.kind == k.struct_ctor {
             *ctor_given = true;
             out.extend(member(stx.get_arg(1), stx.get_arg(0)));
         } else if node.kind == k.field_binders[0] {
-            out.extend(member(stx.get_arg(1), stx.get_arg(0)));
+            out.extend(field(stx.get_arg(1), stx.get_arg(0)));
         } else if k.field_binders[1..].contains(&node.kind) {
             for id in stx.get_arg(2).get_args() {
-                out.extend(member(id, stx.get_arg(0)));
+                out.extend(field(id, stx.get_arg(0)));
             }
         } else if node.kind == *crate::syntax::kinds::null() || node.kind == k.struct_fields {
             for a in &node.args {
@@ -655,6 +667,24 @@ pub fn declared_names(stx: &Syntax) -> Vec<DeclaredName> {
     }
 }
 
+/// Whether `stx`, of the commands of [`declared_names`], adds its constant as a definition
+/// (`addPreDefinitions`, `Lean/Elab/PreDefinition/Main.lean:285`): `def`, `abbrev`, `instance`,
+/// `opaque`, `theorem`, Mathlib's `lemma`, the `opaque` of an `initialize`. Not an axiom, an
+/// inductive type, a structure, nor Batteries' `alias`, which adds it itself.
+pub(super) fn adds_a_definition(stx: &Syntax) -> bool {
+    let k = decl_kinds();
+    let kind = stx.get_kind();
+    if kind != k.declaration {
+        return kind == k.lemma || kind == k.initialize;
+    }
+    let kind = stx.get_arg(1).get_kind();
+    kind == k.definition
+        || kind == k.abbrev
+        || kind == k.instance
+        || kind == k.opaque
+        || kind == k.theorem
+}
+
 /// For a syntax-defining command (`notation`, mixfix, `syntax`, `macro`, `elab`,
 /// `binder_predicate`, `notation3`), the namespaces the declarations it adds register: they are
 /// named `curr ++ n`, with `n` the `(name := n)` given or a generated one-component name, so
@@ -684,11 +714,8 @@ pub(super) fn syntax_prefixes_with(
     // The command elaborates `def n`, so `expandNamespacedDeclaration` opens the namespaces of a
     // name `n` not under `_root_`, also where `registerNamePrefixes` registers none (`Bar._b`;
     // step S4v, eighth run, finding R2b-F6; real Lean: `pl_gen_syntaxunder`).
-    if let Some((given, _)) = syntax_written_name(stx) {
-        let pre = given.get_prefix();
-        if !pre.is_anonymous() && !Name::mk_simple("_root_").is_prefix_of(&given) {
-            scope_names(curr, &pre, out);
-        }
+    if let Some((pre, _)) = syntax_written_name(stx).and_then(|(n, _)| declared_namespace(&n)) {
+        scope_names(curr, &pre, out);
     }
 }
 
@@ -720,7 +747,9 @@ pub(super) fn syntax_declared_constant(
     syntax_written_name(stx).map(|(n, visibility)| (full(&n), visibility))
 }
 
-/// The name a syntax-defining command writes, as written, with the visibility of its constant.
+/// The name a syntax-defining command writes, as written, with the visibility of its constant;
+/// `None` for a name below `_root_` that the `def` of the command is refused for
+/// ([`refused_root_name`]; real Lean: `p11_root_forms`, `p11_root_more`).
 pub(super) fn syntax_written_name(stx: &Syntax) -> Option<(Name, Visibility)> {
     let k = decl_kinds();
     let Syntax::Node(node) = stx else {
@@ -730,7 +759,8 @@ pub(super) fn syntax_written_name(stx: &Syntax) -> Option<(Name, Visibility)> {
         // optional docComment, optional visibility, "syntax", ident, ":=", many1 stx
         let id = stx.get_arg(3);
         let visibility = Visibility::of_optional(stx.get_arg(1));
-        return id.is_ident().then(|| (id.get_id().clone(), visibility));
+        let stands = id.is_ident() && refused_root_name(id.get_id()).is_none();
+        return stands.then(|| (id.get_id().clone(), visibility));
     }
     if !k.syntax_defining.contains(&node.kind) {
         return None;
@@ -742,7 +772,7 @@ pub(super) fn syntax_written_name(stx: &Syntax) -> Option<(Name, Visibility)> {
         .flat_map(|a| std::iter::once(a).chain(a.get_args().first()))
         .find(|a| a.is_of_kind(&k.named_name))
         .map(|n| n.get_arg(3))
-        .filter(|id| id.is_ident())
+        .filter(|id| id.is_ident() && refused_root_name(id.get_id()).is_none())
         .map(|id| id.get_id().clone())?;
     let local = node.args.iter().any(|a| {
         a.is_of_kind(&k.attr_kind)
@@ -803,10 +833,18 @@ fn decl_id_core(decl_id: &Syntax) -> Name {
 /// `(Foo.Bla, the declaration named f)` (macro scopes kept: `extractMacroScopes`, then
 /// `review` with the short name; `setDeclIdName`, lines 27-35, keeps the head information of
 /// the `declId`); a name with `_root_` as prefix, an atomic name and a nameless instance give
-/// `None` (the `ensureValidNamespace` errors of a `_root_` name are not reported here).
+/// `None` (the error Lean throws for some `_root_` names is [`refused_root_name`]).
 pub fn expand_decl_namespace(stx: &Syntax) -> Option<(Name, Syntax)> {
-    let name = declaration_name(stx)?;
-    if Name::mk_simple("_root_").is_prefix_of(&name) {
+    let (pre, short) = declared_namespace(&declaration_name(stx)?)?;
+    Some((pre, set_declaration_name(stx, short)?))
+}
+
+/// The namespace a declared name opens and the name left in it (`expandDeclNamespace?`,
+/// `Lean/Elab/Declaration.lean`, lines 90-99, on the name alone): `Foo.Bla.f` gives `Foo.Bla`
+/// and `f`, with the macro scopes on the short name; `None` below `_root_`, for an atomic name
+/// and for one whose last component is a number.
+pub(crate) fn declared_namespace(name: &Name) -> Option<(Name, Name)> {
+    if Name::mk_simple("_root_").is_prefix_of(name) {
         return None;
     }
     let mut view = name.extract_macro_scopes();
@@ -818,7 +856,45 @@ pub fn expand_decl_namespace(stx: &Syntax) -> Option<(Name, Syntax)> {
     }
     let pre = pre.clone();
     view.name = Name::mk_simple(short);
-    Some((pre, set_declaration_name(stx, view.review())?))
+    Some((pre, view.review()))
+}
+
+/// The error of `ensureValidNamespace` (`Lean/Elab/Declaration.lean`, lines 18-25) that
+/// `expandDeclNamespace?` (lines 90-94) throws for a declared name below `_root_`: the rest of
+/// the name, read from its last component on, has a number (every name with macro scopes ends in
+/// numbers) or `_root_` once more. Real Lean: `c2_root_scoped2`; more forms: `p11_root_forms`.
+pub(crate) fn refused_root_name(name: &Name) -> Option<ElabIssue> {
+    let root = Name::mk_simple("_root_");
+    if !root.is_prefix_of(name) {
+        return None;
+    }
+    let mut rest = name.replace_prefix(&root, &Name::anonymous());
+    loop {
+        let reserved = match rest.view() {
+            NameView::Anonymous => return None,
+            NameView::Str(_, s) if s != "_root_" => {
+                rest = rest.get_prefix();
+                continue;
+            }
+            NameView::Str(..) => true,
+            NameView::Num(..) => false,
+        };
+        return Some(ElabIssue::InvalidNamespace {
+            name: rest,
+            reserved,
+        });
+    }
+}
+
+/// The kind of `initialize` and `builtin_initialize`.
+pub(super) fn initialize_kind() -> &'static Name {
+    &decl_kinds().initialize
+}
+
+/// [`refused_root_name`] of the declaration `stx` (`getDeclName?`: `None` for a nameless one and
+/// for another command).
+pub(super) fn refused_declaration_name(stx: &Syntax) -> Option<ElabIssue> {
+    refused_root_name(&declaration_name(stx)?)
 }
 
 /// `getDeclName?` (`Lean/Elab/Declaration.lean:73-84`): the name of the declaration as written.
@@ -888,6 +964,54 @@ pub(super) fn mutual_elements_agree(elems: &[Syntax]) -> bool {
     ])
 }
 
+/// The `declId` of a declaration and the parts of it whose levels are the declaration's:
+/// everything behind the name.
+pub(super) struct Leveled<'s> {
+    pub(super) decl_id: &'s Syntax,
+    pub(super) parts: &'s [Syntax],
+}
+
+/// [`Leveled`] of a declaration command, Mathlib's `lemma` and `class abbrev`; `None` for a
+/// declaration without a `declId` and for every other command.
+pub(super) fn leveled(stx: &Syntax) -> Option<Leveled<'_>> {
+    let k = decl_kinds();
+    let kind = stx.get_kind();
+    let (holder, at) = if kind == k.declaration {
+        let decl = stx.get_arg(1);
+        (decl, if decl.is_of_kind(&k.instance) { 3 } else { 1 })
+    } else if kind == k.lemma {
+        (stx.get_arg(1), 1)
+    } else if kind == k.class_abbrev {
+        (stx, 3)
+    } else {
+        return None;
+    };
+    // `instance` holds its name in an optional node.
+    let given = holder.get_arg(at);
+    let decl_id = if holder.is_of_kind(&k.instance) {
+        given.get_args().first()?
+    } else {
+        given
+    };
+    let parts = holder.get_args().get(at + 1..)?;
+    Some(Leveled { decl_id, parts })
+}
+
+/// The universe names written behind the name of a `declId` (`expandDeclIdCore`,
+/// `Lean/Elab/DeclModifiers.lean:298-304`): the identifier, then `(".{" ident,+ "}")?`; an
+/// identifier in the node's place has none.
+pub(super) fn level_names(decl_id: &Syntax) -> Vec<Name> {
+    if decl_id.is_ident() {
+        return Vec::new();
+    }
+    let names = decl_id.get_arg(1).get_arg(1).get_args();
+    names
+        .iter()
+        .step_by(2)
+        .map(|u| u.get_id().clone())
+        .collect()
+}
+
 /// **The headers of a block of definitions that Lean refuses** (step S4w, part 3f, rule R-3f-2,
 /// entry S4w-50): `check` with `checkModifiers` and `checkKinds`
 /// (`Lean/Elab/MutualDef.lean:75-113`), called for every header in `elabHeaders` (`:290`),
@@ -950,19 +1074,7 @@ pub(super) fn mutual_headers_refused(elems: &[Syntax]) -> Option<&'static str> {
                     Some(i) => holder.get_arg(i),
                     None => holder,
                 };
-                if decl_id.is_ident() {
-                    Vec::new()
-                } else {
-                    // `declId`: the identifier, then `(".{" ident,+ "}")?`.
-                    decl_id
-                        .get_arg(1)
-                        .get_arg(1)
-                        .get_args()
-                        .iter()
-                        .step_by(2)
-                        .map(|u| u.get_id().clone())
-                        .collect()
-                }
+                level_names(decl_id)
             })
             .unwrap_or_default();
         Some(Header {

@@ -253,6 +253,18 @@ impl AliasesInForce {
         base.alias(name)
     }
 
+    /// The alias `name` when the `lean` process registers it and no summary
+    /// ([`ParserBuilder::builtin_alias`]).
+    pub fn builtin<'a>(
+        &'a self,
+        name: &Name,
+        base: &'a dyn ParserBuilder,
+    ) -> Option<&'a AliasEntry<Parser>> {
+        (!self.shadowed.contains(name))
+            .then(|| base.alias(name))
+            .flatten()
+    }
+
     /// The alias `name` as a compiler reads it (the same rule as [`AliasesInForce::get`]).
     pub fn def(&self, name: &Name, base: &dyn ConstSource) -> Option<AliasDef> {
         if let Some(e) = self.in_force.get(name) {
@@ -288,6 +300,10 @@ impl ParserBuilder for AliasView {
 
     fn alias(&self, alias: &Name) -> Option<&AliasEntry<Parser>> {
         self.aliases.get(alias, &*self.base)
+    }
+
+    fn builtin_alias(&self, alias: &Name) -> Option<&AliasEntry<Parser>> {
+        self.aliases.builtin(alias, &*self.base)
     }
 
     fn eval_parser_const(&self, decl_name: &Name) -> Result<ParserConst, ParserConstError> {

@@ -189,9 +189,13 @@ fn written_for(cmd: &Syntax, at: usize, ctx: &RegistrationContext<'_>) -> IsAttr
                 if !kind.is_ident() {
                     return IsAttr::Unknown;
                 }
-                // `resolveSyntaxKind` (`Lean/Elab/Syntax.lean`, line 379).
-                let (module, ns) = (ctx.module, ctx.namespace);
-                return resolve_syntax_kind_in(module, kind.get_id(), ns, None, ctx.is_kind)
+                // `resolveSyntaxKind` (`Lean/Elab/Syntax.lean`, line 379). A constant of an
+                // import that may be no kind (`N.X.c` of `syntax X.c := …`) does not take the name
+                // from the attribute's kind `X.c` for certain (step S4w, part B, entry S4w-73;
+                // input `p11_attr_other_imp`).
+                let (module, ns, test) = (ctx.module, ctx.namespace, ctx.is_kind);
+                return resolve_syntax_kind_in(module, kind.get_id(), ns, None, test.may_hold)
+                    .filter(|k| !(test.in_doubt)(k))
                     .map_or(IsAttr::Unknown, |k| IsAttr::of((ctx.is_attr_kind)(&k)));
             }
             let alt = Name::from_parts(&["Lean", "Parser", "Term", "matchAlt"]);

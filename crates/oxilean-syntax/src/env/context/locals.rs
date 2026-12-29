@@ -17,6 +17,7 @@
 //!   one can match, the structure gets no record (the wide rule).
 
 use super::DeclaredName;
+use crate::command::names::private_to_user_name;
 use crate::name::{Name, NameView};
 use crate::syntax::Syntax;
 use std::collections::BTreeSet;
@@ -105,18 +106,39 @@ pub(super) fn header_names(stx: &Syntax) -> HeaderNames {
 /// `protected` declaration: the last component of its namespace before it (`M.P`); else the name
 /// as written.
 pub(super) fn declared_local_name(curr: &Name, d: &DeclaredName) -> Name {
+    local_name(curr, &d.name, d.protected)
+}
+
+/// [`declared_local_name`] on the name alone.
+fn local_name(curr: &Name, name: &Name, protected: bool) -> Name {
     let root = Name::mk_simple("_root_");
-    let (ns, short) = if root.is_prefix_of(&d.name) {
-        let short = d.name.last_str().map(Name::mk_simple).unwrap_or_default();
-        let ns = d.name.get_prefix();
+    let (ns, short) = if root.is_prefix_of(name) {
+        let short = name.last_str().map(Name::mk_simple).unwrap_or_default();
+        let ns = name.get_prefix();
         (ns.replace_prefix(&root, &Name::anonymous()), short)
     } else {
-        (curr.clone(), d.name.clone())
+        (curr.clone(), name.clone())
     };
     match ns.view() {
-        NameView::Str(_, s) if d.protected => Name::mk_simple(s).append(&short),
+        NameView::Str(_, s) if protected => Name::mk_simple(s).append(&short),
         _ => short,
     }
+}
+
+/// The namespace the body of the definition `def written` is elaborated in, which a command
+/// writes in the namespace `curr`, and the local declaration the body sees for the definition
+/// itself: [`declaration_locals`] where there is no tree. `full` is the constant's user name.
+pub(crate) fn written_definition_local(
+    curr: &Name,
+    written: &Name,
+    full: Name,
+) -> (Name, (Name, Name)) {
+    let (ns, name) = match super::decls::declared_namespace(written) {
+        Some((pre, name)) => (curr.append(&pre), name),
+        None => (curr.clone(), written.clone()),
+    };
+    let short = local_name(&ns, &name, false);
+    (ns, (short, full))
 }
 
 /// Whether the auxiliary declaration `short` of the constant `full` (a user name) matches the
@@ -161,34 +183,70 @@ pub(crate) fn declaration_locals(
         .into_iter()
         .filter_map(|d| {
             let full = super::full_declared_name(curr, &d)?;
-            let rooted = Name::mk_simple("_root_").is_prefix_of(&d.name);
-            let (ns, d) = if rooted {
-                (curr.clone(), d)
-            } else {
-                let short = d.name.last_str().map(Name::mk_simple).unwrap_or_default();
-                let ns = curr.append(&d.name.get_prefix());
-                (ns, DeclaredName { name: short, ..d })
+            let (ns, d) = match super::decls::declared_namespace(&d.name) {
+                Some((pre, name)) => (curr.append(&pre), DeclaredName { name, ..d }),
+                None => (curr.clone(), d),
             };
             Some((declared_local_name(&ns, &d), full))
         })
         .collect()
 }
 
-/// Whether the identifier `id` of a body elaborated in the namespace `ns` can name one of the
-/// local declarations `locals`, whole or with a field access (`resolveLocalName`,
-/// `Lean/ResolveName.lean:477-636`: an auxiliary declaration wins against a global name with
-/// as many components left). Wider than Lean: a longer global name, and a parameter of the same
-/// name, win there.
-pub(crate) fn may_name_local(ns: &Name, locals: &[(Name, Name)], id: &Name) -> bool {
+/// The constants an identifier denotes and the fields each leaves, as
+/// [`crate::env::resolve_global_name`] answers.
+pub(crate) type GlobalAnswer<'a> = &'a dyn Fn(&Name) -> Vec<(Name, Vec<String>)>;
+
+/// The [`GlobalAnswer`] of a caller that has none, or whose answer is in doubt.
+pub(crate) fn no_global_answer(_id: &Name) -> Vec<(Name, Vec<String>)> {
+    Vec::new()
+}
+
+/// Whether the identifier `id` of a term elaborated in the namespace `ns` can name one of the
+/// local declarations `locals`, whole or with a field access.
+///
+/// They stand for constants that are still being defined, so they compete with the constants
+/// (the end of `loop` in `resolveLocalName`, `Lean/ResolveName.lean:610-625`): the longest prefix
+/// of `id` that matches one counts, and with no component left over the local wins. With some
+/// left, **any constant that leaves fewer wins**: in `def f := .. f.alts ..` the identifier is
+/// the constant `f.alts`, where there is one, and the field `alts` of the local where there is
+/// none (real Lean: `p11_longer_body`, `p11_longer_item`; `p11_longer_body_behind`).
+///
+/// `global` is the answer the caller has for `id`, macro scopes included; an empty one, or one
+/// in doubt, leaves the local in question. The constants of `locals` themselves do not count:
+/// Lean adds none of them before the last body of the block is elaborated
+/// (`Lean/Elab/MutualDef.lean:1402`, `:1448`), and where one stands from an earlier command Lean
+/// refuses the block for its name.
+///
+/// Wider than Lean: a parameter of the same name wins there, and the names are compared without
+/// the scopes a macro's template put on them. (A match Lean does not have is never shorter than
+/// Lean's, so a constant that wins here wins there.)
+pub(crate) fn may_name_local(
+    ns: &Name,
+    locals: &[(Name, Name)],
+    id: &Name,
+    global: GlobalAnswer<'_>,
+) -> bool {
+    let plain =
+        |(short, full): &(Name, Name)| (short.erase_macro_scopes(), full.erase_macro_scopes());
+    let locals: Vec<(Name, Name)> = locals.iter().map(plain).collect();
     let mut p = id.erase_macro_scopes();
+    let mut left = 0;
     while !p.is_anonymous() {
         if locals
             .iter()
             .any(|(short, full)| aux_local_matches(ns, short, full, &p))
         {
-            return true;
+            let of_block = |n: &Name| {
+                let n = private_to_user_name(n).erase_macro_scopes();
+                locals.iter().any(|(_, full)| *full == n)
+            };
+            return left == 0
+                || !global(id)
+                    .iter()
+                    .any(|(n, fields)| fields.len() < left && !of_block(n));
         }
         p = p.get_prefix();
+        left += 1;
     }
     false
 }
@@ -199,12 +257,17 @@ pub(crate) fn may_name_local(ns: &Name, locals: &[(Name, Name)], id: &Name) -> b
 /// (`resolveDottedIdentFn`, `Lean/Elab/App.lean:2055-2065`), so `def superscript … :=
 /// Superscript.scriptParser .superscript …` (`Mathlib/Util/Superscript.lean:246`) does not name
 /// itself.
-pub(crate) fn body_may_name_local(ns: &Name, locals: &[(Name, Name)], body: &Syntax) -> bool {
+pub(crate) fn body_may_name_local(
+    ns: &Name,
+    locals: &[(Name, Name)],
+    body: &Syntax,
+    global: GlobalAnswer<'_>,
+) -> bool {
     let dot_ident = Name::dotted("Lean.Parser.Term.dotIdent");
     let mut stack = vec![body];
     while let Some(s) = stack.pop() {
         if s.is_ident() {
-            if may_name_local(ns, locals, s.get_id()) {
+            if may_name_local(ns, locals, s.get_id(), global) {
                 return true;
             }
         } else if !s.is_of_kind(&dot_ident) {

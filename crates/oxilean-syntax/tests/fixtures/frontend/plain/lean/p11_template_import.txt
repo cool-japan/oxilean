@@ -1,0 +1,6 @@
+p11_template_import.lean:2:14: error: unknown parser declaration/category/alias `zzalias`
+p11_template_import.lean:7:21: error: unexpected identifier; expected 'zzin'
+p11_template_import.lean:10:9: error: unexpected token 'zzkl'; expected '_' or identifier
+p11_template_import.lean:12:9: error: unexpected token 'zzk70'; expected '_' or identifier
+p11_template_import.lean:17:9: error: unexpected token 'zzk70'; expected '_' or identifier
+rc=1

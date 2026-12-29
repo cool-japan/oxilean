@@ -1,0 +1,7 @@
+u_template_target.lean:11:17: error: elaboration function for `M.termZzk_` has not been implemented
+  zzk zzinp
+u_template_target.lean:12:20: error: unexpected identifier; expected 'zzinp'
+u_template_target.lean:20:17: error: elaboration function for `M.termZzl_` has not been implemented
+  zzl zzinq
+u_template_target.lean:21:20: error: unexpected identifier; expected 'zzinq'
+rc=1

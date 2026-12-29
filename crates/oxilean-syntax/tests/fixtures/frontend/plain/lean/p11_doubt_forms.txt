@@ -1,0 +1,68 @@
+p11_doubt_forms.lean:7:66: error: Ambiguous term
+  zzbdb1.alts
+Possible interpretations:
+  Bdb1.zzbdb1.alts "zzidb1" : String
+  
+  Adb1.zzbdb1.alts "zzidb1" : Parser
+p11_doubt_forms.lean:7:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:15:14: error: Ambiguous term
+  zzbdb2.alts
+Possible interpretations:
+  Bdb2.zzbdb2.alts "zzidb2" : String
+  
+  Adb2.zzbdb2.alts "zzidb2" : Parser
+p11_doubt_forms.lean:16:0: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:24:66: error: failed to elaborate eliminator, insufficient number of arguments, expected type:
+  Parser
+p11_doubt_forms.lean:24:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:33:53: error: Application type mismatch: The argument
+  fun x => zzbdb4.eq_1
+has type
+  ∀ (x : Unit), Ndb4.zzbdb4 = 1
+of sort `Prop` but is expected to have type
+  Unit → ?m.3
+of sort `Type ?u.3` in the application
+  "zzkdb4 " >> zzbdb4.eq_1
+p11_doubt_forms.lean:33:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:44:66: error: failed to elaborate eliminator, insufficient number of arguments, expected type:
+  Parser
+p11_doubt_forms.lean:44:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:54:66: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  Ndb6.zzbdb6 ?m.2
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_doubt_forms.lean:54:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:63:53: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  HAndThen String (Nat → Nat) ?m.4
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_doubt_forms.lean:63:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:72:66: error: failed to elaborate eliminator, insufficient number of arguments, expected type:
+  Parser
+p11_doubt_forms.lean:72:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:81:53: error: Application type mismatch: The argument
+  fun x => zzgdb9.eq_1
+has type
+  ∀ (x : Unit), zzgdb9 = 1
+of sort `Prop` but is expected to have type
+  Unit → ?m.3
+of sort `Type ?u.3` in the application
+  "zzkdb9 " >> zzgdb9.eq_1
+p11_doubt_forms.lean:81:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:90:21: error: failed to elaborate eliminator, insufficient number of arguments, expected type:
+  Nat
+p11_doubt_forms.lean:91:2: error: cannot evaluate code because 'Ndb10.Mdb10.zzldb10' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:100:24: error: failed to elaborate eliminator, insufficient number of arguments, expected type:
+  String
+p11_doubt_forms.lean:101:2: error: cannot evaluate code because 'Ndb11.Mdb11.zzsdb11' uses 'sorry' and/or contains errors
+p11_doubt_forms.lean:113:9: error: unexpected token 'zzkdb12'; expected '_' or identifier
+p11_doubt_forms.lean:122:9: error: unexpected token 'zzkdb13'; expected '_' or identifier
+p11_doubt_forms.lean:123:9: error: unexpected token 'zzldb13'; expected '_' or identifier
+p11_doubt_forms.lean:133:9: error: unexpected token 'zzkdb14'; expected '_' or identifier
+p11_doubt_forms.lean:144:9: error: unexpected token 'zzkdb15'; expected '_' or identifier
+p11_doubt_forms.lean:152:9: error: unexpected token 'zzkdb16'; expected '_' or identifier
+p11_doubt_forms.lean:157:9: error: unexpected token 'zzkdb17'; expected '_' or identifier
+p11_doubt_forms.lean:163:15: error: failed to elaborate eliminator, expected type is not available
+p11_doubt_forms.lean:164:18: error: unknown parser declaration/category/alias `zzbdb18`
+p11_doubt_forms.lean:176:9: error: unexpected token 'zzkdb19'; expected '_' or identifier
+rc=1

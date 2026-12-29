@@ -1,0 +1,44 @@
+p11_names_more.lean:4:0: error: invalid namespace `zzA1._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:5:5: error: unknown namespace `zzA1`
+p11_names_more.lean:6:0: error: invalid namespace `zzA2._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:7:5: error: unknown namespace `zzA2`
+p11_names_more.lean:8:0: error: invalid namespace `zzA3._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:9:5: error: unknown namespace `zzA3`
+p11_names_more.lean:10:0: error: invalid namespace `zzA4._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:11:5: error: unknown namespace `zzA4`
+p11_names_more.lean:12:0: error: invalid namespace `zzA5._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:13:5: error: unknown namespace `zzA5`
+p11_names_more.lean:14:0: error: invalid namespace `zzA6._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:15:5: error: unknown namespace `zzA6`
+p11_names_more.lean:16:0: error: invalid namespace `zzA7._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:17:5: error: unknown namespace `zzA7`
+p11_names_more.lean:18:0: error: invalid namespace `zzA8._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:19:5: error: unknown namespace `zzA8`
+p11_names_more.lean:20:0: error: invalid namespace `zzA9._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:21:5: error: unknown namespace `zzA9`
+p11_names_more.lean:22:0: error: invalid namespace `zzA10._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:23:5: error: unknown namespace `zzA10`
+p11_names_more.lean:39:9: error(lean.ctorResultingTypeMismatch): Unexpected resulting type for constructor `M.zzA13.P._functor.mk`: Expected an application of
+  zzA13.P
+but found
+  ?m.3
+p11_names_more.lean:41:5: error: unknown namespace `M.zzA13`
+p11_names_more.lean:48:9: error: unexpected token 'zzk34'; expected '_' or identifier
+p11_names_more.lean:53:0: error: invalid namespace `Lean.Parser.Category.zzc38._@.p11_names_more.3055787599._hygCtx._hyg.3`, it must not contain numeric parts
+p11_names_more.lean:54:17: error: unknown category `zzc38`
+p11_names_more.lean:64:0: error: invalid scope
+p11_names_more.lean:74:0: error(lean.unknownIdentifier): Unknown constant `zzN44.zzp44✝`
+p11_names_more.lean:75:64: error(lean.unknownIdentifier): Unknown identifier `zzp44`
+p11_names_more.lean:76:0: error: elaboration function for `commandZzk44` has not been implemented
+p11_names_more.lean:85:9: error: unexpected token 'zzold47'; expected '_' or identifier
+p11_names_more.lean:89:0: error: invalid namespace `zza49._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:92:9: error: unexpected token 'zzold49'; expected '_' or identifier
+p11_names_more.lean:96:9: error: unexpected token 'zzold50'; expected '_' or identifier
+p11_names_more.lean:100:0: error: invalid namespace `zzA51._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:104:5: error: unknown namespace `zzA51`
+p11_names_more.lean:111:0: error: invalid namespace `zzA55._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:115:5: error: unknown namespace `zzA54`
+p11_names_more.lean:116:5: error: unknown namespace `zzA55`
+p11_names_more.lean:120:0: error: invalid namespace `zzA56._root_`, `_root_` is a reserved namespace
+p11_names_more.lean:121:5: error: unknown namespace `zzA56`
+rc=1

@@ -251,6 +251,11 @@ impl FileConsts {
     pub fn apply(&mut self, effect: &CommandEffect) {
         for c in &effect.constants {
             match &c.value {
+                // The kernel refuses a safe definition that uses it ("it uses unsafe
+                // declaration"): what refers to it is not evaluated.
+                ConstValue::Parser(def) if def.is_unsafe => {
+                    self.map.insert(c.name.clone(), ConstInfo::Foreign);
+                }
                 ConstValue::Parser(def) => {
                     self.map
                         .insert(c.name.clone(), ConstInfo::Parser(Arc::new(def.sig.clone())));

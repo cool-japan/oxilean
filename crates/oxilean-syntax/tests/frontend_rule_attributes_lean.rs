@@ -190,6 +190,36 @@ const ROWS: &[Row] = &[
         At::Command("zzk"),
         &["ElabCommandEffectUnknown"],
     ),
+    // The same with a pattern of the kind: Lean adds the rule, whose text makes a token. The port
+    // called these known without the error before the private kinds were tried (step S4w, part B,
+    // entry `t8_k1b`): a rule of the private kind that counts for the public one leaves `zzk`
+    // without an effect. In a file with `module`; the kind of a `private def`; and the pattern of
+    // the PUBLIC kind under the private name (`t8_k1b_root`: every kind may then have the rule, the
+    // next command is the gap).
+    (
+        &[],
+        "t8_k1b",
+        At::Command("zzk"),
+        &["ElabCommandEffectUnknown"],
+    ),
+    (
+        &[],
+        "t8_k1b_module",
+        At::Command("zzk"),
+        &["ElabCommandEffectUnknown"],
+    ),
+    (
+        &[],
+        "t8_k1b_def",
+        At::Command("zzk"),
+        &["ElabCommandEffectUnknown"],
+    ),
+    (
+        &[],
+        "t8_k1b_root",
+        At::Command("end N"),
+        &["ElabCommandEffectUnknown"],
+    ),
 ];
 
 /// The rows whose gap is the rule's own entry of [`ROWS`]: all but the parser attributes, the use
@@ -805,8 +835,9 @@ fn planted_user_quot_keeps_command_is_caught() {
 }
 
 /// The planted fault `PrivateKindsNotTried`: a kind named by a rule is not looked for among the
-/// private kinds: exactly the row and the form with a public kind of that name differ, and the
-/// row is known to the end.
+/// private kinds: exactly the rows and the form with a public kind of that name differ. `t8_k1`
+/// is known to the end; so are the rows whose rule Lean accepts, and wrong: the port sees no rule
+/// for `zzk`, and the token its text makes is missing (`t8_k1b_root`: a gap at the use instead).
 #[cfg(feature = "instrument-faults")]
 #[test]
 fn planted_private_kinds_not_tried_is_caught() {
@@ -816,10 +847,14 @@ fn planted_private_kinds_not_tried_is_caught() {
         red,
         [
             "t8_k1",
+            "t8_k1b",
+            "t8_k1b_module",
+            "t8_k1b_def",
+            "t8_k1b_root",
             "a kind of a local syntax before a term's kind of that name"
         ]
     );
-    assert!(wrong.is_empty(), "{wrong:?}");
+    assert_eq!(wrong, ["t8_k1b", "t8_k1b_module", "t8_k1b_def"]);
     let faulty = shipped(Vec::new()).with_fault(FrontendFault::PrivateKindsNotTried);
     assert!(gap_of(&parse(&faulty, "t8_k1", &text_of("t8_k1"))).is_none());
 }

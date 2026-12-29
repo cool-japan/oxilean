@@ -8,7 +8,9 @@
 //! ```
 //!
 //! resolves `declName` (`Macro.resolveGlobalName`: exactly one constant, no field access, else
-//! "expected non-overloaded constant name") and expands to `Parser.registerAlias aliasName
+//! "expected non-overloaded constant name"; the name WITH the macro scopes of a template that
+//! wrote it, and not the constants recorded with it, so only a constant the same template declared
+//! is found: step S4w, part B, entry S4w-80, real Lean `p11_template_forms`) and expands to `Parser.registerAlias aliasName
 //! ``declName declName info (kind? := some kind)`: the alias is the string given
 //! (`Name.mkSimple`) or the identifier as written; the value is `declName` elaborated as a
 //! `ParserAliasValue` (the coercions from `Parser`, `Parser → Parser`, `Parser → Parser →
@@ -131,8 +133,8 @@ fn register_parser_alias(env: &dyn CommandEnv, t: &Syntax) -> HandlerResult<Alia
     if !decl_id.is_ident() {
         return elab_error("expected non-overloaded constant name");
     }
-    let id = decl_id.get_id().erase_macro_scopes();
-    let found = resolve_global_in(env, env.curr_namespace(), &id);
+    let id = decl_id.get_id();
+    let found = resolve_global_in(env, env.curr_namespace(), id);
     let full = match found.as_slice() {
         [(n, projs)] if projs.is_empty() => n.clone(),
         _ => return elab_error("expected non-overloaded constant name"),

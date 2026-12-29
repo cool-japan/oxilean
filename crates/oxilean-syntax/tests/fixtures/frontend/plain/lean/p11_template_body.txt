@@ -1,0 +1,4 @@
+p11_template_body.lean:13:9: error: unexpected token 'zzin'; expected '_' or identifier
+p11_template_body.lean:22:9: error: unexpected token 'zzk71'; expected '_' or identifier
+p11_template_body.lean:31:9: error: unexpected token 'zzk75'; expected '_' or identifier
+rc=1

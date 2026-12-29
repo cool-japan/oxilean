@@ -19,7 +19,7 @@
 
 use super::env::CommandEnv;
 use super::macro_expand::expand_macros;
-use super::outcome::{elab_error, HandlerResult};
+use super::outcome::{elab_error, ElabMessage, HandlerResult};
 use super::quote::stx_unary;
 use super::stx_macros::stx_kinds;
 use crate::name::Name;
@@ -109,10 +109,7 @@ fn mk_antiquot_node(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<()> {
         let id = stx.get_arg(0);
         return match elab_parser_name(env, id)? {
             Some(_) => Ok(()),
-            None => elab_error(format!(
-                "unknown parser declaration/category/alias `{}`",
-                id.get_id()
-            )),
+            None => elab_error(ElabMessage::unknown_parser(id, id.get_id())),
         };
     }
     if stx.is_of_kind(&stx_kinds().paren) {

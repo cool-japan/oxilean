@@ -25,6 +25,7 @@
 
 use super::env::{AliasInfo, CategoryInfo, CommandEnv, InScope, ScopeStep};
 use super::outcome::HandlerResult;
+use super::pdef::vars::{declares_variables, ScopeVars};
 use crate::env::context::ContextTracker;
 use crate::name::Name;
 use crate::parser::{OpenDecl, ParserResolution};
@@ -102,6 +103,10 @@ impl CommandEnv for ScopeEnv<'_> {
         self.base.scope_after_steps(&all)
     }
 
+    fn without_reading(&self, ask: &mut dyn FnMut()) {
+        self.base.without_reading(ask);
+    }
+
     fn alias_info(&self, alias: &Name) -> Option<AliasInfo> {
         self.base.alias_info(alias)
     }
@@ -133,10 +138,19 @@ impl CommandEnv for ScopeEnv<'_> {
         let base = self.base.section_variables()?;
         Some(
             base || self.steps.iter().any(|s| match s {
-                ScopeStep::Prefix(p) => super::pdef::vars::declares_variables(p),
+                ScopeStep::Prefix(p) => declares_variables(p),
                 ScopeStep::Weak(_) => false,
             }),
         )
+    }
+
+    /// One of the base's, or of a `variable` among the prefixes of `… in`.
+    fn section_variable_may_be(&self, name: &Name) -> bool {
+        self.base.section_variable_may_be(name)
+            || self.steps.iter().any(|s| match s {
+                ScopeStep::Prefix(p) => ScopeVars::of_command(p).may_name(name),
+                ScopeStep::Weak(_) => false,
+            })
     }
 
     fn mutual_locals(&self) -> Option<Arc<[(Name, Name)]>> {

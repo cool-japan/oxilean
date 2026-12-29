@@ -1,0 +1,55 @@
+p11_refused_by_universe.lean:4:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:9:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:10:71: error(lean.invalidField): Invalid field `alts`: The environment does not contain `Lean.Parser.Parser.alts`, so it is not possible to project the field `alts` from an expression
+  zzru2
+of type `Parser`
+p11_refused_by_universe.lean:10:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_refused_by_universe.lean:15:29: error: a universe level named `u` has already been declared
+p11_refused_by_universe.lean:22:11: error: a universe level named `v` has already been declared
+p11_refused_by_universe.lean:26:9: error: unexpected token 'zzkru4'; expected '_' or identifier
+p11_refused_by_universe.lean:30:17: error: a universe level named `u` has already been declared
+p11_refused_by_universe.lean:31:74: error(lean.invalidField): Invalid field `alts`: The environment does not contain `Lean.Parser.Parser.alts`, so it is not possible to project the field `alts` from an expression
+  zzru20
+of type `Parser`
+p11_refused_by_universe.lean:31:2: error: cannot evaluate code because 'sorryAx' uses 'sorry' and/or contains errors
+p11_refused_by_universe.lean:36:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:39:9: error: unexpected token 'zzkru5'; expected '_' or identifier
+p11_refused_by_universe.lean:42:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:43:0: error: `zzru6` has already been declared
+p11_refused_by_universe.lean:49:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:52:9: error: unexpected token 'zzkru18'; expected '_' or identifier
+p11_refused_by_universe.lean:55:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:58:9: error: unexpected token 'zzkru19'; expected '_' or identifier
+p11_refused_by_universe.lean:61:10: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:64:9: error: unexpected token 'zzkru7'; expected '_' or identifier
+p11_refused_by_universe.lean:67:10: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:70:9: error: unexpected token 'zzkru8'; expected '_' or identifier
+p11_refused_by_universe.lean:73:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:76:9: error: unexpected token 'zzkru9'; expected '_' or identifier
+p11_refused_by_universe.lean:79:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:82:9: error: unexpected token 'zzkru10'; expected '_' or identifier
+p11_refused_by_universe.lean:85:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:88:9: error: unexpected token 'zzkru11'; expected '_' or identifier
+p11_refused_by_universe.lean:91:0: error: unused universe parameter 'u'
+p11_refused_by_universe.lean:97:9: error: unexpected token 'zzkru12'; expected '_' or identifier
+p11_refused_by_universe.lean:102:0: error: `zzru13` has already been declared
+p11_refused_by_universe.lean:111:0: error: `zzrv14` has already been declared
+p11_refused_by_universe.lean:116:25: warning: Variable name `α` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _α
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_refused_by_universe.lean:116:46: warning: Variable name `β` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _β
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_refused_by_universe.lean:116:0: warning: `zzru15`: universes `u`, `v` only occur together. This usually means there is a `max` expression in the type where none of these universes appear on their own.
+
+Note: This linter can be disabled with `set_option linter.checkUnivs false`
+p11_refused_by_universe.lean:117:0: error: `zzru15` has already been declared
+p11_refused_by_universe.lean:126:0: error: `zzru16` has already been declared
+p11_refused_by_universe.lean:132:0: error: `zzru17` has already been declared
+rc=1

@@ -1,0 +1,8 @@
+p11_scope_root.lean:4:0: error: Scoped attributes must be used inside namespaces
+p11_scope_root.lean:5:0: error: Scoped attributes must be used inside namespaces
+p11_scope_root.lean:13:9: error: unexpected token 'zzb5'; expected '_' or identifier
+p11_scope_root.lean:18:9: error: unexpected token 'zzb1'; expected '_' or identifier
+p11_scope_root.lean:19:9: error: unexpected token 'zzb2'; expected '_' or identifier
+p11_scope_root.lean:21:9: error: unexpected token 'zzb4'; expected '_' or identifier
+p11_scope_root.lean:24:0: error: Scoped attributes must be used inside namespaces
+rc=1

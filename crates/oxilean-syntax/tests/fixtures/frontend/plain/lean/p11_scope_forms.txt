@@ -1,0 +1,9 @@
+p11_scope_forms.lean:17:9: error: unexpected token 'zza7'; expected '_' or identifier
+p11_scope_forms.lean:18:9: error: unexpected token 'zza8'; expected '_' or identifier
+p11_scope_forms.lean:22:9: error: unexpected token 'zza1'; expected '_' or identifier
+p11_scope_forms.lean:23:9: error: unexpected token 'zza2'; expected '_' or identifier
+p11_scope_forms.lean:24:9: error: unexpected token 'zza3'; expected '_' or identifier
+p11_scope_forms.lean:25:9: error: unexpected token 'zza4'; expected '_' or identifier
+p11_scope_forms.lean:26:9: error: unexpected token 'zza6'; expected '_' or identifier
+p11_scope_forms.lean:33:9: error: unexpected token 'zza9'; expected '_' or identifier
+rc=1

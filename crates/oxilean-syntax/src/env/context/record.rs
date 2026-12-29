@@ -66,7 +66,12 @@ impl ContextTracker {
         let mut spaces = vec![curr.clone()];
         for d in declared {
             if let Some(full) = full_declared_name(curr, d) {
-                let pre = full.get_prefix();
+                // Before the scopes a macro's template put on it (step S4w, part B, S4w-74). By
+                // the source alone, no input shows it: the tracker already runs a declaration
+                // `A.S` in the namespace `A`, so the name without its scopes has no other prefix;
+                // and the instance of a type with scopes has a fresh name (`mkBaseNameWithSuffix`,
+                // `Lean/Elab/DeclNameGen.lean`), which no text can write.
+                let pre = full.extract_macro_scopes().name.get_prefix();
                 if !spaces.contains(&pre) {
                     spaces.push(pre);
                 }
@@ -427,7 +432,10 @@ impl ContextTracker {
     /// `Lean/Elab/StructInst.lean:1137`), of this file or of an importer: a `let rec` of it is a
     /// constant below that declaration, whose text shows nothing. `Template`: the tactic stands
     /// in a macro's template. A type that writes `autoParam` as an identifier, with a syntax
-    /// constant of its own, is user code in force already (rule E: `pl_gen_autodef`).
+    /// constant of its own, is user code in force already (rule E: `pl_gen_autodef`). A
+    /// quotation by its KIND, here and in the two readers below ([`Syntax::is_toolchain_quot`];
+    /// step S4w, part B, entry S4w-62): the content of a node that a user's `notation (name
+    /// := X.quot)` makes is elaborated where it stands (real Lean: `p11_quot_lean`).
     fn stored_tactic_of(&self, stx: &Syntax) -> StoredTactic {
         #[cfg(feature = "instrument-faults")]
         if self.fault == TrackerFault::StoredTacticsIgnored {
@@ -439,7 +447,7 @@ impl ContextTracker {
         let mut found = StoredTactic::None;
         let mut stack = vec![(stx, false)];
         while let Some((t, quoted)) = stack.pop() {
-            let quoted = quoted || t.is_quot();
+            let quoted = quoted || t.is_toolchain_quot();
             if t.is_of_kind(binder_tactic) {
                 found = found.max(if own && !quoted {
                     StoredTactic::Written
@@ -517,7 +525,7 @@ impl ContextTracker {
         // other command that is no `variable` (a `notation`, …) is a macro's template.
         let mut stack = vec![(stx, !is_declaration && !variable, variable || hands_over)];
         while let Some((t, template, moved)) = stack.pop() {
-            let template = template || t.is_quot();
+            let template = template || t.is_toolchain_quot();
             let moved = moved || (stored_read && t.is_of_kind(binder_tactic));
             if t.is_of_kind(let_rec) && (template || moved) {
                 let id = t.get_arg(2).get_arg(0).get_arg(0).get_arg(0);
@@ -610,7 +618,7 @@ impl ContextTracker {
         let stored_read = true;
         let mut stack = vec![(stx, !stx.is_of_kind(declaration), hands_over)];
         while let Some((t, quoted, moved)) = stack.pop() {
-            let quoted = quoted || t.is_quot();
+            let quoted = quoted || t.is_toolchain_quot();
             let moved = moved || (stored_read && t.is_of_kind(binder_tactic));
             if t.is_of_kind(with_decl_name) {
                 let id = t.get_arg(2);
@@ -787,7 +795,19 @@ impl ContextTracker {
         #[cfg(feature = "instrument-faults")]
         let is_module = is_module && self.fault != TrackerFault::OwnRegularPublic;
         let mut names = Vec::new();
-        let declared = declared_names(stx);
+        let mut declared = declared_names(stx);
+        if stx.is_of_kind(super::decls::initialize_kind()) {
+            // `elabInitialize` makes `def initFn` and then `opaque N : T`, a declaration that
+            // `expandNamespacedDeclaration` refuses for some names below `_root_` (step S4w,
+            // part B, entry S4w-72): `initFn` stands, `N` does not enter.
+            if let Some(issue) = declared
+                .first()
+                .and_then(|d| super::decls::refused_root_name(&d.name))
+            {
+                declared.clear();
+                self.effects.issues.push(issue);
+            }
+        }
         // Mode G (no predicate) computes nothing for it.
         let label = if self.decls.generated.is_some() {
             command_label(stx)
@@ -798,6 +818,11 @@ impl ContextTracker {
         if self.decls.generated.is_some() {
             if crate::command::pdef::vars::declares_variables(stx) {
                 Arc::make_mut(&mut self.head_mut().variables).read(stx);
+            }
+            self.read_universes(stx);
+            // The elements of a block are asked together, before the first enters.
+            if self.mutual.is_none() {
+                self.refused_by_text(std::slice::from_ref(stx));
             }
             let hands_over = self.hands_over(&declared, rewrites.is_some());
             self.note_joined_scoped_names(stx, &curr, &declared, rewrites.is_some());
@@ -865,6 +890,26 @@ impl ContextTracker {
                 if !members.is_empty() {
                     self.decls
                         .record_absent(&constant, crate::env::generated::AbsentSite::Declaration);
+                }
+                // Lean refuses a definition above a constant `f.eq_1`, and with it the definition that
+                // holds the function `f` of a `let rec` (`FileDecls::companion_doubt`; entry S4w-101
+                // of step S4w, part B; real Lean: `p11_doubt_eq_1_plain`, `p11_doubt_eq_1_let_rec`):
+                // it hides nothing then.
+                if super::decls::adds_a_definition(stx) {
+                    use crate::env::names::Declarations;
+                    let held = |n: &Name| self.decls.contains(n);
+                    let recurs =
+                        element || rewrites.is_some() || may_name_itself(stx, &constant, &held);
+                    self.decls.record_companion(&constant, recurs);
+                    for function in let_rec_functions(stx, &constant) {
+                        self.decls.record_companion(&function, true);
+                        // The private form it has in a module (`Lean/Elab/LetRec.lean:52-53`).
+                        if is_module {
+                            let user = crate::command::names::private_to_user_name(&function);
+                            let function = mk_private_name(main, &user);
+                            self.decls.record_companion(&function, true);
+                        }
+                    }
                 }
                 // A name Lean may have generated: Lean may have refused this declaration and
                 // hold the generator's constant instead, of an unknown kind (no kind then).
@@ -1006,6 +1051,59 @@ fn let_rec_kinds() -> &'static [Name; 3] {
             Name::dotted("Lean.Parser.Term.binderTactic"),
         ]
     })
+}
+
+/// The functions the `let rec` and `where` declarations of `stx` add below the definition `parent`:
+/// `parent ++ id`, one inside another below that one (`mkLetRecDeclView`,
+/// `Lean/Elab/LetRec.lean:48-53`).
+fn let_rec_functions(stx: &Syntax, parent: &Name) -> Vec<Name> {
+    let [let_rec, ..] = let_rec_kinds();
+    let mut out = Vec::new();
+    let mut stack = vec![(stx, parent.clone())];
+    while let Some((t, mut below)) = stack.pop() {
+        if t.is_of_kind(let_rec) {
+            // As in `ContextTracker::note_written_aux_names`.
+            let id = t.get_arg(2).get_arg(0).get_arg(0).get_arg(0);
+            if id.is_ident() {
+                below = below.append(&id.get_id().erase_macro_scopes());
+                out.push(below.clone());
+            }
+        }
+        stack.extend(t.get_args().iter().map(|a| (a, below.clone())));
+    }
+    out
+}
+
+/// Whether the text of the declaration `stx` can name the declared `constant`: an identifier but
+/// the declared one (`declId`) has its last component. Wider than a recursion. Not where a longer
+/// constant stands (`held`): `f.induct` is that one then, not a field of `f`
+/// (`env::context::may_name_local`; `p11_companion_control_other`).
+fn may_name_itself(stx: &Syntax, constant: &Name, held: &dyn Fn(&Name) -> bool) -> bool {
+    let user = crate::command::names::private_to_user_name(constant).erase_macro_scopes();
+    let NameView::Str(_, last) = user.view() else {
+        return true;
+    };
+    let decl_id = Name::dotted("Lean.Parser.Command.declId");
+    let mut stack = vec![stx];
+    while let Some(t) = stack.pop() {
+        if t.is_ident() {
+            let id = t.get_id().erase_macro_scopes();
+            let (mut n, mut field) = (&id, None);
+            while let NameView::Str(prefix, s) = n.view() {
+                let longer = || {
+                    field.is_some_and(|c| n.is_suffix_of(&user) && held(&Name::mk_str(constant, c)))
+                };
+                if s == last && !longer() {
+                    return true;
+                }
+                field = Some(s);
+                n = prefix;
+            }
+        } else if !t.is_of_kind(&decl_id) {
+            stack.extend(t.get_args());
+        }
+    }
+    false
 }
 
 /// Finding B-F9 (step S4v): the syntax kind that names a command in a hit of

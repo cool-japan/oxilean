@@ -1,0 +1,4 @@
+t_implby_unsafe.lean:8:0: error: (interpreter) unknown declaration 'pxText'
+t_implby_unsafe.lean:9:7: error(lean.unknownIdentifier): Unknown identifier `unsafeuse`
+t_implby_unsafe.lean:10:7: error(lean.unknownIdentifier): Unknown identifier `unsafeuse`
+rc=1

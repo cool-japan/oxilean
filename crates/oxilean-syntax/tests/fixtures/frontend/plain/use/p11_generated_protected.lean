@@ -1,0 +1,14 @@
+import Lean
+namespace N2
+syntax ext := "zzin2"
+@[ext] structure S where
+  x : Nat
+macro "zzm2" : command => `(syntax "zzk2 " ext : term)
+namespace S
+macro "zzm3" : command => `(syntax "zzk3 " ext : term)
+end S
+end N2
+zzm2
+example (zzk2 : Nat) : Nat := zzk2
+zzm3
+example (zzk3 : Nat) : Nat := zzk3
