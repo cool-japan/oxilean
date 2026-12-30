@@ -1,0 +1,5 @@
+p11_type_module_irreducible_ended.lean:7:17: error: failed to set `[local irreducible]`, `Lake.instCoeHoleTerm` is currently `[irreducible]`, `[semireducible]`, `[implicit_reducible]` nor `[instance_reducible]` expected
+
+Note: Use `set_option allowUnsafeReducibility true` to override reducibility status validation
+p11_type_module_irreducible_ended.lean:15:9: error: unexpected token 'zzkce67'; expected '_' or identifier
+rc=1

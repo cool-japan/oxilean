@@ -1,0 +1,10 @@
+p11_auto_param_hidden.lean:37:9: error: unexpected token 'zzoldcc4'; expected '_' or identifier
+p11_auto_param_hidden.lean:45:9: error: unexpected token 'zzoldcc5'; expected '_' or identifier
+p11_auto_param_hidden.lean:53:9: error: unexpected token 'zzoldcc6'; expected '_' or identifier
+p11_auto_param_hidden.lean:61:9: error: unexpected token 'zzoldcc7'; expected '_' or identifier
+p11_auto_param_hidden.lean:69:9: error: unexpected token 'zzoldcc8'; expected '_' or identifier
+p11_auto_param_hidden.lean:78:9: error: unexpected token 'zzoldcc9'; expected '_' or identifier
+p11_auto_param_hidden.lean:86:9: error: unexpected token 'zzoldcc10'; expected '_' or identifier
+p11_auto_param_hidden.lean:94:9: error: unexpected token 'zzoldcc11'; expected '_' or identifier
+p11_auto_param_hidden.lean:102:9: error: unexpected token 'zzoldcc12'; expected '_' or identifier
+rc=1

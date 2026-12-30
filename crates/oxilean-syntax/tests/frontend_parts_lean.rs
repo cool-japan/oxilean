@@ -200,7 +200,17 @@ const ROWS: &[(&str, Expected, bool)] = &[
     // One expansion: `variable (x : Parser)`, then a definition that reads it.
     ("w11_macvardef", VARIABLE_TAKEN, STATUS),
     // The controls: no variable in scope at `q`; known up to the scaffolding's own gap.
-    ("w11_macvar_ctl", SCAFFOLDING, STATUS),
+    ("p11_macvar_type_given", SCAFFOLDING, STATUS),
+    // The template writes the variable's type: whether that is a class is not known (step S4w,
+    // part B, entry S4w-81), a cost.
+    (
+        "w11_macvar_ctl",
+        Expected::GapAt(
+            "syntax (name := fq) \"fooQ \" q",
+            &[NOT_PLAIN, UNDECIDED, "q"],
+        ),
+        STATUS,
+    ),
     ("w11_macsec_ctl", SCAFFOLDING, STATUS),
     // ---- An earlier part adds a macro rule for a later part's kind: the gaps of before the
     // step stay (no route; pinned).
@@ -810,46 +820,6 @@ const PREDICTED_NOT_SHOWN: &[(&str, &str)] = &[(
      the error; the port predicts it",
 )];
 
-/// Part 3e: the rows whose input and Lean's answer (and gold record) are byte-for-byte copies
-/// of the files of a check of this package (`check-3c/`, `check-n/`) or were asked under the
-/// check's file name: Lean's messages and the private names of the file carry that name, so
-/// the run is made under it. A regeneration answers a row under its own id: its entry is then
-/// taken out.
-const ASKED_AS: &[(&str, &str)] = &[
-    ("r3e_setkind_syntax", "a8_setkind_syntax"),
-    ("r3e_setkind_macro", "a8m_setkind_macro"),
-    ("r3e_block_earlier", "b10_block_refused_earlier"),
-    ("r3e_cost_block", "b6_cost_block"),
-    ("r3e_refused_tc", "b9_block_refused_toolchain"),
-    ("r3e_refused_tc_rev", "b9r_block_refused_toolchain_rev"),
-    ("r3e_refused_three", "b16_three_refused"),
-    ("r3e_refused_ind", "b15_block_ind_toolchain"),
-    ("r3e_refused_earlier", "b11_block_refused_own"),
-    ("r3e_holds_ctor", "b3_ctor_name"),
-    ("r3e_holds_ctor_rev", "b3r_ctor_name_rev"),
-    ("r3e_holds_field", "b4_field_name"),
-    ("r3e_holds_field_rev", "b4r_field_name_rev"),
-    // Part 3f: copies of the inputs of the narrow reading of part 3e (`check-n2/`) and of
-    // its run check (`check-3e/`), with Lean's saved answers.
-    ("r3f_prot_def", "q01_protected_syntax"),
-    ("r3f_prot_type", "y1_protected_type"),
-    ("r3f_prot_ctor", "y2_protected_ctor"),
-    ("r3f_unprot_ctl", "q01d_unprotected_control"),
-    ("r3f_ns_only", "p11"),
-    ("r3f_prelude", "p12"),
-    ("r3f_mix_macro_std", "p7"),
-    ("r3f_m1_earlier", "m1a"),
-    ("r3f_ctor_certain", "p13a"),
-];
-
-/// The file name (without `.lean`) Lean answered the row `id` under ([`ASKED_AS`]).
-fn asked_as(id: &str) -> &str {
-    ASKED_AS
-        .iter()
-        .find(|(row, _)| *row == id)
-        .map_or(id, |(_, name)| name)
-}
-
 /// The rows run under the opt-in as well (a caller that assumes user code inert): the record's
 /// five forms and their controls are followed to the end with Lean's trees; the gap of rule
 /// G2-2 is no user-code cause and stays.
@@ -950,9 +920,8 @@ const EXPORT_WRITTEN: &str = "w3_export_first_wr";
 
 fn run(frontend: &Frontend, folder: &str, id: &str) -> (String, FileOutput) {
     let text = read(&dir().join(folder).join(format!("{id}.lean")));
-    let name = asked_as(id);
-    let mut config = FileConfig::plain(&format!("{name}.lean"));
-    config.main_module = Name::mk_simple(name);
+    let mut config = FileConfig::plain(&format!("{id}.lean"));
+    config.main_module = Name::mk_simple(id);
     let out = frontend.parse_file(&text, &config);
     (text, out)
 }
@@ -1006,7 +975,7 @@ fn errors_match(lean: &[(String, String)], ours: &[PortError], passes_over: bool
 /// errors of the run ([`errors_match`] says what is compared).
 fn parse_error_differences(id: &str, out: &FileOutput) -> Vec<String> {
     let recorded = read(&dir().join("lean").join(format!("{id}.txt")));
-    let file = format!("{}.lean:", asked_as(id));
+    let file = format!("{id}.lean:");
     let lean: Vec<(String, String)> = recorded
         .lines()
         .filter_map(|l| {
@@ -1417,7 +1386,7 @@ fn part_faults_are_caught() {
                 "w3_open_in",
                 "w3_open_in_ctl",
                 "w11_macend",
-                "w11_macvar_ctl",
+                "p11_macvar_type_given",
                 "w11_macsec_ctl",
                 "w3_open (opt-in)",
                 "w3_scoped (opt-in)",
@@ -1663,6 +1632,7 @@ fn part_faults_are_caught() {
                 "w11_macsec",
                 "w11_macns",
                 "w11_macend",
+                "w11_macvar_ctl",
                 "w11_macvardef",
                 "w11_macvar (opt-in)",
                 "w11_macsec (opt-in)",

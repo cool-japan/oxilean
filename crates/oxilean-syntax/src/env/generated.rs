@@ -684,7 +684,7 @@
 //! | `inherited_field_doubt` | the constants of the file, `toolchain_structure` | P, T | The shipped table is Lean's. A toolchain constant the FILE's set holds too was refused for certain when the tracker entered declarations; only the constant of a `syntax (name := C)` or a member of a declaration can enter beside it, without a kind: every lowercase component below it is in rule (a)'s doubt, and no INHERITED field of a shipped structure that is no constant is uppercase (a direct one, as `HasSubset.Subset`, is a constant itself). |
 //! | `other_form_doubt` | `contains` of the private or the user form | P | WIDE: a hit is the gap `PrivateForm`; a form that is absent is asked by rules (a) to (f). |
 //! | `companion_doubt`, `record_companion` | `contains` of `f.eq_unfold`, `f.eq_def`, `f.eq_1` for a definition `f` and for the functions of its `let rec`; of `f.induct`, `f.mutual_induct` if it may recur (`may_name_itself`: an identifier that a longer constant takes, by `contains`, is not `f`) | P | WIDE: a hit is the gap `EqnCompanion` (step S4w, part B, entry S4w-101), also where Lean refused the companion. One the set lacks stands in Lean only if Lean generated it, and for a definition `f` that stands (the declared name is then no free one), or if an attribute's argument names it (`to_additive f.eq_1`), which only user code does: a file that imports such an attribute is a gap from its header on. Real Lean: `p11_doubt_eq_1_*`; planted `FrontendFault::EqnCompanionUnchecked`. |
-//! | `refused_by_text`, `refused`, `uses_universe` (module `refused` of `env::context`) | the text of a declaration, or of the elements of a block; `curr_namespace`; the names of the `universe` commands in force | R | WIDE: a hit is the gap `RefusedHeader` (step S4w, part B, entries S4w-104 to S4w-106): Lean refuses the declaration, or the text does not show that a universe name is used where Lean keeps levels. No hit says nothing: the other refusals are not read (the README's list). Real Lean: `p11_refused_protected_*`, `p11_refused_universe_*`; planted `FrontendFault::RefusedHeaderUnchecked`. |
+//! | `refused_by_text`, `refused`, `declares`, `written_levels`, `uses_universe`, `read_universes`, `rewritten` (module `refused` of `env::context`) | the text of a declaration, or of the elements of a block; `curr_namespace`; the names of the `universe` commands in force and those the binders of the `variable` commands in force write at a level; the options at the declaration; `rewrites` for these binders | R, X | WIDE: a hit is the gap `RefusedHeader` (step S4w, part B, entries S4w-104 to S4w-106, S4w-108): Lean refuses the declaration, or the text does not show that a universe name is used where Lean keeps levels, or a macro may have put an identifier of a `variable` at a level. No hit says nothing: the other refusals are not read (the README's list). Real Lean: `p11_refused_protected_*`, `p11_refused_universe_*`, `p11_refused_variable_*`; planted `FrontendFault::RefusedHeaderUnchecked`. |
 //! | `refused_as_declared`, `check_not_already_declared` | `contains_decl`, `contains_new_name`, then `is_certain` / `contains_imported` of the constant met | P, then T | Lean's refusal is concluded only from a certain constant. A hit on a doubtful one is the gap `Redeclared`: Lean refused one of the two and the text does not show which (`pl_gen_redecl`, `pl_gen_sumredecl`). No hit: the name is free unless generated (`record_absent`). `is_lower_bound` only says that mode N runs. |
 //! | `register_declarations`, `note_written_aux_names` | `generated_constant_in_doubt` of the declared name | P | In doubt: no kind, no record, no closed list (WIDE). Asked when the declaration enters; a generator whose base is declared later is seen by the row "levels" when a name is asked. |
 //! | `register_declarations` (the constants of `syntax`, of a syntax abbreviation) | nothing: the constant enters without `refused_as_declared` | X | A name under `_root_` is read as `mkDeclName` reads it (`pl_gen_rootboth`; planted `FrontendFault::SyntaxRootKept`). It brings no kind (WIDE below it), and a kind an earlier declaration of the name noted is forgotten (row of `enter_const`). Whether the command registers is concluded in `command::syntax_cmd` from the presence of the name: a landed consumer of a doubtful constant, NOT covered by this table (the README's list, B-G1). |
@@ -732,6 +732,7 @@ mod absorbed;
 mod cones;
 mod lists;
 mod records;
+mod rules;
 mod scoped;
 mod targets;
 
@@ -748,6 +749,7 @@ pub(crate) use lists::{
     definition_component_generated, inductive_component_generated, parentless_component_generated,
 };
 pub use records::StoredTactic;
+pub use rules::{AbsentSite, DeclKind, DoubtHit, DoubtRule};
 #[cfg(feature = "instrument-faults")]
 pub use scoped::ScopedFault;
 use serde::{Deserialize, Serialize};
@@ -755,194 +757,6 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 pub use targets::TargetSet;
 pub(crate) use targets::{SplitSet, TargetBuilder};
-
-/// The site that concludes from the absence of a name (step S4v, section 2): which question of
-/// Lean's the port answers with "absent".
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[non_exhaustive]
-pub enum AbsentSite {
-    /// A new declaration name is taken as free (`checkNotAlreadyDeclared`): `syntax (name :=
-    /// …)` and the forms that expand to it, syntax abbreviations.
-    DeclName,
-    /// A namespace test (`open`, `export`, `open … in`).
-    Namespace,
-    /// An identifier of a macro's term antiquotation that resolves to nothing (finding B1 of
-    /// the S4b review).
-    MacroIdent,
-    /// A candidate the resolution of a parser name passes over (`resolveParserNameCore`,
-    /// `Lean/Parser/Extension.lean:794-825`; finding B-F1), and one passed over for an identifier
-    /// of a definition the evaluator gives a value (`resolveGlobalName`; step S4w, part B, entry
-    /// S4w-100).
-    ParserName,
-    /// A generated kind name taken as the first free one (`mkUnusedBaseName`,
-    /// `Lean/Elab/Util.lean:230-241`; findings A-F4, B-F2).
-    KindName,
-    /// The name of a parser definition taken as free (`checkNotAlreadyDeclared` through
-    /// `mkDeclName`, `Lean/Elab/DeclModifiers.lean:29-50`; findings B-F3, A-F7).
-    ParserDef,
-    /// The identifier of `open N hiding x`, `open N renaming x → y`, `open N (x)`
-    /// (`resolveId`, `Lean/Elab/Open.lean:39-44`; finding B-F5).
-    OpenId,
-    /// The name of Batteries' `alias name := target` of a description constant taken as free
-    /// (`mkDeclName` and `checkNotAlreadyDeclared`, `Batteries/Tactic/Alias.lean:190,208`;
-    /// step S4v, fourth run: real Lean `batteries_alias/use/u_gen_*.lean`).
-    AliasName,
-    /// The name of a declaration whose members the tracker enters (its constructors, fields,
-    /// projections: `ContextTracker::register_declarations` of `env::context`): Lean refuses
-    /// the declaration at `mkDeclName` (`checkNotAlreadyDeclared`,
-    /// `Lean/Elab/DeclModifiers.lean:29-55`; `checkIfShadowingStructureField`, `:256-264`)
-    /// when the name was generated, is reserved or is an inherited field, and then none of its
-    /// members exists (step S4v, fourth run: real Lean `pl_gen_trkfield`, `pl_gen_trkrec`,
-    /// `pl_gen_trkreserved`).
-    Declaration,
-}
-
-/// Which part of the predicate holds (step S4v): the rule of section 3.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[non_exhaustive]
-pub enum DoubtRule {
-    /// Rules (a) to (d): a generator of the file or of a module outside the toolchain.
-    Generated,
-    /// Rule (e): a reserved name (`isReservedName`, `Lean/ResolveName.lean:69-70`) below a
-    /// constant, whose predicate the port cannot evaluate (finding A-F1).
-    Reserved,
-    /// Rule (f): a name below a constant a declaring attribute or command of the file or of a
-    /// module outside the toolchain was applied to (`attribute [ext]`, `deriving instance`;
-    /// findings A-F2, A-F5).
-    Touched,
-    /// Rule (g): a flattened field of a toolchain structure, which Lean refuses as a
-    /// declaration name (`checkIfShadowingStructureField`; finding A-F3; since the third run
-    /// read from the shipped structure table).
-    InheritedField,
-    /// The other form of a declaration name (third run of step S4v, third instance):
-    /// `checkNotAlreadyDeclared` also refuses a public name whose private form
-    /// `mkPrivateName env declName` exists or is reserved, and a private name whose user name
-    /// exists (`Lean/Elab/DeclModifiers.lean:44-55`). A hit found by asking that other form
-    /// (real Lean: `pl_gen_privconst`, `pl_gen_privgen`, `pl_gen_privmatch`, `pl_gen_privrev`).
-    PrivateForm,
-    /// A companion of a definition stands (step S4w, part B, entry S4w-101): Lean refuses the
-    /// definition `f` where `f.eq_1`, `f.eq_def` or `f.eq_unfold` is a constant
-    /// (`ensureEqnReservedNamesAvailable`, `Lean/Meta/Eqns.lean:89-92`), and a recursion where
-    /// `f.induct` or `f.mutual_induct` is one. The name itself is free;
-    /// real Lean: `p11_doubt_eq_1_unread`, `p11_doubt_eq_1_syntax`, `p11_doubt_eq_1_plain`.
-    EqnCompanion,
-    /// Lean refuses the declaration, or may, by what its text shows (step S4w, part B, entries
-    /// S4w-104 to S4w-106): `protected` outside every namespace, a universe name written twice, already
-    /// declared or unused. The port holds the constant, Lean does not;
-    /// real Lean: `p11_refused_protected`, `p11_refused_universe`.
-    RefusedHeader,
-    /// A second declaration of a name the FILE, or (seventh run) a module read from its
-    /// text, declared before (sixth run of step S4v, point 3). Lean refuses a declaration whose name exists (`checkNotAlreadyDeclared`,
-    /// `Lean/Elab/DeclModifiers.lean:29-55`), but the port holds the first declaration
-    /// whether Lean accepted it or refused it (a field written twice, …: the presence
-    /// class), so the text does not show which of the two Lean holds:
-    /// the named gap. A name a module of the TOOLCHAIN declares is certain (shipped data)
-    /// and stays Lean's refusal. Real Lean: `pl_gen_redecl`, `pl_gen_redeclpfield`,
-    /// `pl_gen_redeclcat` (the second declaration accepted), `pl_gen_refstruct`,
-    /// `pl_gen_pdef2`, `pl_gen_catquot` (the second refused), `pl_gen_redeclimp` (the
-    /// control).
-    Redeclared,
-    /// Clause W6 of rule R-10 (step S4w, package 10): the command declares a constant, or Lean
-    /// declares one below it, under a name joined from two names that BOTH have macro scopes.
-    /// Lean's `Name.append` gives the anonymous name there (`Init/Prelude.lean:5919-5934`): the
-    /// constant is anonymous, what lands below it stands at the root, and a second one is refused
-    /// (real Lean: `c10_anon_*`, `p10_w6_*`).
-    JoinedScopes,
-}
-
-/// One conclusion from absence on a name the predicate calls possibly generated.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DoubtHit {
-    /// The name (or namespace) in doubt.
-    pub name: Name,
-    /// `true` for a namespace test.
-    pub namespace: bool,
-    /// The generator that may have made it (section 1), with the command or module.
-    pub generator: String,
-    /// The site that concluded from the absence (step S4v).
-    pub site: AbsentSite,
-    /// The rule that holds (step S4v).
-    pub rule: DoubtRule,
-}
-
-/// **The kind of a declared constant** (step S4v, third run, item 1): the declaration command
-/// that made it, read from the command's syntax kind (`Lean.Parser.Command.declaration` and
-/// the kind of its second child, `Lean/Parser/Command.lean`). Rule (a) asks the list of the
-/// kind (the crate-private `definition_component_generated` and
-/// `inductive_component_generated`) instead of
-/// doubting every lowercase component. Recorded for the declaration's own constant only: a
-/// constructor, a field, a constant of a syntax-declaring command or of a macro has no kind
-/// here and keeps the wide rule (each declaration of a `mutual` block has its own kind).
-///
-/// ```
-/// use oxilean_syntax::env::generated::DeclKind;
-/// let kind = DeclKind::of_declaration_kind("Lean.Parser.Command.theorem");
-/// assert_eq!(kind, Some(DeclKind::Theorem));
-/// assert_eq!(DeclKind::of_declaration_kind("Lean.Parser.Command.mutual"), None);
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-#[non_exhaustive]
-pub enum DeclKind {
-    /// `def` (`Lean.Parser.Command.definition`).
-    Definition,
-    /// `theorem`.
-    Theorem,
-    /// `abbrev`.
-    Abbrev,
-    /// `opaque`.
-    Opaque,
-    /// `axiom`.
-    Axiom,
-    /// `instance` with a written name.
-    Instance,
-    /// `inductive` (`coinductive` is another syntax kind and has no kind here: the wide
-    /// rule).
-    Inductive,
-    /// `class inductive`.
-    ClassInductive,
-    /// `structure` / `class` (with or without parents: [`GeneratedDoubt::note_parentless`]
-    /// and [`GeneratedDoubt::note_extending`] say which).
-    Structure,
-}
-
-impl DeclKind {
-    /// The kind of the declaration whose syntax kind (the second child of
-    /// `Lean.Parser.Command.declaration`) is `kind`; `None` for every other command.
-    pub fn of_declaration_kind(kind: &str) -> Option<DeclKind> {
-        Some(match kind.strip_prefix("Lean.Parser.Command.")? {
-            "definition" => DeclKind::Definition,
-            "theorem" => DeclKind::Theorem,
-            "abbrev" => DeclKind::Abbrev,
-            "opaque" => DeclKind::Opaque,
-            "axiom" => DeclKind::Axiom,
-            "instance" => DeclKind::Instance,
-            "inductive" => DeclKind::Inductive,
-            "classInductive" => DeclKind::ClassInductive,
-            "structure" => DeclKind::Structure,
-            _ => return None,
-        })
-    }
-
-    /// Rule (a)'s list of the kind: can a generator have made the lowercase component `s`
-    /// right below a constant of this kind? `None`: the kind has no list of its own here (a
-    /// structure: the closed list of entry 4 where it has no parents, every component where
-    /// it has).
-    fn component_generated(self, s: &str) -> Option<bool> {
-        match self {
-            DeclKind::Definition
-            | DeclKind::Theorem
-            | DeclKind::Abbrev
-            | DeclKind::Opaque
-            | DeclKind::Axiom
-            | DeclKind::Instance => Some(definition_component_generated(s)),
-            DeclKind::Inductive | DeclKind::ClassInductive => {
-                Some(inductive_component_generated(s))
-            }
-            DeclKind::Structure => None,
-        }
-    }
-}
 
 /// The structures without parents of the lower-bound imports and the conditional members of
 /// their closed lists (step S4v, entry 4; `ModuleSummary::parentless`, `parentless_extra`).

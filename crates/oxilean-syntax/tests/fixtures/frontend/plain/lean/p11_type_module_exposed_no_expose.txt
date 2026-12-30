@@ -1,0 +1,10 @@
+p11_type_module_exposed_no_expose.lean:6:113: error: Application type mismatch: The argument
+  t
+has type
+  TSyntax `Lean.Parser.Term.hole
+but is expected to have type
+  TSyntax `term
+in the application
+  t.raw
+p11_type_module_exposed_no_expose.lean:8:0: error: elaboration function for `commandZzxce53_` has not been implemented
+rc=1

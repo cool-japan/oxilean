@@ -424,7 +424,7 @@ fn match_fixtures_regenerate() {
         return;
     };
     for id in FILES {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .current_dir(dir().join("use"))
             .output()

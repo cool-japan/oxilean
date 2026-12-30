@@ -800,7 +800,7 @@ fn alias_fixtures_regenerate() {
         if let Some(parent) = olean.parent() {
             std::fs::create_dir_all(parent).expect("the build directory");
         }
-        let status = std::process::Command::new(&lean)
+        let status = common::lean_command(&lean)
             .arg("-o")
             .arg(&olean)
             .arg("-i")
@@ -826,7 +826,7 @@ fn alias_fixtures_regenerate() {
         .chain(gen_ids.iter())
         .chain(&["u_template", "u_template_target"])
     {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)
             .current_dir(dir().join("use"))

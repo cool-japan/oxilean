@@ -47,12 +47,14 @@
 //! `p9_def_local_elab`, `p9_def_scoped_elab`, and `p9_def_all` with every definer in one file,
 //! whose summary `the_summary_records_the_rule_of_each_definer` reads.
 //!
-//! **Rows without an answer of Lean** (fix turn 4; `PORT_ONLY`): two routes of finding T4-3
-//! that the re-check found by the port alone (a foreign rule, and an instance `Pure MacroM`,
-//! of a module that the defining module imports PRIVATELY: `t3g_use`, `t3j_use`, three
-//! modules each), and an `elab` in a quotation of macro code (`t4_m_elab`). The
-//! turn's eight Lean processes were used up, so these rows hold that the port has the gap,
-//! not what Lean does; they are part of the fault test.
+//! **Rows over several modules** (`CHAINS`): two routes of finding T4-3 that the port alone had
+//! found (a foreign rule, and an instance `Pure MacroM`, of a module that the defining module
+//! imports PRIVATELY: `t3g_use`, `t3j_use`, three modules each), and an `elab` in a quotation of
+//! macro code (`t4_m_elab`). The first is real: in real Lean's answer to `t3g_use` the word
+//! `zzmid2` is a token (10:9), so the rule of `T3C` rewrote the body. The second is not: real
+//! Lean refuses the module `T3J` (`REFUSED_MODULE`), so its importer has no answer, and that row
+//! holds only that the port, which does not see the refusal, has the gap. In the third the name
+//! of the category gets macro scopes and Lean says "unsupported syntax category" (8:0).
 //!
 //! **Fix turn 5** (the findings F-1 to F-4 of the check of turn 4; the rows `t5*`): the name of
 //! an attribute is compared without its macro scopes (`t5b_scoped_name`, `t5b_sib`,
@@ -967,10 +969,14 @@ fn errors_match(lean: &[(String, String)], ours: &[PortError]) -> bool {
             })
 }
 
-/// Rows without an answer of Lean (the module doc): the modules of `src/` in the order they
-/// are built, each over the summaries of the earlier ones, then the file `use/{id}.lean`
-/// over all of them. None is `Known`: a row that is known needs an answer of Lean.
-const PORT_ONLY: &[(&[&str], &str, Expected)] = &[
+/// The module of [`CHAINS`] that real Lean refuses, and words of its reason
+/// (`lean/src-T3J.txt`).
+const REFUSED_MODULE: (&str, &str) = ("T3J", "`zzinst` is not accessible here");
+
+/// Rows over several modules (the module doc): the modules of `src/` in the order they are
+/// built, each over the summaries of the earlier ones, then the file `use/{id}.lean` over all
+/// of them. None is `Known`.
+const CHAINS: &[(&[&str], &str, Expected)] = &[
     // Finding T4-3: `T3G` imports `T3C` privately, whose global `macro_rules` rewrites the
     // body of `T3G`'s `zzF`; the importer loads no rule of `T3C`.
     (
@@ -1115,8 +1121,11 @@ fn differences(frontend_of: &dyn Fn(Vec<ModuleSummary>) -> Frontend) -> Vec<(Str
         };
         out.push((label, d));
     }
-    for &(modules, id, exp) in PORT_ONLY {
-        assert!(!matches!(exp, Expected::Known), "{id}: no answer of Lean");
+    for &(modules, id, exp) in CHAINS {
+        assert!(
+            !matches!(exp, Expected::Known),
+            "{id}: its errors are not compared"
+        );
         let mut d = Vec::new();
         let mut summaries: Vec<ModuleSummary> = Vec::new();
         for module in modules {
@@ -1184,6 +1193,17 @@ fn every_known_row_compares_an_answer_of_lean() {
         }
     }
     assert_eq!(empty, ["p9_def_all", "p9_sc_foreign_outside"]);
+    let (refused, why) = REFUSED_MODULE;
+    for &(modules, id, _) in CHAINS {
+        for module in modules {
+            let built = read(&dir().join("lean").join(format!("src-{module}.txt")));
+            let expected = if *module == refused { "rc=1" } else { "rc=0" };
+            assert_eq!(built.lines().last(), Some(expected), "{module}");
+            assert_eq!(built.contains(why), *module == refused, "{module}");
+        }
+        let answer = dir().join("lean").join(format!("{id}.txt"));
+        assert_eq!(answer.exists(), !modules.contains(&refused), "{id}");
+    }
 }
 
 /// The rule of each definer of `p9_def_all` as the port's summary of the file records it
@@ -1624,6 +1644,18 @@ fn rules_fixtures_regenerate() {
     };
     let mut ids: Vec<&str> = ROWS.iter().map(|(id, _)| *id).collect();
     ids.extend(PAIRS.iter().map(|(_, id, _, _)| *id));
-    let modules: Vec<(&str, &str)> = PAIRS.iter().map(|(m, _, _, _)| (*m, *m)).collect();
+    let mut modules: Vec<(&str, &str)> = PAIRS.iter().map(|(m, _, _, _)| (*m, *m)).collect();
+    for &(chain, id, _) in CHAINS {
+        for &module in chain {
+            if module != REFUSED_MODULE.0 && !modules.contains(&(module, module)) {
+                modules.push((module, module));
+            }
+        }
+        if !chain.contains(&REFUSED_MODULE.0) {
+            ids.push(id);
+        }
+    }
+    let refused = format!("src-{}", REFUSED_MODULE.0);
+    ids.push(&refused);
     plain_support::regenerate(&lean, "w11-s4w-rules", &modules, &ids);
 }

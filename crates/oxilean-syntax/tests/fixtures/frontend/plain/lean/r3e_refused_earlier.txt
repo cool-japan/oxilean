@@ -1,2 +1,2 @@
-b11_block_refused_own.lean:4:8: error: `zzh` has already been declared
+r3e_refused_earlier.lean:4:8: error: `zzh` has already been declared
 rc=1

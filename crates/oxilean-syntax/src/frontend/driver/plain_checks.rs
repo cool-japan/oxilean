@@ -229,13 +229,8 @@ impl Effects<'_> {
             let decls = self.state.scopes.declarations();
             let own = &self.state.own_user_types;
             let imported = &self.state.imported_rules;
-            let user_type = |id: &Name| -> bool {
-                let found = crate::env::resolve_global_name(
-                    decls,
-                    &scope.curr_namespace,
-                    &scope.open_decls,
-                    id,
-                );
+            let user_type = |id: &Syntax| -> bool {
+                let found = crate::env::ident::constants_of(id, decls, scope).unwrap_or_default();
                 !found.is_empty()
                     && found.iter().all(|(c, fields)| {
                         fields.is_empty() && (own.contains(c) || imported.is_user_type(c))
@@ -243,13 +238,8 @@ impl Effects<'_> {
             };
             // S4p: the toolchain class an identifier names (every candidate the same constant,
             // a class of the shipped table).
-            let toolchain_class = |id: &Name| -> Option<Name> {
-                let found = crate::env::resolve_global_name(
-                    decls,
-                    &scope.curr_namespace,
-                    &scope.open_decls,
-                    id,
-                );
+            let toolchain_class = |id: &Syntax| -> Option<Name> {
+                let found = crate::env::ident::constants_of(id, decls, scope)?;
                 let (first, _) = found.first()?;
                 let same = found
                     .iter()

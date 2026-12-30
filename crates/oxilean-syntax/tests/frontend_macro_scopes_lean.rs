@@ -198,7 +198,7 @@ fn macro_scope_fixtures_regenerate() {
             .collect()
     };
     for id in FILES.iter().map(|(id, _)| *id).chain(["s_names"]) {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .current_dir(dir().join("use"))
             .output()

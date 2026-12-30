@@ -13,18 +13,7 @@ impl Effects<'_> {
         f: impl FnOnce(&AttrConsts<'_>) -> R,
     ) -> R {
         let decls = self.state.scopes.declarations();
-        let resolve = |id: &Name| -> Option<Name> {
-            let found = crate::env::resolve_global_name(
-                decls,
-                &scope.curr_namespace,
-                &scope.open_decls,
-                id,
-            );
-            match found.as_slice() {
-                [(c, fields)] if fields.is_empty() => Some(c.clone()),
-                _ => None,
-            }
-        };
+        let resolve = |id: &Syntax| crate::env::ident::constant_of(id, decls, scope);
         let is_own = |c: &Name| decls.contains(c) && !decls.imported.contains(c);
         f(&AttrConsts {
             resolve: &resolve,

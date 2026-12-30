@@ -1,0 +1,2 @@
+p11_type_module_exposed_ended.lean:11:9: error: unexpected token 'zzkce54'; expected '_' or identifier
+rc=1

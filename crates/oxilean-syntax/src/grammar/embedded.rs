@@ -98,6 +98,14 @@ pub const CORE_CLASSES: &str = include_str!("../../data/core.classes.jsonl");
 /// [`crate::env::generated`], `checkIfShadowingStructureField`).
 pub const CORE_STRUCTURES: &str = include_str!("../../data/core.structures.jsonl");
 
+/// `data/core.syntax-coercions.tsv`: every global instance of `Coe` and its kin between two types
+/// of quoted syntax, with what it makes of the syntax, the module that declares it and the modules
+/// of the constants it calls; and the constants that stand between a coercion and its instance, with
+/// their modules; from `tools/lean-grammar-dump/syntax_coercions.lean`. Read by the
+/// crate-private module `command::coercions` (step S4w, part B, entry S4w-90: the types of a
+/// macro's antiquotations).
+pub const CORE_SYNTAX_COERCIONS: &str = include_str!("../../data/core.syntax-coercions.tsv");
+
 /// `data/doors.tsv`: the door table of the user-code rule (W11 user-code decision D1.3, step
 /// S4i): the toolchain syntax kinds whose elaborator or macro evaluates code taken from the
 /// command (`kind K C site`, one with the test `optconfig-native`), one row per toolchain
@@ -112,7 +120,7 @@ pub const DOORS: &str = include_str!("../../data/doors.tsv");
 
 /// Every shipped file: (name in `data/`, text), in the order of the checksums of
 /// [`MANIFEST`].
-pub const FILES: [(&str, &str); 18] = [
+pub const FILES: [(&str, &str); 19] = [
     ("core.aliases.jsonl", CORE_ALIASES),
     ("core.builtin-tokens.txt", CORE_BUILTIN_TOKENS),
     ("core.classes.jsonl", CORE_CLASSES),
@@ -128,6 +136,7 @@ pub const FILES: [(&str, &str); 18] = [
     ("core.namespaces.jsonl", CORE_NAMESPACES),
     ("core.signatures.jsonl", CORE_SIGNATURES),
     ("core.structures.jsonl", CORE_STRUCTURES),
+    ("core.syntax-coercions.tsv", CORE_SYNTAX_COERCIONS),
     ("core.tokens.tsv", CORE_TOKENS_TSV),
     ("core.tokens.txt", CORE_TOKENS),
     ("doors.tsv", DOORS),

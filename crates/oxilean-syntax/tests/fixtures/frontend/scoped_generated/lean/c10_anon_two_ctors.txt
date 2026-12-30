@@ -1,4 +1,6 @@
 c10_anon_two_ctors.lean:9:0: error: Cannot define multiple constructors with the same name `[anonymous]`
 c10_anon_two_ctors.lean:9:0: error: Cannot define multiple constructors with the same name `[anonymous]`
 c10_anon_two_ctors.lean:9:0: error(lean.unknownIdentifier): Unknown constant `zzN.zzI✝`
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 rc=1

@@ -1,3 +1,4 @@
 c2_init_weakns.lean:3:0: error(lean.unknownIdentifier): Unknown constant `initFn✝`
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 c2_init_weakns.lean:4:19: error: `eq_1` is a reserved name
 rc=1

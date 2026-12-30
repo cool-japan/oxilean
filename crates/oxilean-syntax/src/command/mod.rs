@@ -113,6 +113,7 @@
 
 pub mod category;
 pub mod cmd_macro;
+pub(crate) mod coercions;
 pub mod descr;
 pub mod env;
 pub mod generated;
@@ -122,6 +123,7 @@ pub mod macro_arg;
 pub mod macro_cmd;
 mod macro_eval;
 pub mod macro_expand;
+pub(crate) mod macro_types;
 pub mod match_syntax;
 pub mod name_vars;
 pub mod names;

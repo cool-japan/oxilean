@@ -36,16 +36,17 @@
 //!   identifier of a parser, a description, a number or a string;
 //! - S4w-101, the COMPANIONS of a definition: Lean refuses `f` where `f.eq_1`, `f.eq_def` or
 //!   `f.eq_unfold` stands, a recursion where `f.induct` or `f.mutual_induct` does, and with the
-//!   function of a `let rec` the definition around it;
-//! - S4w-104 to 106, a declaration Lean refuses by its HEADER: a universe name without a use,
-//!   written twice or declared already, `protected` outside every namespace.
+//!   function of a `let rec` the definition around it.
+//!
+//! The declarations Lean refuses by their header (S4w-104 to 106) are the rows of
+//! `tests/frontend_refused_headers_lean.rs`.
 //!
 //! [`KNOWN`]: known to the end, with exactly Lean's parse errors (the last commands are
 //! `example (tok : Nat) : Nat := ..`, a parse error where the token `tok` exists), and what Lean
 //! refuses refused on the same lines. [`GAPS`]: the port names a gap where it does not follow
 //! Lean, and says the same as Lean up to it. A row with a second file is a PART of that file: its
 //! text behind `import Lean` stands there word for word, and Lean's answer is the one it gave
-//! there ([`answer`]).
+//! there ([`template_names::answer`]).
 //!
 //! The files are in `tests/fixtures/frontend/plain/{use,src,lean}`;
 //! `template_name_fixtures_regenerate` asks real Lean again (`OXILEAN_LEAN_BIN`; skipped without
@@ -56,69 +57,21 @@ mod common;
 #[allow(dead_code)]
 #[path = "plain_support/mod.rs"]
 mod plain_support;
+#[allow(dead_code)]
+#[path = "template_names/mod.rs"]
+mod template_names;
 
 use oxilean_syntax::frontend::summary::ModuleSummary;
-use oxilean_syntax::frontend::{FileOutput, Frontend};
-use plain_support::gaps::{
-    check_gap, lean_errors_and_coded, parse, port_errors, sources, summaries_of, At,
-};
-use plain_support::{dir, gap_of, layered, read};
-
-/// The place and the text of an error.
-type Error = (String, String);
-
-/// A file: its modules of `src/`, its name in `use/`, the file it is a part of, and the lines of
-/// that file it is made of (first and last of each piece; none: its text behind `import Lean`
-/// stands there once).
-#[derive(Clone, Copy)]
-struct File {
-    modules: &'static [&'static str],
-    id: &'static str,
-    of: Option<&'static str>,
-    lines: &'static [(usize, usize)],
-}
-
-const fn file(id: &'static str) -> File {
-    using(&[], id)
-}
-
-const fn using(modules: &'static [&'static str], id: &'static str) -> File {
-    File {
-        modules,
-        id,
-        of: None,
-        lines: &[],
-    }
-}
-
-const fn part(id: &'static str, of: &'static str) -> File {
-    File {
-        modules: &[],
-        id,
-        of: Some(of),
-        lines: &[],
-    }
-}
-
-const fn pieces(
-    modules: &'static [&'static str],
-    id: &'static str,
-    of: &'static str,
-    lines: &'static [(usize, usize)],
-) -> File {
-    File {
-        modules,
-        id,
-        of: Some(of),
-        lines,
-    }
-}
-
-/// The words of the gap of S4w-104 to S4w-106.
-const HEADER: &str = "Lean refuses the declaration, or may, by its text";
+use plain_support::gap_of;
+use plain_support::gaps::{parse, port_errors, At};
+#[cfg(feature = "instrument-faults")]
+use plain_support::gaps::{sources, summaries_of};
+#[cfg(feature = "instrument-faults")]
+use template_names::{answer, differences_before, text_of};
+use template_names::{differences, file, part, pieces, shipped, using, GapRow, KnownRow};
 
 /// Known to the end, with the places (line and column) of Lean's parse errors.
-const KNOWN: &[(File, &[&str])] = &[
+const KNOWN: &[KnownRow] = &[
     // S4w-74. `syntax`, `scoped macro`, `def`, a syntax abbreviation with a dotted name in a
     // template; the same through a summary; declarations, attributes and `open` around it.
     (file("p11_scope_template"), &["8:9", "14:9"]),
@@ -392,44 +345,6 @@ const KNOWN: &[(File, &[&str])] = &[
         part("p11_companion_control_induct", "p11_refused_functions"),
         &[],
     ),
-    // S4w-105, the controls: Lean takes the declaration.
-    (
-        part("p11_accepted_protected", "p11_refused_by_protected"),
-        &[],
-    ),
-    (
-        part("p11_accepted_protected_block", "p11_refused_by_protected"),
-        &[],
-    ),
-    (
-        part("p11_accepted_protected_scopes", "p11_refused_by_protected"),
-        &["7:9"],
-    ),
-    (
-        part("p11_accepted_protected_root", "p11_refused_by_protected"),
-        &[],
-    ),
-    // S4w-104, S4w-106, the controls: Lean takes the declaration.
-    (
-        part("p11_refused_universe_theorem", "p11_refused_by_universe"),
-        &[],
-    ),
-    (
-        part("p11_accepted_universe_block", "p11_refused_by_universe"),
-        &[],
-    ),
-    (
-        part("p11_accepted_universe_places", "p11_refused_by_universe"),
-        &[],
-    ),
-    (
-        part("p11_accepted_universe_ended", "p11_refused_by_universe"),
-        &[],
-    ),
-    (
-        part("p11_accepted_universe_theorem", "p11_refused_by_universe"),
-        &[],
-    ),
     // S4w-97, the controls: an item is a name literal; an `unsafe` parser may have the attribute.
     (
         part("p11_unsafe_control_item", "p11_refused_forms"),
@@ -442,7 +357,7 @@ const KNOWN: &[(File, &[&str])] = &[
 ];
 
 /// The gaps: the command at which the first one stands, and words of its cause.
-const GAPS: &[(File, At, &[&str])] = &[
+const GAPS: &[GapRow] = &[
     // S4w-62.
     (
         file("p11_quot_body"),
@@ -1465,155 +1380,6 @@ const GAPS: &[(File, At, &[&str])] = &[
         At::Command("partial def Qrg10.zzxrg10 :"),
         &["ensureFunIndReservedNamesAvailable"],
     ),
-    // S4w-105, `protected` outside every namespace, for every kind of declaration; the last
-    // command tells whether Lean holds the constant.
-    (
-        part("p11_refused_protected", "p11_refused_by_protected"),
-        At::Command("@[term_parser] protected def zzrp1"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_protected_own", "p11_refused_by_protected"),
-        At::Command("@[term_parser] protected def zzrp2"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_protected_root", "p11_refused_by_protected"),
-        At::Command("@[term_parser] protected def _root_.zzrp3"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_protected_private", "p11_refused_by_protected"),
-        At::Command("@[term_parser] private protected def zzrp4"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_protected_def", "p11_refused_by_protected"),
-        At::Command("protected def zzrp5"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_protected_theorem", "p11_refused_by_protected"),
-        At::Command("protected theorem zzrp6"),
-        &[HEADER],
-    ),
-    (
-        part(
-            "p11_refused_protected_inductive",
-            "p11_refused_by_protected",
-        ),
-        At::Command("protected inductive zzrp7"),
-        &[HEADER],
-    ),
-    (
-        part(
-            "p11_refused_protected_structure",
-            "p11_refused_by_protected",
-        ),
-        At::Command("protected structure zzrp8"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_protected_axiom", "p11_refused_by_protected"),
-        At::Command("protected axiom zzrp9"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_protected_instance", "p11_refused_by_protected"),
-        At::Command("protected instance zzrp10"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_protected_block", "p11_refused_by_protected"),
-        At::Command("mutual\nprotected def zzrp12"),
-        &[HEADER],
-    ),
-    (
-        part(
-            "p11_refused_protected_initialize",
-            "p11_refused_by_protected",
-        ),
-        At::Command("protected initialize Qrp13.zzrp13"),
-        &[HEADER],
-    ),
-    // S4w-104, S4w-106, a universe name without a use, written twice, declared already; the last
-    // command tells whether Lean holds the constant.
-    (
-        part("p11_refused_universe", "p11_refused_by_universe"),
-        At::Command("@[term_parser] def zzru1"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_own", "p11_refused_by_universe"),
-        At::Command("def zzru2.alts"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_twice", "p11_refused_by_universe"),
-        At::Command("@[term_parser] def zzru3"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_scope", "p11_refused_by_universe"),
-        At::Command("def zzru4.{v}"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_scope_own", "p11_refused_by_universe"),
-        At::Command("def zzru20.alts"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_term", "p11_refused_by_universe"),
-        At::Command("def zzru5"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_unused", "p11_refused_by_universe"),
-        At::Command("theorem zzru18"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_ascription", "p11_refused_by_universe"),
-        At::Command("def zzru19"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_structure", "p11_refused_by_universe"),
-        At::Command("structure zzru7"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_inductive", "p11_refused_by_universe"),
-        At::Command("inductive zzru8"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_axiom", "p11_refused_by_universe"),
-        At::Command("axiom zzru9"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_instance", "p11_refused_by_universe"),
-        At::Command("instance zzru10"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_opaque", "p11_refused_by_universe"),
-        At::Command("opaque zzru11"),
-        &[HEADER],
-    ),
-    (
-        part("p11_refused_universe_block", "p11_refused_by_universe"),
-        At::Command("mutual\ndef zzru12"),
-        &[HEADER],
-    ),
-    // A cost: the level stands in a macro's own syntax, Lean finds it used.
-    (
-        part("p11_refused_universe_macro", "p11_refused_by_universe"),
-        At::Command("def zzru13"),
-        &[HEADER],
-    ),
     // S4w-97. The kernel refuses a safe definition that uses an `unsafe` constant: a parser, a string, a
     // number, a kind, a function; below the definition's own name; through another definition.
     (
@@ -1698,180 +1464,11 @@ const WHOLES: &[&str] = &[
     "p11_doubt_forms",
     "p11_refused_forms",
     "p11_refused_functions",
-    "p11_refused_by_protected",
-    "p11_refused_by_universe",
 ];
-
-fn text_of(id: &str) -> String {
-    read(&dir().join("use").join(format!("{id}.lean")))
-}
-
-/// Lean's errors for `file`: those of its own run, or those of the lines of the file it is a part
-/// of, counted from its own first line.
-fn answer(file: File) -> Vec<Error> {
-    let Some(of) = file.of else {
-        return lean_errors_and_coded(file.id);
-    };
-    let (whole, own) = (text_of(of), text_of(file.id));
-    if !file.lines.is_empty() {
-        return answer_of_lines(file, of, &whole, &own);
-    }
-    let head = "import Lean\n";
-    let body = own.strip_prefix(head).expect("a part imports Lean");
-    let at: Vec<usize> = whole.match_indices(body).map(|(at, _)| at).collect();
-    assert_eq!(at.len(), 1, "{}: once in {of}", file.id);
-    let before = whole[..at[0]].lines().count();
-    let last = before + body.lines().count();
-    let shifted = |(at, text): Error| {
-        let (line, column) = at.split_once(':')?;
-        let line: usize = line.parse().ok()?;
-        (line > before && line <= last).then(|| (format!("{}:{column}", line + 1 - before), text))
-    };
-    lean_errors_and_coded(of)
-        .into_iter()
-        .filter_map(shifted)
-        .collect()
-}
-
-/// Lean's errors for the lines `file.lines` of the file `of`, of which the text of `file` consists.
-fn answer_of_lines(file: File, of: &str, whole: &str, own: &str) -> Vec<Error> {
-    let taken: Vec<usize> = file.lines.iter().flat_map(|&(a, b)| a..=b).collect();
-    let lines: Vec<&str> = whole.lines().collect();
-    let text: Vec<&str> = taken.iter().map(|&n| lines[n - 1]).collect();
-    assert_eq!(own.lines().collect::<Vec<_>>(), text, "{}: {of}", file.id);
-    let moved = |(at, text): Error| {
-        let (line, column) = at.split_once(':')?;
-        let line: usize = line.parse().ok()?;
-        let place = taken.iter().position(|&n| n == line)?;
-        Some((format!("{}:{column}", place + 1), text))
-    };
-    lean_errors_and_coded(of)
-        .into_iter()
-        .filter_map(moved)
-        .collect()
-}
-
-fn line(error: &Error) -> usize {
-    let first = error.0.split(':').next();
-    first.and_then(|l| l.parse().ok()).expect("a line")
-}
-
-/// The parser's errors.
-fn parse_errors(errors: &[Error]) -> Vec<Error> {
-    let parser = ["unexpected token", "unexpected identifier"];
-    let is_one = |e: &&Error| parser.iter().any(|s| e.1.starts_with(s));
-    errors.iter().filter(is_one).cloned().collect()
-}
-
-/// `text` without the macro scopes of the names in it: they hold the name of the file, which a part
-/// does not share with the whole.
-fn without_scopes(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some((before, scopes)) = rest.split_once("._@.") {
-        let end = scopes.find("._hyg.").map_or(scopes.len(), |i| i + 6);
-        out.push_str(before);
-        rest = scopes[end..].trim_start_matches(|c: char| c.is_ascii_digit());
-    }
-    out + rest
-}
-
-/// The errors of Lean's elaborator that the repairs of this file predict: the line and the text
-/// (the port says them at the start of the command).
-fn refusals(errors: &[Error]) -> Vec<(usize, String)> {
-    let said = [
-        "invalid namespace",
-        "unknown namespace",
-        "invalid macro_rules alternative",
-        "invalid syntax node kind",
-        "unexpected antiquotation splice",
-        "unknown parser declaration",
-        "unknown category",
-        "unexpected precedence",
-        "expected non-overloaded constant name",
-    ];
-    let of = |e: &'_ &Error| said.iter().any(|s| e.1.starts_with(s));
-    errors
-        .iter()
-        .filter(of)
-        .map(|e| (line(e), without_scopes(&e.1)))
-        .collect()
-}
-
-/// The differences between the port's errors and Lean's on the lines before `end`: the parse
-/// errors, the [`refusals`], and an error of the port on a line where Lean has none.
-fn differences_before(end: usize, ours: Vec<Error>, lean: Vec<Error>) -> Vec<String> {
-    let cut = |errors: Vec<Error>| -> Vec<Error> {
-        errors.into_iter().filter(|e| line(e) < end).collect()
-    };
-    let (ours, lean) = (cut(ours), cut(lean));
-    let mut out = Vec::new();
-    let (shown, expected) = (parse_errors(&ours), parse_errors(&lean));
-    if shown != expected {
-        out.push(format!("parse errors {shown:?}, Lean's {expected:?}"));
-    }
-    let (said, refused) = (refusals(&ours), refusals(&lean));
-    if said != refused {
-        out.push(format!("refused {said:?}, Lean's {refused:?}"));
-    }
-    let lines: Vec<usize> = lean.iter().map(line).collect();
-    let alone: Vec<&Error> = ours.iter().filter(|e| !lines.contains(&line(e))).collect();
-    if !alone.is_empty() {
-        out.push(format!("on lines without an error of Lean {alone:?}"));
-    }
-    out
-}
-
-/// The line of the command at which the first gap stands: the first line for a gap of the header,
-/// and behind the end for none.
-fn line_of_gap(run: &FileOutput, text: &str) -> usize {
-    let Some(gap) = gap_of(run) else {
-        return usize::MAX;
-    };
-    let command = gap.command_index.and_then(|i| run.commands.get(i));
-    let start = command
-        .and_then(|c| c.range)
-        .map_or(0, |(start, _)| run.clamped_byte_offset(start));
-    text[..start].matches('\n').count() + 1
-}
-
-fn shipped(summaries: Vec<ModuleSummary>) -> Frontend {
-    Frontend::new(layered(summaries))
-}
-
-fn run_of(file: File, text: &str) -> FileOutput {
-    let frontend = shipped(summaries_of(&shipped, &sources(file.modules)));
-    parse(&frontend, file.id, text)
-}
 
 #[test]
 fn template_names_follow_lean() {
-    let mut out: Vec<String> = Vec::new();
-    let mut say = |id: &str, wrong: Vec<String>| {
-        out.extend(wrong.into_iter().map(|l| format!("{id}: {l}")));
-    };
-    for &(file, places) in KNOWN {
-        let run = run_of(file, &text_of(file.id));
-        let ours = port_errors(&run);
-        let mut wrong = Vec::new();
-        if let Some(gap) = gap_of(&run) {
-            wrong.push(format!("a gap: {gap:?}"));
-        }
-        let shown = parse_errors(&ours);
-        if !shown.iter().map(|(at, _)| at).eq(places) {
-            wrong.push(format!("parse errors {shown:?}, expected at {places:?}"));
-        }
-        wrong.extend(differences_before(usize::MAX, ours, answer(file)));
-        say(file.id, wrong);
-    }
-    for &(file, at, words) in GAPS {
-        let text = text_of(file.id);
-        let run = run_of(file, &text);
-        let mut wrong = check_gap(file.id, &run, &text, at, words);
-        let end = line_of_gap(&run, &text);
-        wrong.extend(differences_before(end, port_errors(&run), answer(file)));
-        say(file.id, wrong);
-    }
+    let out = differences(KNOWN, GAPS);
     assert!(out.is_empty(), "differences:\n{}", out.join("\n"));
 }
 
@@ -1910,26 +1507,6 @@ fn the_companions_of_a_definition_are_asked() {
     assert_eq!(asked, 24);
 }
 
-/// S4w-104 to S4w-106: with the planted fault no header is asked, and each of the rows but the cost
-/// is a state called known that Lean contradicts.
-#[cfg(feature = "instrument-faults")]
-#[test]
-fn a_header_lean_refuses_is_asked() {
-    use oxilean_syntax::frontend::FrontendFault;
-    let mut asked = 0;
-    for &(file, _, words) in GAPS.iter().filter(|r| r.2.contains(&HEADER)) {
-        let frontend = shipped(summaries_of(&shipped, &sources(file.modules)))
-            .with_fault(FrontendFault::RefusedHeaderUnchecked);
-        let run = parse(&frontend, file.id, &text_of(file.id));
-        assert!(gap_of(&run).is_none(), "{} {words:?}", file.id);
-        let wrong = differences_before(usize::MAX, port_errors(&run), answer(file));
-        let cost = file.id == "p11_refused_universe_macro";
-        assert_eq!(wrong.is_empty(), cost, "{}: {wrong:?}", file.id);
-        asked += 1;
-    }
-    assert_eq!(asked, 27);
-}
-
 /// S4w-80: `register_parser_alias f` in a template looks for the constant `f` with the macro scopes
 /// (`Macro.resolveGlobalName declName.getId`, `Lean/Parser/Extra.lean`, lines 330-333) and finds
 /// none, where the use wrote the name it finds it (real Lean's message: `p11_alias_own_name`).
@@ -1955,22 +1532,5 @@ fn an_alias_a_template_names_itself_is_refused() {
 /// The regeneration: real Lean answers every whole file again with the recorded output.
 #[test]
 fn template_name_fixtures_regenerate() {
-    let Some(lean) = std::env::var_os(common::ENV_LEAN_BIN).filter(|l| !l.is_empty()) else {
-        eprintln!("skipped: {} is not set", common::ENV_LEAN_BIN);
-        return;
-    };
-    let rows = KNOWN.iter().map(|r| r.0).chain(GAPS.iter().map(|r| r.0));
-    let mut modules: Vec<(&str, &str)> = Vec::new();
-    let mut ids: Vec<&str> = WHOLES.to_vec();
-    for file in rows {
-        if file.of.is_none() {
-            ids.push(file.id);
-        }
-        for &m in file.modules {
-            if !modules.contains(&(m, m)) {
-                modules.push((m, m));
-            }
-        }
-    }
-    plain_support::regenerate(&lean, "w11-s4w-template-names", &modules, &ids);
+    template_names::regenerate("w11-s4w-template-names", KNOWN, GAPS, WHOLES);
 }

@@ -526,6 +526,35 @@ impl Syntax {
         }
     }
 
+    /// **What the code around the quotation `self` holds of its content**: the terms of the
+    /// antiquotations in it, in the order of the text (step S4w, part B, entry S4w-65).
+    /// `quoteSyntax` puts the term of each into the code it makes and Lean elaborates it with
+    /// that code (`Lean/Elab/Quotation.lean:123-200`: `$x`, `$[..]*`, `$x,*`, `tk%$x`), also below
+    /// a quotation inside this one; the rest of the content is data. An escaped antiquotation
+    /// (`$$x`) is data and loses one `$`: `escaped` gives the terms of those too, for a template
+    /// each use of which takes one away.
+    pub(crate) fn antiquotation_terms(&self, escaped: bool) -> Vec<&Syntax> {
+        let mut out = Vec::new();
+        let mut stack: Vec<&Syntax> = self.get_args().iter().rev().collect();
+        while let Some(t) = stack.pop() {
+            // `getAntiquotTerm` (`Lean/Syntax.lean:611-617`).
+            let term = match (t.is_antiquot(), t.is_token_antiquot()) {
+                (true, _) => t.get_arg(2),
+                (false, true) => t.get_arg(3),
+                (false, false) => &Syntax::Missing,
+            };
+            if term.is_missing() || (t.is_escaped_antiquot() && !escaped) {
+                stack.extend(t.get_args().iter().rev());
+            } else if matches!(term, Syntax::Node(_)) {
+                // `"(" term ")"`.
+                out.push(term.get_arg(1));
+            } else {
+                out.push(term);
+            }
+        }
+        out
+    }
+
     /// `Syntax.isQuot`: a node whose kind ends in the component `quot`, or
     /// `Lean.Parser.Term.dynamicQuot`.
     pub fn is_quot(&self) -> bool {

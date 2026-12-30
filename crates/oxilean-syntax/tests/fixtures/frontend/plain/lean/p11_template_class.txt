@@ -1,0 +1,2 @@
+p11_template_class.lean:10:18: error: unexpected identifier; expected 'zz1cd6'
+rc=1

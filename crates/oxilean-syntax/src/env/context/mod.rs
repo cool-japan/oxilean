@@ -277,16 +277,19 @@ struct Level {
     /// The names written in the `variable` commands in force (eighth run of step S4v): each can
     /// be a local of a declaration's header (`structs.rs`). Kept in mode N only.
     variables: Arc<locals::HeaderNames>,
-    /// `levelNames`: the names of the `universe` commands in force. Kept in mode N only.
-    universes: Arc<Vec<Name>>,
+    /// The universe names declared where a declaration of the scope is elaborated. Kept in mode N
+    /// only.
+    universes: Arc<refused::ScopeLevels>,
     id: u64,
 }
 
-/// The flags `section` gives the scopes it opens (`addScope`'s `isPublic` and `isMeta`).
+/// The flags `section` gives the scopes it opens (`addScope`'s `isPublic` and `isMeta`, and
+/// whether its `attrs` hold `expose`).
 #[derive(Clone, Copy, Debug, Default)]
 struct ScopeFlags {
     is_public: bool,
     is_meta: bool,
+    is_exposed: bool,
 }
 
 /// `isDeprecatedDeclSyntax` (`Lean/Elab/BuiltinCommand.lean`, lines 545-552): `C₂` of
@@ -653,6 +656,9 @@ pub enum TextRead {
     /// The parents of a structure: each a term whose head identifier names it. No tactic rule
     /// chooses the head of a term.
     Parents,
+    /// The universe names a term declares that no text writes (`Term.levelMVarToParam`): only a
+    /// use of a macro or elaborator from outside the toolchain makes one.
+    Levels,
 }
 
 /// **A step of `elabCommand` that takes macro scopes** (step S4d, entry 1), as the tracker
@@ -1284,6 +1290,7 @@ impl ContextTracker {
             let flags = ScopeFlags {
                 is_public: !section_header.get_arg(1).is_none(),
                 is_meta: !section_header.get_arg(3).is_none(),
+                is_exposed: !section_header.get_arg(0).is_none(),
             };
             match first_of_optional(stx.get_arg(2)) {
                 Some(h) => {
@@ -1521,9 +1528,9 @@ impl ContextTracker {
         );
     }
 
-    /// `addScope isNewNamespace header newNamespace isNoncomputable isPublic isMeta`
-    /// (`Lean/Elab/BuiltinCommand.lean`, lines 48-63): the new scope is public (meta) when the
-    /// enclosing one is or the section says so.
+    /// `addScope isNewNamespace header newNamespace isNoncomputable isPublic isMeta attrs`
+    /// (`Lean/Elab/BuiltinCommand.lean`, lines 48-63): the new scope is public (meta, exposed)
+    /// when the enclosing one is or the section says so.
     fn add_scope_with(
         &mut self,
         is_new_namespace: bool,
@@ -1538,6 +1545,7 @@ impl ContextTracker {
         level.scope.is_namespace = is_new_namespace;
         level.scope.is_public = level.scope.is_public || flags.is_public;
         level.scope.is_meta = level.scope.is_meta || flags.is_meta;
+        level.scope.is_exposed = level.scope.is_exposed || flags.is_exposed;
         level.id = self.next_id;
         self.next_id += 1;
         self.levels.push(level);

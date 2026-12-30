@@ -80,6 +80,8 @@ pub(crate) struct ExportLog {
     text_deps: std::collections::BTreeMap<Name, std::sync::Arc<[Name]>>,
     /// The simproc declarations of the file (step S4i).
     simprocs: Vec<Name>,
+    /// The file made a declaration a simproc whose name is not known.
+    simproc_unknown: bool,
     /// The attributes the file's initializers register, with the registering declaration
     /// (step S4i, decision D4.1).
     attributes_defined: Vec<crate::frontend::summary::SummaryAttributeDef>,
@@ -152,6 +154,7 @@ impl ExportLog {
                 });
         }
         self.simprocs.extend(r.simprocs.iter().cloned());
+        self.simproc_unknown |= r.simproc_unknown;
         self.auto_tactic_kinds
             .extend(r.auto_tactic_kinds.iter().cloned());
     }
@@ -164,6 +167,11 @@ impl ExportLog {
     /// Records the instances a command makes whose conclusion is not shown harmless (step S4n).
     pub(crate) fn note_foreign_instances(&mut self, instances: &[String]) {
         self.foreign_instances.extend(instances.iter().cloned());
+    }
+
+    /// Whether the file made a declaration a simproc that [`Self::simprocs`] does not name.
+    pub(crate) fn simproc_unknown(&self) -> bool {
+        self.simproc_unknown
     }
 
     /// The simproc declarations of the file so far.
@@ -406,7 +414,7 @@ impl ModuleSummary {
         let mut simprocs = log.simprocs.clone();
         simprocs.sort();
         simprocs.dedup();
-        s.simprocs = Some(simprocs);
+        s.simprocs = (!log.simproc_unknown).then_some(simprocs);
         s.attributes_defined = Some(log.attributes_defined.clone());
         s.auto_tactic_kinds = Some(log.auto_tactic_kinds.iter().cloned().collect());
         s.user_types = Some(log.user_types.iter().cloned().collect());

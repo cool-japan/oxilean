@@ -1,0 +1,3 @@
+p11_type_module_irreducible_behind_in.lean:8:0: error: Invalid public `meta` definition `_aux_p11_type_module_irreducible_behind_in___macroRules_commandZzxce63__1`, `Lake.instCoeHoleTerm` is not accessible here; consider adding `public meta import Lake.Util.Binder`
+p11_type_module_irreducible_behind_in.lean:10:0: error: elaboration function for `commandZzxce63_` has not been implemented
+rc=1

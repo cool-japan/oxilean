@@ -260,6 +260,17 @@ impl CommandExpander for Expansions {
     }
 
     fn rewrites(&self, stx: &Syntax, read: TextRead) -> Option<String> {
+        let used = |parts: &[&Syntax]| {
+            parts.iter().flat_map(|p| p.top_down(false)).find_map(|t| {
+                let kind = t.get_kind();
+                self.is_from_outside(&kind).then(|| {
+                    format!("a use of `{kind}`, whose macro or elaborator is not the toolchain's")
+                })
+            })
+        };
+        if read == TextRead::Levels {
+            return used(&[stx]);
+        }
         let added = self.rules_added.load(Ordering::Relaxed);
         // An attribute of a declaration (`@[macro k] def f`) adds a rule for what follows it.
         if stx.is_of_kind(&Name::dotted("Lean.Parser.Command.declaration"))
@@ -296,12 +307,7 @@ impl CommandExpander for Expansions {
         } else {
             std::slice::from_ref(&stx)
         };
-        parts.iter().flat_map(|p| p.top_down(false)).find_map(|t| {
-            let kind = t.get_kind();
-            self.is_from_outside(&kind).then(|| {
-                format!("a use of `{kind}`, whose macro or elaborator is not the toolchain's")
-            })
-        })
+        used(parts)
     }
 
     fn refused_block(&self, elems: &[Syntax]) {

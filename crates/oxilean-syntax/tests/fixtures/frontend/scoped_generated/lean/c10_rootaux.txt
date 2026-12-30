@@ -1,2 +1,3 @@
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 c10_rootaux.lean:6:9: error: unexpected token 'zzk14'; expected '_' or identifier
 rc=1

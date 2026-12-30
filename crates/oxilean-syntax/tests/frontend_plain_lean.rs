@@ -1396,7 +1396,7 @@ fn plain_fixtures_regenerate() {
         _ => build.display().to_string(),
     };
     for (path, _, _) in MODULES {
-        let status = std::process::Command::new(&lean)
+        let status = common::lean_command(&lean)
             .arg("-o")
             .arg(build.join(format!("{path}.olean")))
             .arg("-i")
@@ -1413,7 +1413,7 @@ fn plain_fixtures_regenerate() {
         .map(|(id, _)| *id)
         .chain(MSD_TWO_RUNS.iter().map(|(id, _, _)| *id));
     for id in ids {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)
             .current_dir(dir().join("use"))
@@ -1484,7 +1484,7 @@ fn limit_defaults_are_leans() {
         names.join(", ")
     );
     std::fs::write(work.join("Defaults.lean"), probe).expect("the probe file");
-    let output = std::process::Command::new(&lean)
+    let output = common::lean_command(&lean)
         .arg("Defaults.lean")
         .current_dir(&work)
         .output()

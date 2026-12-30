@@ -24,7 +24,9 @@
 //!
 //! At the antiquotation the value must be syntax; an identifier at a `declId` antiquotation is
 //! coerced as Lean coerces it (`instance : Coe Ident (TSyntax ``declId)`, `Init/Meta/Defs.lean`,
-//! lines 1611-1612: `declId` with the identifier and an empty universe list).
+//! lines 1611-1612: `declId` with the identifier and an empty universe list). A template read where
+//! its macro is defined has the coercions in it already, and [`term_type`] says what type a term
+//! has ([`super::macro_types`]).
 //!
 //! Anything else (another function, a `let`, a `do` block, a field of a pattern variable other
 //! than `getId`) is [`TemplateError::AntiquotTerm`], named with the term's kind or identifier.
@@ -41,6 +43,7 @@
 //! `Init/Meta/Defs.lean`, line 1426) is a function of the set; anything else is outside it.
 
 use super::cmd_macro::{Denoted, TemplateError};
+use super::macro_types::VarType;
 use crate::name::{escape_part, Name, NameView};
 use crate::syntax::lit::{is_nat_lit, is_str_lit};
 use crate::syntax::{kinds, Syntax};
@@ -187,6 +190,92 @@ fn name_lit(t: &Syntax) -> Result<Name, TemplateError> {
         .strip_prefix('`')
         .ok_or_else(|| outside("a name literal"))?;
     Name::from_display(body).map_err(|_| outside(format!("the name literal {text}")))
+}
+
+/// The type Lean gives a term of the closed set.
+#[derive(Clone, Debug)]
+pub(super) enum TermType {
+    /// A pattern variable's, or that of `mkIdent n`.
+    Var(VarType),
+    /// `quote v`: `TSyntax k'` for every `k'` that `TSyntax k` coerces to, `k` this one
+    /// (`Quote α k`, `Init/Meta/Defs.lean`, lines 1410-1454).
+    Quote(Name),
+    Name,
+    Str,
+    Nat,
+    Func(Func),
+}
+
+/// The type of the antiquotation term `t`, which [`check_term`] accepted: `None` where Lean finds
+/// none, or the port does not say. `names`: whether `TSyntax.getId` takes a variable of the type
+/// `TSyntax k`.
+pub(super) fn term_type(
+    t: &Syntax,
+    vars: &HashMap<Name, VarType>,
+    funcs: &HashMap<Name, Func>,
+    names: &dyn Fn(&Name) -> bool,
+) -> Option<TermType> {
+    let of = |t: &Syntax| term_type(t, vars, funcs, names);
+    let apply = |f: TermType, x: TermType| match (f, x) {
+        (TermType::Func(Func::MkIdent), TermType::Name) => {
+            Some(TermType::Var(VarType::One(kinds::ident().clone())))
+        }
+        (TermType::Func(Func::Quote), TermType::Name) => {
+            Some(TermType::Quote(Name::mk_simple("term")))
+        }
+        (TermType::Func(Func::Quote), TermType::Str) => {
+            Some(TermType::Quote(kinds::str_lit().clone()))
+        }
+        (TermType::Func(Func::Quote), TermType::Nat) => {
+            Some(TermType::Quote(kinds::num_lit().clone()))
+        }
+        _ => None,
+    };
+    if t.is_ident() {
+        let id = t.get_id();
+        if let Some(ty) = vars.get(id) {
+            return Some(TermType::Var(ty.clone()));
+        }
+        if let NameView::Str(var, "getId") = id.view() {
+            if let Some(ty) = vars.get(var) {
+                let taken = match ty {
+                    // `Syntax.getId`.
+                    VarType::Token => true,
+                    VarType::One(k) => names(k),
+                    _ => false,
+                };
+                return taken.then_some(TermType::Name);
+            }
+        }
+        return funcs.get(id).copied().map(TermType::Func);
+    }
+    if is_str_lit(t).is_some() {
+        return Some(TermType::Str);
+    }
+    if is_nat_lit(t).is_some() {
+        return Some(TermType::Nat);
+    }
+    let kind = t.get_kind();
+    if kind == Name::mk_simple("antiquotNestedExpr") {
+        of(t.get_arg(1))
+    } else if kind == Name::dotted("Lean.Parser.Term.paren") {
+        of(paren_term(t).ok()?)
+    } else if kind == Name::dotted("Lean.Parser.Term.quotedName") {
+        Some(TermType::Name)
+    } else if kind == Name::mk_simple("term_$__") || kind == Name::mk_simple("term_<|_") {
+        apply(of(t.get_arg(0))?, of(t.get_arg(2))?)
+    } else if kind == Name::mk_simple("term_++_") {
+        match (of(t.get_arg(0))?, of(t.get_arg(2))?) {
+            (TermType::Name, TermType::Name) => Some(TermType::Name),
+            (TermType::Str, TermType::Str) => Some(TermType::Str),
+            _ => None,
+        }
+    } else if kind == Name::dotted("Lean.Parser.Term.app") {
+        let args = t.get_arg(1).get_args().iter();
+        args.fold(of(t.get_arg(0)), |f, a| apply(f?, of(a)?))
+    } else {
+        None
+    }
 }
 
 /// The value of the antiquotation term `t` with the macro's bindings, as syntax to put at an

@@ -1,0 +1,2 @@
+p11_template_variable_open_in.lean:10:19: error: unknown parser declaration/category/alias `zzpAcd7`
+rc=1

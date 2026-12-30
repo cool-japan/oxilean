@@ -1,0 +1,3 @@
+p11_type_module_public.lean:8:9: error: unexpected token 'zzkce36'; expected '_' or identifier
+p11_type_module_public.lean:12:9: error: unexpected token 'zzkce37'; expected '_' or identifier
+rc=1

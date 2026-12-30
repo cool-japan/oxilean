@@ -1,0 +1,2 @@
+T3J.lean:6:16: error: Invalid public `meta` definition `zzF`, `zzinst` is not accessible here; consider adding `public import T3I`
+rc=1

@@ -1,0 +1,89 @@
+p11_refused_by_variable.lean:5:11: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:8:9: error: unexpected token 'zzkrv1'; expected '_' or identifier
+p11_refused_by_variable.lean:12:15: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:15:9: error: unexpected token 'zzkrv2'; expected '_' or identifier
+p11_refused_by_variable.lean:19:16: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:22:9: error: unexpected token 'zzkrv3'; expected '_' or identifier
+p11_refused_by_variable.lean:26:17: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:29:9: error: unexpected token 'zzkrv4'; expected '_' or identifier
+p11_refused_by_variable.lean:33:17: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:36:9: error: unexpected token 'zzkrv5'; expected '_' or identifier
+p11_refused_by_variable.lean:40:13: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:43:9: error: unexpected token 'zzkrv6'; expected '_' or identifier
+p11_refused_by_variable.lean:47:13: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:50:9: error: unexpected token 'zzkrv7'; expected '_' or identifier
+p11_refused_by_variable.lean:54:14: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:57:9: error: unexpected token 'zzkrv8'; expected '_' or identifier
+p11_refused_by_variable.lean:61:14: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:64:9: error: unexpected token 'zzkrv9'; expected '_' or identifier
+p11_refused_by_variable.lean:69:18: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:74:9: error: unexpected token 'zzkrv10'; expected '_' or identifier
+p11_refused_by_variable.lean:79:19: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:83:9: error: unexpected token 'zzkrv11'; expected '_' or identifier
+p11_refused_by_variable.lean:87:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:90:9: error: unexpected token 'zzkrv12'; expected '_' or identifier
+p11_refused_by_variable.lean:94:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:97:9: error: unexpected token 'zzkrv13'; expected '_' or identifier
+p11_refused_by_variable.lean:101:12: error: a universe level named `w` has already been declared
+p11_refused_by_variable.lean:104:9: error: unexpected token 'zzkrv14'; expected '_' or identifier
+p11_refused_by_variable.lean:108:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:111:9: error: unexpected token 'zzkrv15'; expected '_' or identifier
+p11_refused_by_variable.lean:115:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:118:9: error: unexpected token 'zzkrv16'; expected '_' or identifier
+p11_refused_by_variable.lean:122:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:125:9: error: unexpected token 'zzkrv17'; expected '_' or identifier
+p11_refused_by_variable.lean:129:12: error: a universe level named `w` has already been declared
+p11_refused_by_variable.lean:132:9: error: unexpected token 'zzkrv18'; expected '_' or identifier
+p11_refused_by_variable.lean:137:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:141:9: error: unexpected token 'zzkrv19'; expected '_' or identifier
+p11_refused_by_variable.lean:145:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:148:9: error: unexpected token 'zzkrv20'; expected '_' or identifier
+p11_refused_by_variable.lean:153:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:156:9: error: unexpected token 'zzkrv21'; expected '_' or identifier
+p11_refused_by_variable.lean:160:19: error: unknown universe level `u`
+p11_refused_by_variable.lean:162:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:165:9: error: unexpected token 'zzkrv22'; expected '_' or identifier
+p11_refused_by_variable.lean:170:12: error: a universe level named `u₁` has already been declared
+p11_refused_by_variable.lean:173:9: error: unexpected token 'zzkrv23'; expected '_' or identifier
+p11_refused_by_variable.lean:178:12: error: a universe level named `uu` has already been declared
+p11_refused_by_variable.lean:181:9: error: unexpected token 'zzkrv24'; expected '_' or identifier
+p11_refused_by_variable.lean:186:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:189:9: error: unexpected token 'zzkrv25'; expected '_' or identifier
+p11_refused_by_variable.lean:194:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:197:9: error: unexpected token 'zzkrv26'; expected '_' or identifier
+p11_refused_by_variable.lean:202:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:205:9: error: unexpected token 'zzkrv27'; expected '_' or identifier
+p11_refused_by_variable.lean:210:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:213:9: error: unexpected token 'zzkrv28'; expected '_' or identifier
+p11_refused_by_variable.lean:219:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:222:9: error: unexpected token 'zzkrv29'; expected '_' or identifier
+p11_refused_by_variable.lean:228:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:231:9: error: unexpected token 'zzkrv30'; expected '_' or identifier
+p11_refused_by_variable.lean:238:12: error: a universe level named `u` has already been declared
+p11_refused_by_variable.lean:241:9: error: unexpected token 'zzkrv31'; expected '_' or identifier
+p11_refused_by_variable.lean:244:17: warning: Variable name `l` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _l
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_refused_by_variable.lean:247:0: error: `zzrv32` has already been declared
+p11_refused_by_variable.lean:256:0: error: `zzrv33` has already been declared
+p11_refused_by_variable.lean:264:0: error: `zzrv34` has already been declared
+p11_refused_by_variable.lean:271:0: error: `zzrv35` has already been declared
+p11_refused_by_variable.lean:278:0: error: `zzrv36` has already been declared
+p11_refused_by_variable.lean:285:0: error: `zzrv37` has already been declared
+p11_refused_by_variable.lean:292:0: error: `zzrv38` has already been declared
+p11_refused_by_variable.lean:300:0: error: `zzrv39` has already been declared
+p11_refused_by_variable.lean:308:0: error: `zzrv40` has already been declared
+p11_refused_by_variable.lean:316:0: error: `zzrv41` has already been declared
+p11_refused_by_variable.lean:322:0: error: unknown universe level `u✝`
+p11_refused_by_variable.lean:324:0: error: `zzrv42` has already been declared
+p11_refused_by_variable.lean:330:14: error: unknown universe level `u✝`
+p11_refused_by_variable.lean:332:0: error: `zzrv43` has already been declared
+p11_refused_by_variable.lean:339:0: error: `zzrv44` has already been declared
+p11_refused_by_variable.lean:346:12: error: a universe level named `u_1` has already been declared
+p11_refused_by_variable.lean:349:9: error: unexpected token 'zzkrv45'; expected '_' or identifier
+p11_refused_by_variable.lean:355:12: error: a universe level named `u_1` has already been declared
+p11_refused_by_variable.lean:358:9: error: unexpected token 'zzkrv46'; expected '_' or identifier
+rc=1

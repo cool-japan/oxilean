@@ -1,0 +1,6 @@
+p11_attr_initialize.lean:3:0: error: failed to synthesize 'Inhabited' or 'Nonempty' instance for
+  AndThen Parser
+
+If this type is defined using the 'structure' or 'inductive' command, you can try adding a 'deriving Nonempty' clause to it.
+p11_attr_initialize.lean:5:0: error: cannot evaluate `[init]` declaration 'zzicb9' in the same module
+rc=1

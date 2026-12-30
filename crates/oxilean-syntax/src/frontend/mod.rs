@@ -135,6 +135,7 @@
 //! driver marks the file's state as not known).
 
 pub mod alias;
+mod attr_place;
 pub mod cache;
 mod classes;
 mod cmdkinds;

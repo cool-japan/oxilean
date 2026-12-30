@@ -43,7 +43,6 @@ use oxilean_syntax::name::Name;
 use oxilean_syntax::parser::{InputContext, ParserEnv};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Arc;
 
 fn dir() -> PathBuf {
@@ -367,7 +366,7 @@ fn answers_regenerate() {
         return;
     };
     for probe in probes() {
-        let output = Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg("--run")
             .arg("header_state.lean")
             .arg(format!("src/{probe}.lean"))

@@ -21,7 +21,6 @@ mod replay;
 use oxilean_syntax as ox;
 
 use std::path::PathBuf;
-use std::process::Command;
 
 /// The directory for the regenerated data: `OXILEAN_SYNTAX_OUT/token-oracle`, or below the
 /// system's temporary directory.
@@ -80,7 +79,7 @@ fn token_fixture_is_what_real_lean_prints() {
         }
         std::fs::write(&file, &text).expect("the group file can be written");
         let _ = std::fs::remove_file(&stdout_file);
-        let output = Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(&file)
             .current_dir(&work)
             .output()

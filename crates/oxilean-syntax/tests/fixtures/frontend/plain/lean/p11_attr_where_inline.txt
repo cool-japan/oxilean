@@ -1,0 +1,3 @@
+p11_attr_where_inline.lean:11:27: error: elaboration function for `termFooAcb1_` has not been implemented
+  fooAcb1 abc xyz
+rc=1

@@ -89,6 +89,7 @@
 pub mod context;
 pub mod decls;
 pub mod generated;
+pub(crate) mod ident;
 pub(crate) mod known;
 pub mod names;
 pub mod scoped;
@@ -207,6 +208,11 @@ pub struct CommandScope {
     pub is_public: bool,
     /// `isMeta`: inside a `meta section` (inherited likewise, line 57).
     pub is_meta: bool,
+    /// `attrs` holds `expose`: inside an `@[expose] section` (inherited likewise, line 58; no other
+    /// attribute stands there). In a `module` file the body of a public definition is elaborated on
+    /// the exported environment there (`Lean/Elab/MutualDef.lean`, lines 1360-1389); of a `meta`
+    /// one only where [`CommandScope::is_meta`] holds as well.
+    pub is_exposed: bool,
     /// Not a field of Lean's `Scope`: `Some` when the command is an element of a `mutual` block,
     /// with the local declaration of every element of the block (short name, full user name).
     /// The element is elaborated in the current namespace whatever its name (no

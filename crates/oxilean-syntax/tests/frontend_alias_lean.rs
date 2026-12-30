@@ -384,7 +384,7 @@ fn alias_fixtures_regenerate() {
         _ => build.display().to_string(),
     };
     for m in modules() {
-        let status = std::process::Command::new(&lean)
+        let status = common::lean_command(&lean)
             .arg("-o")
             .arg(build.join(format!("AliasT/{m}.olean")))
             .arg("-i")
@@ -397,7 +397,7 @@ fn alias_fixtures_regenerate() {
         assert!(status.success(), "{m}: lean -o failed");
     }
     for id in importers() {
-        let mut cmd = std::process::Command::new(&lean);
+        let mut cmd = common::lean_command(&lean);
         if id.starts_with("s_") {
             cmd.arg("-DElab.inServer=true");
         }

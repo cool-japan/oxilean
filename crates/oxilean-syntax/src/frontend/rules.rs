@@ -168,6 +168,8 @@ struct Level {
     active: BTreeSet<Name>,
     /// `delimitsLocal` of `macroAttribute` (index 0) and of `commandElabAttribute` (index 1).
     delimits: [Delimits; 2],
+    /// The constants a `local` attribute of the file keeps folded ([`OwnRules::keep_folded`]).
+    folded: HashSet<Name>,
 }
 
 impl Level {
@@ -245,8 +247,8 @@ fn erase_attr_kind() -> &'static Name {
 
 /// What [`OwnRules::note_command`] knows of the constants an `attribute` command names.
 pub(crate) struct AttrConsts<'a> {
-    /// `realizeGlobalConstNoOverloadWithInfo`: the one constant a name resolves to.
-    pub(crate) resolve: &'a dyn Fn(&Name) -> Option<Name>,
+    /// `realizeGlobalConstNoOverloadWithInfo`: the one constant an identifier denotes.
+    pub(crate) resolve: &'a dyn Fn(&Syntax) -> Option<Name>,
     /// Whether the file declared the constant.
     pub(crate) is_own: &'a dyn Fn(&Name) -> bool,
     /// The module of the file (its `local` kinds are private names of it).
@@ -426,6 +428,26 @@ impl OwnRules {
         }
     }
 
+    /// A `local` entry of `reducibilityExtraExt` (`Lean/ReducibilityAttrs.lean`) that takes the
+    /// status `reducible` or `instance_reducible` from `constant`: in the levels a local rule
+    /// enters (`stateStackModify`, `Lean/ScopedEnvExtension.lean`). Here a flag in doubt is a
+    /// cleared one: a namespace with scoped entries of this extension alone sets it again, the
+    /// toolchain writes none, and one of the file could only end the entry earlier.
+    pub(crate) fn keep_folded(&mut self, constant: &Name) {
+        let levels = std::iter::once(&mut self.top).chain(self.outer.iter_mut().rev());
+        for level in levels {
+            level.folded.insert(constant.clone());
+            if level.delimits[0] == Delimits::Yes {
+                break;
+            }
+        }
+    }
+
+    /// Whether `constant` is kept folded at the current level.
+    pub(crate) fn is_folded(&self, constant: &Name) -> bool {
+        self.top.folded.contains(constant)
+    }
+
     /// The words of the gap of rule R-9c when the last additions put a local entry at levels
     /// a flag in doubt decides; taken once.
     pub(crate) fn take_doubt(&mut self) -> Option<String> {
@@ -546,11 +568,7 @@ impl OwnRules {
         // `attribute "[" sepBy1 (eraseAttr <|> attrInstance) ", " "]" many1 ident`
         // (`Lean/Parser/Command.lean`): the entries are added for every constant.
         let decls: Vec<Option<Name>> = if attribute_command {
-            stx.get_arg(4)
-                .get_args()
-                .iter()
-                .map(|id| id.is_ident().then(|| resolve(id.get_id())).flatten())
-                .collect()
+            stx.get_arg(4).get_args().iter().map(resolve).collect()
         } else {
             vec![None]
         };

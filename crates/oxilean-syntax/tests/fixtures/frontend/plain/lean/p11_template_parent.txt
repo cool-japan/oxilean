@@ -1,0 +1,3 @@
+p11_template_parent.lean:12:8: error(lean.unknownIdentifier): Unknown constant `Ucd3.zzScd3.zzacd3`
+p11_template_parent.lean:13:8: error(lean.unknownIdentifier): Unknown constant `Ucd3.zzScd3.zzbcd3`
+rc=1

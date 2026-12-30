@@ -145,6 +145,7 @@ fn alias_info(env: &dyn CommandEnv, alias: &Name) -> (AliasInfo, bool) {
                 arity: 0,
                 stack_sz: Some(1),
                 auto_group_args: true,
+                kind: None,
             },
             false,
         ),

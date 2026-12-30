@@ -1,0 +1,2 @@
+t3g_use.lean:10:9: error: unexpected token 'zzmid2'; expected '_' or identifier
+rc=1

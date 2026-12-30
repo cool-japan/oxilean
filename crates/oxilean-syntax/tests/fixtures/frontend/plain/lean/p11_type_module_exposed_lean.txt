@@ -1,0 +1,2 @@
+p11_type_module_exposed_lean.lean:8:9: error: unexpected token 'zzkce55'; expected '_' or identifier
+rc=1

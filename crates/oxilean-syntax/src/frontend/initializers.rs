@@ -347,7 +347,7 @@ const CLOSED: &[(&str, &[Param])] = &[
 /// command's scope (the constant, when exactly one without field accesses), `is_toolchain`
 /// whether a constant belongs to the toolchain.
 pub(crate) struct Resolution<'r> {
-    pub(crate) resolve: &'r dyn Fn(&Name) -> Option<Name>,
+    pub(crate) resolve: &'r dyn Fn(&Syntax) -> Option<Name>,
     pub(crate) is_toolchain: &'r dyn Fn(&Name) -> bool,
     /// Whether a `let x := e` item with a pure `e` is followed ([`is_closed_item`]); `false`
     /// only under the planted fault `InitializerLetsAsCode`.
@@ -457,7 +457,7 @@ impl<'s> Reader<'_, 's> {
                 _ => Resolved::Consts(pre.into_iter().map(|(c, _)| c).collect()),
             };
         }
-        match (self.r.resolve)(t.get_id()) {
+        match (self.r.resolve)(t) {
             Some(c) => Resolved::Const(c),
             None => Resolved::None,
         }

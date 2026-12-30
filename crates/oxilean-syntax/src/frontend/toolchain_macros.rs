@@ -531,13 +531,8 @@ mod tests {
         let e = expand(&out.commands[0].output.syntax, &ctx, 3).expect("expands");
         let toolchain = crate::frontend::toolchain::Toolchain::shipped().expect("toolchain");
         let decls = toolchain.decls().expect("decls");
-        let resolve = |id: &Name| -> Option<Name> {
-            match crate::env::resolve_global_name(&t.decls, &Name::anonymous(), &[], id).as_slice()
-            {
-                [(c, f)] if f.is_empty() => Some(c.clone()),
-                _ => None,
-            }
-        };
+        let root = crate::env::CommandScope::default();
+        let resolve = |id: &Syntax| crate::env::ident::constant_of(id, &t.decls, &root);
         let is_toolchain = |c: &Name| decls.contains_const(c);
         let why = crate::frontend::initializers::opaque_initializer_in(
             &e,
@@ -608,8 +603,8 @@ register_linter_set foo.set2 :=
             let t = linter_set_templates().expect("templates");
             let toolchain = crate::frontend::toolchain::Toolchain::shipped().expect("toolchain");
             let decls = toolchain.decls().expect("decls");
-            let resolve = |id: &Name| -> Option<Name> {
-                match t.scope.resolve(id).as_slice() {
+            let resolve = |id: &Syntax| -> Option<Name> {
+                match t.scope.resolve(id.get_id()).as_slice() {
                     [(c, f)] if f.is_empty() => Some(c.clone()),
                     _ => None,
                 }

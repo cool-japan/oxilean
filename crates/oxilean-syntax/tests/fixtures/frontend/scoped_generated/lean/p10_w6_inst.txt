@@ -1,2 +1,3 @@
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 p10_w6_inst.lean:7:19: error: `zzh` has already been declared
 rc=1

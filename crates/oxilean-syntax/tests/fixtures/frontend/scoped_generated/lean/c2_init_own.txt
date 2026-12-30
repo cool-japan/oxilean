@@ -1,2 +1,3 @@
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 c2_init_own.lean:4:19: error: `eq_1` is a reserved name
 rc=1

@@ -1,0 +1,38 @@
+p11_macro_implicit_reducible.lean:6:30: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  Monad MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:6:30: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  MonadQuotation MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:6:30: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  MonadQuotation MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:6:30: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  Pure MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:6:30: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  Bind MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:6:30: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  Bind MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:6:30: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  Bind MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:6:0: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  Functor MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:6:0: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  MonadExcept Macro.Exception MacroM
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_macro_implicit_reducible.lean:7:0: error: elaboration function for `commandZzxce74` has not been implemented
+rc=1

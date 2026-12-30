@@ -1,0 +1,5 @@
+p11_attr_from_macro.lean:4:20: warning: Definition `zzhcb5.zzicb5._@.p11_attr_from_macro.3679246023._hygCtx._hyg.4` of class type is semireducible. Most type class instances should be instance-reducible, so consider marking this
+definition with `@[instance_reducible]`. If it is intentionally semireducible, this warning can be disabled with `set_option warn.classDefReducibility false`.
+p11_attr_from_macro.lean:7:18: error: unexpected identifier; expected 'zz1cb5'
+p11_attr_from_macro.lean:8:22: error(lean.unknownIdentifier): Unknown constant `zzhcb5.zzicb5`
+rc=1

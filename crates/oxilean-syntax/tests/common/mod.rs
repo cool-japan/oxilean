@@ -8,6 +8,15 @@ use std::process::Command;
 /// Environment variable naming the real Lean binary (see the crate documentation).
 pub const ENV_LEAN_BIN: &str = "OXILEAN_LEAN_BIN";
 
+/// Real Lean as every record of this crate is made: without native backtraces
+/// (`LEAN_BACKTRACE=0`). A panic of a command stands in Lean's answer (`stderrAsMessages`,
+/// `Lean/CoreM.lean`), and the addresses of its backtrace change from run to run.
+pub fn lean_command(lean: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut command = Command::new(lean);
+    command.env("LEAN_BACKTRACE", "0");
+    command
+}
+
 /// The value of `var` for an **ignored** gate: a gate that is run (`--ignored`) without the
 /// variable it needs fails, so a missing variable is never mistaken for a pass (W8 leftovers,
 /// L2). Tests that are not ignored print `skipped: …` and pass instead.
@@ -85,7 +94,7 @@ pub fn fixtures_dir() -> PathBuf {
 /// standard output; `None` when the variable is not set.
 pub fn run_lean_on_fixture(file_name: &str) -> Option<String> {
     let lean = std::env::var_os(ENV_LEAN_BIN)?;
-    let output = Command::new(lean)
+    let output = lean_command(lean)
         .arg(file_name)
         .current_dir(fixtures_dir())
         .output()
@@ -101,7 +110,7 @@ pub fn run_lean_on_fixture(file_name: &str) -> Option<String> {
 /// Runs the Lean binary `lean` on a file of `tests/fixtures`, whatever its exit code: returns
 /// what it printed (standard output, then standard error) and the exit code.
 pub fn run_lean_any_exit(lean: &std::ffi::OsStr, file_name: &str) -> (String, i32) {
-    let output = Command::new(lean)
+    let output = lean_command(lean)
         .arg(file_name)
         .current_dir(fixtures_dir())
         .output()

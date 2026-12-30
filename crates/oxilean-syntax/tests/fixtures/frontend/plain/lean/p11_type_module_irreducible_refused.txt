@@ -1,0 +1,11 @@
+p11_type_module_irreducible_refused.lean:6:11: error: failed to set reducibility status, `Lake.instCoeHoleTerm` has not been defined in this file, consider using the `local` modifier
+
+Note: Use `set_option allowUnsafeReducibility true` to override reducibility status validation
+p11_type_module_irreducible_refused.lean:7:18: error: failed to set reducibility status for `Lake.instCoeHoleTerm`, the `scoped` modifier is not recommended for this kind of attribute
+
+Note: Use `set_option allowUnsafeReducibility true` to override reducibility status validation
+p11_type_module_irreducible_refused.lean:8:17: error: failed to set `[local semireducible]`, `Lake.instCoeHoleTerm` is currently `[instance_reducible]`, `[irreducible]` expected
+
+Note: Use `set_option allowUnsafeReducibility true` to override reducibility status validation
+p11_type_module_irreducible_refused.lean:12:9: error: unexpected token 'zzkce69'; expected '_' or identifier
+rc=1

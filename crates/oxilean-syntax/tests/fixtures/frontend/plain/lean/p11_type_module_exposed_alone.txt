@@ -1,0 +1,10 @@
+p11_type_module_exposed_alone.lean:7:83: error: Application type mismatch: The argument
+  t
+has type
+  TSyntax `ident
+but is expected to have type
+  TSyntax `rintroPat
+in the application
+  t.raw
+p11_type_module_exposed_alone.lean:9:0: error: elaboration function for `commandZzxce50_` has not been implemented
+rc=1

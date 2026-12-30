@@ -1,2 +1,3 @@
 c10_anon_letrec_arg.lean:6:0: error: `zzh✝` has already been declared
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 rc=1

@@ -1,0 +1,3 @@
+p11_template_instance.lean:13:18: error: unexpected identifier; expected 'zz1cd5'
+p11_template_instance.lean:14:22: error(lean.unknownIdentifier): Unknown constant `Ucd5.zzicd5`
+rc=1

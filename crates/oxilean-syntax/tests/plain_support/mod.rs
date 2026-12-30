@@ -168,7 +168,8 @@ pub fn row_differences(frontend: &Frontend, id: &str, exp: Expected) -> Vec<Stri
 }
 
 /// Real Lean (`lean`, a binary) builds `modules` below `std::env::temp_dir()` and answers every
-/// file of `ids` with the recorded output.
+/// file of `ids` with the recorded output (`src-M`: the module `src/M.lean`, for one that Lean
+/// refuses; every other id is a file of `use/`).
 #[allow(dead_code)]
 pub fn regenerate(lean: &std::ffi::OsStr, tag: &str, modules: &[(&str, &str)], ids: &[&str]) {
     let build = std::env::temp_dir().join(format!("oxilean-{tag}-{}", std::process::id()));
@@ -178,7 +179,7 @@ pub fn regenerate(lean: &std::ffi::OsStr, tag: &str, modules: &[(&str, &str)], i
         _ => build.display().to_string(),
     };
     for (path, _) in modules {
-        let status = std::process::Command::new(lean)
+        let status = super::common::lean_command(lean)
             .arg("-o")
             .arg(build.join(format!("{path}.olean")))
             .arg("-i")
@@ -191,11 +192,12 @@ pub fn regenerate(lean: &std::ffi::OsStr, tag: &str, modules: &[(&str, &str)], i
         assert!(status.success(), "{path}: lean -o failed");
     }
     for id in ids {
-        let output = std::process::Command::new(lean)
-            .arg(format!("{id}.lean"))
+        let module = id.strip_prefix("src-");
+        let (folder, file) = module.map_or(("use", *id), |m| ("src", m));
+        let output = super::common::lean_command(lean)
+            .arg(format!("{file}.lean"))
             .env("LEAN_PATH", &lean_path)
-            .env("LEAN_BACKTRACE", "0")
-            .current_dir(dir().join("use"))
+            .current_dir(dir().join(folder))
             .output()
             .expect("the Lean binary can be started");
         let text = String::from_utf8_lossy(&output.stdout).into_owned();

@@ -432,6 +432,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Command.prefix", Kind),
     ("Lean.Parser.Command.private", Kind),
     ("Lean.Parser.Command.public", Kind),
+    ("Lean.Parser.Command.quot", Kind),
     ("Lean.Parser.Command.section", Kind),
     ("Lean.Parser.Command.sectionHeader", Kind),
     ("Lean.Parser.Command.set_option", Kind),
@@ -480,6 +481,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Syntax.unary", Kind),
     ("Lean.Parser.Syntax.unicodeAtom", Kind),
     ("Lean.Parser.Tactic.exact", Kind),
+    ("Lean.Parser.Tactic.quot", Kind),
     ("Lean.Parser.Tactic.set_option", Kind),
     ("Lean.Parser.Tactic.tacticSeq", Kind),
     ("Lean.Parser.Tactic.tacticSeq1Indented", Kind),
@@ -515,6 +517,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.Term.fun", Kind),
     ("Lean.Parser.Term.hole", Kind),
     ("Lean.Parser.Term.hygienicLParen", Kind),
+    ("Lean.Parser.Term.ident", Const),
     ("Lean.Parser.Term.implicitBinder", Kind),
     ("Lean.Parser.Term.instBinder", Kind),
     ("Lean.Parser.Term.isIdent", Other(NATIVE_FN)),
@@ -592,6 +595,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Parser.sepBy1", Other(DECL_NAME)),
     ("Lean.Parser.simprocPattern", Kind),
     ("Lean.Parser.simprocPatternBuiltin", Kind),
+    ("Lean.Parser.strLit", Const),
     ("Lean.Parser.symbol", Other(DECL_NAME)),
     ("Lean.Parser.trailingNode", Other(DECL_NAME)),
     ("Lean.Parser.unicodeSymbol", Other(DECL_NAME)),
@@ -606,6 +610,7 @@ const KEYED: &[(&str, Is)] = &[
     ("Lean.Quote.quote", Other(MACRO_FN)),
     ("Lean.Server.RpcEncodable", Other(RPC_DERIVING)),
     ("Lean.SyntaxNodeKind", Other(TYPE_CONST)),
+    ("Lean.TSyntax.Compat", Other("the namespace of the coercions between any two types of syntax, in force where it is open (`Init/Meta/Defs.lean:499-507, 1399-1404`; step S4w, part B)")),
     ("Lean.ToJson", Other(RPC_DERIVING)),
     ("Lean.TrailingParserDescr", Other(TYPE_CONST)),
     ("Lean._root_.Lean.Parser.Command.registerLabelAttr", Kind),
@@ -697,6 +702,7 @@ const KEYED: &[(&str, Is)] = &[
         "a",
         Other("the base name `elabArrow` gives the binder of `A → B` (Lean/Elab/Binders.lean:302); GK-5"),
     ),
+    ("allowUnsafeReducibility", Other(OPTION)),
     ("andthen", Alias),
     (
         "antiquot",
@@ -723,6 +729,7 @@ const KEYED: &[(&str, Is)] = &[
         Other("a label of the gold driver for atoms (`Syntax.getKind` of an atom is its text)"),
     ),
     ("attr", Category),
+    ("autoImplicit", Other(OPTION)),
     ("autoParam", Other(USERCODE_NAME)),
     (
         "binders",
@@ -823,6 +830,7 @@ const KEYED: &[(&str, Is)] = &[
         "quot",
         Built("Lean/Elab/Syntax.lean:297 `elabDeclareSyntaxCat`: catName ++ `quot`"),
     ),
+    ("relaxedAutoImplicit", Other(OPTION)),
     ("scientific", Builtin),
     (
         "sepBy",
@@ -990,7 +998,7 @@ const KEYED: &[(&str, Is)] = &[
 /// (`src/frontend/driver/effects.rs`) (528); step S4w, part B: the kinds `Lean.Parser.Term.show`
 /// and `Lean.Parser.Termination.suffix`, in which a universe name counts for no use
 /// (`src/env/context/refused.rs`) (530).
-const KEYED_COUNT: usize = 530;
+const KEYED_COUNT: usize = 538;
 
 /// The files whose qualified string literals are declaration names (see the module doc).
 const TABLE_FILES: [&str; 3] = [

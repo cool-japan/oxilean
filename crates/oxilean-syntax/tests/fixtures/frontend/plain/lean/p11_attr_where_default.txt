@@ -1,0 +1,3 @@
+p11_attr_where_default.lean:10:7: error: elaboration function for `termFooAcb16_` has not been implemented
+  fooAcb16 abc xyz
+rc=1

@@ -1,2 +1,3 @@
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 c10_anon_sctor.lean:6:19: error: `injEq` has already been declared
 rc=1

@@ -353,7 +353,7 @@ fn unused_name_fixtures_regenerate() {
         );
     };
     for m in modules() {
-        let status = std::process::Command::new(&lean)
+        let status = common::lean_command(&lean)
             .arg("-o")
             .arg(build.join(format!("UnT/{m}.olean")))
             .arg("-i")
@@ -372,7 +372,7 @@ fn unused_name_fixtures_regenerate() {
         );
     }
     for id in importers() {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)
             .current_dir(dir().join("use"))

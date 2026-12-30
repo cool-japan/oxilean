@@ -1,3 +1,3 @@
-p13a.lean:4:27: error: `Function.comp` has already been declared
-p13a.lean:6:5: error: unknown namespace `zzQ`
+r3f_ctor_certain.lean:4:27: error: `Function.comp` has already been declared
+r3f_ctor_certain.lean:6:5: error: unknown namespace `zzQ`
 rc=1

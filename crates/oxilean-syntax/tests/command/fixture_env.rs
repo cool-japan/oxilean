@@ -166,6 +166,7 @@ pub fn layer_aliases(layer: &oxilean_syntax::grammar::GrammarLayer) -> HashMap<N
                     arity: a.arity,
                     stack_sz: a.stack_size.and_then(|s| usize::try_from(s).ok()),
                     auto_group_args: a.auto_group_args,
+                    kind: a.kind.clone(),
                 },
             )
         })

@@ -85,8 +85,9 @@ const WRONG_ON_THE_BASE: &[(&str, Expected)] = &[
 ];
 
 /// Clause W6: Lean refuses a later declaration of the file, whose parser definition the known
-/// state of the base held with its token. (The panic message of `Name.append` is on Lean's
-/// standard error, not in the recorded answers.)
+/// state of the base held with its token. (`Error: invalid `Name.append`, ..` in the recorded
+/// answers is a panic of Lean: what a command writes to standard error is one of its messages,
+/// `stderrAsMessages`, `Lean/CoreM.lean`.)
 const JOINED_WRONG_ON_THE_BASE: &[(&str, Expected)] = &[
     // A `let rec` inside `zzgo` lands at the root: its name given to a second macro, and by the use.
     ("c10_anon_letrec_arg", joined!("zzmk", "zzf", "`zzgo✝")),
@@ -180,6 +181,30 @@ const AS_LANDED: &[(&str, Expected)] = &[
     ),
 ];
 
+/// The gap of the default run of three rows above, whose template writes the class of an instance:
+/// which constant that is, is not known (step S4w, part B, entry S4w-81), and the instance is the
+/// gap before the rule is asked. The opt-in does not ask for it: there they are rows of the rule.
+const CLASS_OF_A_TEMPLATE: &[(&str, Expected)] = &[
+    (
+        "p10_inst_where",
+        Expected::GapAt("zzmk", &["ForeignInstance"]),
+    ),
+    (
+        "p10_inst_where_ns",
+        Expected::GapAt("zzmk", &["ForeignInstance"]),
+    ),
+    (
+        "p10_inst_erased",
+        Expected::GapAt("@[term_parser] def instZzCNat", &["ForeignInstance"]),
+    ),
+];
+
+/// The gap of the row in the default run, where it is not the rule's.
+fn before_the_rule(id: &str) -> Option<Expected> {
+    let row = CLASS_OF_A_TEMPLATE.iter().find(|(i, _)| *i == id);
+    row.map(|(_, exp)| *exp)
+}
+
 /// The controls: another expansion, no scopes on one side, a name no generator makes, a root
 /// auxiliary, the conditional members of a structure (`Name.str`-built, and kept so). Known, with
 /// Lean's messages.
@@ -244,7 +269,7 @@ fn gap_rows() -> impl Iterator<Item = &'static (&'static str, Expected)> {
 }
 
 /// The differences of every row, in the default run and under the opt-in (the doubt is no user
-/// code: both have the same rows).
+/// code: both have the same rows, but for [`CLASS_OF_A_TEMPLATE`]).
 fn differences(frontend_of: &dyn Fn(Vec<ModuleSummary>) -> Frontend) -> Vec<(String, Vec<String>)> {
     let mut out = Vec::new();
     for (tag, opt_in) in [("", false), (" (opt-in)", true)] {
@@ -263,6 +288,7 @@ fn differences(frontend_of: &dyn Fn(Vec<ModuleSummary>) -> Frontend) -> Vec<(Str
                 .iter()
                 .find(|(importer, _)| *importer == id)
                 .map_or(&alone, |(_, frontend)| frontend);
+            let exp = before_the_rule(id).filter(|_| !opt_in).unwrap_or(exp);
             out.push((format!("{id}{tag}"), row(frontend, id, exp).1));
         }
     }
@@ -291,7 +317,8 @@ fn wrongly_turned<const N: usize>(
             differences(&|summaries| Frontend::new(layered(summaries)).with_fault(planted))
         {
             let id = label.trim_end_matches(" (opt-in)");
-            if d.is_empty() == caught.contains(&id) {
+            let asked = label != id || before_the_rule(id).is_none();
+            if d.is_empty() == (asked && caught.contains(&id)) {
                 wrong.push(format!("{fault:?} on {label}: {d:?}"));
             }
         }
@@ -432,7 +459,7 @@ fn scoped_generated_fixtures_regenerate() {
     let made = std::env::temp_dir().join(format!("oxilean-scoped-{}", std::process::id()));
     std::fs::create_dir_all(&made).expect("the directory of the modules");
     for (_, module) in IMPORTS {
-        let status = std::process::Command::new(&lean)
+        let status = common::lean_command(&lean)
             .arg("-o")
             .arg(made.join(format!("{module}.olean")))
             .arg(format!("{module}.lean"))
@@ -450,7 +477,7 @@ fn scoped_generated_fixtures_regenerate() {
         .map(|(id, _)| *id)
         .chain(CONTROLS.iter().copied());
     for id in ids {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &path)
             .current_dir(dir().join("use"))

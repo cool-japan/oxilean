@@ -1,0 +1,2 @@
+t4_m_elab.lean:8:0: error: unsupported syntax category `command._@.t4_m_elab.2138283713._hygCtx._hyg.3`
+rc=1

@@ -2,7 +2,11 @@
 
 A Rust port of Lean 4's parser engine. The grammar is not written in this crate: it is data,
 dumped from real Lean (the toolchain and Mathlib), and the engine runs it the way Lean runs its
-own parsers. The pinned versions are Lean v4.37.0-rc1 and Mathlib `a855d08be9`.
+own parsers. The pinned versions are Lean v4.37.0-rc1 and Mathlib `a855d08be9`. The gold dump
+that the gates below compare with is Lean's answer with `Elab.async false`, while
+`lean`'s own default is on.
+What a later command parses can differ between the two, for instance where its text names an
+auxiliary constant with its index (the port holds such names in doubt).
 
 ## State
 
@@ -136,8 +140,9 @@ with instance or untyped binders.
   library (`grammar::embedded`), with the builtin token table the module header is parsed with
   (`core.builtin-tokens.txt`, dumped from the toolchain and equal to what real Lean prints) and
   the signatures of its parser-typed constants (`core.signatures.jsonl`: parameters with their
-  defaults, scalar values), which the evaluator of parser-typed definitions reads;
-  Mathlib's grammar is not shipped.
+  defaults, scalar values), which the evaluator of parser-typed definitions reads,
+  and with the coercions between the types of quoted syntax (`core.syntax-coercions.tsv`), which the
+  rule for the antiquotations of a template reads; Mathlib's grammar is not shipped.
 - The registry of the natives (`native::registry`, W10 step 0): every hand-written parser and
   every primitive whose function is in `native` is declared once in the module of its family
   (`comment`, `interp`, `crossref`, `script`, `html`, `verso`, `verso_quot`, `toml`) with its
@@ -561,7 +566,8 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   templates, a file's own `macro_rules` with patterns (entries 1 (b) to (f) and 2 of step S4e),
   so the carried rows above are unchanged.
 - Names a command writes (step S4w, part B; `tests/frontend_declared_names_lean.rs`, 23 files, and
-  `tests/frontend_template_names_lean.rs`, 48 files, some in parts, each with real Lean's answer).
+  `tests/frontend_template_names_lean.rs`, 46 files, some in parts, and
+  `tests/frontend_refused_headers_lean.rs`, 4 files; each with real Lean's answer).
   A `macro` writes its rule under the full kind `k`, and Lean resolves `k` in the current namespace
   once more: where `N.k` is a kind too, one inside an inactive parser included, the rule is refused
   as in Lean. A parser an import registered with the attribute `local` is not in its summary:
@@ -580,7 +586,9 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   macro's own parser included, is recorded for the parser a `syntax`, `macro` or `elab` item names,
   for the type and the value of a definition and for the target of Batteries' `alias`: a definition
   with a parser attribute for which that differs from what the name denotes at the use is a named
-  gap. An item that is a description (of a `syntax`) is read twice, in a template and by hand: the
+  gap. The other readers of a command's text that ask what such an identifier denotes take what
+  was recorded with it, and do not know it where nothing was (entry S4w-81).
+  An item that is a description (of a `syntax`) is read twice, in a template and by hand: the
   definition the command writes has it as an identifier, and Lean reads that as a term
   (`Lean/Elab/Syntax.lean`, lines 220 and 481); where the definition itself (by
   the item's whole name only), a section variable or another constant may have the name there,
@@ -597,8 +605,10 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   refuses because `f.eq_1`, `f.eq_def` or `f.eq_unfold` is already declared (`f.induct` or
   `f.mutual_induct` for a recursion), the definition around such a `let rec` or `where` function
   included. So is a declaration that Lean refuses, or may refuse, by what its text shows (entries
-  S4w-104 to 106): `protected` with a name of one part outside every namespace, a universe name
-  written twice, already declared by `universe` or without a use, and an `initialize` with
+  S4w-104 to 106 and
+  108): `protected` with a name of one part outside every namespace, a universe name
+  written twice, already declared by `universe` or by the binders of a `variable`
+  command in force, or without a use, and an `initialize` with
   `protected`, `noncomputable`, `partial` or `nonrec`.
   Where Lean may find a constant it generated first
   (an instance of `deriving`, `T.casesOn`, a function of `where`), the template is not instantiated
@@ -609,6 +619,23 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   another (the gap `MacroNotExpanded` at the use); a namespace or constant that a template hands to
   a second macro (`(zzopen N)`, and `zzopen n` is `open $n`) is resolved in Lean where the first
   quotation stands; the port names the gap `MacroNotExpanded` at the use.
+- What a template hides and what types its antiquotations have (step S4w, part B, entries S4w-43,
+  65, 70, 81 and 90; `tests/frontend_hidden_code_lean.rs`, 19 files, and
+  `tests/frontend_template_places_lean.rs`, 45 files, some in parts, each with real Lean's answer).
+  The search for user code goes through the terms of the antiquotations of a quotation (an escaped
+  one is data, except on the right side of a macro). An `instance`, `default_instance` or `csimp`
+  attribute below a definition counts for a constant that is not known. The word `autoParam` counts
+  wherever it stands, except as the name of a section, a namespace or an `end`. The type of each
+  antiquotation's term is compared with its place when the macro is defined: without a coercion the
+  use is the gap `MacroNotExpanded`, and a coercion that puts a node around the term puts it into
+  the template. The coercions are data that real Lean printed (`data/core.syntax-coercions.tsv`, 103
+  lines; `tests/syntax_coercions_lean.rs` makes it again). In a `module` file a coercion counts only
+  where each module whose constants it runs is exported and there for compile time. In a scope that
+  is both `expose` and `meta`, the module of the instance has to be exported too; where an attribute
+  of the file keeps the instance or a constant before it folded, that module has to be exported and
+  there for compile time. With `allowUnsafeReducibility`, a reducibility attribute that can fold is
+  a named gap at its command (a global `implicit_reducible` only on a constant that a coercion
+  unfolds).
 - A file's own macro and elaborator entries for a kind it did not register (a kind of the
   toolchain, even one the tracker takes apart such as `namespace`, or of an import; step S4e,
   entry 1 (b)): Lean tries them before the imports' and the toolchain's (`expandMacroImpl?`,
@@ -1031,7 +1058,8 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
     plain fixture at 0, 1 and 3 and on `pl_msd_*`; until S4s it stayed off the list). WIDE: any other option (`pl_option`: `backward.synthInstance.canonInstances`
     before a `syntax`, Lean registers, the port gaps). Every decision E1 to E4 reads it.
   - entry 5 (c), several global readings (`command::pdef::elab`, `single_candidate`): a name of
-    an evaluated parser or data term that resolves to more than one global is undecided (the
+    an evaluated parser or data term that stands alone and resolves to more than one
+    global is undecided (the
     gap `CommandNotImplemented` at the definition): Lean elaborates every reading and answers
     "Ambiguous term" when more than one types, a `String` reading at `Parser` through `Coe
     String Parser` included (`pl_ambig`, `probes5/Ambig2.lean`). WIDE: a reading that cannot
@@ -1374,7 +1402,9 @@ Not done (from the reports of steps S2, S2b, S3, S4 and S4b of wave W11):
   Lean registers there through a dropped `sorry`): `pl_lit_user` (gap `def qW2` -> `def qW`),
   `pl_lit_proj` (`def qP1` -> `def fP`), `pl_autoimp` (known -> gap at `def qA`). Not covered:
   the mapping type of a mapping value at a mapping position is not compared (the compiler's
-  lookup by name rejects a constant that is no mapping value; one mapping type in the corpus).
+  lookup by name rejects a constant that is no mapping value; one mapping type in the corpus). On
+  the one input measured in step S4w, Lean keeps the definition with the argument
+  replaced by `sorry` and the port, under the opt-in, reads the same state.
   Full runs of the library of instance 1 of step S4r: known 3,414 with the kind list / 3,129
   without, 0 different; opt-in assumed 262 + 5,066 / 192 + 2,090, 0 different; gap 434,496 /
   437,827; row for row the rows of S4q (no row entered or left a state, no gap changed its
@@ -1463,7 +1493,10 @@ step S4n (above). Still open:
   `data/doors.tsv` marks them `N`: neither a door nor a condition of the plain predicate (for
   the section-variable rule of step S4p, entry 2, they open no route: a user cannot make an
   imported definition reducible, so the definitions `isClassExpensive?` unfolds only shrink,
-  and a head the table shows no class stays no class);
+  and a head the table shows no class stays no class. Since step S4w, part B, the port reads
+  `local irreducible` and `local implicit_reducible` for the coercions of a macro's template; with
+  `allowUnsafeReducibility` an `irreducible`, `implicit_reducible` or `semireducible` attribute is a
+  named gap at its command, a global `implicit_reducible` only on a constant a coercion unfolds);
 - the instances that a toolchain elaborator or a macro EXPANSION makes (an expansion that
   produces an `instance` or `attribute [instance]` is read by `frontend::instances` only when
   the driver sees the expanded command as a leaf; not verified for every expansion path):
@@ -1478,9 +1511,10 @@ step S4n (above). Still open:
   `namespace A def opt (p : Parser) : Parser := p end A`, `def opt (p : Parser) : Parser := p
   >> ident`, `open A`, `def q : Parser := opt ident`, `syntax "fooQ " q : term`: real Lean
   answers "Ambiguous term" at `opt` (both readings type), `q` gets no code and the `syntax`
-  fails; what the port does on it is not measured (its evaluator keeps a candidate of the
-  expected kind at a head, and both are parsers here), so a known state with `fooQ`
-  registered is possible;
+  fails; the port names a gap at `q`
+  (`CommandNotImplemented`, "ambiguous parser identifier"; measured in step S4w), so this form is no
+  route. Where only one of the readings gives a parser the port takes that one, which is a route
+  (see the list of the routes that exist today);
 - the template expansion of attribute macros (an earlier step's wide side; the port gaps
   there, so it is no route to a wrong known state, listed for completeness of the next steps;
   the narrowing of `deriving` is done by step S4s);
@@ -2489,7 +2523,7 @@ shows its `START` line alone):
   `a_set_among_its_own_targets_does_not_double`; planted `TrackerFault::TargetsCopiesKept`).
   A summary with a set so has other bytes than the second fix wrote for the same names (the smallest
   automaton; the list where it does not grow), with the same fields and the same meaning:
-  **`SUMMARY_FORMAT` became 29** (31 since part B), and a summary of format 28 is refused and rebuilt. Where no set is
+  **`SUMMARY_FORMAT` became 29** (32 since part B), and a summary of format 28 is refused and rebuilt. Where no set is
   written, a summary is the one of step S4v but for the format number.
   **What these two repair**, the input: constants `x` below one, two or three of the opened names under
   `W`, `open W`, six opened namespaces, then `n` times `namespace N1; export Nj (x); end N1` (an alias
@@ -2691,6 +2725,16 @@ element are asked against the others; a block with a declared name that certainl
 of definitions whose headers do not agree by their text and `nonrec` in a block of two or more
 definitions are named gaps.
 
+On the pinned corpus the hidden code and the template types of step S4w, part B, move no row either:
+four full runs (2026-12-30; 9,332 modules, 443,238 commands; with and without the measured
+command-kind list, with and without the opt-in) give known 3,558 in all four and assumed 5,306 with
+the list and 3,040 without it, none different, and every row and every outcome equals that of the
+last full run of its kind before. The suites: default 103 test binaries, 824 passed, 0 failed, 95
+ignored; with `instrument-faults` 111 binaries, 981 passed, 0 failed, 140 ignored, not counting
+`frontend_rules_in_force_lean` (7 passed) and `native_verso_faults` (93 passed), which ran apart in
+optimised builds. The observer path (G-OBS) equals the wrapper path on 2,933 of 2,933 census
+commands.
+
 On the pinned corpus the names a command writes and the declarations refused by their text (step
 S4w, part B) move no row either: four full runs (2026-12-29; 9,332 modules, 443,238 commands; with
 and without the measured command-kind list, with and without the opt-in) give known 3,558 in all
@@ -2878,10 +2922,6 @@ says otherwise):
   (`variable (p : Nat)`, then `def p : Nat := 1`): Lean refuses it and registers a later `syntax
   (name := p)`, which the port refuses. This is by Lean's source (`Lean/Elab/Term.lean`, line 21),
   not asked of Lean; a parser of such a name, or of the name `_root_`, is a named gap;
-- With `autoImplicit` on, Lean's default, a section variable whose type names a universe that no
-  `universe` command declares, declares it: after `variable {β : Type u}` Lean refuses `def f.{u} (α
-  : Type u) : Type u := α` ("a universe level named `u` has already been declared"), and the port
-  takes it and holds `f`;
 - A `mutual` block of types whose headers do not agree (`meta` beside a type without it, different
   numbers of parameters, `unsafe` beside a safe type): Lean refuses the block; the port enters the
   types and their namespaces, so it reads on where Lean reports the namespace unknown, and
@@ -2894,28 +2934,6 @@ says otherwise):
   side is by reading);
 - A macro that makes `@[term_parser] syntax (name := k) "t" : command`: by reading Lean's source the
   parser is in the category `term` too; the port is known and has it in `command` only;
-- A `by_elab`, an `autoParam` or a `let rec` with an attribute in the term of an antiquotation
-  inside a quotation (`` `(term| $(by_elab …)) ``): Lean elaborates that term with the definition,
-  and that of `$$(…)` where a macro's quotation is used; the port does not search there and is known
-  without what it adds;
-- `autoParam` in a binder type where the identifier does not resolve to it in the scope of the
-  definition (a name a macro builds with `mkIdent`, `_root_ ++ autoParam` included; inside
-  `namespace Lean.Elab.Term.TacticMVarKind`; under `open _root_ renaming autoParam → x`): Lean runs
-  the stored tactic where the parameter is used; the port is known without what it does;
-- An antiquotation whose kind is not the one the grammar takes at its place, without `:kind` (`open
-  $n` with `n:ident`) or as a variable of another kind (`$a` of `a:attr` where an attribute instance
-  stands, `(name := $t)` with `t:term`): where Lean has no coercion between the two it refuses the
-  `macro`; the port takes the template and is known with what it would make;
-- A `variable` whose type a macro's template writes: Lean reads the type with what its names denote
-  where the macro is defined, the port resolves them where the macro is used. Where only the macro's
-  namespace makes the type a class, the port can keep a later parser definition that takes such a
-  variable and be known with its token where Lean has none;
-- An `instance` attribute on a `let rec` or `where` function of a definition: Lean applies it to the
-  lifted constant and leaves it in force; the port does not count it there and can be known with a
-  later parser definition that Lean reads differently. By reading only, a `default_instance`
-  attribute there does the same. Below a theorem the same holds for `instance` under `set_option
-  Elab.async false`, also for a `csimp` lemma, whose rewritten constant the port takes from the
-  theorem's own statement;
 - A `let rec` that the text of the command does not show: one inside another one in the template of
   a term macro, or one below an `instance` without a name whose name has macro scopes. Lean refuses
   a later name; the port registers its token. By reading, the same holds below an `initialize`
@@ -2924,6 +2942,26 @@ says otherwise):
   both functions of a `String`, one giving a `Parser` and one a `String`, where it is not the
   definition's own name (`open A B`): Lean refuses the definition ("Ambiguous term"); the port can
   take one and be known with its token;
+- In a `macro_rules`, an antiquotation that is an identifier counts as a variable of the pattern
+  also where no pattern binds it. Lean runs a definition there, and syntax with code in it can come
+  from it; the port calls the state known;
+- In a `macro`, code in an antiquotation that stands in or behind a splice (`$[..],*`), or behind an
+  inner quotation, is not seen, and the port calls the state known;
+- A `@[csimp]` theorem of the file can make Lean refuse the definition of a later macro; the port
+  calls the state known;
+- In a `module` file with `prelude`, a splice in a macro's template can call a constant of `Init`
+  that the file has for run time only. Lean refuses the macro, the port calls the state known;
+- In an `@[expose] meta section`, an identifier of a macro's template that names a private constant,
+  or one of a module that is not exported, denotes nothing in Lean; the port calls it that constant;
+- With `allowUnsafeReducibility`, a global `[implicit_reducible]` on an abbreviation that macros
+  rest on (`Lean.MacroM`) makes Lean refuse every later macro; the port calls the state known;
+- At the head of an application in the body of a parser definition, where the name has several
+  global readings and one of them gives a parser, the port takes that one. Lean elaborates every
+  reading, and where another one types too (a function that gives a `String`, which coerces to a
+  parser) it refuses the definition ("Ambiguous term"); the port calls the state known, with the
+  parser. The same holds where such an application is an operand of `>>` or `<|>`, the value of a
+  `let` or the body of a definition without a type: Lean expects no type there and keeps every
+  reading that types;
 - By reading only: Mathlib's `scoped[NS]` makes a `with_weak_namespace` command, which the port
   plays without asking the file's rules for that kind; and a file whose header Lean refuses, where
   Lean runs no command, still gets known states from the port.
@@ -3037,6 +3075,8 @@ anything else, that the text does not show; finding A-N1 of the check of S4s).
 
   | run | known (identical / different) | assumed, gold mode `full` (identical / different) | assumed, gold mode `scoped` (identical / different) | gap |
   |---|---|---|---|---|
+  | kind answers (S4w, part B: hidden code, template types) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |
+  | no measured answers (S4w, part B: the same two) | 3,558 / 0 | 297 / 0 | 2,743 / 0 | 436,640 |
   | kind answers (S4w, part B: the names a command writes, declarations refused by their text) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |
   | no measured answers (S4w, part B: the same two) | 3,558 / 0 | 297 / 0 | 2,743 / 0 | 436,640 |
   | kind answers (S4w, part B: rules in force, macro code, names with macro scopes) | 3,558 / 0 | 297 / 0 | 5,009 / 0 | 434,374 |

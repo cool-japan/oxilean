@@ -1,0 +1,2 @@
+p11_type_module_exposed_init.lean:9:9: error: unexpected token 'zzkce49'; expected '_' or identifier
+rc=1

@@ -44,6 +44,8 @@ pub struct AliasInfo {
     pub stack_sz: Option<usize>,
     /// `autoGroupArgs`.
     pub auto_group_args: bool,
+    /// `getSyntaxKindOfParserAlias?`: the node kind it was registered with.
+    pub kind: Option<Name>,
 }
 
 /// A category as the syntax commands read it.
@@ -659,6 +661,7 @@ pub fn alias_info_of(env: &dyn ParserEnv, alias: &Name) -> Option<AliasInfo> {
         },
         stack_sz: a.stack_sz,
         auto_group_args: a.auto_group_args,
+        kind: a.kind.clone(),
     })
 }
 

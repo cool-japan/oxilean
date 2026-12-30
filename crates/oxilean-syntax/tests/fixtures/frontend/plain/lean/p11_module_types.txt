@@ -1,0 +1,9 @@
+p11_module_types.lean:6:0: error: Invalid public `meta` definition `_aux_p11_module_types___macroRules_commandZzxce30__1`, `Unhygienic.run` is not accessible here; consider adding `public meta import Lean.Hygiene`
+p11_module_types.lean:8:0: error: elaboration function for `commandZzxce30_` has not been implemented
+p11_module_types.lean:13:0: error: Invalid public `meta` definition `_aux_p11_module_types___macroRules_commandZzxce31__1`, `Unhygienic.run` is not accessible here; consider adding `public meta import Lean.Hygiene`
+p11_module_types.lean:15:0: error: elaboration function for `commandZzxce31_` has not been implemented
+p11_module_types.lean:21:7: error: Invalid public `meta` definition `_aux_p11_module_types___macroRules_ZzNce32_commandZzxce32__1`, `Unhygienic.run` is not accessible here; consider adding `public meta import Lean.Hygiene`
+p11_module_types.lean:23:0: error: elaboration function for `ZzNce32.commandZzxce32_` has not been implemented
+p11_module_types.lean:32:9: error: unexpected token 'zzkce33'; expected '_' or identifier
+p11_module_types.lean:39:9: error: unexpected token 'zzkce34'; expected '_' or identifier
+rc=1

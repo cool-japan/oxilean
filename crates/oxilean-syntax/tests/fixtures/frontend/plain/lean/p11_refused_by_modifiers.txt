@@ -1,0 +1,7 @@
+p11_refused_by_modifiers.lean:4:0: error: invalid initialization command, unexpected modifiers
+p11_refused_by_modifiers.lean:7:9: error: unexpected token 'zzkri1'; expected '_' or identifier
+p11_refused_by_modifiers.lean:10:0: error: invalid initialization command, unexpected modifiers
+p11_refused_by_modifiers.lean:13:9: error: unexpected token 'zzkri2'; expected '_' or identifier
+p11_refused_by_modifiers.lean:16:0: error: invalid initialization command, unexpected modifiers
+p11_refused_by_modifiers.lean:19:9: error: unexpected token 'zzkri3'; expected '_' or identifier
+rc=1

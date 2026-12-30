@@ -34,7 +34,6 @@ use oxilean_syntax::syntax::{kinds, Syntax};
 use oxilean_syntax::token::ident::identifier_name;
 use std::fmt::Write as _;
 use std::path::Path;
-use std::process::Command;
 use support::{env_path, out_dir, required_path, ENV_LEAN_BIN};
 
 const FIXTURE_IN: &str = include_str!("fixtures/canon_names_fixture.in");
@@ -211,7 +210,7 @@ fn run_lean(lean: &Path, input: &Path) -> String {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("fixtures");
-    let output = Command::new(lean)
+    let output = common::lean_command(lean)
         .arg("--run")
         .arg("canon_names.lean")
         .arg(input)

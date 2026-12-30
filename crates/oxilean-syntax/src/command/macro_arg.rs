@@ -16,15 +16,20 @@
 //! `optional(…)` with one item; with two items the argument falls through to the last case and
 //! is grouped (checked against Lean: `tests/fixtures/command/macro_cases.lean`, cases `m04`,
 //! `m07`, `m25`, `m29`).
+//!
+//! The pattern gives its variable a TYPE, which decides whether the right-hand side elaborates:
+//! `variable_type` (step S4w, part B, entry S4w-90).
 
 use super::env::CommandEnv;
 use super::macro_expand::expand_macros;
+use super::macro_types::VarType;
 use super::outcome::{elab_error, ElabMessage, HandlerResult};
 use super::quote::stx_unary;
 use super::stx_macros::stx_kinds;
 use crate::name::Name;
 use crate::parser::ParserResolution;
-use crate::syntax::Syntax;
+use crate::syntax::lit::is_str_lit;
+use crate::syntax::{kinds, Syntax};
 
 /// `| `(stx| $id:ident$[:$_]?)`: a category or parser name item.
 fn is_cat_item(stx: &Syntax) -> bool {
@@ -103,6 +108,26 @@ fn elab_parser_name(env: &dyn CommandEnv, id: &Syntax) -> HandlerResult<Option<P
     }
 }
 
+/// The `pi` of an argument `v:(p1 … pn)` where all but that one produce no node: its
+/// antiquotation is the argument's.
+fn only_item<'s>(env: &dyn CommandEnv, stx: &'s Syntax) -> Option<&'s Syntax> {
+    if !stx.is_of_kind(&stx_kinds().paren) {
+        return None;
+    }
+    let nullary = |item: &Syntax| {
+        // `$id:ident$[:$_]?` and `$id:ident($_)`.
+        let names_alias = is_cat_item(item)
+            || (item.is_of_kind(&stx_kinds().unary) && item.get_arg(2).matches_null(1));
+        // `Parser.getParserAliasInfo id.getId`: the default `{}` has `stackSz? := some 1`.
+        names_alias
+            && env
+                .alias_info(item.get_arg(0).get_id())
+                .is_some_and(|info| info.stack_sz == Some(0))
+    };
+    let mut others = stx.get_arg(1).get_args().iter().filter(|i| !nullary(i));
+    others.next().filter(|_| others.next().is_none())
+}
+
 /// The throwing part of `mkAntiquotNode stx term` (lines 51-80).
 fn mk_antiquot_node(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<()> {
     if is_cat_item(stx) {
@@ -112,28 +137,8 @@ fn mk_antiquot_node(env: &dyn CommandEnv, stx: &Syntax) -> HandlerResult<()> {
             None => elab_error(ElabMessage::unknown_parser(id, id.get_id())),
         };
     }
-    if stx.is_of_kind(&stx_kinds().paren) {
-        // `v:(p1 … pn)` where all but one `pi` produce no node: the antiquotation of that one.
-        let mut non_nullary: Vec<&Syntax> = Vec::new();
-        for item in stx.get_arg(1).get_args() {
-            // `$id:ident$[:$_]?` and `$id:ident($_)`.
-            let alias_id = (is_cat_item(item)
-                || (item.is_of_kind(&stx_kinds().unary) && item.get_arg(2).matches_null(1)))
-            .then(|| item.get_arg(0));
-            let nullary = match alias_id {
-                // `Parser.getParserAliasInfo id.getId`: the default `{}` has `stackSz? := some 1`.
-                Some(id) => env
-                    .alias_info(id.get_id())
-                    .is_some_and(|info| info.stack_sz == Some(0)),
-                None => false,
-            };
-            if !nullary {
-                non_nullary.push(item);
-            }
-        }
-        if let [one] = non_nullary.as_slice() {
-            return mk_antiquot_node(env, one);
-        }
+    if let Some(one) = only_item(env, stx) {
+        return mk_antiquot_node(env, one);
     }
     Ok(())
 }
@@ -196,4 +201,66 @@ pub fn expand_macro_arg(env: &dyn CommandEnv, arg: &Syntax) -> HandlerResult<Syn
         return elab_error("unsupported syntax (macro argument)");
     };
     mk_syntax_and_pat(env, named, arg.get_arg(1))
+}
+
+/// The kind `mkAntiquotNode stx term` gives the antiquotation (lines 51-80), `None` where it throws.
+fn antiquot_node_kind(env: &dyn CommandEnv, stx: &Syntax) -> Option<Name> {
+    if is_cat_item(stx) {
+        let id = stx.get_arg(0);
+        return Some(match elab_parser_name(env, id).ok()?? {
+            ParserResolution::Parser { decl_name, .. } => {
+                let is = |n: &str| decl_name == Name::dotted(n);
+                if is("Lean.Parser.ident") || is("Lean.Parser.Term.ident") {
+                    kinds::ident().clone()
+                } else if is("Lean.Parser.strLit") {
+                    kinds::str_lit().clone()
+                } else {
+                    // "assume kind == decl name".
+                    decl_name
+                }
+            }
+            ParserResolution::Category(cat) => cat,
+            ParserResolution::Alias(_) => {
+                let info = env.alias_info(&id.get_id().erase_macro_scopes());
+                info.and_then(|i| i.kind).unwrap_or_else(Name::anonymous)
+            }
+        });
+    }
+    match only_item(env, stx) {
+        Some(one) => antiquot_node_kind(env, one),
+        None => Some(Name::anonymous()),
+    }
+}
+
+/// **The type of the variable the argument `arg` binds** in the `macro_rules` a `macro` writes: the
+/// pattern half of `mkSyntaxAndPat` (lines 26-50) and the type `getHeadInfo` gives a variable of
+/// that pattern (`Lean/Elab/Quotation.lean`, lines 353-406). `None` where Lean throws.
+pub(crate) fn variable_type(env: &dyn CommandEnv, arg: &Syntax) -> Option<VarType> {
+    let arg = expand_macros(arg).ok()?;
+    let k = stx_kinds();
+    let mut stx = arg.get_arg(1);
+    // `withPosition($stx)`: the variable is the inner item's.
+    while let Some(inner) = unary_single(stx, "withPosition") {
+        stx = inner;
+    }
+    if stx.is_of_kind(&k.atom) || stx.is_of_kind(&k.non_reserved) {
+        return Some(VarType::Token);
+    }
+    if let Some(inner) = unary_single(stx, "optional") {
+        return antiquot_node_kind(env, inner).map(VarType::Optional);
+    }
+    if let Some(inner) = unary_single(stx, "many").or_else(|| unary_single(stx, "many1")) {
+        return antiquot_node_kind(env, inner).map(VarType::Many);
+    }
+    if let Some(inner) = sep_by_single(stx) {
+        return Some(VarType::SepBy {
+            kind: antiquot_node_kind(env, inner)?,
+            sep: is_str_lit(stx.get_arg(3))?,
+            trailing: !stx.get_arg(5).matches_null(0),
+        });
+    }
+    if is_interpolated_str_term(stx) {
+        return Some(VarType::One(kinds::interpolated_str().clone()));
+    }
+    antiquot_node_kind(env, stx).map(VarType::One)
 }

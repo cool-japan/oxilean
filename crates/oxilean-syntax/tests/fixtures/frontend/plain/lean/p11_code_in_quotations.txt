@@ -1,0 +1,12 @@
+p11_code_in_quotations.lean:12:9: error: unexpected token 'zzoldca2'; expected '_' or identifier
+p11_code_in_quotations.lean:18:9: error: unexpected token 'zzoldca3'; expected '_' or identifier
+p11_code_in_quotations.lean:23:9: error: unexpected token 'zzoldca4'; expected '_' or identifier
+p11_code_in_quotations.lean:29:9: error: unexpected token 'zzoldca5'; expected '_' or identifier
+p11_code_in_quotations.lean:35:9: error: unexpected token 'zzoldca6'; expected '_' or identifier
+p11_code_in_quotations.lean:41:9: error: unexpected token 'zzoldca7'; expected '_' or identifier
+p11_code_in_quotations.lean:47:9: error: unexpected token 'zzoldca8'; expected '_' or identifier
+p11_code_in_quotations.lean:54:9: error: unexpected token 'zzoldca9'; expected '_' or identifier
+p11_code_in_quotations.lean:60:9: error: unexpected token 'zzoldca10'; expected '_' or identifier
+p11_code_in_quotations.lean:65:9: error: unexpected token 'zz6ca11'; expected '_' or identifier
+p11_code_in_quotations.lean:70:9: error: unexpected token 'zz6ca12'; expected '_' or identifier
+rc=1

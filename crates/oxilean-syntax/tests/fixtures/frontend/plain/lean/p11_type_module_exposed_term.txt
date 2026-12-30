@@ -1,0 +1,9 @@
+p11_type_module_exposed_term.lean:6:0: error: don't know how to generate formatter for non-definition `Term.bracketedBinderF`
+p11_type_module_exposed_term.lean:8:9: warning: Variable name `a` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _a
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+p11_type_module_exposed_term.lean:9:9: error: unexpected token 'zzkce47'; expected '_' or identifier
+rc=1

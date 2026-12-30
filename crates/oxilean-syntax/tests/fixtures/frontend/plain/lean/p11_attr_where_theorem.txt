@@ -1,0 +1,7 @@
+p11_attr_where_theorem.lean:5:4: warning: Definition `zzhcb17.zzicb17` of class type is semireducible. Most type class instances should be instance-reducible, so consider marking this
+definition with `@[instance_reducible]`. If it is intentionally semireducible, this warning can be disabled with `set_option warn.classDefReducibility false`.
+PANIC at _private.Lean.Environment.0.Lean.EnvExtension.modifyStateCore Lean.Environment:1693:13: environment extension is marked as `mainOnly` but used in async context 'zzhcb17'
+p11_attr_where_theorem.lean:8:7: error: elaboration function for `termFooAcb17_` has not been implemented
+  fooAcb17 abc xyz
+p11_attr_where_theorem.lean:9:22: error: `zzhcb17.zzicb17` does not have [instance] attribute
+rc=1

@@ -1,4 +1,6 @@
 p10_w6_cfield.lean:8:0: error: '[anonymous]' must be tagged with @[computed_field]
 p10_w6_cfield.lean:8:0: error: computed fields require at least two constructors
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 p10_w6_cfield.lean:10:19: error: `zzN` has already been declared
 rc=1

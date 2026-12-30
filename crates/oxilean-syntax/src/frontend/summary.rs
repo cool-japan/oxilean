@@ -159,7 +159,22 @@ use std::fmt;
 /// declaration Lean refuses for its name below `_root_` is not recorded (S4w-72). An importer
 /// that read the old values would hold a parser active that Lean does not. A summary of format
 /// 30 is refused and rebuilt.
-pub const SUMMARY_FORMAT: u32 = 31;
+///
+/// Format 32 (step S4w, part B): no new field, other values. A declaration that Lean refuses, or
+/// may refuse, because a `variable` command in force declares its universe (S4w-108) is recorded in
+/// doubt, where the writer of format 31 recorded its constants. An attribute with user code, or a
+/// term that runs some, in the term of an antiquotation is an entry of the user code in force
+/// (S4w-65). An attribute on a function of `where`, a `let rec`, and an `initialize` counts for the
+/// constant it is given to: an instance of a parser class and a hatch of the text evaluation are
+/// recorded that were not (S4w-43). A name that may become `autoParam` is an entry of the user code
+/// in force wherever it stands (S4w-70). An identifier a template wrote is read as what it denotes
+/// where the macro is defined: the class of an instance, the type of a section variable, the
+/// function of an `initialize`; `simprocs` is `None` when a declaration was made a simproc whose
+/// name is not known (S4w-81). A rule that Lean refuses because the term of an antiquotation in its
+/// template has another type than its place is recorded as one without a template, and a template
+/// holds the node that a coercion puts around such a term (S4w-90). A summary of format 31 is
+/// refused and rebuilt.
+pub const SUMMARY_FORMAT: u32 = 32;
 
 /// One import of a module's header (`Lean.Import`), as the module graph keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

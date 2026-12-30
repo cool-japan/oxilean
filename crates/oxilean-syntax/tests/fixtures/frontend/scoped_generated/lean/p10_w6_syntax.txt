@@ -1,2 +1,6 @@
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 p10_w6_syntax.lean:5:0: error: `✝` has already been declared
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
+Error: invalid `Name.append`, both arguments have macro scopes, consider using `eraseMacroScopes`
 rc=1

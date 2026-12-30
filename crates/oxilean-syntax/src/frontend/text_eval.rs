@@ -53,6 +53,8 @@
 //! `command::pdef::descr_val`, which stops at any form other than a constructor application).
 
 use super::summary::{SummaryTextHatch, TextEvalDiff, TextEvalHatch};
+#[cfg(feature = "instrument-faults")]
+use super::usercode::planted;
 use crate::command::env::{AliasInfo, CategoryInfo, InScope, ScopeStep};
 use crate::command::outcome::HandlerResult;
 use crate::command::pdef::ConstInfo;
@@ -291,15 +293,27 @@ fn hatch_of_attr_instance(inst: &Syntax) -> Option<TextEvalHatch> {
     None
 }
 
-fn collect_hatches(stx: &Syntax, out: &mut Vec<TextEvalHatch>) {
-    if stx.is_of_kind(&Name::dotted("Lean.Parser.Term.attrInstance")) {
-        if let Some(h) = hatch_of_attr_instance(stx) {
-            out.push(h);
+/// The hatches among the attributes of a command: those the text gives to a constant the command
+/// names (in its own modifiers, in the list of an `attribute` command), and those that stand
+/// elsewhere (step S4w, part B, entry S4w-43).
+fn collect_hatches(stx: &Syntax) -> (Vec<TextEvalHatch>, Vec<TextEvalHatch>) {
+    let attribute = stx.is_of_kind(&Name::dotted("Lean.Parser.Command.attribute"));
+    let own = if attribute { 2 } else { 0 };
+    let named = attribute || decl_body(stx).is_some();
+    let list = |parent: &Syntax, index: usize| named && index == own && std::ptr::eq(parent, stx);
+    let (mut given, mut elsewhere) = (Vec::new(), Vec::new());
+    for (a, is_given) in super::attr_place::instances(stx, &list) {
+        #[cfg(feature = "instrument-faults")]
+        let is_given = is_given || (named && planted::is(planted::Fault::AttributesBelowNotAsked));
+        if let Some(h) = hatch_of_attr_instance(a) {
+            if is_given {
+                given.push(h);
+            } else {
+                elsewhere.push(h);
+            }
         }
     }
-    for a in stx.get_args() {
-        collect_hatches(a, out);
-    }
+    (given, elsewhere)
 }
 
 /// The part of a declaration-shaped command after its `declModifiers`: `declaration`'s
@@ -359,13 +373,10 @@ fn declared(stx: &Syntax) -> Vec<Name> {
 /// `csimp`, at any depth): on a declaration (or a command of its shape, Mathlib's `lemma`), the
 /// declared constant (for `csimp`, the left side of the statement, also when the attribute is
 /// given through another attribute's `attr :=`); in `attribute [...] c₁ c₂`, the constants named (for `csimp`, any constant: the
-/// port does not have the lemma's statement); anywhere else, any constant.
+/// port does not have the lemma's statement); anywhere else (a `let rec`, a `where` function, a
+/// macro's text), any constant.
 pub(crate) fn hatches_of(stx: &Syntax) -> Vec<SummaryTextHatch> {
-    let mut kinds = Vec::new();
-    collect_hatches(stx, &mut kinds);
-    if kinds.is_empty() {
-        return Vec::new();
-    }
+    let (kinds, elsewhere) = collect_hatches(stx);
     let mut out = Vec::new();
     let mut push = |h: SummaryTextHatch| {
         if !out.contains(&h) {
@@ -418,13 +429,12 @@ pub(crate) fn hatches_of(stx: &Syntax) -> Vec<SummaryTextHatch> {
                 }
             }
         }
-    } else {
-        for hatch in kinds {
-            push(SummaryTextHatch {
-                target: None,
-                hatch,
-            });
-        }
+    }
+    for hatch in elsewhere {
+        push(SummaryTextHatch {
+            target: None,
+            hatch,
+        });
     }
     out
 }

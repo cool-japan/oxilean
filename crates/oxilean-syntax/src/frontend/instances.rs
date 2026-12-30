@@ -230,6 +230,8 @@
 //!   146-147,172`): no route for this rule. A user head (a type, `abbrev` or `def` of the file
 //!   or of a module outside the toolchain) is not decided: the wide side (`pl_var_user`).
 
+#[cfg(feature = "instrument-faults")]
+use super::usercode::planted;
 use crate::name::Name;
 use crate::syntax::Syntax;
 
@@ -239,13 +241,13 @@ fn k(s: &str) -> Name {
 
 /// What the reader needs from the command's scope.
 pub(crate) struct InstanceScope<'a> {
-    /// Whether an identifier resolves (in the command's scope) to at least one constant and
-    /// every candidate is a type declared outside the toolchain.
-    pub(crate) user_type: &'a dyn Fn(&Name) -> bool,
-    /// The toolchain class an identifier resolves to (in the command's scope): `Some` only when
+    /// Whether an identifier denotes (in the command's scope, [`crate::env::ident`]) at least one
+    /// constant and every candidate is a type declared outside the toolchain.
+    pub(crate) user_type: &'a dyn Fn(&Syntax) -> bool,
+    /// The toolchain class an identifier denotes (in the command's scope): `Some` only when
     /// every candidate is the same constant and it is a class of the toolchain's table
     /// ([`super::classes`]).
-    pub(crate) toolchain_class: &'a dyn Fn(&Name) -> Option<Name>,
+    pub(crate) toolchain_class: &'a dyn Fn(&Syntax) -> Option<Name>,
     /// The names of the section variables in scope (locals: they win over globals).
     pub(crate) var_names: &'a [Name],
     /// Whether a toolchain instance (by name, as the class table writes it) is declared by a
@@ -292,7 +294,7 @@ impl InstanceScope<'_> {
     /// argument is harmless (the narrowing of step S4p, module doc; the planted fault
     /// `ClassTableIgnored` takes every toolchain class).
     fn class_narrowed(&self, class: &Syntax, locals: &[Name]) -> bool {
-        let Some(c) = head_ident(class, locals).and_then(|id| (self.toolchain_class)(&id)) else {
+        let Some(c) = head_ident(class, locals).and_then(|id| (self.toolchain_class)(id)) else {
             return false;
         };
         if self.class_table_ignored() {
@@ -442,6 +444,30 @@ pub(crate) fn instances_not_shown_harmless(stx: &Syntax, scope: &InstanceScope<'
             continue;
         }
         stack.extend(t.get_args().iter());
+    }
+    // An `instance` or `default_instance` attribute that stands elsewhere: on a constant of any
+    // type (step S4w, part B, entry S4w-43).
+    let list = |parent: &Syntax, index: usize| {
+        (index == 0 && parent.is_of_kind(&k("Lean.Parser.Command.declaration")))
+            || (index == 2 && parent.is_of_kind(&k("Lean.Parser.Command.attribute")))
+    };
+    #[cfg(feature = "instrument-faults")]
+    if planted::is(planted::Fault::AttributesBelowNotAsked) {
+        return out;
+    }
+    let elsewhere = super::attr_place::instances(stx, &list);
+    if let Some((a, _)) = elsewhere
+        .iter()
+        .find(|(a, given)| !given && (is_instance_attr(a) || is_default_instance_attr(a)))
+    {
+        out.push(format!(
+            "the `{}` attribute on a constant the command does not name",
+            if is_instance_attr(a) {
+                "instance"
+            } else {
+                "default_instance"
+            }
+        ));
     }
     out
 }
@@ -662,33 +688,13 @@ fn conclusion_harmless(ty: &Syntax, scope: &InstanceScope<'_>, locals: &[Name]) 
 /// Whether the head constant of the term (an identifier, an application, `@c`, parentheses)
 /// is a type declared outside the toolchain and not a local.
 fn head_is_user_type(term: &Syntax, scope: &InstanceScope<'_>, locals: &[Name]) -> bool {
-    let mut t = term;
-    loop {
-        if t.is_of_kind(&k("Lean.Parser.Term.app")) {
-            t = t.get_arg(0);
-        } else if t.is_of_kind(&k("Lean.Parser.Term.paren"))
-            || t.is_of_kind(&k("Lean.Parser.Term.explicit"))
-            || t.is_of_kind(&k("Lean.Parser.Command.derivingClass"))
-        {
-            t = t.get_arg(1);
-        } else {
-            break;
-        }
-    }
-    if !t.is_ident() {
-        return false;
-    }
-    let id = t.get_id().erase_macro_scopes();
-    let first = id.components().first().cloned();
-    let local = locals
-        .iter()
-        .any(|l| l.components().len() == 1 && l.components().first() == first.as_ref());
-    !local && (scope.user_type)(&id)
+    head_ident(term, locals).is_some_and(|id| (scope.user_type)(id))
 }
 
 /// The global identifier at the head of a term (an identifier, an application, `@c`,
-/// parentheses, a `derivingClass`), macro scopes erased; `None` for a local or another form.
-fn head_ident(term: &Syntax, locals: &[Name]) -> Option<Name> {
+/// parentheses, a `derivingClass`); `None` for a local (compared without macro scopes, the wide
+/// side) or another form.
+fn head_ident<'s>(term: &'s Syntax, locals: &[Name]) -> Option<&'s Syntax> {
     let mut t = term;
     loop {
         if t.is_of_kind(&k("Lean.Parser.Term.app")) {
@@ -710,7 +716,7 @@ fn head_ident(term: &Syntax, locals: &[Name]) -> Option<Name> {
     let local = locals
         .iter()
         .any(|l| l.components().len() == 1 && l.components().first() == first.as_ref());
-    (!local).then_some(id)
+    (!local).then_some(t)
 }
 
 /// **Step S4p, entry 2**: the first `attribute [class] c …` command in `stx` (the attribute
@@ -786,7 +792,7 @@ fn idents(stx: &Syntax) -> Vec<String> {
 /// class, and nothing for the delta deriving (no handler runs there).
 fn rpc_packet_instances(class: &Syntax, scope: &InstanceScope<'_>, out: &mut Vec<String>) {
     let rpc = head_ident(class, &[])
-        .and_then(|id| (scope.toolchain_class)(&id))
+        .and_then(|id| (scope.toolchain_class)(id))
         .is_some_and(|c| c == k("Lean.Server.RpcEncodable"));
     if !rpc {
         return;

@@ -376,7 +376,7 @@ fn mapping_fixtures_regenerate() {
             "{file}: goldparse's answer changed"
         );
     };
-    let status = std::process::Command::new(&lean)
+    let status = common::lean_command(&lean)
         .arg("-o")
         .arg(build.join("Mathlib/Util/Superscript.olean"))
         .arg("-i")
@@ -394,7 +394,7 @@ fn mapping_fixtures_regenerate() {
         &build.join("gold/Mathlib/Util/Superscript.jsonl"),
     );
     for id in IMPORTERS {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)
             .current_dir(dir().join("use"))

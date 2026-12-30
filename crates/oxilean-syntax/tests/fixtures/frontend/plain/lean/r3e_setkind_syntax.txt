@@ -1,6 +1,6 @@
-a8_setkind_syntax.lean:6:46: error: elaboration function for `zzb` has not been implemented
-a8_setkind_syntax.lean:7:9: error: unexpected token 'zzcmdb'; expected '_' or identifier
-a8_setkind_syntax.lean:7:9: error: elaboration function for `zzb` has not been implemented
-a8_setkind_syntax.lean:7:16: error: unexpected token ':'; expected command
-a8_setkind_syntax.lean:7:32: error: elaboration function for `zzb` has not been implemented
+r3e_setkind_syntax.lean:6:46: error: elaboration function for `zzb` has not been implemented
+r3e_setkind_syntax.lean:7:9: error: unexpected token 'zzcmdb'; expected '_' or identifier
+r3e_setkind_syntax.lean:7:9: error: elaboration function for `zzb` has not been implemented
+r3e_setkind_syntax.lean:7:16: error: unexpected token ':'; expected command
+r3e_setkind_syntax.lean:7:32: error: elaboration function for `zzb` has not been implemented
 rc=1

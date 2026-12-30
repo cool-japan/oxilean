@@ -1033,6 +1033,115 @@ fn planted_rule_e_faults_are_caught() {
     }
 }
 
+/// The fixtures whose answer by real Lean is not the same in every run: each with the place that
+/// varies, in all its forms, the recorded one first. Their user code replaces a parser alias of the
+/// whole process at a time of its own, while Lean already reads the commands behind it. All other
+/// lines, and the answers to every other fixture of this file, were the same in ten runs.
+const VARYING: &[(&str, &[&[&str]])] = &[
+    // The linter of `Uc.M`: `#check ucn1 abc` is read with the old alias `num` and
+    // `#check ucn1 3` with the new one, or the other way round.
+    (
+        "use_lint",
+        &[
+            &[
+                "use_lint.lean:11:7: error: elaboration function for `termUcn1_` has not been implemented",
+                "  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)",
+                "use_lint.lean:12:11: error: unexpected token; expected identifier",
+            ],
+            &[
+                "use_lint.lean:11:11: error: unexpected identifier; expected numeral",
+                "use_lint.lean:12:7: error: elaboration function for `termUcn1_` has not been implemented",
+                "  ucn1 3",
+            ],
+        ],
+    ),
+    // The delaborator of C1 runs when the message of `#check AtkD.f 1` is formatted: the alias
+    // `char` is the new one for `atkd2` and `atkd3`, for `atkd3` alone, or for neither.
+    (
+        "s2_more",
+        &[
+            &[
+                "s2_more.lean:15:7: error: elaboration function for `termAtkd2_` has not been implemented",
+                "  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)",
+                "s2_more.lean:19:7: error: elaboration function for `termAtkd3_` has not been implemented",
+                "  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)",
+            ],
+            &[
+                "s2_more.lean:15:12: error: unexpected identifier; expected character literal",
+                "s2_more.lean:19:7: error: elaboration function for `termAtkd3_` has not been implemented",
+                "  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)",
+            ],
+            &[
+                "s2_more.lean:15:12: error: unexpected identifier; expected character literal",
+                "s2_more.lean:19:12: error: unexpected identifier; expected character literal",
+            ],
+        ],
+    ),
+    // The tactic in the proof of `t1`, which is elaborated beside the next commands: `ucq` has the
+    // new alias `num` or the old one.
+    (
+        "t2_io",
+        &[
+            &[
+                "t2_io.lean:11:7: error: elaboration function for `termUcq_` has not been implemented",
+                "  failed to pretty print term (use 'set_option pp.rawOnError true' for raw representation)",
+            ],
+            &["t2_io.lean:11:10: error: unexpected identifier; expected numeral"],
+        ],
+    ),
+];
+
+/// The lines of real Lean's answer to the fixture `id`, with a mark in the place that varies
+/// ([`VARYING`]); `None` unless exactly one of its forms stands there whole, once.
+fn settled(id: &str, lines: &[&str]) -> Option<Vec<String>> {
+    let owned = |lines: &[&str]| lines.iter().map(|l| (*l).to_owned()).collect();
+    let Some((_, forms)) = VARYING.iter().find(|(varying, _)| *varying == id) else {
+        return Some(owned(lines));
+    };
+    let mut places = forms.iter().flat_map(|form| {
+        let starts = (0..lines.len()).filter(|i| lines[*i..].starts_with(form));
+        starts.map(|i| (i, i + form.len()))
+    });
+    let (start, end) = places.next()?;
+    if places.next().is_some() {
+        return None;
+    }
+    Some(owned(
+        &[&lines[..start], &["(one of the forms)"], &lines[end..]].concat(),
+    ))
+}
+
+#[test]
+fn an_answer_that_varies_has_exactly_one_of_its_forms() {
+    for (id, forms) in VARYING {
+        let decision = DECISION.iter().any(|(d, _)| d == id);
+        let folder = dir().join(if decision { "decision/lean" } else { "lean" });
+        let text = read(&folder.join(format!("{id}.txt")));
+        let record: Vec<&str> = text.lines().collect();
+        let recorded = forms[0];
+        let place = (0..record.len()).find(|i| record[*i..].starts_with(recorded));
+        let (before, rest) = record.split_at(place.expect("the record has the first form"));
+        let after = &rest[recorded.len()..];
+        let with = |form: &[&str]| settled(id, &[before, form, after].concat());
+        let answer = with(recorded);
+        assert!(answer.is_some(), "{id}: {record:?}");
+        assert_eq!(with(&[]), None, "{id}: no form");
+        for form in *forms {
+            assert_eq!(with(form), answer, "{id}");
+            assert_eq!(with(&[*form, recorded].concat()), None, "{id}: two");
+            for left_out in 0..form.len() {
+                let part = [&form[..left_out], &form[left_out + 1..]].concat();
+                assert_eq!(with(&part), None, "{id}: without line {left_out}");
+            }
+        }
+        // A line of another form beside a whole one is a difference.
+        for other in &forms[1..] {
+            let mixed = with(&[recorded, &other[..1]].concat());
+            assert_ne!(mixed, answer, "{id}: a line of another form");
+        }
+    }
+}
+
 /// The regeneration: real Lean builds `UcAuto` (below `std::env::temp_dir()`) and answers every
 /// importer and decision fixture with the recorded output.
 #[test]
@@ -1051,7 +1160,7 @@ fn usercode_fixtures_regenerate() {
         if let Some(parent) = build.join(path).parent() {
             std::fs::create_dir_all(parent).expect("the build directory");
         }
-        let status = std::process::Command::new(&lean)
+        let status = common::lean_command(&lean)
             .arg("-o")
             .arg(build.join(format!("{path}.olean")))
             .arg("-i")
@@ -1074,7 +1183,7 @@ fn usercode_fixtures_regenerate() {
             )
         }));
     for (src, recorded_dir, id) in files {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)
             .current_dir(&src)
@@ -1082,22 +1191,15 @@ fn usercode_fixtures_regenerate() {
             .expect("the Lean binary can be started");
         let text = String::from_utf8_lossy(&output.stdout).into_owned();
         let recorded = read(&recorded_dir.join(format!("{id}.txt")));
-        let recorded = recorded
-            .lines()
-            .filter(|l| !l.starts_with("rc="))
-            .collect::<Vec<_>>()
-            .join("\n");
-        // A Lean panic prints a native backtrace whose addresses change from run to run
-        // (`t2_local`): the addresses are not compared.
-        let unaddressed = |t: &str| -> String {
-            t.split_whitespace()
-                .map(|w| if w.starts_with("0x") { "0x" } else { w })
-                .collect::<Vec<_>>()
-                .join(" ")
+        let answer = |text: &str| -> Vec<String> {
+            let kept = text.trim_end().lines().filter(|l| !l.starts_with("rc="));
+            let lines: Vec<&str> = kept.collect();
+            settled(id, &lines)
+                .unwrap_or_else(|| panic!("{id}: not one of its forms, once:\n{text}"))
         };
         assert_eq!(
-            unaddressed(&text),
-            unaddressed(&recorded),
+            answer(&text),
+            answer(&recorded),
             "{id}: lean's answer changed"
         );
     }

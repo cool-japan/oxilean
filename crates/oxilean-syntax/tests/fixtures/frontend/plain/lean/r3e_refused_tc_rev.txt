@@ -1,2 +1,2 @@
-b9r_block_refused_toolchain_rev.lean:4:8: error: `Nat.add_comm` has already been declared
+r3e_refused_tc_rev.lean:4:8: error: `Nat.add_comm` has already been declared
 rc=1

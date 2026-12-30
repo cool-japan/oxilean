@@ -1,0 +1,34 @@
+p11_macro_irreducible.lean:6:0: error: Type mismatch
+  fun x =>
+    have __discr := x;
+    if __discr.isOfKind `commandZzxce72 = true then
+      have __discr_1 := __discr.getArg 0;
+      have x_1 := __discr_1;
+      TSyntax.raw <$> do
+        let info ← MonadRef.mkInfoFromRefPos
+        let scp ← getCurrMacroScope
+        let quotCtx ← MonadQuotation.getContext
+        pure
+            {
+              raw :=
+                Syntax.node info `Lean.Parser.Command.syntax
+                  #[Syntax.node info `null #[], Syntax.node info `null #[],
+                    Syntax.node1 info `Lean.Parser.Term.attrKind (Syntax.node info `null #[]),
+                    Lean.Syntax.atom info "syntax", Syntax.node info `null #[], Syntax.node info `null #[],
+                    Syntax.node info `null #[],
+                    Syntax.node1 info `null
+                      (Syntax.node1 info `Lean.Parser.Syntax.atom
+                        (Syntax.node1 info `str (Lean.Syntax.atom info "\"zzkce72 \""))),
+                    Lean.Syntax.atom info ":",
+                    Syntax.ident info "term".toRawSubstring' (addMacroScope quotCtx `term scp) []] }
+    else
+      have __discr_1 := x;
+      throw Macro.Exception.unsupportedSyntax
+has type
+  (x : Syntax) →
+    have __discr := x;
+    ?m.111 x __discr Syntax
+but is expected to have type
+  Macro
+p11_macro_irreducible.lean:7:0: error: elaboration function for `commandZzxce72` has not been implemented
+rc=1

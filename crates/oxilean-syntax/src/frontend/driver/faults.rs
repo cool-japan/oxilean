@@ -137,8 +137,9 @@ pub enum FrontendFault {
     /// `f.eq_unfold`; `f.induct`, `f.mutual_induct`) are not asked: `syntax (name := f)` after
     /// `def f.eq_1` registers.
     EqnCompanionUnchecked,
-    /// Step S4w, part B (entries S4w-104 to S4w-106): what the text of a declaration shows of its
-    /// refusal (`protected` outside every namespace, an unused universe name) is not asked:
+    /// Step S4w, part B (entries S4w-104 to S4w-106, S4w-108): what the text of a declaration
+    /// shows of its refusal (`protected` outside every namespace, a universe name without a use or
+    /// declared by a `variable` in force) is not asked:
     /// `@[term_parser] protected def p` at the root registers a token.
     RefusedHeaderUnchecked,
     /// Step S4v (finding B-F1): the candidates the resolution of a parser name passes over are
@@ -681,6 +682,23 @@ pub enum FrontendFault {
     /// Package 9, fix turn 8: `(kind := k)` and `[macro k]` do not find the private kind of a
     /// `local syntax` (`t8_k1`).
     PrivateKindsNotTried,
+    /// Step S4w, part B (entry S4w-65): the term of an antiquotation is data like the rest of the
+    /// quotation: `` `(term| $(by_elab ..)) `` in a definition runs its code and nothing says so.
+    AntiquotationTermsAsData,
+    /// Step S4w, part B (entry S4w-43): an `instance`, `default_instance` or `csimp` attribute that
+    /// stands below a definition (on a `where` function, a `let rec`, in a macro) is not asked:
+    /// the instance or the replacement is in force and nothing says so.
+    AttributesBelowNotAsked,
+    /// Step S4w, part B (entry S4w-70): the word `autoParam` is resolved in the scope of the
+    /// command that writes it, and a name literal is none: a macro, a stored tactic or a renamed
+    /// name puts it where Lean reads it otherwise.
+    AutoParamResolved,
+    /// Step S4w, part B (entry S4w-81): the readers of a command's text take a template's
+    /// identifier for the constant its name, without macro scopes, denotes at the use.
+    TemplateNamesAtTheUse,
+    /// Step S4w, part B (entry S4w-90): the type of an antiquotation's term in a macro's template is
+    /// not compared with the kinds of its place.
+    AntiquotTypesNotAsked,
     /// Package 10 (rule R-10, entry S4w-48): a defect of the question about a name with macro
     /// scopes (`env::generated`, module `scoped`; `tests/frontend_scoped_generated_lean.rs`).
     ScopedNames(crate::env::generated::ScopedFault),
@@ -741,6 +759,11 @@ pub(super) fn search_fault(
         FrontendFault::AttributeOutsideInstanceNotAsked => F::AttributeOutsideInstanceNotAsked,
         FrontendFault::UserQuotKeepsCommand => F::UserQuotKeepsCommand,
         FrontendFault::PrivateKindsNotTried => F::PrivateKindsNotTried,
+        FrontendFault::AntiquotationTermsAsData => F::AntiquotationTermsAsData,
+        FrontendFault::AttributesBelowNotAsked => F::AttributesBelowNotAsked,
+        FrontendFault::AutoParamResolved => F::AutoParamResolved,
+        FrontendFault::TemplateNamesAtTheUse => F::TemplateNamesAtTheUse,
+        FrontendFault::AntiquotTypesNotAsked => F::AntiquotTypesNotAsked,
         _ => return None,
     })
 }

@@ -1,0 +1,2 @@
+p11_type_module_irreducible_there.lean:10:9: error: unexpected token 'zzkce73'; expected '_' or identifier
+rc=1

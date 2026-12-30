@@ -1,0 +1,129 @@
+p11_template_types.lean:6:9: error: unexpected token 'zzoldce1'; expected '_' or identifier
+p11_template_types.lean:12:24: error: Type mismatch
+  rfl
+has type
+  ?m.8 = ?m.8
+but is expected to have type
+  zzdce2 = 0
+p11_template_types.lean:27:9: error: unexpected token 'zzoldce4'; expected '_' or identifier
+p11_template_types.lean:39:9: error: unexpected token 'zzoldce6'; expected '_' or identifier
+p11_template_types.lean:51:9: error: unexpected token 'zzoldce8'; expected '_' or identifier
+p11_template_types.lean:57:9: error: unexpected token 'zzoldce9'; expected '_' or identifier
+p11_template_types.lean:63:9: error: unexpected token 'zzoldce10'; expected '_' or identifier
+p11_template_types.lean:82:9: error: unexpected token 'zzoldce13'; expected '_' or identifier
+p11_template_types.lean:88:9: error: unexpected token 'zzoldce14'; expected '_' or identifier
+p11_template_types.lean:92:41: error: Application type mismatch: The argument
+  a
+has type
+  TSyntax `attr
+but is expected to have type
+  TSyntax `Lean.Parser.Term.attrInstance
+in the application
+  a.raw
+p11_template_types.lean:93:0: error: elaboration function for `commandZzxce15_` has not been implemented
+p11_template_types.lean:98:55: error: Application type mismatch: The argument
+  t
+has type
+  TSyntax `term
+but is expected to have type
+  TSyntax `ident
+in the application
+  t.raw
+p11_template_types.lean:99:0: error: elaboration function for `commandZzxce16_` has not been implemented
+p11_template_types.lean:107:47: error: Application type mismatch: The argument
+  xs
+has type
+  TSyntaxArray `term
+but is expected to have type
+  TSyntaxArray `ident
+in the application
+  xs.raw
+p11_template_types.lean:108:0: error: elaboration function for `commandZzxce17_` has not been implemented
+p11_template_types.lean:114:54: error: Application type mismatch: The argument
+  xs
+has type
+  Syntax.TSepArray `attr ","
+but is expected to have type
+  Syntax.TSepArray [`Lean.Parser.Command.eraseAttr, `Lean.Parser.Term.attrInstance] ","
+in the application
+  xs.elemsAndSeps
+p11_template_types.lean:115:0: error: elaboration function for `«commandZzxce18_,,»` has not been implemented
+p11_template_types.lean:119:65: error: Application type mismatch: The argument
+  t
+has type
+  TSyntax `term
+but is expected to have type
+  Ident
+in the application
+  t.getId
+p11_template_types.lean:120:0: error: elaboration function for `commandZzxce19_` has not been implemented
+p11_template_types.lean:125:41: error: Application type mismatch: The argument
+  mkIdent `zzoldce20
+has type
+  Ident
+but is expected to have type
+  TSyntax `str
+in the application
+  (mkIdent `zzoldce20).raw
+p11_template_types.lean:126:0: error: elaboration function for `commandZzxce20` has not been implemented
+p11_template_types.lean:131:58: error(lean.synthInstanceFailed): failed to synthesize instance of type class
+  Quote Name `ident
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+p11_template_types.lean:132:0: error: elaboration function for `commandZzxce21_` has not been implemented
+p11_template_types.lean:137:61: error: Application type mismatch: The argument
+  n
+has type
+  TSyntax `Lean.Parser.numLit
+but is expected to have type
+  TSyntax `prec
+in the application
+  n.raw
+p11_template_types.lean:138:0: error: elaboration function for `commandZzxce22_` has not been implemented
+p11_template_types.lean:146:54: error: Application type mismatch: The argument
+  x
+has type
+  TSyntax Name.anonymous
+but is expected to have type
+  TSyntax `Lean.Parser.Command.openDecl
+in the application
+  x.raw
+p11_template_types.lean:147:0: error: elaboration function for `commandZzxce23__` has not been implemented
+p11_template_types.lean:152:59: error: Application type mismatch: The argument
+  x
+has type
+  Syntax
+but is expected to have type
+  TSyntax `ident
+in the application
+  TSyntax.raw x
+p11_template_types.lean:153:0: error: elaboration function for `commandZzxce24Zztok` has not been implemented
+p11_template_types.lean:159:18: error: Application type mismatch: The argument
+  x
+has type
+  TSyntax `interpolatedStrKind
+but is expected to have type
+  TSyntax `term
+in the application
+  x.raw
+p11_template_types.lean:160:0: error: elaboration function for `commandZzxce25_` has not been implemented
+p11_template_types.lean:165:60: error: Application type mismatch: The argument
+  x
+has type
+  Option (TSyntax `ident)
+but is expected to have type
+  TSyntax `ident
+in the application
+  TSyntax.raw x
+p11_template_types.lean:166:0: error: elaboration function for `commandZzxce26_` has not been implemented
+p11_template_types.lean:172:8: error: Application type mismatch: The argument
+  xs
+has type
+  TSyntax `ident
+but is expected to have type
+  TSyntaxArray `ident
+in the application
+  TSyntaxArray.raw xs
+p11_template_types.lean:173:0: error: elaboration function for `commandZzxce27_` has not been implemented
+p11_template_types.lean:183:9: error: unexpected token 'zzoldce28'; expected '_' or identifier
+rc=1

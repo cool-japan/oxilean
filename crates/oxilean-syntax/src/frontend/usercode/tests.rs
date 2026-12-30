@@ -105,11 +105,11 @@ fn every_site_class_has_a_route() {
             "SIMPROC_COMMANDS and R-if-simproc attributes",
         ),
         // `processExplicitArg`, `processNoField`, `printStructure`, `delabParamsAux`: the
-        // constant `autoParam` however written (`may_name_auto_param`), also on a rule's
+        // constant `autoParam` however written (`names_auto_param`), also on a rule's
         // right side (`rhs_marker`).
         (
             "decl:autoParam",
-            "may_name_auto_param in the walk and in rhs_marker",
+            "names_auto_param in the walk and in rhs_marker",
         ),
         // `evalReplacementUnsafe`: only `deprecated_syntax` declares an entry
         // (`Lean/Elab/BuiltinCommand.lean:841-855`): the walk's `deprecatedSyntax` entry.

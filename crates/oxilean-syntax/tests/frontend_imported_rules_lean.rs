@@ -1124,7 +1124,7 @@ fn imported_rules_fixtures_regenerate() {
         if let Some(parent) = olean.parent() {
             std::fs::create_dir_all(parent).expect("the build directory");
         }
-        let status = std::process::Command::new(&lean)
+        let status = common::lean_command(&lean)
             .arg("-o")
             .arg(&olean)
             .arg("-i")
@@ -1156,7 +1156,7 @@ fn imported_rules_fixtures_regenerate() {
         "ImpR.TaskInit",
     ] {
         let fresh = build.join(format!("{module}.tsv"));
-        let status = std::process::Command::new(&lean)
+        let status = common::lean_command(&lean)
             .arg("--run")
             .arg(probe_dir.join("InitProbe.lean"))
             .arg(module)
@@ -1178,7 +1178,7 @@ fn imported_rules_fixtures_regenerate() {
         );
     }
     for id in IMPORTERS {
-        let output = std::process::Command::new(&lean)
+        let output = common::lean_command(&lean)
             .arg(format!("{id}.lean"))
             .env("LEAN_PATH", &lean_path)
             .current_dir(dir().join("use"))

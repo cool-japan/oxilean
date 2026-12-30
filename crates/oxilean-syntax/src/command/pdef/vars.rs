@@ -108,10 +108,12 @@ pub enum VarClass {
     /// An instance-implicit binder: a local instance whatever its type.
     Instance,
     /// The written type's head (after binders and parentheses, the function of an
-    /// application) is this global identifier, macro scopes erased: decided at the consuming
-    /// command by what the identifier resolves to.
+    /// application) is this global identifier: decided at the consuming command by what the
+    /// identifier resolves to.
     Head(Name),
-    /// Not shown (no written type for a new variable, another form at the head).
+    /// Not shown (no written type for a new variable, another form at the head, an identifier a
+    /// macro's template wrote: it denotes what it denoted where the macro is defined, which is
+    /// not recorded for this place; step S4w, part B, entry S4w-81).
     Unknown,
 }
 
@@ -119,7 +121,8 @@ pub enum VarClass {
 /// (`Lean/Meta/Basic.lean:1610-1632`) reaches it: the body of a function type (`.forallE`),
 /// through parentheses, the function of an application (`.app`); `None` for an earlier
 /// variable (`.fvar`: `type_is_no_class` answers that) and for every other form (the wide
-/// side: notation, `@c`, a universe-instantiated constant, a type ascription).
+/// side: notation, `@c`, a universe-instantiated constant, a type ascription) and for an
+/// identifier with macro scopes ([`VarClass::Unknown`]).
 ///
 /// ```
 /// use oxilean_syntax::command::pdef::vars::type_head;
@@ -141,7 +144,7 @@ pub fn type_head(ty: &Syntax, earlier: &[Name]) -> Option<Name> {
         "Lean.Parser.Term.paren" => type_head(ty.get_arg(1), earlier),
         "Lean.Parser.Term.app" => type_head(ty.get_arg(0), earlier),
         _ => {
-            if !ty.is_ident() {
+            if !ty.is_ident() || scopes_count(ty) {
                 return None;
             }
             let id = ty.get_id().erase_macro_scopes();
@@ -177,9 +180,22 @@ pub fn type_is_no_class(ty: &Syntax, earlier: &[Name]) -> bool {
     }
 }
 
+/// Whether the identifier `id` has macro scopes: then neither a variable of the scope, whose name
+/// is kept without them, nor a constant found by the name alone is what it denotes.
+fn scopes_count(id: &Syntax) -> bool {
+    #[cfg(feature = "instrument-faults")]
+    {
+        use crate::command::cmd_macro::planted;
+        if planted::is(planted::Fault::TemplateNamesAtTheUse) {
+            return false;
+        }
+    }
+    id.get_id().has_macro_scopes()
+}
+
 /// An atomic identifier that names an earlier variable (a local wins over a global).
 fn is_variable(id: &Syntax, earlier: &[Name]) -> bool {
-    if !id.is_ident() {
+    if !id.is_ident() || scopes_count(id) {
         return false;
     }
     let n = id.get_id().erase_macro_scopes();
@@ -235,7 +251,9 @@ impl ScopeVars {
                         type_is_no_class(ty.get_arg(1), &self.names)
                     } else {
                         ids.iter().all(|id| {
-                            id.is_ident() && self.names.contains(&id.get_id().erase_macro_scopes())
+                            id.is_ident()
+                                && !scopes_count(id)
+                                && self.names.contains(&id.get_id().erase_macro_scopes())
                         })
                     };
                     let shown = ids

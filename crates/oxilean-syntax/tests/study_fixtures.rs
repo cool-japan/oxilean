@@ -41,7 +41,6 @@ use oxilean_syntax::syntax::{BytePos, Syntax};
 use readback::{token_table, Report, Source};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::process::Command;
 use study::{Class, Fixture};
 
 /// Totals of the manifest (pinned: the documentation quotes them).
@@ -504,7 +503,7 @@ fn run(
     args: &[&str],
     env: &[(&str, &str)],
 ) -> String {
-    let mut cmd = Command::new(lean);
+    let mut cmd = common::lean_command(lean);
     cmd.args(args).current_dir(dir);
     for (k, v) in env {
         cmd.env(k, v);

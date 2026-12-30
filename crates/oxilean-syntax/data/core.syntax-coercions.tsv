@@ -1,0 +1,103 @@
+Coe	Syntax	TSyntax rawStx	-	Init.Notation	Lean.instCoeSyntaxTSyntaxConsSyntaxNodeKindMkStr1Nil	Init.Prelude
+Coe	TSyntax *	TSyntax * *..	-	Init.Meta.Defs	Lean.TSyntax.instCoeConsSyntaxNodeKindNil	Init.Prelude
+Coe	TSyntax *..	TSyntax * *..	-	Init.Meta.Defs	Lean.TSyntax.instCoeConsSyntaxNodeKind	Init.Prelude
+Coe	TSyntax Lake.DSL.cacheServiceCommand	TSyntax command	=	Lake.DSL.Syntax	Lake.DSL.instCoeCacheServiceCommandCommand	Init.Prelude
+Coe	TSyntax Lake.DSL.inputDirCommand	TSyntax command	=	Lake.DSL.Syntax	Lake.DSL.instCoeInputDirCommandCommand	Init.Prelude
+Coe	TSyntax Lake.DSL.inputFileCommand	TSyntax command	=	Lake.DSL.Syntax	Lake.DSL.instCoeInputFileCommandCommand	Init.Prelude
+Coe	TSyntax Lake.DSL.leanExeCommand	TSyntax command	=	Lake.DSL.Syntax	Lake.DSL.instCoeLeanExeCommandCommand	Init.Prelude
+Coe	TSyntax Lake.DSL.leanLibCommand	TSyntax command	=	Lake.DSL.Syntax	Lake.DSL.instCoeLeanLibCommandCommand	Init.Prelude
+Coe	TSyntax Lake.DSL.packageCommand	TSyntax command	=	Lake.DSL.Syntax	Lake.DSL.instCoePackageCommandCommand	Init.Prelude
+Coe	TSyntax Lake.DSL.requireDecl	TSyntax command	=	Lake.DSL.Syntax	Lake.DSL.instCoeRequireDeclCommand	Init.Prelude
+Coe	TSyntax Lake.binder	TSyntax ident Lean.Parser.Term.hole Lean.Parser.Term.bracketedBinder	=	Lake.Util.Binder	Lake.instCoeBinderDeclBinder	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.blockquote	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_15	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.codeblock	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_16	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.command	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_22	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.directive	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_17	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.dl	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_14	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.footnote_ref	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_20	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.header	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_18	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.link_ref	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_19	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.metadata_block	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_21	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.ol	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_13	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.para	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_11	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Block.ul	TSyntax Lean.Doc.Parser.block	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_12	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.bold	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_2	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.code	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_3	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.display_math	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_5	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.emph	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_1	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.footnote	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_8	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.image	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_7	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.inline_math	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_4	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.linebreak	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_9	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.link	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_6	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.role	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean_10	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.Inline.text	TSyntax Lean.Doc.Parser.inline	=	Lean.DocString.Syntax	Lean.Doc.instCoeTSyntaxConsSyntaxNodeKindMkStr5NilMkStr4_lean	Init.Prelude
+Coe	TSyntax Lean.Doc.Parser.document	TSyntaxArray Lean.Doc.Parser.block	-	Lean.DocString.Syntax	Lean.Doc.instCoeVersoDocumentTSyntaxArrayConsSyntaxNodeKindMkStr4Nil	Lean.DocString.Syntax
+Coe	TSyntax Lean.Parser.Tactic.rcasesPatMed	TSyntax Lean.Parser.Tactic.rcasesPatLo	(Lean.Parser.Tactic.rcasesPatLo x [])	Lean.Elab.Tactic.RCases	Lean.Elab.Tactic.RCases.instCoeTSyntaxConsSyntaxNodeKindMkStr4Nil_lean	Init.Control.Id Init.Control.State Init.Prelude Lean.Hygiene
+Coe	TSyntax Lean.Parser.Term.binderIdent	TSyntax Lake.binder	=	Lake.Util.Binder	Lake.instCoeBinderIdentBinder	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.binderIdent	TSyntax Lean.Parser.Term.funBinder	=	Lake.Util.Binder	Lake.instCoeBinderIdentFunBinder	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.bracketedBinder	TSyntax Lake.binder	=	Lake.Util.Binder	Lake.instCoeBracketedBinderBinder	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.bracketedBinderF	TSyntax Lean.Parser.Term.bracketedBinder	=	Lean.Parser.Term	Lean.Parser.Term.instCoeTSyntaxConsSyntaxNodeKindMkStr4Nil_lean_1	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.depArrow	TSyntax term	=	Lake.Util.Binder	Lake.instCoeDepArrowTerm	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.ellipsis	TSyntax Lean.Parser.Term.argument	=	Lake.Util.Binder	Lake.instCoeEllipsisArgument	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.hole	TSyntax Lean.Parser.Term.binderIdent	=	Lake.Util.Binder	Lake.instCoeHoleBinderIdent	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.hole	TSyntax term	=	Lake.Util.Binder	Lake.instCoeHoleTerm	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.matchAltExpr	TSyntax Lean.Parser.Term.matchAlt	=	Lean.Parser.Term	Lean.Parser.Term.instCoeTSyntaxConsSyntaxNodeKindMkStr4Nil_lean	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.matchExprAltExpr	TSyntax Lean.Parser.Term.matchExprAlt	=	Lean.Parser.Term	Lean.Parser.Term.instCoeTSyntaxConsSyntaxNodeKindMkStr4Nil_lean_2	Init.Prelude
+Coe	TSyntax Lean.Parser.Term.namedArgument	TSyntax Lean.Parser.Term.argument	=	Lake.Util.Binder	Lake.instCoeNamedArgumentArgument	Init.Prelude
+Coe	TSyntax _private.Lean.Server.Rpc.Deriving.0.Lean.Server.RpcEncodable.matchAltTerm	TSyntax Lean.Parser.Term.matchAlt	=	Lean.Server.Rpc.Deriving	_private.Lean.Server.Rpc.Deriving.0.Lean.Server.RpcEncodable.instCoeTSyntaxConsSyntaxNodeKindStrNumAnonymousOfNatNatNilMkStr4	Init.Prelude
+Coe	TSyntax char	TSyntax term	=	Init.Meta.Defs	Lean.TSyntax.instCoeCharLitTerm	Init.Prelude
+Coe	TSyntax ident	TSyntax Lean.Parser.Command.declId	(Lean.Parser.Command.declId x [])	Init.Meta.Defs	Lean.Syntax.instCoeIdentTSyntaxConsSyntaxNodeKindMkStr4Nil	Init.Prelude
+Coe	TSyntax ident	TSyntax Lean.Parser.Term.binderIdent	=	Lake.Util.Binder	Lake.instCoeIdentBinderIdent	Init.Prelude
+Coe	TSyntax ident	TSyntax Lean.Parser.Term.structInstLVal	(Lean.Parser.Term.structInstLVal x [])	Lake.Config.Meta	_private.Lake.Config.Meta.0.Lake.instCoeIdentTSyntaxConsSyntaxNodeKindMkStr4Nil_lake	Init.Control.Id Init.Control.State Init.Prelude Lean.Hygiene
+Coe	TSyntax ident	TSyntax level	=	Init.Meta.Defs	Lean.TSyntax.instCoeIdentLevel	Init.Prelude
+Coe	TSyntax ident	TSyntax rcasesPat	(Lean.Parser.Tactic.rcasesPat.one x)	Lean.Elab.Tactic.RCases	Lean.Elab.Tactic.RCases.instCoeIdentTSyntaxConsSyntaxNodeKindMkStr1Nil_lean	Init.Control.Id Init.Control.State Init.Prelude Lean.Hygiene
+Coe	TSyntax ident	TSyntax term	=	Init.Meta.Defs	Lean.TSyntax.instCoeIdentTerm	Init.Prelude
+Coe	TSyntax name	TSyntax term	=	Init.Meta.Defs	Lean.TSyntax.instCoeNameLitTerm	Init.Prelude
+Coe	TSyntax num	TSyntax prec	=	Init.Meta.Defs	Lean.TSyntax.instCoeNumLitPrec	Init.Prelude
+Coe	TSyntax num	TSyntax prio	=	Init.Meta.Defs	Lean.TSyntax.instCoeNumLitPrio	Init.Prelude
+Coe	TSyntax num	TSyntax term	=	Init.Meta.Defs	Lean.TSyntax.instCoeNumLitTerm	Init.Prelude
+Coe	TSyntax rcasesPat	TSyntax Lean.Parser.Tactic.rcasesPatMed	(Lean.Parser.Tactic.rcasesPatMed [x])	Lean.Elab.Tactic.RCases	Lean.Elab.Tactic.RCases.instCoeTSyntaxConsSyntaxNodeKindMkStr1NilMkStr4_lean	Init.Control.Id Init.Control.State Init.Prelude Lean.Hygiene
+Coe	TSyntax rcasesPat	TSyntax rintroPat	(Lean.Parser.Tactic.rintroPat.one x)	Lean.Elab.Tactic.RCases	Lean.Elab.Tactic.RCases.instCoeTSyntaxConsSyntaxNodeKindMkStr1Nil_lean	Init.Control.Id Init.Control.State Init.Prelude Lean.Hygiene
+Coe	TSyntax scientific	TSyntax term	=	Init.Meta.Defs	Lean.TSyntax.instCoeScientificLitTerm	Init.Prelude
+Coe	TSyntax str	TSyntax term	=	Init.Meta.Defs	Lean.TSyntax.instCoeStrLitTerm	Init.Prelude
+Coe	TSyntax term	TSyntax Lean.Parser.Term.argument	=	Lake.Util.Binder	Lake.instCoeTermArgument	Init.Prelude
+Coe	TSyntax term	TSyntax Lean.Parser.Term.funBinder	=	Init.Meta.Defs	Lean.Syntax.instCoeTermTSyntaxConsSyntaxNodeKindMkStr4Nil	Init.Prelude
+Coe	TSyntaxArray *..	TSepArray *..	-	Init.Meta.Defs	Lean.Syntax.instCoeTSyntaxArrayTSepArray	Init.Meta.Defs
+Coe	TSyntaxArray *..	TSyntaxArray *..	-	Init.Meta.Defs	Lean.Syntax.instCoeTSyntaxArrayOfTSyntax	Init.Data.Array.Basic
+CoeDep	TSyntax term	TSyntax ident	-	Init.Meta.Defs	Lean.TSyntax.instCoeDepTermMkIdentIdent	Init.Prelude
+CoeHTC	*	*	-	Init.Coe	instCoeHTC	-
+CoeHTC	*	*	-	Init.Coe	instCoeHTCOfCoeHeadOfCoeOTC	-
+CoeHTC	*	*	-	Init.Coe	instCoeHTCOfCoeOTC	-
+CoeHTCT	*	*	-	Init.Coe	instCoeHTCT	-
+CoeHTCT	*	*	-	Init.Coe	instCoeHTCTOfCoeHTC	-
+CoeHTCT	*	*	-	Init.Coe	instCoeHTCTOfCoeTailOfCoeHTC	-
+CoeOTC	*	*	-	Init.Coe	instCoeOTC	-
+CoeOTC	*	*	-	Init.Coe	instCoeOTCOfCoeOut	-
+CoeOTC	*	*	-	Init.Coe	instCoeOTCOfCoeTC	-
+CoeOut	*	*	-	Init.Coe	instCoeOutOfCoeFun	-
+CoeOut	*	*	-	Init.Coe	instCoeOutOfCoeSort	-
+CoeOut	TSepArray *..	SepArray	-	Init.Meta.Defs	Lean.Syntax.instCoeOutTSepArraySepArray	Init.Prelude
+CoeOut	TSepArray *..	TSyntaxArray *..	-	Init.Meta.Defs	Lean.Syntax.instCoeOutTSepArrayTSyntaxArray	Init.Meta.Defs
+CoeOut	TSyntax *..	Syntax	-	Init.Notation	Lean.instCoeOutTSyntaxSyntax	-
+CoeOut	TSyntaxArray *..	Array Syntax	-	Init.Meta.Defs	Lean.Syntax.instCoeOutTSyntaxArrayArray	Init.Prelude
+CoeT	*	*	-	Init.Coe	instCoeT	-
+CoeT	*	*	-	Init.Coe	instCoeTOfCoeDep	-
+CoeT	*	*	-	Init.Coe	instCoeTOfCoeHTCT	-
+CoeTC	*	*	-	Init.Coe	instCoeTC	-
+CoeTC	*	*	-	Init.Coe	instCoeTCOfCoe	-
+CoeTC	*	*	-	Init.Coe	instCoeTCOfCoe_1	-
+coe_decl	*	*	-	Init.Coe	Coe.coe	-
+coe_decl	*	*	-	Init.Coe	CoeDep.coe	-
+coe_decl	*	*	-	Init.Coe	CoeFun.coe	-
+coe_decl	*	*	-	Init.Coe	CoeHTC.coe	-
+coe_decl	*	*	-	Init.Coe	CoeHTCT.coe	-
+coe_decl	*	*	-	Init.Coe	CoeHead.coe	-
+coe_decl	*	*	-	Init.Coe	CoeOTC.coe	-
+coe_decl	*	*	-	Init.Coe	CoeOut.coe	-
+coe_decl	*	*	-	Init.Coe	CoeSort.coe	-
+coe_decl	*	*	-	Init.Coe	CoeT.coe	-
+coe_decl	*	*	-	Init.Coe	CoeTC.coe	-
+coe_decl	*	*	-	Init.Coe	CoeTail.coe	-
+coe_decl	*	*	-	Init.Coe	Lean.Internal.coeM	-
+coe_decl	*	*	-	Init.Coe	Lean.Internal.liftCoeM	-

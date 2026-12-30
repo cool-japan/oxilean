@@ -1,0 +1,2 @@
+p11_type_module_hygiene_twice.lean:10:9: error: unexpected token 'zzkce40'; expected '_' or identifier
+rc=1

@@ -1,4 +1,4 @@
-b3_ctor_name.lean:3:22: error: Cannot define an inductive type and a constructor with the same name `zzA.b`
-b3_ctor_name.lean:4:10: error: Cannot define an inductive type and a constructor with the same name `zzA.b`
-b3_ctor_name.lean:6:5: error: unknown namespace `zzA.b`
+r3e_holds_ctor.lean:3:22: error: Cannot define an inductive type and a constructor with the same name `zzA.b`
+r3e_holds_ctor.lean:4:10: error: Cannot define an inductive type and a constructor with the same name `zzA.b`
+r3e_holds_ctor.lean:6:5: error: unknown namespace `zzA.b`
 rc=1

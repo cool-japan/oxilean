@@ -60,8 +60,10 @@
 //! with macro scopes, takes the place of a namespace or constant Lean resolves (step S4w,
 //! part B, entry S4w-66: `Reads`).
 
+use super::coercions::{coerce, InForce};
 pub(crate) use super::macro_eval::Resolver;
 use super::macro_eval::{check_term, eval_antiquot, Func, Resolution};
+use super::macro_types::{Types, VarType};
 use super::names::{is_private_name, mk_private_name};
 use crate::name::{add_macro_scope, Name};
 use crate::syntax::{kinds, Preresolved, SourceInfo, Syntax};
@@ -99,6 +101,15 @@ pub enum TemplateError {
     /// A template an imported module's summary records as not instantiated, or whose
     /// recorded body does not read (the reason).
     Recorded(String),
+    /// A term of the template at a place that wants another type of syntax, where the port finds
+    /// no coercion that Lean has and that keeps the parts of an array: Lean refuses the
+    /// `macro_rules`, or puts something else there (step S4w, part B, entry S4w-90).
+    AntiquotType {
+        /// The term: a variable, or the kind of another term.
+        term: String,
+        /// The kinds of the place.
+        place: String,
+    },
     /// An identifier of the template's own text inside a command that resolves it as a
     /// namespace or constant (`open`, `export`, `attribute`): Lean resolves it where the macro is
     /// defined (`quoteSyntax` records the namespaces and constants it denotes there as
@@ -129,6 +140,10 @@ impl fmt::Display for TemplateError {
             }
             TemplateError::BindingShape(x) => write!(f, "the binding of {x} has another shape"),
             TemplateError::Recorded(reason) => write!(f, "{reason}"),
+            TemplateError::AntiquotType { term, place } => write!(
+                f,
+                "the type of `{term}` is not shown to fit a place of the kind `{place}`"
+            ),
             TemplateError::Preresolved(kind) => write!(
                 f,
                 "an identifier of the template inside `{kind}` is resolved where the macro is \
@@ -318,6 +333,17 @@ impl CommandMacro {
             Some(kind) => Err(TemplateError::Preresolved(kind)),
             None => Ok(b),
         });
+        // The coercions, or a term of another type.
+        let body = match (body, site) {
+            (Ok(b), Some(site)) => {
+                let args = vars.iter().zip(stx.get_arg(7).get_args());
+                let types: HashMap<Name, VarType> = args
+                    .filter_map(|(v, a)| Some((v.clone()?, (site.variable)(a)?)))
+                    .collect();
+                typed(b, &types, &res.funcs, site)
+            }
+            (body, _) => body,
+        };
         let (body, constants) = match (body, site) {
             (Ok(b), Some(site)) => match recorded_constants(&b, site) {
                 Ok(found) => (Ok(b), found),
@@ -574,6 +600,30 @@ pub(crate) struct MacroSite<'a> {
     pub(crate) constants: &'a dyn Fn(&Name) -> Found,
     /// Whether the port cannot tell that the constant is, or is no, parser.
     pub(crate) undecided_parser: &'a dyn Fn(&Name) -> bool,
+    /// The type of the variable a macro argument binds ([`super::macro_arg::variable_type`]).
+    pub(crate) variable: &'a dyn Fn(&Syntax) -> Option<VarType>,
+    /// The coercions in force there.
+    pub(crate) coercions: &'a InForce<'a>,
+}
+
+/// The template `body` with the coercions of its place ([`Types::template`]).
+fn typed(
+    body: Syntax,
+    vars: &HashMap<Name, VarType>,
+    funcs: &HashMap<Name, Func>,
+    site: &MacroSite<'_>,
+) -> Result<Syntax, TemplateError> {
+    #[cfg(feature = "instrument-faults")]
+    if planted::is(planted::Fault::AntiquotTypesNotAsked) {
+        return Ok(body);
+    }
+    let coerce = |from: Option<&Name>, to: &[Name]| coerce(from, to, site.coercions);
+    Types {
+        vars,
+        funcs,
+        coerce: &coerce,
+    }
+    .template(&body)
 }
 
 /// **The constants recorded with the identifiers of a template** (`quoteSyntax`,
@@ -1103,6 +1153,16 @@ pub(crate) mod planted {
         UserQuotKeepsCommand,
         /// A named kind is not looked for among the private kinds.
         PrivateKindsNotTried,
+        /// The term of an antiquotation is data like the rest of the quotation.
+        AntiquotationTermsAsData,
+        /// An attribute below a definition is not asked by the readers of its modifiers.
+        AttributesBelowNotAsked,
+        /// The word `autoParam` is resolved where it stands, and only outside quotations.
+        AutoParamResolved,
+        /// A template's identifier denotes what its name, without macro scopes, denotes at the use.
+        TemplateNamesAtTheUse,
+        /// The type of an antiquotation's term is not compared with its place.
+        AntiquotTypesNotAsked,
     }
 
     thread_local! {
@@ -1433,6 +1493,11 @@ mod tests {
             let site = MacroSite {
                 constants: &site_of,
                 undecided_parser: &|_| undecided,
+                variable: &|_| Some(VarType::Token),
+                coercions: &InForce {
+                    instance: &|_| crate::command::coercions::Force::No,
+                    compat: true,
+                },
             };
             let m = CommandMacro::of_macro_at(&mx4(body), &|_| Ok(Vec::new()), Some(&site));
             m.expect("a macro")

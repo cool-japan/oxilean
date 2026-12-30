@@ -93,6 +93,8 @@
 
 use crate::frontend::summary::UserCodeEntry;
 use crate::name::Name;
+use crate::parser::OpenDecl;
+use crate::syntax::lit::is_lit;
 use crate::syntax::Syntax;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -343,12 +345,15 @@ fn collect_config_items<'a>(stx: &'a Syntax, out: &mut Vec<&'a Syntax>) -> bool 
 
 /// The first node of `stx` (pre-order) whose kind is a door of the table: a `kind … C` row,
 /// `decide` only when [`decide_may_run_native`]. The content of a quotation is data at this
-/// command and is not searched; the quotation node's own kind is.
+/// command and is not searched, but for the terms of its antiquotations
+/// ([`Syntax::antiquotation_terms`]); the quotation node's own kind is.
 pub(crate) fn door_kind_in(stx: &Syntax) -> Option<Name> {
-    door_kind_with(stx, door_table())
+    door_kind_with(stx, door_table(), false)
 }
 
-fn door_kind_with(stx: &Syntax, table: &DoorTable) -> Option<Name> {
+/// `template`: the tree is one a rule makes, and a use of what it makes can elaborate the term of
+/// an escaped antiquotation.
+fn door_kind_with(stx: &Syntax, table: &DoorTable, template: bool) -> Option<Name> {
     let Syntax::Node(_) = stx else {
         return None;
     };
@@ -356,9 +361,22 @@ fn door_kind_with(stx: &Syntax, table: &DoorTable) -> Option<Name> {
         return Some(k);
     }
     if is_data(stx) {
-        return None;
+        return code_in_data(stx, template)
+            .into_iter()
+            .find_map(|a| door_kind_with(a, table, template));
     }
-    stx.get_args().iter().find_map(|a| door_kind_with(a, table))
+    stx.get_args()
+        .iter()
+        .find_map(|a| door_kind_with(a, table, template))
+}
+
+/// The terms of the quotation `stx` that are no data (S4w-65).
+fn code_in_data(stx: &Syntax, template: bool) -> Vec<&Syntax> {
+    #[cfg(feature = "instrument-faults")]
+    if planted::is(planted::Fault::AntiquotationTermsAsData) {
+        return Vec::new();
+    }
+    stx.antiquotation_terms(template)
 }
 
 /// The first door in the **right side** of a template rule (finding K1/K2 of the door rounds,
@@ -384,7 +402,8 @@ pub(crate) fn rule_rhs_door(rhs: &Syntax) -> Option<Name> {
 }
 
 /// A door anywhere in `stx`, the outermost quotations transparent (their content is the
-/// template); quotations nested in a template stay data.
+/// template); quotations nested in a template stay data, but for the terms of all their
+/// antiquotations: the use of the rule, or of what it makes, elaborates them.
 fn rhs_door_with(stx: &Syntax, table: &DoorTable) -> Option<Name> {
     let Syntax::Node(_) = stx else {
         return None;
@@ -393,7 +412,10 @@ fn rhs_door_with(stx: &Syntax, table: &DoorTable) -> Option<Name> {
         return Some(k);
     }
     if is_data(stx) {
-        return stx.get_args().iter().find_map(|a| door_kind_with(a, table));
+        return stx
+            .get_args()
+            .iter()
+            .find_map(|a| door_kind_with(a, table, true));
     }
     stx.get_args().iter().find_map(|a| rhs_door_with(a, table))
 }
@@ -561,8 +583,10 @@ pub(crate) struct RegistrationContext<'a> {
     pub(crate) module: &'a Name,
     /// The current namespace.
     pub(crate) namespace: &'a Name,
-    /// `resolveGlobalConstNoOverload` in the command's scope.
-    pub(crate) resolve: &'a dyn Fn(&Name) -> Option<Name>,
+    /// The open declarations in force.
+    pub(crate) open_decls: &'a [OpenDecl],
+    /// `resolveGlobalConstNoOverload` in the command's scope ([`crate::env::ident`]).
+    pub(crate) resolve: &'a dyn Fn(&Syntax) -> Option<Name>,
     /// Whether a constant is a simproc declaration of the file or of the closure (`None`: not
     /// known).
     pub(crate) is_simproc: &'a dyn Fn(&Name) -> Option<bool>,
@@ -641,8 +665,13 @@ pub(crate) struct Registrations {
     pub(crate) entries: Vec<UserCodeEntry>,
     /// The simproc declarations the command declares.
     pub(crate) simprocs: Vec<Name>,
+    /// Whether it makes a declaration a simproc that `simprocs` does not name (step S4w, part B,
+    /// entry S4w-81): then of no constant it is known that it is none.
+    pub(crate) simproc_unknown: bool,
     /// The node kinds of the `by` defaults of its binders and fields (`binderTactic`).
     pub(crate) auto_tactic_kinds: Vec<Name>,
+    /// Whether an entry says already that the command writes the word `autoParam`.
+    auto_param: bool,
 }
 
 fn kind_is(stx: &Syntax, parts: &[&str]) -> bool {
@@ -705,8 +734,8 @@ fn is_template(rhs: &Syntax) -> bool {
 }
 
 /// **InForce of a command** (step S4i; rule E, D3.2 cases 2, 3, 5 and the `decl:<form>` sites
-/// of the door table). The content of quotations is data and is not searched. Returns the
-/// entries first by position.
+/// of the door table). The content of quotations is data and is not searched, but for the terms
+/// of their antiquotations. Returns the entries first by position.
 pub(crate) fn registrations(stx: &Syntax, ctx: &RegistrationContext<'_>) -> Registrations {
     let mut out = Registrations::default();
     let module = ctx.module.clone();
@@ -716,6 +745,9 @@ pub(crate) fn registrations(stx: &Syntax, ctx: &RegistrationContext<'_>) -> Regi
         why,
         module: module.clone(),
     };
+    if opened_auto_param(ctx.open_decls) {
+        note_auto_param(ctx, &mut out);
+    }
     // Case 3: the declaring commands.
     if kind_is(stx, &["Lean", "Parser", "Command", "elab"])
         || kind_is(stx, &["Lean", "Parser", "Command", "elab_rules"])
@@ -742,11 +774,14 @@ pub(crate) fn registrations(stx: &Syntax, ctx: &RegistrationContext<'_>) -> Regi
         if let Some(id) = id {
             let local = id.get_id().erase_macro_scopes();
             let name = if pattern {
-                (ctx.resolve)(&local).unwrap_or_else(|| ctx.namespace.append(&local))
+                (ctx.resolve)(id)
             } else {
-                ctx.namespace.append(&local)
+                Some(ctx.namespace.append(&local))
             };
-            out.simprocs.push(name);
+            // A template's identifier for a declaration that exists: which one is not known.
+            out.simproc_unknown |= name.is_none() && id.get_id().has_macro_scopes();
+            out.simprocs
+                .push(name.unwrap_or_else(|| ctx.namespace.append(&local)));
         }
     } else if kind_is(stx, &["Lean", "Parser", "Command", "deprecatedSyntax"]) {
         // `deprecated_syntax K … | alt => code` (`Lean/Elab/BuiltinCommand.lean:810-855`): the
@@ -789,6 +824,7 @@ pub(crate) fn registrations(stx: &Syntax, ctx: &RegistrationContext<'_>) -> Regi
             // clause is none since step S4s) on the right side, the outermost quotations transparent: the rule puts
             // it where it is used, as a door kind.
             if let Some(marker) = rhs_marker(rhs, ctx).filter(|_| !ctx.rhs_markers_ignored) {
+                out.auto_param |= marker == AUTO_PARAM;
                 out.entries
                     .push(rule(format!("in-force marker {marker} on the right side")));
                 break;
@@ -826,7 +862,7 @@ fn rhs_marker(rhs: &Syntax, ctx: &RegistrationContext<'_>) -> Option<String> {
             let quotations = n.top_down(false).filter(|q| is_data(q));
             todo.extend(quotations.map(|q| (q, Level::Command)));
         } else {
-            let args = n.get_args().iter().enumerate().rev();
+            let args = children_but_scope_name(n).into_iter().rev();
             todo.extend(args.map(|(i, a)| (a, level.of_child(n, i))));
         }
         // `made` is not asked here, nor by the walk of the node `cat.quot` around it (its parts
@@ -852,23 +888,101 @@ fn rhs_marker(rhs: &Syntax, ctx: &RegistrationContext<'_>) -> Option<String> {
     None
 }
 
-/// Whether an identifier may name the constant `autoParam` (step S4l, entry 5 (a); finding
-/// B-F3): Lean evaluates the user's `Syntax` constant of an `autoParam T c` binder type at
-/// each use (`Lean/Elab/App.lean:827-854`, `evalSyntaxConstant`), whatever form the head was
-/// written in. The identifier resolves (`resolveGlobalConstNoOverload` in the scope: through
-/// `open … renaming`, `export`) to `autoParam`, or does not resolve to one constant and its
-/// last component is `autoParam` (`_root_.autoParam`, an ambiguous or unknown name: the
-/// default, the wide side). Every occurrence counts, not only the head of an application
-/// (`@autoParam T c` is `Term.explicit` around the identifier, parentheses and universe
-/// arguments wrap it).
-fn may_name_auto_param(id: &Syntax, ctx: &RegistrationContext<'_>) -> bool {
-    let auto_param = Name::mk_simple("autoParam");
-    let n = id.get_id().erase_macro_scopes();
-    match (ctx.resolve)(&n) {
-        Some(c) => c == auto_param,
-        None => n.last_str() == Some("autoParam"),
+/// Whether `t` is an identifier or a name literal that may name the constant `autoParam`: its
+/// last component is that word (step S4l, entry 5 (a); without a resolution since step S4w, part
+/// B, entry S4w-70). Lean evaluates the user's `Syntax` constant of an `autoParam T c` binder
+/// type at each use (`Lean/Elab/App.lean:827-854`, `evalSyntaxConstant`), whatever form the head
+/// was written in (`@autoParam T c`, `_root_.autoParam`, with universe arguments).
+///
+/// The word is not resolved, for the place where it stands need not be the scope it is read in:
+/// a stored tactic is elaborated at the use of its binder (`Lean/Elab/Binders.lean:64-85`; real
+/// Lean: `p11_auto_param_stored`), a macro makes it of a name literal or of an identifier of its
+/// use (`p11_auto_param_mk_ident`), `open _root_ renaming autoParam → x` gives it another name
+/// (`p11_auto_param_renamed`, [`opened_auto_param`]). The functions the port runs in a macro
+/// ([`crate::command::macro_eval`]) make a name of literals and of identifiers of the use only,
+/// with `++` by components, so its last component is written in one of them. The cost: a field or
+/// a constructor of that name is an entry as well.
+fn names_auto_param(t: &Syntax, ctx: &RegistrationContext<'_>) -> bool {
+    let named = |n: &Name| n.erase_macro_scopes().last_str() == Some(AUTO_PARAM);
+    #[cfg(feature = "instrument-faults")]
+    if planted::is(planted::Fault::AutoParamResolved) {
+        let other = |c: Name| c != Name::mk_simple("autoParam");
+        if !t.is_ident() || (ctx.resolve)(t).is_some_and(other) {
+            return false;
+        }
+    }
+    #[cfg(not(feature = "instrument-faults"))]
+    let _ = ctx;
+    if t.is_ident() {
+        return named(t.get_id());
+    }
+    // `Syntax.isNameLit?` (`Init/Meta/Defs.lean:1270-1281`).
+    is_lit(crate::syntax::kinds::name_lit(), t)
+        .and_then(|text| text.strip_prefix('`'))
+        .and_then(|body| Name::from_display(body).ok())
+        .is_some_and(|n| named(&n))
+}
+
+/// Whether an `open N renaming autoParam → x` is in force: then `x` names the constant, also in a
+/// tactic stored before (real Lean: `p11_auto_param_opened`). A command `open` is no leaf, so the
+/// first command behind it has the entry; one in a term writes the word there.
+fn opened_auto_param(open_decls: &[OpenDecl]) -> bool {
+    #[cfg(feature = "instrument-faults")]
+    if planted::is(planted::Fault::AutoParamResolved) {
+        return false;
+    }
+    let is = |n: &Name| n.last_str() == Some(AUTO_PARAM);
+    open_decls.iter().any(|d| match d {
+        OpenDecl::Explicit { id, decl_name } => is(decl_name) && !is(id),
+        OpenDecl::Simple { .. } => false,
+    })
+}
+
+/// The children of `t` a search for names goes on with: not the name a `section`, a `namespace`
+/// or an `end` writes, which is no term (`Lean/Parser/Command.lean:347-386`).
+fn children_but_scope_name(t: &Syntax) -> Vec<(usize, &Syntax)> {
+    let is = |k: &str| kind_is(t, &["Lean", "Parser", "Command", k]);
+    let names_a_scope = is("section") || is("namespace") || is("end");
+    let is_name = |a: &Syntax| {
+        a.is_ident()
+            || (a.is_of_kind(crate::syntax::kinds::null())
+                && a.get_args().first().is_some_and(Syntax::is_ident))
+    };
+    let children = t.get_args().iter().enumerate();
+    children
+        .filter(|(_, a)| !(names_a_scope && is_name(a)))
+        .collect()
+}
+
+/// Whether the word `autoParam` stands in the quotation `stx` ([`names_auto_param`]): what a
+/// quotation holds can become syntax of a command, by a macro or by code.
+fn quotes_auto_param(stx: &Syntax, ctx: &RegistrationContext<'_>) -> bool {
+    #[cfg(feature = "instrument-faults")]
+    if ctx.rhs_markers_ignored || planted::is(planted::Fault::AutoParamResolved) {
+        return false;
+    }
+    let mut stack = vec![stx];
+    while let Some(t) = stack.pop() {
+        if names_auto_param(t, ctx) {
+            return true;
+        }
+        stack.extend(children_but_scope_name(t).into_iter().map(|(_, a)| a));
+    }
+    false
+}
+
+/// The entry of a command that writes the word `autoParam`, once ([`names_auto_param`]).
+fn note_auto_param(ctx: &RegistrationContext<'_>, out: &mut Registrations) {
+    if !std::mem::replace(&mut out.auto_param, true) {
+        out.entries.push(UserCodeEntry::DeclarationForm {
+            form: AUTO_PARAM.to_owned(),
+            module: ctx.module.clone(),
+        });
     }
 }
+
+/// The form of an entry for `autoParam`.
+const AUTO_PARAM: &str = "autoParam";
 
 /// Where a node stands in a command, for the exemption of parser attributes ([`AttrPlace`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -932,7 +1046,8 @@ impl Level {
 }
 
 /// The attributes (in an instance or in none), deriving clauses, explicit `autoParam`s and `by`
-/// defaults of a command, outside quotations. `level`: where `stx` stands.
+/// defaults of a command, outside quotations and in the terms of their antiquotations (S4w-65).
+/// `level`: where `stx` stands.
 fn walk(
     stx: &Syntax,
     decl: &Name,
@@ -940,20 +1055,20 @@ fn walk(
     ctx: &RegistrationContext<'_>,
     out: &mut Registrations,
 ) {
-    if stx.is_ident() && may_name_auto_param(stx, ctx) {
-        let entry = UserCodeEntry::DeclarationForm {
-            form: "autoParam".to_owned(),
-            module: ctx.module.clone(),
-        };
-        if !out.entries.contains(&entry) {
-            out.entries.push(entry);
-        }
+    if names_auto_param(stx, ctx) {
+        note_auto_param(ctx, out);
         return;
     }
     let Syntax::Node(_) = stx else {
         return;
     };
     if is_data(stx) {
+        if quotes_auto_param(stx, ctx) {
+            note_auto_param(ctx, out);
+        }
+        for term in code_in_data(stx, false) {
+            walk(term, decl, Level::Below, ctx, out);
+        }
         return;
     }
     if kind_is(stx, &ATTRIBUTE_COMMAND) {
@@ -972,7 +1087,7 @@ fn walk(
         });
         let mut simproc = Some(false);
         for id in ids.iter().filter(|_| needs_simproc) {
-            match (ctx.resolve)(&id.get_id().erase_macro_scopes()).map(|c| (ctx.is_simproc)(&c)) {
+            match (ctx.resolve)(id).map(|c| (ctx.is_simproc)(&c)) {
                 Some(Some(false)) => {}
                 Some(Some(true)) => simproc = Some(true),
                 _ => {
@@ -1033,7 +1148,7 @@ fn walk(
             }
         }
     }
-    for (i, a) in stx.get_args().iter().enumerate() {
+    for (i, a) in children_but_scope_name(stx) {
         walk(a, decl, level.of_child(stx, i), ctx, out);
     }
 }
