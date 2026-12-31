@@ -16,9 +16,9 @@ use oxilean_kernel::env::{
 };
 use oxilean_kernel::inductive::lean::{add_inductive, Constructor, InductiveDecl, InductiveType};
 use oxilean_kernel::{
-    deadline, fuel, AxiomVal, BinderInfo, ConstantInfo, ConstantVal, ConstructorVal,
-    DefinitionSafety, DefinitionVal, Environment, Expr, InductiveVal, Level, Literal, Name, Node,
-    QuotVal, ReducibilityHint,
+    check_constant_info, check_declaration, deadline, fuel, init_builtin_env, AxiomVal, BinderInfo,
+    ConstantInfo, ConstantVal, ConstructorVal, Declaration, DefinitionSafety, DefinitionVal,
+    Environment, Expr, InductiveVal, Level, Literal, Name, Node, QuotVal, ReducibilityHint,
 };
 
 /// How many questions pass between two readings of the clock.
@@ -312,6 +312,55 @@ fn replay_the_padded_declarations() {
     );
 }
 
+/// A `Replayer` leaves its deadline armed on the thread. Whatever uses the
+/// kernel there afterwards does so under that deadline, and may be refused
+/// for it; it must not be let through because of it.
+#[test]
+fn a_deadline_left_by_a_replayer_lets_nothing_through() {
+    let base = replayer_with(&proof_of_data()).env().clone();
+    let ExportDecl::Definition(f) = data_out_of_a_proof(0) else {
+        panic!("`f` is a definition");
+    };
+    let mut accepted = Vec::new();
+    for asked in 0..TICKS {
+        let mut replayer = replayer_with(&[]);
+        replayer.set_per_decl_time_budget(Some(Duration::ZERO));
+        let _ = replayer.replay(&axiom("M", vec![], type0()));
+        for _ in 0..asked {
+            let _ = deadline::is_expired();
+        }
+        // No budget is set from here on: the caller does not know of one.
+        let mut env = base.clone();
+        let by_info = check_constant_info(&mut env, ConstantInfo::Definition(f.clone()));
+        if by_info.is_ok() || env.contains(&n("f")) {
+            accepted.push(format!("check_constant_info {asked}"));
+        }
+        let _ = replayer.replay(&axiom("M2", vec![], type0()));
+        for _ in 0..asked {
+            let _ = deadline::is_expired();
+        }
+        let mut env = base.clone();
+        let by_decl = check_declaration(
+            &mut env,
+            Declaration::Definition {
+                name: f.common.name.clone(),
+                univ_params: vec![],
+                ty: f.common.ty.clone(),
+                val: f.value.clone(),
+                hint: f.hints,
+            },
+        );
+        if by_decl.is_ok() || env.contains(&n("f")) {
+            accepted.push(format!("check_declaration {asked}"));
+        }
+        disarm();
+    }
+    assert!(
+        accepted.is_empty(),
+        "`f : S → N := fun h => h.0` was added after this many questions: {accepted:?}"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // The converse, through the drivers
 // ---------------------------------------------------------------------------
@@ -429,6 +478,39 @@ fn a_bundle_is_never_checked_with_a_budget_spent() {
         ],
     );
     assert_never_checked_with_a_budget_spent(&[], &b);
+}
+
+#[test]
+fn a_nested_bundle_is_never_checked_with_a_budget_spent() {
+    // inductive W (p : Prop) : Prop | none : W p | some : p → W p, and
+    // inductive T : Prop | node : W T → T
+    let prop = || Expr::Sort(Level::zero());
+    let w = |p: Expr| app(cnst("W"), p);
+    let container = bundle(
+        &Environment::new(),
+        &[],
+        1,
+        "W",
+        arrow("p", prop(), prop()),
+        &[
+            ("W.none", arrow("p", prop(), w(Expr::BVar(0)))),
+            (
+                "W.some",
+                arrow("p", prop(), arrow("h", Expr::BVar(0), w(Expr::BVar(1)))),
+            ),
+        ],
+    );
+    let r = replayer_with(std::slice::from_ref(&container));
+    let t = bundle(
+        r.env(),
+        &[],
+        0,
+        "T",
+        prop(),
+        &[("T.node", arrow("x", w(cnst("T")), cnst("T")))],
+    );
+    assert_eq!(names_of(&t).len(), 4, "T, T.node, T.rec and T.rec_1");
+    assert_never_checked_with_a_budget_spent(&[container], &t);
 }
 
 #[test]
@@ -595,6 +677,43 @@ fn quot_records_after_an_unsupported_eq_are_deferred() {
     disarm();
 }
 
+/// A string stands on `Char.ofNat` and names it nowhere. When `Char.ofNat` is
+/// unsupported at a limit, a declaration with a string in it waits for it and
+/// is not rejected for a literal without a type; when `Char.ofNat` was
+/// rejected, that is the reason given.
+#[test]
+fn a_string_depends_on_a_char_of_nat_that_failed() {
+    let prelude = [
+        axiom("Nat", vec![], type0()),
+        axiom("Char", vec![], type0()),
+        axiom("String", vec![], type0()),
+    ];
+    // `Nat → Char`, with a step of reduction in it that costs something.
+    let nat = app(lam("t", type0(), Expr::BVar(0)), cnst("Nat"));
+    let of_nat = axiom("Char.ofNat", vec![], arrow("n", nat, cnst("Char")));
+    let a = Expr::Lit(Literal::Str("a".to_string()));
+    let text = definition("text", cnst("String"), a);
+
+    let mut r = replayer_with(&prelude);
+    r.set_per_decl_fuel(Some(1));
+    let outcome = r.replay(&of_nat).outcome;
+    let limit = |feature| ReplayOutcome::Unsupported { feature };
+    assert_eq!(outcome, limit(RESOURCE_LIMIT));
+    r.set_per_decl_fuel(None);
+    assert_eq!(r.replay(&text).outcome, limit(DEFERRED_DEPENDENCY));
+
+    let mut r = replayer_with(&prelude);
+    let bad = definition("Char.ofNat", cnst("Char"), type0());
+    assert!(r.replay(&bad).outcome.is_rejected());
+    match r.replay(&text).outcome {
+        ReplayOutcome::Rejected { reason } => {
+            assert_eq!(reason, "depends on rejected declaration 'Char.ofNat'");
+        }
+        other => panic!("after a rejected Char.ofNat: {other:?}"),
+    }
+    disarm();
+}
+
 /// What stays a rejection: a `quot` record of a file that never declares
 /// `Eq`, and one after an `Eq` that was itself rejected.
 #[test]
@@ -626,23 +745,7 @@ fn quot_records_without_eq_are_rejected() {
 /// the induction hypothesis.
 #[test]
 fn a_field_behind_a_literal_too_large_is_reported_as_a_limit() {
-    let nat = bundle(
-        &Environment::new(),
-        &[],
-        0,
-        "Nat",
-        type0(),
-        &[
-            ("Nat.zero", cnst("Nat")),
-            ("Nat.succ", arrow("n", cnst("Nat"), cnst("Nat"))),
-        ],
-    );
-    let shift = axiom(
-        "Nat.shiftLeft",
-        vec![],
-        arrow("a", cnst("Nat"), arrow("b", cnst("Nat"), cnst("Nat"))),
-    );
-    let prelude = [nat, shift];
+    let env = builtin_env();
     // I.mk : Nat.rec (fun _ => Type) Nat (fun _ _ => I) (1 <<< by) -> I
     let mk = |by: u64| {
         let two = Level::succ(Level::succ(Level::zero()));
@@ -651,32 +754,25 @@ fn a_field_behind_a_literal_too_large_is_reported_as_a_limit() {
             lam("_", cnst("Nat"), type0()),
             cnst("Nat"),
             lam("_", cnst("Nat"), lam("_", type0(), cnst("I"))),
-            app(app(cnst("Nat.shiftLeft"), number(1)), number(by)),
+            app(app(builtin("Nat.shiftLeft"), number(1)), number(by)),
         ]
         .into_iter()
-        .fold(Expr::Const(n("Nat.rec"), vec![two]), app);
+        .fold(Expr::Const(Name::str("Nat.rec"), vec![two]), app);
         arrow("x", field, cnst("I"))
     };
-    let near = bundle(
-        replayer_with(&prelude).env(),
-        &[],
-        0,
-        "I",
-        type0(),
-        &[("I.mk", mk(10))],
-    );
+    let near = bundle(&env, &[], 0, "I", type0(), &[("I.mk", mk(10))]);
     let ExportDecl::Inductive(mut far) = near else {
         panic!("a bundle");
     };
     far.types[0].is_unsafe = true;
     far.ctors[0].is_unsafe = true;
     far.recs[0].is_unsafe = true;
-    let mut r = replayer_with(&prelude);
+    let mut r = Replayer::with_env(env.clone());
     let near = r.replay(&ExportDecl::Inductive(far.clone())).outcome;
     assert!(near.is_checked(), "1 <<< 10: {near:?}");
 
     far.ctors[0].common.ty = mk(20_000_000);
-    let mut r = replayer_with(&prelude);
+    let mut r = Replayer::with_env(env);
     let outcome = r.replay(&ExportDecl::Inductive(far)).outcome;
     assert_eq!(
         outcome,
@@ -687,33 +783,34 @@ fn a_field_behind_a_literal_too_large_is_reported_as_a_limit() {
     assert!(!r.env().contains(&n("I")));
 }
 
-/// `N` and `n1 : N`, `Nat` and the two literal operations as axioms.
-fn literal_prelude() -> Vec<ExportDecl> {
-    let nat = bundle(
-        &Environment::new(),
-        &[],
-        0,
-        "Nat",
-        type0(),
-        &[
-            ("Nat.zero", cnst("Nat")),
-            ("Nat.succ", arrow("n", cnst("Nat"), cnst("Nat"))),
-        ],
-    );
-    let op = || arrow("a", cnst("Nat"), arrow("b", cnst("Nat"), cnst("Nat")));
-    vec![
-        nat,
-        axiom("Nat.pow", vec![], op()),
-        axiom("Nat.shiftLeft", vec![], op()),
-        axiom("N", vec![], type0()),
-        axiom("n1", vec![], cnst("N")),
-    ]
+/// The builtin environment. Its `Nat.add`, `Nat.pow` and `Nat.shiftLeft` are
+/// computed on literals and have no definition, so one whose result is too
+/// large stays as it is: nothing but the size of the literal is the limit.
+fn builtin_env() -> Environment {
+    let mut env = Environment::new();
+    init_builtin_env(&mut env).unwrap_or_else(|e| panic!("builtin: {e}"));
+    env
+}
+
+/// A constant of the builtin environment, whose names have one component.
+fn builtin(s: &str) -> Expr {
+    Expr::Const(Name::str(s), vec![])
+}
+
+/// `N` and `n1 : N` over the builtin environment.
+fn literal_env() -> Environment {
+    let mut r = Replayer::with_env(builtin_env());
+    for d in [axiom("N", vec![], type0()), axiom("n1", vec![], cnst("N"))] {
+        let outcome = r.replay(&d).outcome;
+        assert!(outcome.is_checked(), "{}: {outcome:?}", d.primary_name());
+    }
+    r.into_env()
 }
 
 /// `op a by`, on literals.
 fn literal_op(op: &str, a: u64, by: u64) -> Expr {
     let number = |v| Expr::Lit(Literal::nat(v));
-    app(app(cnst(op), number(a)), number(by))
+    app(app(builtin(op), number(a)), number(by))
 }
 
 /// `Nat.rec.{l+2} (fun _ => Sort (l+1)) zero (fun _ _ => target) major`:
@@ -727,7 +824,10 @@ fn behind(level: Level, zero: Expr, target: Expr, major: Expr) -> Expr {
         major,
     ]
     .into_iter()
-    .fold(Expr::Const(n("Nat.rec"), vec![Level::succ(level)]), app)
+    .fold(
+        Expr::Const(Name::str("Nat.rec"), vec![Level::succ(level)]),
+        app,
+    )
 }
 
 /// A correct record that the kernel cannot follow because a literal operation
@@ -740,7 +840,7 @@ fn behind(level: Level, zero: Expr, target: Expr, major: Expr) -> Expr {
 fn a_correct_record_behind_a_literal_too_large_is_a_limit_not_a_rejection() {
     let one = || Level::succ(Level::zero());
     let two = || Level::succ(one());
-    let prelude = literal_prelude();
+    let env = literal_env();
     let block = |ty: Expr, field: Expr| {
         ExportDecl::Inductive(InductiveBundle {
             types: vec![InductiveVal {
@@ -795,7 +895,7 @@ fn a_correct_record_behind_a_literal_too_large_is_a_limit_not_a_rejection() {
         // The definition under the bound is accepted; the blocks, which carry
         // no recursor record here, get past the kernel to the comparison.
         for (what, near) in records(10) {
-            let outcome = replayer_with(&prelude).replay(&near).outcome;
+            let outcome = Replayer::with_env(env.clone()).replay(&near).outcome;
             let fine = match &outcome {
                 ReplayOutcome::Checked => what == "a definition",
                 ReplayOutcome::Rejected { reason } => {
@@ -812,14 +912,14 @@ fn a_correct_record_behind_a_literal_too_large_is_a_limit_not_a_rejection() {
                 feature: REDUCTION_LIMIT,
             };
             for fuel in [None, Some(u64::MAX / 2)] {
-                let mut r = replayer_with(&prelude);
+                let mut r = Replayer::with_env(env.clone());
                 r.set_per_decl_fuel(fuel);
                 let by_replayer = r.replay(&far).outcome;
                 // The limit is this record's, not the next one's.
-                let bad = definition("bad", cnst("N"), cnst("Nat.zero"));
+                let bad = definition("bad", cnst("N"), builtin("Nat.zero"));
                 assert!(r.replay(&bad).outcome.is_rejected());
                 disarm();
-                let mut env = replayer_with(&prelude).into_env();
+                let mut env = env.clone();
                 let by_replay_decl = replay_decl(&mut env, &far).outcome;
                 let next = replay_decl(&mut env, &bad).outcome;
                 assert!(next.is_rejected(), "{next:?}");
@@ -839,17 +939,19 @@ fn a_correct_record_behind_a_literal_too_large_is_a_limit_not_a_rejection() {
 /// operations are the same when their arguments are.
 #[test]
 fn a_literal_too_large_does_not_refuse_an_acceptance() {
-    let mut prelude = literal_prelude();
-    let op = arrow("a", cnst("Nat"), arrow("b", cnst("Nat"), cnst("Nat")));
+    let mut r = Replayer::with_env(builtin_env());
     let number = |v| Expr::Lit(Literal::nat(v));
-    let sum = app(app(cnst("Nat.add"), number(9_999_999)), number(10_000_001));
-    let t_of = |by: Expr| app(cnst("T"), app(app(cnst("Nat.shiftLeft"), number(1)), by));
-    prelude.extend([
-        axiom("Nat.add", vec![], op),
+    let sum = app(
+        app(builtin("Nat.add"), number(9_999_999)),
+        number(10_000_001),
+    );
+    let t_of = |by: Expr| app(cnst("T"), app(app(builtin("Nat.shiftLeft"), number(1)), by));
+    for d in [
         axiom("T", vec![], arrow("k", cnst("Nat"), type0())),
         axiom("t", vec![], t_of(sum)),
-    ]);
-    let mut r = replayer_with(&prelude);
+    ] {
+        assert!(r.replay(&d).outcome.is_checked());
+    }
     let d = definition("d", t_of(number(20_000_000)), cnst("t"));
     let outcome = r.replay(&d).outcome;
     assert!(fuel::literal_size_limit_hit(), "the shift was not tried");

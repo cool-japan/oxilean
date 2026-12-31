@@ -36,7 +36,7 @@ const CONNECTED_WAIT_TEST: Duration = Duration::from_secs(2);
 const CONNECTED_WAIT_MISSING: Duration = Duration::from_millis(300);
 
 fn server_info() -> ServerInfo {
-    ServerInfo::new("oxilean-test".to_string(), "0.1.7".to_string())
+    ServerInfo::new("oxilean-test".to_string(), "0.2.0".to_string())
 }
 
 fn hub(fault: Option<TransportFault>) -> (Hub, Receiver<oxilean_infoview::transport::Incoming>) {

@@ -21,12 +21,21 @@
 //!   type, same value, same inductive structure, binder names and binder
 //!   annotations included (stricter than Lean's `==`, which ignores binder
 //!   names). Each target must occur in the verified export as a *theorem*
-//!   whose type and universe parameters are identical to the challenge's.
+//!   whose type and universe parameters are identical to the challenge's. The
+//!   challenge must declare every constant that the statements of its targets
+//!   and of its axioms rest on: one that does not is refused when it is read,
+//!   because the export could give the missing constant any meaning.
 //! * **The axioms.** The dependency closure of the targets in the verified
 //!   export — every constant their types and proofs mention, transitively,
-//!   through types, values, constructors and recursor rules — is computed,
-//!   and the axioms in it must be among the permitted ones (by default
-//!   `propext`, `Classical.choice` and `Quot.sound`).
+//!   through types, values, constructors and recursor rules, and every
+//!   constant a literal stands on — is computed, and the axioms in it must be
+//!   among the permitted ones (by default `propext`, `Classical.choice` and
+//!   `Quot.sound`). A name permits no statement: a permitted axiom must be one
+//!   the challenge declares, identical there, or one of these three with the
+//!   statement it has in Lean, over Lean's `Eq`, `Iff`, `Nonempty` and `Quot`
+//!   ([`oxilean_kernel::standard_axioms`]). Names are compared by their
+//!   components: an axiom whose name is the one component `«Classical.choice»`
+//!   is another axiom, and it is printed that way.
 //! * **Nothing unchecked.** Every declaration of that closure must have been
 //!   *verified* by the kernel in this run (not `unsupported`, not
 //!   `rejected`), every constant it mentions must be declared in the export,
@@ -44,8 +53,11 @@ use std::io::BufRead;
 
 use oxilean_export::{read_streaming, ExportDecl, InductiveBundle, Limits, Meta, ReadStats};
 use oxilean_kernel::{
-    terms_structurally_equal, ConstantVal, ConstructorVal, DefinitionSafety, Expr, InductiveVal,
-    Name, RecursorVal,
+    escaped_name,
+    literals::names_behind,
+    standard_axioms::{check_standard_axiom, constants_behind_standard_axioms},
+    terms_structurally_equal, ConstantInfo, ConstantVal, ConstructorVal, DefinitionSafety, Expr,
+    InductiveVal, Literal, Name, RecursorVal,
 };
 
 use crate::engine::{DeclEvent, Verdict, VerifyError};
@@ -70,7 +82,9 @@ pub struct CompareConfig {
     /// The target theorems, by name. `None`: every theorem of the challenge
     /// whose proof mentions `sorryAx`.
     pub theorems: Option<Vec<String>>,
-    /// The permitted axioms, by name.
+    /// The permitted axioms, by name. The name alone permits nothing: the
+    /// axiom has to be the challenge's, or one of Lean's three with Lean's
+    /// statement.
     pub allowed_axioms: Vec<String>,
 }
 
@@ -110,7 +124,9 @@ impl ChallengeFile {
     /// # Errors
     /// A [`VerifyError`] when the file cannot be read to its end, when a
     /// named target is not a theorem or axiom of the challenge, when a name
-    /// is declared twice, or when no target is found.
+    /// is declared twice, when no target is found, or when the statement of a
+    /// target or of an axiom rests on a constant the challenge does not
+    /// declare.
     pub fn load<R: BufRead>(
         reader: R,
         limits: Limits,
@@ -162,7 +178,7 @@ impl ChallengeFile {
                 .filter_map(|d| match d {
                     ExportDecl::Theorem(t) => {
                         let mut consts = HashSet::new();
-                        collect_consts(&[&t.value], &mut consts);
+                        collect_consts(&[&t.value], &[], &mut consts);
                         consts.contains(&sorry).then(|| t.common.name.clone())
                     }
                     _ => None,
@@ -175,6 +191,21 @@ impl ChallengeFile {
                  theorems are proved by sorry"
                     .to_string(),
             ));
+        }
+        // An axiom of the challenge is one a caller can permit: it has to say
+        // what it means as a target has.
+        let axioms = decls.iter().filter_map(|d| match d {
+            ExportDecl::Axiom(a) if a.common.name != Name::str(SORRY_AXIOM) => Some(&a.common.name),
+            _ => None,
+        });
+        for name in targets.iter().chain(axioms) {
+            if let Some(missing) = missing_below(name, &decls, &by_name) {
+                return Err(challenge_error(format!(
+                    "the statement of '{}' rests on '{}', which the challenge does not declare",
+                    escaped_name(name),
+                    escaped_name(&missing)
+                )));
+            }
         }
         Ok(Self {
             decls,
@@ -197,6 +228,44 @@ impl ChallengeFile {
     pub fn declarations(&self) -> usize {
         self.decls.len()
     }
+}
+
+/// The first constant the statement of `name` rests on that no record of the
+/// challenge declares: through types, values, constructors and recursor rules,
+/// and through what the literals stand on. A proof is no part of a statement,
+/// neither that of `name` nor that of a theorem below it: `sorryAx` may be
+/// missing where nothing but a proof mentions it.
+fn missing_below(
+    name: &Name,
+    decls: &[ExportDecl],
+    by_name: &HashMap<Name, usize>,
+) -> Option<Name> {
+    let mut makers = string_makers().map(|n| by_name.contains_key(&n).then_some(n));
+    if makers.iter().all(Option::is_none) {
+        // A string is written out with one of them; Lean's today is the first.
+        let [today, _] = string_makers();
+        makers = [Some(today), None];
+    }
+    let mut seen: HashSet<usize> = HashSet::new();
+    let mut pending = vec![name.clone()];
+    while let Some(name) = pending.pop() {
+        let Some(&i) = by_name.get(&name) else {
+            return Some(name);
+        };
+        if !seen.insert(i) {
+            continue;
+        }
+        let exprs = match &decls[i] {
+            ExportDecl::Theorem(t) => vec![&t.common.ty],
+            other => decl_exprs(other),
+        };
+        let mut consts = HashSet::new();
+        collect_consts(&exprs, &makers, &mut consts);
+        let mut consts: Vec<Name> = consts.into_iter().collect();
+        consts.sort_by_cached_key(escaped_name);
+        pending.extend(consts.into_iter().rev());
+    }
+    None
 }
 
 fn challenge_error(message: String) -> VerifyError {
@@ -237,6 +306,17 @@ enum TargetSeen {
     Differs(String),
 }
 
+/// A permitted axiom with the name of one of Lean's three
+/// ([`oxilean_kernel::standard_axioms`]) that the challenge states otherwise.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AxiomUnlikeLean {
+    /// The axiom's name.
+    pub name: String,
+    /// What is not as in Lean.
+    pub reason: String,
+}
+
 /// Collects, while the verified export streams through the kernel, what the
 /// comparison and the axiom audit need: the dependency graph of the export,
 /// the verdicts, and the outcome of comparing each declaration that the
@@ -258,6 +338,9 @@ pub struct Auditor {
     targets_seen: HashMap<Name, TargetSeen>,
     /// Total number of axiom records in the verified export.
     axioms_in_file: Vec<String>,
+    /// Lean's three axioms and what their statements rest on, as the verified
+    /// export declares them.
+    behind_axioms: HashMap<Name, ConstantInfo>,
 }
 
 const NO_OWNER: u32 = u32::MAX;
@@ -279,6 +362,7 @@ impl Auditor {
             duplicates: Vec::new(),
             targets_seen: HashMap::new(),
             axioms_in_file: Vec::new(),
+            behind_axioms: HashMap::new(),
         }
     }
 
@@ -293,6 +377,13 @@ impl Auditor {
         id
     }
 
+    /// Whether a record seen so far declares `n`.
+    fn declares(&self, n: &Name) -> bool {
+        self.names
+            .get(n)
+            .is_some_and(|&id| self.owner[id as usize] != NO_OWNER)
+    }
+
     /// Record one declaration of the verified export, with its verdict.
     pub fn observe(&mut self, decl: &ExportDecl, event: &DeclEvent) {
         let record_index = self.records.len() as u32;
@@ -305,7 +396,7 @@ impl Auditor {
             }
             if self.owner[id as usize] != NO_OWNER {
                 if self.duplicates.len() < LIST_CAP {
-                    self.duplicates.push(n.to_string());
+                    self.duplicates.push(escaped_name(n));
                 }
             } else {
                 self.owner[id as usize] = record_index;
@@ -313,7 +404,8 @@ impl Auditor {
         }
 
         let mut consts = HashSet::new();
-        collect_consts(&decl_exprs(decl), &mut consts);
+        let makers = string_makers().map(|n| self.declares(&n).then_some(n));
+        collect_consts(&decl_exprs(decl), &makers, &mut consts);
         let mut deps: Vec<u32> = consts.iter().map(|c| self.intern(c)).collect();
         deps.sort_unstable();
         deps.dedup();
@@ -325,7 +417,7 @@ impl Auditor {
         };
         let is_axiom = matches!(decl, ExportDecl::Axiom(_));
         if is_axiom {
-            self.axioms_in_file.push(decl.primary_name().to_string());
+            self.axioms_in_file.push(escaped_name(&decl.primary_name()));
         }
         self.records.push(AuditRecord {
             primary,
@@ -336,7 +428,68 @@ impl Auditor {
             is_axiom,
         });
 
+        self.keep_behind_axioms(decl, &names);
         self.compare_with_challenge(decl, &names);
+    }
+
+    /// Keep the constants of `decl` that Lean's three axioms are or rest on.
+    fn keep_behind_axioms(&mut self, decl: &ExportDecl, names: &[Name]) {
+        let wanted = constants_behind_standard_axioms();
+        if !names.iter().any(|n| wanted.contains(n)) {
+            return;
+        }
+        for ci in constants_of(decl) {
+            if wanted.contains(ci.name()) {
+                self.behind_axioms.entry(ci.name().clone()).or_insert(ci);
+            }
+        }
+    }
+
+    /// Why the axiom `name` of the verified export is not permitted, with an
+    /// empty reason if its name is not.
+    fn not_permitted(&self, name: &Name) -> Option<String> {
+        if !self.allowed_axioms.contains(name) {
+            return Some(String::new());
+        }
+        let in_challenge = self.challenge.by_name.get(name);
+        if in_challenge.is_some_and(|&i| self.matched[i]) {
+            return None;
+        }
+        match check_standard_axiom(name, &self.behind_axioms) {
+            Some(Ok(())) => None,
+            Some(Err(reason)) => Some(reason),
+            None => Some("statement not compared: the challenge does not declare it".to_string()),
+        }
+    }
+
+    /// The permitted axioms that have the name of one of Lean's three and, in
+    /// the challenge, another statement. A challenge may state an axiom as it
+    /// likes, and a target may be established from it; the name alone would
+    /// tell a reader that Lean's axiom was assumed.
+    #[must_use]
+    pub fn axioms_unlike_lean(&self) -> Vec<AxiomUnlikeLean> {
+        let declared: HashMap<Name, ConstantInfo> = self
+            .challenge
+            .decls
+            .iter()
+            .flat_map(constants_of)
+            .map(|ci| (ci.name().clone(), ci))
+            .collect();
+        let mut unlike: Vec<AxiomUnlikeLean> = self
+            .allowed_axioms
+            .iter()
+            .filter(|name| declared.get(*name).is_some_and(ConstantInfo::is_axiom))
+            .filter_map(|name| {
+                let reason = check_standard_axiom(name, &declared)?.err()?;
+                Some(AxiomUnlikeLean {
+                    name: escaped_name(name),
+                    reason,
+                })
+            })
+            .collect();
+        unlike.sort_by(|a, b| a.name.cmp(&b.name));
+        unlike.dedup();
+        unlike
     }
 
     fn compare_with_challenge(&mut self, decl: &ExportDecl, names: &[Name]) {
@@ -372,7 +525,7 @@ impl Auditor {
         });
         match outcome {
             Ok(()) => self.matched[ci] = true,
-            Err(why) => self.differ.push((name.to_string(), why)),
+            Err(why) => self.differ.push((escaped_name(&name), why)),
         }
     }
 
@@ -406,7 +559,7 @@ impl Auditor {
                 ),
             };
             targets.push(TargetResult {
-                name: t.to_string(),
+                name: escaped_name(t),
                 status,
                 verified,
             });
@@ -431,7 +584,7 @@ impl Auditor {
                     if seen_undeclared.insert(d) {
                         undeclared_count += 1;
                         if undeclared.len() < LIST_CAP {
-                            undeclared.push(self.name_list[d as usize].to_string());
+                            undeclared.push(escaped_name(&self.name_list[d as usize]));
                         }
                     }
                     continue;
@@ -454,17 +607,20 @@ impl Auditor {
             }
             closure_size += 1;
             let name = &self.name_list[rec.primary as usize];
+            let shown = escaped_name(name);
             if rec.is_axiom {
-                axioms_used.push(name.to_string());
-                if !self.allowed_axioms.contains(name) {
-                    forbidden_axioms.push(name.to_string());
+                axioms_used.push(shown.clone());
+                match self.not_permitted(name).as_deref() {
+                    None => {}
+                    Some("") => forbidden_axioms.push(shown.clone()),
+                    Some(reason) => forbidden_axioms.push(format!("{shown} ({reason})")),
                 }
             }
             if rec.checked != Checked::Verified {
-                not_verified.push(format!("{name} ({})", rec.kind));
+                not_verified.push(format!("{shown} ({})", rec.kind));
             }
             if rec.unsafe_or_partial {
-                unsafe_in_closure.push(name.to_string());
+                unsafe_in_closure.push(shown);
             }
         }
         axioms_used.sort();
@@ -481,7 +637,7 @@ impl Auditor {
             if name == self.challenge.sorry {
                 continue;
             }
-            let shown = name.to_string();
+            let shown = escaped_name(&name);
             if differ_names.contains(shown.as_str()) {
                 continue;
             }
@@ -501,7 +657,7 @@ impl Auditor {
             closure_size,
             axioms_used,
             forbidden_axioms,
-            allowed_axioms: self.allowed_axioms.iter().map(|n| n.to_string()).collect(),
+            allowed_axioms: self.allowed_axioms.iter().map(escaped_name).collect(),
             axioms_in_file: self.axioms_in_file,
             not_verified,
             unsafe_in_closure,
@@ -575,7 +731,8 @@ pub struct CompareOutcome {
     pub closure_size: usize,
     /// Axioms in that closure.
     pub axioms_used: Vec<String>,
-    /// Axioms in that closure that are not permitted.
+    /// Axioms in that closure that are not permitted; one whose name is
+    /// permitted and whose statement is not, with the reason behind the name.
     pub forbidden_axioms: Vec<String>,
     /// The permitted axioms.
     pub allowed_axioms: Vec<String>,
@@ -612,6 +769,18 @@ impl CompareOutcome {
     /// Render the human-readable comparison section.
     #[must_use]
     pub fn render(&self, challenge_path: &str, challenge_sha256: &str) -> String {
+        self.render_with(challenge_path, challenge_sha256, &[])
+    }
+
+    /// [`CompareOutcome::render`], with a line for each axiom of
+    /// [`Auditor::axioms_unlike_lean`].
+    #[must_use]
+    pub fn render_with(
+        &self,
+        challenge_path: &str,
+        challenge_sha256: &str,
+        unlike_lean: &[AxiomUnlikeLean],
+    ) -> String {
         let mut s = String::new();
         s.push_str(&format!(
             "compare: challenge {challenge_path}\n         sha256 {challenge_sha256}, \
@@ -688,6 +857,12 @@ impl CompareOutcome {
                 self.forbidden_axioms.join(", ")
             ));
         }
+        for axiom in unlike_lean {
+            s.push_str(&format!(
+                "  axiom {}: the challenge's own statement, not Lean's ({})\n",
+                axiom.name, axiom.reason
+            ));
+        }
         if self.established() {
             s.push_str(&format!(
                 "compare verdict: ESTABLISHED — the solution proves the {} challenge \
@@ -702,6 +877,18 @@ impl CompareOutcome {
 
     /// Write the comparison as a JSON object into `w`.
     pub fn write_json(&self, w: &mut JsonWriter, challenge_path: &str, challenge_sha256: &str) {
+        self.write_json_with(w, challenge_path, challenge_sha256, None);
+    }
+
+    /// [`CompareOutcome::write_json`], with the member `axioms_unlike_lean`
+    /// where the caller says what [`Auditor::axioms_unlike_lean`] found.
+    pub fn write_json_with(
+        &self,
+        w: &mut JsonWriter,
+        challenge_path: &str,
+        challenge_sha256: &str,
+        unlike_lean: Option<&[AxiomUnlikeLean]>,
+    ) {
         let mut o = w.object();
         o.str_field("challenge_path", challenge_path);
         o.str_field("challenge_sha256", challenge_sha256);
@@ -740,6 +927,14 @@ impl CompareOutcome {
         write_strings(&mut o, "forbidden_axioms", &self.forbidden_axioms);
         write_strings(&mut o, "allowed_axioms", &self.allowed_axioms);
         write_strings(&mut o, "axioms_in_file", &self.axioms_in_file);
+        if let Some(axioms) = unlike_lean {
+            let mut arr = o.key("axioms_unlike_lean").array();
+            for axiom in axioms {
+                let mut e = arr.element().object();
+                e.str_field("name", &axiom.name);
+                e.str_field("reason", &axiom.reason);
+            }
+        }
         write_name_list(&mut o, "not_verified", &self.not_verified);
         write_name_list(&mut o, "unsafe_in_closure", &self.unsafe_in_closure);
         o.uint_field("undeclared_count", self.undeclared_count as u64);
@@ -818,6 +1013,23 @@ fn decl_exprs(d: &ExportDecl) -> Vec<&Expr> {
     }
 }
 
+/// The constants a record declares, without the recursors.
+fn constants_of(d: &ExportDecl) -> Vec<ConstantInfo> {
+    match d {
+        ExportDecl::Axiom(v) => vec![ConstantInfo::Axiom(v.clone())],
+        ExportDecl::Definition(v) => vec![ConstantInfo::Definition(v.clone())],
+        ExportDecl::Theorem(v) => vec![ConstantInfo::Theorem(v.clone())],
+        ExportDecl::Opaque(v) => vec![ConstantInfo::Opaque(v.clone())],
+        ExportDecl::Quot(v) => vec![ConstantInfo::Quotient(v.clone())],
+        ExportDecl::Inductive(b) => {
+            let types = b.types.iter().cloned().map(ConstantInfo::Inductive);
+            let ctors = b.ctors.iter().cloned().map(ConstantInfo::Constructor);
+            types.chain(ctors).collect()
+        }
+        ExportDecl::Oversized(_) => Vec::new(),
+    }
+}
+
 fn is_unsafe_or_partial(d: &ExportDecl) -> bool {
     match d {
         ExportDecl::Axiom(v) => v.is_unsafe,
@@ -832,9 +1044,21 @@ fn is_unsafe_or_partial(d: &ExportDecl) -> bool {
     }
 }
 
-/// Insert into `out` every constant the terms mention (including the
-/// structure named by a projection), visiting each shared subterm once.
-fn collect_consts(roots: &[&Expr], out: &mut HashSet<Name>) {
+/// The functions a string literal can be written out with: which one it is
+/// depends on the version of Lean a file is from.
+fn string_makers() -> [Name; 2] {
+    ["ofList", "mk"].map(|leaf| Name::str("String").append_str(leaf))
+}
+
+fn makes_strings(name: &Name) -> bool {
+    string_makers().contains(name)
+}
+
+/// Insert into `out` every constant the terms depend on: those they mention
+/// (including the structure named by a projection) and those their literals
+/// stand on, a string being written out with one of `makers` (`None`: not
+/// declared). Each shared subterm is visited once.
+fn collect_consts(roots: &[&Expr], makers: &[Option<Name>], out: &mut HashSet<Name>) {
     let mut seen: HashSet<*const Expr> = HashSet::new();
     let mut stack: Vec<&Expr> = roots.to_vec();
     while let Some(e) = stack.pop() {
@@ -882,7 +1106,14 @@ fn collect_consts(roots: &[&Expr], out: &mut HashSet<Name>) {
                     stack.push(inner);
                 }
             }
-            Expr::Sort(_) | Expr::BVar(_) | Expr::FVar(_) | Expr::Lit(_) => {}
+            Expr::Lit(literal) => {
+                let behind = names_behind(literal).iter();
+                out.extend(behind.filter(|n| !makes_strings(n)).cloned());
+                if matches!(literal, Literal::Str(_)) {
+                    out.extend(makers.iter().flatten().cloned());
+                }
+            }
+            Expr::Sort(_) | Expr::BVar(_) | Expr::FVar(_) => {}
         }
     }
 }
@@ -1275,7 +1506,7 @@ mod tests {
             0,
             oxilean_kernel::Node::new(Expr::Const(Name::str("B"), vec![])),
         );
-        collect_consts(&[&app, &proj], &mut out);
+        collect_consts(&[&app, &proj], &[], &mut out);
         let mut got: Vec<String> = out.iter().map(|n| n.to_string()).collect();
         got.sort();
         assert_eq!(got, vec!["A", "B", "S"]);

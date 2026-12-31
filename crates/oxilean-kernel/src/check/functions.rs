@@ -965,7 +965,7 @@ mod tests {
     #[test]
     fn test_check_definition() {
         let mut env = Environment::new();
-        env.add(mk_nat_axiom()).expect("value should be present");
+        crate::init_builtin_env(&mut env).expect("the builtin environment should be there");
         let nat_ty = mk_nat_const();
         let val = Expr::Lit(Literal::nat(42));
         let def = Declaration::Definition {
@@ -981,19 +981,7 @@ mod tests {
     #[test]
     fn test_type_mismatch() {
         let mut env = Environment::new();
-        let type0 = mk_type0();
-        env.add(Declaration::Axiom {
-            name: Name::str("String"),
-            univ_params: vec![],
-            ty: type0.clone(),
-        })
-        .expect("value should be present");
-        env.add(Declaration::Axiom {
-            name: Name::str("Nat"),
-            univ_params: vec![],
-            ty: type0,
-        })
-        .expect("value should be present");
+        crate::init_builtin_env(&mut env).expect("the builtin environment should be there");
         let string_ty = Expr::Const(Name::str("String"), vec![]);
         let val = Expr::Lit(Literal::nat(42));
         let def = Declaration::Definition {
@@ -1004,7 +992,10 @@ mod tests {
             hint: ReducibilityHint::Regular(1),
         };
         let result = check_declaration(&mut env, def);
-        assert!(result.is_err());
+        assert!(
+            matches!(result, Err(KernelError::TypeMismatch { .. })),
+            "{result:?}"
+        );
     }
     #[test]
     fn test_check_declarations_sequence() {

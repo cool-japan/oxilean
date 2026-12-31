@@ -15,7 +15,7 @@
 //!   input is *not* a rejection: it is "this file is broken", reported here and
 //!   kept off the exit-1 alarm channel.
 
-use crate::engine::{DeclEvent, Summary, Verdict};
+use crate::engine::{DeclEvent, Summary, UnrecognisedOperation, Verdict};
 
 /// Streaming glyphs (the demo transcript, brief §6).
 const GLYPH_VERIFIED: char = '\u{2713}'; // ✓
@@ -27,9 +27,9 @@ const SUMMARY_DOT: char = '\u{00b7}'; // ·
 /// Which materialization-budget preset to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitsPreset {
-    /// The reader's small default budget (the untrusted-input bound).
+    /// The reader's small default budget.
     Default,
-    /// A large budget suitable for trusted whole-corpus exports (Lean core,
+    /// A large budget suitable for whole-corpus exports (Lean core,
     /// Mathlib), where indexed sharing legitimately expands to hundreds of
     /// millions of nodes.
     Corpus,
@@ -42,8 +42,8 @@ impl LimitsPreset {
         match self {
             // The reader's audited default (2^26 nodes).
             LimitsPreset::Default => oxilean_export::DEFAULT_MATERIALIZE_BUDGET,
-            // Large but still finite — never `u64::MAX`, so an adversarial
-            // trusted-mode file still errors rather than OOMs. This clears the
+            // Large but still finite — never `u64::MAX`, so a file that expands
+            // without bound ends in an error. This clears the
             // ~908M nodes observed for Lean core's `Init.ndjson`.
             LimitsPreset::Corpus => 1 << 31,
         }
@@ -81,7 +81,7 @@ impl LimitsPreset {
     /// declarations drive a reduction/def-eq loop that never constructs nodes,
     /// so the deterministic [`decl_fuel`](Self::decl_fuel) never catches them
     /// and they would hang the run. Over-time declarations are reported as
-    /// [`oxilean_export::RESOURCE_LIMIT`], like fuel-exhausted ones. The `Default` (untrusted-input)
+    /// [`oxilean_export::RESOURCE_LIMIT`], like fuel-exhausted ones. The `Default` (small)
     /// preset arms no deadline: its small node budgets already bound the work,
     /// and a wall-clock limit would make small verdicts machine-dependent.
     #[must_use]
@@ -489,13 +489,14 @@ OPTIONS:\n    \
 --json-full        include a full per-declaration list in the JSON report\n    \
 --quiet, -q        suppress per-declaration lines; print only the summary\n    \
 --no-color         disable ANSI colour (also honours the NO_COLOR env var)\n    \
---limits <PRESET>  materialization budget: 'default' (small, untrusted) or\n                       \
-'corpus' (large, for trusted whole-corpus exports); also\n                       \
-sets the per-declaration resource budget (a declaration\n                       \
-exceeding it is reported as unsupported, never as\n                       \
-verified or rejected);\n                       \
-'corpus' also arms a 30 s per-declaration wall-clock\n                       \
-deadline (likewise reported as unsupported)\n    \
+--limits <PRESET>  materialization budget: 'default' (small) or 'corpus'\n                       \
+(large, for whole-corpus exports); also sets the\n                       \
+per-declaration resource budget (a declaration exceeding\n                       \
+it is reported as unsupported, never as verified or\n                       \
+rejected); 'corpus' also arms a 30 s per-declaration\n                       \
+wall-clock deadline (the same holds for it; it depends on\n                       \
+the machine). A preset bounds resources; it does not make\n                       \
+a verdict more certain\n    \
 --stack-size <MiB> stack size of the verification thread in MiB\n                       \
 (default 512; deep reduction chains in real corpora need\n                       \
 far more than the 8 MiB OS default — no ulimit needed)\n    \
@@ -521,7 +522,9 @@ is a theorem with the challenge's statement, every other\n                      
 challenge declaration occurs identically, and the targets\n                       \
 depend only on permitted axioms and verified declarations\n    \
 --theorems <A,B,..> the targets (default: the challenge theorems proved by sorry)\n    \
---axioms <A,B,..>  permitted axioms (default: propext,Classical.choice,Quot.sound)\n    \
+--axioms <A,B,..>  permitted axioms (default: propext,Classical.choice,Quot.sound);\n                       \
+one the challenge does not declare must be one of these\n                       \
+three, as Lean states it\n    \
 --version, -V      print version and pinned toolchain, then exit\n    \
 --help, -h         print this help and exit\n\
 \n\
@@ -634,6 +637,21 @@ pub fn render_decl_line(event: &DeclEvent, color: bool) -> String {
             )
         }
     }
+}
+
+/// Render the line that names a declaration which bears the name of an
+/// operation on literal numbers and is not computed as one. Printed before the
+/// summary, also with `--quiet`.
+#[must_use]
+pub fn render_unrecognised_line(operation: &UnrecognisedOperation, color: bool) -> String {
+    let pal = Palette::new(color);
+    format!(
+        "{y}not computed{reset}  {}: {}; reduced by its own definition",
+        operation.name,
+        operation.reason,
+        y = pal.yellow,
+        reset = pal.reset,
+    )
 }
 
 /// Render the final summary line: `N verified · U unsupported · R rejected`.

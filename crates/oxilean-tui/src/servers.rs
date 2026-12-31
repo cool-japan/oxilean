@@ -39,7 +39,7 @@ pub struct ServerRow {
     pub instance: ServerInstance,
     /// How long it has been running, in seconds, when it was checked.
     pub age_secs: u64,
-    /// The server program (`oxilean-lsp 0.1.7`).
+    /// The server program (`oxilean-lsp 0.2.0`).
     pub server: String,
     /// The workspace folders (file URIs).
     pub workspace_folders: Vec<String>,

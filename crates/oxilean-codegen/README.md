@@ -115,7 +115,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxilean-codegen = "0.1.8"
+oxilean-codegen = "0.2.0"
 ```
 
 ## Dependencies

@@ -29,6 +29,11 @@
 //! this was not so: a cut comparison of levels could let data out of a proof,
 //! and the declaration was reported checked; see the CHANGELOG, 0.1.8.)
 //!
+//! A deadline belongs to the thread and stays armed after the unit of work it
+//! was set for. Whoever uses the kernel on that thread afterwards sets a new
+//! one or none ([`set_deadline`](crate::deadline::set_deadline)); under an old
+//! one everything is refused.
+//!
 //! The default is *no deadline* ([`set_deadline`](crate::deadline::set_deadline)`(None)`): plain kernel users
 //! (tests, embedders) are unaffected unless they opt in.
 
@@ -67,6 +72,38 @@ pub fn set_deadline(budget: Option<Duration>) {
     }
     EXPIRED.with(|e| e.set(false));
     TICK.with(|t| t.set(0));
+}
+
+/// The thread's deadline, set aside until this is dropped: no deadline is
+/// armed in the meantime, and the one that was gets the time back that has
+/// passed ([`fuel::aside`](crate::fuel)).
+pub(crate) struct Suspended {
+    /// The start of the deadline, if one is armed, and the moment it was set
+    /// aside. Without one the clock is not read.
+    start: Option<(Instant, Instant)>,
+    expired: bool,
+    tick: u32,
+}
+
+impl Suspended {
+    pub(crate) fn new() -> Self {
+        Self {
+            start: START
+                .with(|s| s.replace(None))
+                .map(|start| (start, Instant::now())),
+            expired: EXPIRED.with(|e| e.replace(false)),
+            tick: TICK.with(|t| t.replace(0)),
+        }
+    }
+}
+
+impl Drop for Suspended {
+    fn drop(&mut self) {
+        let start = self.start.map(|(start, since)| start + since.elapsed());
+        START.with(|s| s.set(start));
+        EXPIRED.with(|e| e.set(self.expired));
+        TICK.with(|t| t.set(self.tick));
+    }
 }
 
 /// Whether the current thread's wall-clock budget has been exceeded since the
@@ -166,5 +203,22 @@ mod tests {
         // Re-arming clears the latch.
         set_deadline(None);
         assert!(!was_expired());
+    }
+
+    /// The time that passes while a deadline is set aside is not taken from
+    /// it: its start moves on by as much.
+    #[test]
+    fn a_deadline_set_aside_gets_the_time_back() {
+        let start = || START.with(|s| s.get()).expect("a deadline is armed");
+        let pause = Duration::from_millis(20);
+        set_deadline(Some(Duration::from_secs(3600)));
+        let before = start();
+        let held = Suspended::new();
+        assert!(!is_armed(), "none is armed in the meantime");
+        std::thread::sleep(pause);
+        drop(held);
+        let after = start();
+        set_deadline(None);
+        assert!(after.duration_since(before) >= pause);
     }
 }

@@ -59,7 +59,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxilean-runtime = "0.1.8"
+oxilean-runtime = "0.2.0"
 ```
 
 ### Arena Allocation

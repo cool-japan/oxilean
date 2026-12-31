@@ -51,7 +51,7 @@ the Lean definition and the lines it follows.
     `mark_quot_initialized`), as does `Environment::insert_checked` in
     `src/env/types.rs` (`add_core`).
 
-  * The bullets above list the ports of wave E1. Modules written before it
+  * The bullets above list the ports new in 0.2.0. Modules written before it
     follow Lean's kernel semantics as well and name the Lean file they follow
     in their rustdoc: `src/env/quot.rs` (`src/kernel/quot.cpp`),
     `src/reduce/types.rs` (`quot_reduce_rec`, `src/kernel/quot.cpp`),

@@ -218,7 +218,7 @@ mod tests {
             .iter()
             .any(|l| l.contains("connection refused")));
         m.connection = Connection::Connected {
-            server: ServerInfo::new("oxilean-lsp", "0.1.7"),
+            server: ServerInfo::new("oxilean-lsp", "0.2.0"),
             mode: Mode::Lsp,
             file_uri: Some("file:///w/A.lean".into()),
             editor: Some("Visual Studio Code".into()),

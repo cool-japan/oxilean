@@ -171,11 +171,10 @@ fn lean_semantics_succ_pred() {
         whnf(&op1("Nat.succ", nat(u64::MAX))),
         big("18446744073709551616")
     );
-    assert_eq!(whnf(&op1("Nat.pred", nat(0))), nat(0));
-    assert_eq!(
-        whnf(&op1("Nat.pred", big("18446744073709551616"))),
-        nat(u64::MAX)
-    );
+    // The builtin environment declares no `Nat.pred`, and a name alone is no
+    // operation.
+    let undeclared = op1("Nat.pred", nat(0));
+    assert_eq!(whnf(&undeclared), undeclared);
 }
 
 #[test]

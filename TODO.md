@@ -1,11 +1,11 @@
 # OxiLean — TODO
 
 > Master task list for the OxiLean project.
-> Last updated: 2026-12-09
+> Last updated: 2026-12-31
 >
-> Development version 0.1.8 (unreleased); latest release: 0.1.7 (2026-12-09) — see CHANGELOG.md.
+> Development version 0.2.0 (unreleased); latest release: 0.1.8 (2026-12-31) — see CHANGELOG.md.
 >
-> **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. v0.1.7 released 2026-12-09. The project has 21 crates and 1.55M+ lines implemented.
+> **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. v0.1.7 released 2026-12-09. v0.1.8 released 2026-12-31. The project has 21 crates and 1.60M+ lines implemented.
 >
 > **Phases 1-5 Status**: The interactive-prover phases (1–5) are complete. The v0.1.3 campaign (Waves 1–4) delivered the independent verify product: oxilean-export, oxilean-verify, oxilean-verify-wasm, plus kernel soundness fixes (BigNat, quotients, struct eta, re-derived recursors, complete level defeq). See TODO_VERIFY.md for full status.
 
@@ -13,7 +13,7 @@
 
 ## ✅ Phase 1: Nano-Kernel — Type Checker (COMPLETE)
 
-See `crates/oxilean-kernel/TODO.md` for detailed status (~113,158 lines implemented).
+See `crates/oxilean-kernel/TODO.md` for detailed status (~151,074 lines implemented).
 
 ### Substitution Engine (`oxilean-kernel/src/subst.rs`)
 - [x] `instantiate(body, arg)` — replace `BVar(0)` with `arg`, shift others down
@@ -87,9 +87,9 @@ See `crates/oxilean-kernel/TODO.md` for detailed status.
   go through `check_and_derive_family_nested` / `verify_nested_bundle` (the export replay's nested
   path), for a family without parameters nested through a container that is not part of a mutual block
   — except the shapes C25, C28 and C29 (`TODO_VERIFY.md`), rejected where Lean's kernel accepts them.
-  Since 0.1.8 (wave E1) the export replay adds inductive blocks through the port of Lean's `add_inductive`
+  Since 0.2.0 the export replay adds inductive blocks through the port of Lean's `add_inductive`
   (`inductive::lean`) instead, which verifies all three (measured 2026-12-15, fixtures `NestedShapes.*`);
-  the legacy nested path is unchanged
+  the legacy nested path still rejects them
 - [x] Builtin inductives (Nat, Bool, Unit, Empty, String, Eq) re-derived; `Eq` is
   Lean-exact (2 params/1 index/K flag); rule RHSes are closed lambdas (Wave 2, S6)
 
@@ -114,7 +114,7 @@ See `crates/oxilean-kernel/TODO.md` for detailed status.
 
 ## ✅ Phase 2: Parser (COMPLETE)
 
-See `crates/oxilean-parse/TODO.md` for detailed status (~61,203 lines implemented).
+See `crates/oxilean-parse/TODO.md` for detailed status (~83,690 lines implemented).
 
 ### Lexer (`oxilean-parse/src/lexer_impl.rs` — 1,363 lines)
 - [x] UTF-8 identifier support (α, β, Π, λ, →, ⊢, subscripts)
@@ -162,7 +162,7 @@ See `crates/oxilean-parse/TODO.md` for detailed status (~61,203 lines implemente
 
 ## ✅ Phase 3: Elaborator (COMPLETE)
 
-See `crates/oxilean-elab/TODO.md` for detailed status (~90,982 lines implemented).
+See `crates/oxilean-elab/TODO.md` for detailed status (~130,390 lines implemented).
 
 ### Meta-variables (`oxilean-elab/src/metavar.rs` — 166 lines)
 - [x] `MetaContext` — creation, assignment, status checking
@@ -266,21 +266,21 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 
 ### ✅ Completed Additional Crates
 
-**oxilean-meta** (~152,716 lines) — Metaprogramming infrastructure
+**oxilean-meta** (~163,140 lines) — Metaprogramming infrastructure
 - [x] Expression manipulation and analysis
 - [x] Tactic metaprogramming support
 - [x] AST manipulation utilities
 - [x] SMT solver integration (OxiZ backends)
 - [x] Property-based testing framework
 
-**oxilean-std** (~416,133 lines) — Standard library
+**oxilean-std** (~442,730 lines) — Standard library
 - [x] Core data structures (Nat, Bool, List, Option, Result, Array, HashMap)
 - [x] Mathematical definitions (linear algebra, graph theory, number theory)
 - [x] Proof library foundations (logic, equality, order, algebra)
 - [x] Extended mathematical library: 86 modules covering algebraic geometry,
   cryptography, topology, differential geometry, quantum computing, and more
 
-**oxilean-cli** (~64,848 lines) — Command-line interface
+**oxilean-cli** (~72,186 lines) — Command-line interface
 - [x] REPL implementation with line editing
 - [x] Multi-line input detection
 - [x] Goal display formatting
@@ -289,29 +289,29 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 - [x] Error reporting with source spans
 - [x] Colorized terminal output
 
-**oxilean-codegen** (~243,915 lines) — Code generation
+**oxilean-codegen** (~248,329 lines) — Code generation
 - [x] Rust code generation backend
 - [x] Expression compilation and declaration code generation
 - [x] WASM, LLVM IR, JavaScript, C, GLSL, WGSL, Zig backends
 - [x] Profile-guided optimization
 
-**oxilean-build** (~26,070 lines) — Build system
+**oxilean-build** (~30,627 lines) — Build system
 - [x] Multi-file compilation and dependency resolution
 - [x] Incremental compilation with content-based fingerprinting
 - [x] Distributed builds and remote caching
 
-**oxilean-runtime** (~31,676 lines) — Runtime system
+**oxilean-runtime** (~35,716 lines) — Runtime system
 - [x] Runtime primitives and memory management
 - [x] Reference-counted closures, lazy thunks, tail-call optimization
 - [x] Work-stealing parallel task scheduler
 - [x] Pluggable GC strategies and WASM runtime integration
 
-**oxilean-lint** (~17,600 lines) — Linting system
+**oxilean-lint** (~22,529 lines) — Linting system
 - [x] Code quality checks and style enforcement
 - [x] 15+ built-in lint rules across 8 categories
 - [x] Custom lint plugin system and auto-fix suggestions
 
-**oxilean-wasm** (~510 lines) — WebAssembly bindings
+**oxilean-wasm** (~2,210 lines) — WebAssembly bindings
 - [x] WASM bindings for browser/web integration
 - [x] Full API: check, repl, completions, hoverInfo, format
 
@@ -351,20 +351,20 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 | Phase 4: Tactics | ✅ Complete | ~5,000 | (included in elab) |
 | Phase 5+: Advanced | ✅ Complete | ~120,000+ | ~956,000+ |
 
-**Total Project Lines**: ~1,518,517 lines across 21 crates, 6,677 files
+**Total Project Lines**: ~1,638,074 lines of Rust in 7,007 files, 1,600,443 of them in the 21 crates
 
 ---
 
-## Project Status: Phases 1-5 COMPLETE; v0.1.7 released
+## Project Status: Phases 1-5 COMPLETE; v0.1.8 released
 
-**Phases 1-5 complete as of 2026-05-03. v0.1.3 shipped 2026-07-16. v0.1.4 shipped 2026-11-12. v0.1.5 shipped 2026-11-13. v0.1.6 shipped 2026-11-27. v0.1.7 shipped 2026-12-09.**
-- 21 crates, 6,816 files, 1,559,494 lines implemented
-- 35,735 tests passing (workspace, with doc tests; 137 ignored)
+**Phases 1-5 complete as of 2026-05-03. v0.1.3 shipped 2026-07-16. v0.1.4 shipped 2026-11-12. v0.1.5 shipped 2026-11-13. v0.1.6 shipped 2026-11-27. v0.1.7 shipped 2026-12-09. v0.1.8 shipped 2026-12-31.**
+- 21 crates with 1,600,443 lines; 7,007 files with 1,638,074 lines in the whole repository
+- 36,378 tests passing (workspace, with doc tests; 171 ignored)
 - 0 warnings
 - Mathlib4 compatibility: 99.4% parse rate after normalization (271,400/272,981 declarations, Mathlib4 `a855d08be9`)
 - 320 curated theorem tests (parse; 22 also elaborated): 100% pass rate
 - oxilean-verify: independent Lean 4 proof checker, three-bucket verdicts (verified/unsupported/rejected)
-- oxilean-verify-wasm: 165 KB gzip (168,785 B, 427,914 B raw at 0.1.4), 0 external deps, 0 unsafe, 41 exports (0.1.3: 144 KB gzip, 147,132 B, 39 exports)
+- oxilean-verify-wasm: 225 KB gzip (230,040 B, 602,823 B raw at 0.1.8), 0 external deps, 0 unsafe, 41 exports (0.1.3: 144 KB gzip, 147,132 B, 39 exports)
 
 **v0.1.4 (released 2026-11-12)**:
 - Nested inductives in the kernel (nested-to-mutual elaboration, recursors re-verified by def-eq), for a family without parameters (except C25, C28 and C29, rejected where Lean's kernel accepts them); any other nested inductive is still `unsupported`
@@ -395,6 +395,9 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 - `oxilean-elab`: whole-file frontend with traced tactic steps, a rule for errors (a failure is charged to the user only with a certificate that Lean reports it too), named outcomes for what is not elaborated (`structure`, `class`, `inductive`, `instance`, unsupported tactics); `oxilean lsp` answers `oxilean/plainGoal` and serves the side channel of `oxilean-tui`
 - `oxilean-export` / `oxilean-verify`: the export reader keeps every record and an export writer writes them back byte for byte; the pin moved to the exporter bundled with Lean v4.37.0-rc1 (breaking)
 - Open from this cycle: G11 and G12 in `TODO_VERIFY.md`; tactics build no proof terms yet; the elaborator core of Lean (type classes, `match`, `do`) is not ported
+
+**v0.1.8 (released 2026-12-31)**:
+- Soundness repairs of the kernel, and documents reworded to what is checked; see *Security* and *Changed* in `CHANGELOG.md`
 
 ## Verify Product (0.1.3)
 
@@ -625,7 +628,7 @@ See `TODO_VERIFY.md` for the complete task list and status of the oxilean-verify
   - **Files:** `crates/oxilean-std/src/omega_helper/`, `crates/oxilean-meta/src/{tactic/omega/functions.rs, basic/metacontext_type.rs}`, `crates/oxilean-elab/src/{meta_bridge.rs, tactic/types.rs, tactic/proof_recon/, elaborate/functions.rs}`
   - **Prerequisites:** omega_helper lemma bundle (oxilean-std)
   - **Tests:** Self-contained canary tests prove `a ≤ a`, `h:a≤b ⊢ a≤b`, `h:a≤b,h2:b≤c ⊢ a≤c`, `h:a<a ⊢ False` to non-placeholder, TypeChecker-verified terms.
-  - **Risk:** Kernel API shape (TypeChecker::check_type, Expr constructors) verified via codebase exploration. Proof term correctness guaranteed by kernel gate — no false proofs possible; worst case is graceful fallback to sorry.
+  - **Risk:** Kernel API shape (TypeChecker::check_type, Expr constructors) verified via codebase exploration. Every proof term goes through the kernel; a term it refuses falls back to `sorry`.
   - **Refinement (2026-05-29):** le_trans/lt_irrefl patterns being added; Int.le goals reconstructed; LE.le surface goals fall back to sorry (opaque axioms, no bridge lemma).
   - **Refinement (2026-05-29):** Cycle 4: FVar threading + LE.le bridge + production env wiring (A1+A2 tracks).
   - **Refinement (2026-05-29):** Cycle 4 complete — FVar threading + LE.le bridge + lt_irrefl via absurd implemented.

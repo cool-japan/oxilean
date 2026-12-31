@@ -7,7 +7,7 @@
 
 The elaborator translates surface syntax (from the parser) into kernel-checked terms. It handles type inference, implicit argument insertion, unification, pattern match compilation, and tactic execution. This crate is **untrusted** -- the kernel independently verifies all produced terms.
 
-124,336 SLOC -- elaboration pipeline (589 source files, 3,687 tests passing); what it elaborates today, and what not, is listed in the root README's section "What OxiLean elaborates today".
+124,326 SLOC -- elaboration pipeline (589 source files, 3,691 tests passing); what it elaborates today, and what not, is listed in the root README's section "What OxiLean elaborates today".
 
 ## Architecture
 

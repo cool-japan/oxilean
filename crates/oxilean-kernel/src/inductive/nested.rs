@@ -20,14 +20,23 @@
 //!   auxiliaries, abstracting the family-occurring args as new leading params.
 //! - **S3:** `restore` — repackage the derived recursors over the real
 //!   container and drop the abstracted parameters.
+//!
+//! What S3 writes is type-checked again, over the real container: an argument
+//! the container does not use is in no term of the specialized family, so the
+//! check of that family says nothing about it ([`check_and_derive_family_nested`]
+//! for the derivation, [`super::installed::add_derived_family`] for the
+//! install).
 
-use super::derive::{check_and_derive_family, has_const_occ, DerivedFamily, InductiveSpec};
+use super::derive::{
+    check_and_derive_family, check_uniform_occurrences, has_const_occ, DerivedFamily, InductiveSpec,
+};
+use super::installed::{check_family_terms, check_written_term};
 use super::supplied::{derived_under_supplied_names, recursor_matches, same_up_to_binders};
 use crate::declaration::{ConstantInfo, InductiveVal, RecursorRule, RecursorVal};
-use crate::expr_util::{get_app_fn_args, mk_app, replace_expr};
+use crate::expr_util::{get_app_fn_args, has_loose_bvars, mk_app, replace_expr};
 use crate::instantiate::instantiate_type_lparams;
 use crate::subst::instantiate;
-use crate::{Environment, Expr, KernelError, Level, Name, NameView};
+use crate::{Environment, Expr, KernelError, Level, Name, NameView, TypeChecker};
 
 /// A nested occurrence `C Ds Is`: a family-being-defined type appears inside the
 /// arguments of an already-declared foreign inductive `C`.
@@ -224,6 +233,11 @@ fn replace_container_app(
 
 /// Find the first nested container application anywhere inside `e`.
 ///
+/// Returns `Err(InvalidInductive)` when a parameter of the container
+/// application holds a loose bound variable, that is, a variable of the
+/// constructor: the application is replaced by a constant, under which the
+/// variable would be lost (Lean's `is_nested_inductive_app`).
+///
 /// Returns `Err(UnsupportedNestedInductive)` when a family type occurs in an
 /// *index* position of the container (Lean's kernel cannot un-nest those).
 #[allow(clippy::result_large_err)]
@@ -235,6 +249,12 @@ fn scan(env: &Environment, all_family: &[Name], e: &Expr) -> Result<Option<Found
                 let np = iv.num_params as usize;
                 if args.len() >= np {
                     let fam_in_param = args.iter().take(np).any(|a| has_const_occ(a, all_family));
+                    if fam_in_param && args.iter().take(np).any(|a| has_loose_bvars(a)) {
+                        return Err(KernelError::InvalidInductive(format!(
+                            "invalid nested occurrence under '{c}': the parameters of a nested \
+                             inductive type cannot contain local variables"
+                        )));
+                    }
                     let fam_in_index = args.iter().skip(np).any(|a| has_const_occ(a, all_family));
                     if fam_in_index {
                         return Err(KernelError::UnsupportedNestedInductive(
@@ -404,7 +424,9 @@ pub fn specialize(
 /// the ordinary [`check_and_derive_family`].
 ///
 /// The derived recursors are still the **raw** auxiliary recursors — restoration
-/// over the real container is S3.
+/// over the real container is S3. The family as [`restore`] will write it has
+/// been type-checked (in a private copy of `env`): no derivation is handed
+/// out whose restoration is ill typed.
 #[allow(clippy::result_large_err)]
 pub fn check_and_derive_family_nested(
     env: &Environment,
@@ -420,7 +442,15 @@ pub fn check_and_derive_family_nested(
             None,
         )),
         Some(exp) => {
+            // An argument the container does not use is in none of the
+            // specialized constructor types: the declared ones are asked.
+            let family: Vec<Name> = specs.iter().map(|spec| spec.name.clone()).collect();
+            let levels: Vec<Level> = lparams.iter().cloned().map(Level::param).collect();
+            for (cname, cty) in specs.iter().flat_map(|spec| spec.ctors.iter()) {
+                check_uniform_occurrences(&family, num_params as usize, &levels, cname, cty)?;
+            }
             let fam = check_and_derive_family(env, &exp.lparams, exp.num_params, &exp.specs)?;
+            check_restored(env, &fam, &exp)?;
             Ok((fam, Some(exp)))
         }
     }
@@ -532,6 +562,44 @@ pub fn restore(fam: DerivedFamily, exp: &ExpandedFamily) -> DerivedFamily {
         constructors,
         recursors,
     }
+}
+
+/// Type-check what [`restore`] writes, as Lean's kernel does at the end of
+/// `environment::add_inductive`: each container application an auxiliary type
+/// stood for, then every constructor type, recursor type and rule, in an
+/// environment that holds the restored family and none of the auxiliary
+/// constants.
+///
+/// The specialized family was checked, but a parameter its container does not
+/// use is in none of its terms: `mk : C T b → T` with a `b` of the wrong type
+/// derives like `mk : C T b' → T`, and only here is `C T b` a term again.
+#[allow(clippy::result_large_err)]
+fn check_restored(
+    env: &Environment,
+    fam: &DerivedFamily,
+    exp: &ExpandedFamily,
+) -> Result<(), KernelError> {
+    let group = restore(fam.clone(), exp).into_constant_infos();
+    let names: Vec<Name> = group.iter().map(|ci| ci.name().clone()).collect();
+    let mut work = env.clone();
+    // A family that is in `env` already may be derived again; whether its
+    // names are free is asked where it is installed.
+    work.remove_constants(&names);
+    work.add_constants(group)
+        .map_err(|e| KernelError::Other(e.to_string()))?;
+    let mut tc = TypeChecker::new(&work);
+    for m in &exp.aux_maps {
+        let container = Expr::Const(m.container.clone(), m.container_levels.clone());
+        let nested = restore_expr(&mk_app(container, &m.params), &exp.aux_maps);
+        check_written_term(&mut tc, &exp.lparams, &nested, false).map_err(|e| match e {
+            KernelError::UnknownConstant(_) => e,
+            e => KernelError::InvalidInductive(format!(
+                "invalid nested occurrence under '{}': {e}",
+                m.container
+            )),
+        })?;
+    }
+    check_family_terms(&work, &names)
 }
 
 // ---------------------------------------------------------------------------

@@ -38,7 +38,7 @@ use parse::Reader;
 ///
 /// Materialized kernel nodes cost roughly 60–100 bytes each, so the default
 /// (2^26 nodes) bounds reader-materialized memory at a few GiB even for
-/// adversarial sharing. Callers with larger (trusted) inputs can raise it via
+/// adversarial sharing. Callers with larger inputs can raise it via
 /// [`Limits`].
 pub const DEFAULT_MATERIALIZE_BUDGET: u64 = 1 << 26;
 
@@ -93,16 +93,16 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             materialize_budget: DEFAULT_MATERIALIZE_BUDGET,
-            // For untrusted inputs the cumulative budget is already the
+            // With the small budget the cumulative budget is already the
             // strongest bound; a distinct per-declaration cap only matters
-            // for large trusted corpora.
+            // for large corpora.
             decl_materialize_budget: DEFAULT_MATERIALIZE_BUDGET,
         }
     }
 }
 
 impl Limits {
-    /// The documented whole-corpus preset for **trusted** large exports.
+    /// The documented whole-corpus preset for large exports.
     ///
     /// Raises the node budget to [`CORPUS_MATERIALIZE_BUDGET`] (2^30 nodes).
     /// Measured on `Init.ndjson` (Lean 4.32.0-rc1, 6,453,270 lines, 57,277
@@ -113,8 +113,9 @@ impl Limits {
     /// ~18% headroom. (Those figures predate the shared materializer; see the
     /// workspace `TODO_VERIFY.md` for the current ones.)
     ///
-    /// The default budget stays small on purpose: it is the untrusted-input
-    /// bound. Only use this preset on corpora you trust to be non-adversarial.
+    /// The default budget stays small on purpose: it bounds the memory a file
+    /// can take. With this preset a file can take far more. Neither preset
+    /// makes a verdict more certain.
     #[must_use]
     pub fn corpus() -> Self {
         Self {

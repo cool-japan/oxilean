@@ -49,7 +49,7 @@ tested independently, respecting the inter-package dependency graph.
 
 ```toml
 [dependencies]
-oxilake = "0.1.8"
+oxilake = "0.2.0"
 ```
 
 - License: Apache-2.0

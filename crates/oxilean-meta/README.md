@@ -93,7 +93,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxilean-meta = "0.1.8"
+oxilean-meta = "0.2.0"
 ```
 
 ### Creating a Meta Context

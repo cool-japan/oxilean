@@ -309,12 +309,53 @@ fn hcnst(dotted: &str) -> Expr {
 }
 
 /// An env in the hierarchical (lean4export) naming style with the v4.32
-/// String model surface: `String`, `Char`, `List`, `List.nil`, `List.cons`,
-/// `Char.ofNat`, and an OPAQUE `String.ofList : List Char → String`.
+/// String model surface: `Nat` and `List` as Lean declares them, `String`,
+/// `Char` and `Char.ofNat` as axioms, and an OPAQUE
+/// `String.ofList : List Char → String`.
 fn v432_env() -> Environment {
-    use oxilean_kernel::{check_constant_info, AxiomVal, ConstantInfo, ConstantVal, Level};
+    use oxilean_kernel::{
+        add_inductive_family, check_constant_info, AxiomVal, ConstantInfo, ConstantVal,
+        InductiveSpec, Level,
+    };
     let mut env = Environment::new();
     let sort1 = Expr::Sort(Level::succ(Level::zero()));
+    let pi = |ty: Expr, body: Expr| {
+        Expr::Pi(
+            oxilean_kernel::BinderInfo::Default,
+            Name::str("_"),
+            Node::new(ty),
+            Node::new(body),
+        )
+    };
+    let nat = InductiveSpec::new(
+        hname("Nat"),
+        sort1.clone(),
+        vec![
+            (hname("Nat.zero"), hcnst("Nat")),
+            (hname("Nat.succ"), pi(hcnst("Nat"), hcnst("Nat"))),
+        ],
+    );
+    let u = Name::str("u");
+    let any = Expr::Sort(Level::succ(Level::param(u.clone())));
+    let list_of = |depth: u32| {
+        let list = Expr::Const(hname("List"), vec![Level::param(Name::str("u"))]);
+        app(list, Expr::BVar(depth))
+    };
+    let cons = pi(Expr::BVar(0), pi(list_of(1), list_of(2)));
+    let list = InductiveSpec::new(
+        hname("List"),
+        pi(any.clone(), any.clone()),
+        vec![
+            (hname("List.nil"), pi(any.clone(), list_of(0))),
+            (hname("List.cons"), pi(any, cons)),
+        ],
+    );
+    for (lparams, nparams, spec) in [(vec![], 0, nat), (vec![u], 1, list)] {
+        match add_inductive_family(&mut env, lparams, nparams, vec![spec]) {
+            Ok(_) => {}
+            Err(e) => unreachable!("inductive: {e:?}"),
+        }
+    }
     let mut ax = |name: Name, ty: Expr| {
         let ci = ConstantInfo::Axiom(AxiomVal {
             common: ConstantVal {
@@ -329,34 +370,14 @@ fn v432_env() -> Environment {
             Err(e) => unreachable!("axiom {name}: {e:?}"),
         }
     };
-    let pi = |ty: Expr, body: Expr| {
-        Expr::Pi(
-            oxilean_kernel::BinderInfo::Default,
-            Name::str("_"),
-            Node::new(ty),
-            Node::new(body),
-        )
-    };
     ax(hname("String"), sort1.clone());
-    ax(hname("Char"), sort1.clone());
-    ax(hname("Nat"), sort1.clone());
-    // List : Sort 1 -> Sort 1 (monomorphised at level zero for the test).
-    ax(hname("List"), pi(sort1.clone(), sort1.clone()));
-    // List.nil.{0} : (A : Sort 1) -> List A   (levels ignored by the axiom).
-    let list_char = app(
-        Expr::Const(hname("List"), vec![]),
-        Expr::Const(hname("Char"), vec![]),
-    );
-    ax(hname("List.nil"), pi(sort1.clone(), list_char.clone()));
-    ax(
-        hname("List.cons"),
-        pi(
-            sort1.clone(),
-            pi(hcnst("Char"), pi(list_char.clone(), list_char.clone())),
-        ),
-    );
+    ax(hname("Char"), sort1);
     ax(hname("Char.ofNat"), pi(hcnst("Nat"), hcnst("Char")));
-    ax(hname("String.ofList"), pi(list_char, hcnst("String")));
+    let chars = app(
+        Expr::Const(hname("List"), vec![Level::zero()]),
+        hcnst("Char"),
+    );
+    ax(hname("String.ofList"), pi(chars, hcnst("String")));
     env
 }
 

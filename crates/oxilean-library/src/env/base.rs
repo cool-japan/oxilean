@@ -29,7 +29,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use oxilean_export::RecordStore;
-use oxilean_kernel::{ConstantInfo, Name};
+use oxilean_kernel::{ConstantInfo, LiteralFacts, Name};
 
 use crate::closure::{DataPart, EffectiveModule, GlobalLevel, IrPhases};
 use crate::compare::DeclPart;
@@ -38,6 +38,7 @@ use crate::exported::ExportedForm;
 use crate::loader::PartSource;
 use crate::resolve::{resolve_imported_entry_with, Candidate, ResolvePlant};
 
+use super::literals::PrivateForms;
 use super::part::ModulePart;
 
 /// A fault planted into the layered environment by the tests of the K2 gates
@@ -180,6 +181,8 @@ pub struct HeaderBase {
     quot_initialized: bool,
     /// The first decode failure met after validation.
     failure: OnceLock<String>,
+    /// What the literals stand on, judged at the first question.
+    literal_facts: OnceLock<LiteralFacts>,
     plant: EnvPlant,
 }
 
@@ -209,6 +212,7 @@ impl HeaderBase {
             resolution: HashMap::new(),
             quot_initialized: false,
             failure: OnceLock::new(),
+            literal_facts: OnceLock::new(),
             plant,
         }
     }
@@ -304,6 +308,7 @@ impl HeaderBase {
             resolution,
             quot_initialized: has_imports,
             failure: OnceLock::new(),
+            literal_facts: OnceLock::new(),
             plant,
         })
     }
@@ -465,6 +470,23 @@ impl HeaderBase {
     fn latch(&self, part: &ModulePart, e: &LibraryError) {
         // the first cause is kept
         let _ = self.failure.set(format!("{}: {e}", part.text()));
+    }
+
+    /// [`HeaderBase::find`]'s record of a failure, for the module at
+    /// `module`.
+    pub(super) fn latch_in(&self, module: u32, e: &LibraryError) {
+        if let Some((part, _)) = self.modules.get(module as usize) {
+            self.latch(part, e);
+        }
+    }
+
+    /// What the literals stand on in this header, and which of its operations
+    /// the kernel computes on them. Judged once, at the first question, over
+    /// the declarations as their modules make them.
+    #[must_use]
+    pub fn literal_facts(&self) -> &LiteralFacts {
+        self.literal_facts
+            .get_or_init(|| LiteralFacts::judge(&PrivateForms::new(self)))
     }
 
     /// The first decode failure a lookup met, if any.

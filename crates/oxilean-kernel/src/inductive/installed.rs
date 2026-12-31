@@ -47,11 +47,21 @@
 //! run in [`crate::add_inductive_family`], which adds a derivation one
 //! constant at a time, neither atomically nor guarded (see its
 //! documentation); the export replay does not call it.
+//!
+//! On the nested path the terms are type-checked as well. The derivation runs
+//! on a specialized copy of the family; the terms that are installed are
+//! written afterwards, over the real container, and an argument the container
+//! does not use is in none of the terms that were checked. So
+//! [`add_derived_family`] type-checks every term of the group with the group
+//! in the environment, as Lean's kernel does (`environment::add_inductive`),
+//! and takes the group out again when one is ill typed. It is the only
+//! install of a nested family (the ordinary path refuses a nested
+//! occurrence), so none comes into an environment without that check.
 
 use crate::declaration::ConstantInfo;
 use crate::expr_util::find_mentioned_name;
 use crate::name::NameView;
-use crate::{Environment, KernelError, Name};
+use crate::{Environment, Expr, KernelError, Name, TypeChecker};
 
 /// Which members of a bundle are terms the kernel derived.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -277,11 +287,100 @@ fn refused(ci: &ConstantInfo, c: &Name, why: &str) -> KernelError {
     ))
 }
 
+/// Type-check the constants `names` of an inductive family in `env`, which
+/// holds them: every type is a type, and the right-hand side of every
+/// recursor rule has one. Each term must be closed, no deeper than this
+/// thread allows, and use only the universe parameters of its constant.
+///
+/// This is Lean's check of what its nested stage has written back
+/// (`environment::add_inductive`). It says that the terms are well typed,
+/// not that they are the derivation of some declaration.
+///
+/// # Errors
+/// [`KernelError::InvalidInductive`] naming the constant, with the type
+/// checker's message; [`KernelError::UnknownConstant`] as it is (a caller
+/// may know why the constant is missing).
+#[allow(clippy::result_large_err)]
+pub(super) fn check_family_terms(env: &Environment, names: &[Name]) -> Result<(), KernelError> {
+    let mut tc = TypeChecker::new(env);
+    for name in names {
+        let ci = env
+            .find(name)
+            .ok_or_else(|| KernelError::UnknownConstant(name.clone()))?;
+        check_family_term(&mut tc, ci, ci.ty(), true)?;
+        match ci {
+            ConstantInfo::Inductive(_) | ConstantInfo::Constructor(_) => {}
+            ConstantInfo::Recursor(rec) => {
+                for rule in &rec.rules {
+                    check_family_term(&mut tc, ci, &rule.rhs, false)?;
+                }
+            }
+            _ => {
+                return Err(KernelError::InvalidInductive(format!(
+                    "'{}' is no inductive type, constructor or recursor",
+                    escaped_name(name)
+                )))
+            }
+        }
+    }
+    Ok(())
+}
+
+/// [`check_family_terms`] for one term of the constant `ci`.
+#[allow(clippy::result_large_err)]
+fn check_family_term(
+    tc: &mut TypeChecker<'_>,
+    ci: &ConstantInfo,
+    term: &Expr,
+    is_type: bool,
+) -> Result<(), KernelError> {
+    let what = if is_type { "type" } else { "rule" };
+    check_written_term(tc, ci.level_params(), term, is_type).map_err(|e| match e {
+        KernelError::UnknownConstant(_) => e,
+        e => KernelError::InvalidInductive(format!(
+            "the {what} of '{}', as the kernel wrote it for the family, is ill formed: {e}",
+            escaped_name(ci.name())
+        )),
+    })
+}
+
+/// Whether `term` may stand in an environment under the universe parameters
+/// `lparams`: closed, within the depth limit, without a level metavariable
+/// or an undeclared universe parameter, and well typed (a type, when
+/// `is_type`).
+#[allow(clippy::result_large_err)]
+pub(super) fn check_written_term(
+    tc: &mut TypeChecker<'_>,
+    lparams: &[Name],
+    term: &Expr,
+    is_type: bool,
+) -> Result<(), KernelError> {
+    let name = Name::default();
+    crate::check::check_term_depth(&name, term)?;
+    crate::check::check_closed_term(&name, term)?;
+    if crate::expr_util::has_level_mvar(term) {
+        return Err(KernelError::Other(
+            "it contains a universe level metavariable".to_string(),
+        ));
+    }
+    if let Some(u) = super::derive::undeclared_level_param(term, lparams) {
+        return Err(KernelError::Other(format!(
+            "it uses the undeclared universe parameter '{u}'"
+        )));
+    }
+    if is_type {
+        tc.ensure_sort(term).map(|_| ())
+    } else {
+        tc.infer_type(term).map(|_| ())
+    }
+}
+
 /// Add a family the kernel derived — the nested path's install — as one
 /// group, after the guard: every constant that a term of the family names
 /// resolves in the environment as it will stand after the install, and to
-/// the constant the derivation meant (see the module documentation). On a
-/// refusal nothing is added. A name of the group that is already declared,
+/// the constant the derivation meant; and every term of the family is well
+/// typed there (see the module documentation). On a refusal nothing is
+/// added. A name of the group that is already declared,
 /// or declared twice in it, is refused as by [`Environment::add_constants`]
 /// (`KernelError::Other` with that message).
 #[allow(clippy::result_large_err)]
@@ -294,8 +393,16 @@ pub fn add_derived_family(
         check_derived_references(env, &bundle, DerivedTerms::All)?;
     }
     crate::fuel::refuse_if_spent()?;
+    let names: Vec<Name> = group.iter().map(|ci| ci.name().clone()).collect();
     env.add_constants(group)
-        .map_err(|e| KernelError::Other(e.to_string()))
+        .map_err(|e| KernelError::Other(e.to_string()))?;
+    // The terms name one another: they are checked with the group in place.
+    // Every name was free, so taking the group out restores the environment.
+    let checked = check_family_terms(env, &names).and_then(|()| crate::fuel::refuse_if_spent());
+    if checked.is_err() {
+        env.remove_constants(&names);
+    }
+    checked
 }
 
 #[cfg(test)]

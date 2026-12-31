@@ -6,38 +6,45 @@
 [![Crates.io](https://img.shields.io/crates/v/oxilean-kernel.svg)](https://crates.io/crates/oxilean-kernel)
 [![npm](https://img.shields.io/npm/v/@cooljapan/oxilean)](https://www.npmjs.com/package/@cooljapan/oxilean)
 
-**The Pure Rust Formal Verification Engine Built for AI Agents, RLVR, and Zero-Install Execution.**
+**The Pure Rust Formal Verification Engine Built for Independent Proof Auditing, High-Assurance AI Safety, and Zero-Install Execution.**
 
 > *Verify the proof, not the author.*
 
-OxiLean is an independent, zero-C++ Lean 4 proof checker and verification stack engineered in **Pure Rust**. Designed for high-concurrency **AI reasoning pipelines**, **autonomous coding agents**, and **in-browser WebAssembly verification**, OxiLean replaces heavy legacy runtimes with a zero-dependency, fuel-bounded Trusted Computing Base (TCB).
+OxiLean is an independent, zero-C++ Lean 4 proof checker and verification stack engineered in **Pure Rust**. It checks again what a Lean toolchain has exported: for an **independent audit** of a proof, as a step in **CI**, on an **offline or air-gapped** machine, or in a **browser tab** without an install. Its Trusted Computing Base (TCB) is two crates without external dependencies, and the command line bounds the work on each declaration by a fuel budget.
 
-[WASM Demo (Kernel in a Tab)](#kernel-in-a-tab-wasm-165-kb-gzip) · [npm: @cooljapan/oxilean](https://www.npmjs.com/package/@cooljapan/oxilean) · [Read the Manifesto](MANIFEST.md) · [Verification Benchmarks](#oxilean-verify--independent-lean-4-proof-checker) · [Sponsor on GitHub](https://github.com/sponsors/cool-japan)
+OxiLean is an auditing and verification tool. Harnesses for training models or raising their capabilities are out of its scope.
+
+All OxiLean crates are 100% Apache-2.0 and depend on no downstream tool under another licence (BUSL-1.1).
+
+> **Security: update to 0.1.8.** Versions up to 0.1.7 can report a wrong declaration as `verified`. 0.1.8 repairs the faults known at its release; they are listed under *Security* in the [changelog](CHANGELOG.md). Check again what an older version verified if you do not trust the source of the file.
+
+[WASM Demo (Kernel in a Tab)](#kernel-in-a-tab-wasm-225-kb-gzip) · [npm: @cooljapan/oxilean](https://www.npmjs.com/package/@cooljapan/oxilean) · [Read the Manifesto](MANIFEST.md) · [Verification Benchmarks](#oxilean-verify--independent-lean-4-proof-checker) · [Sponsor on GitHub](https://github.com/sponsors/cool-japan)
 
 ---
 
-### Proven at Scale — Zero C++, Zero External TCB Dependencies
+### Measured Results — Zero C++, Zero External TCB Dependencies
 
-| Metric | Result | What It Proves |
+| Metric | Result | What Was Checked |
 | :--- | :--- | :--- |
-| **Lean proof of RH / GRH, compact edition** ([lsernau/grh-lean](https://github.com/lsernau/grh-lean) `72fead10`) | **204,583 verified** (`0 unsupported`, `0 rejected`) | Every declaration of the export — the proof and the Mathlib and Lean core beneath it — re-checked by an independent kernel; `--compare` confirms that the five theorems prove exactly the challenge statements, from `propext`, `Classical.choice` and `Quot.sound` only |
-| **Lean 4 Core Library (`Init`)** | **57,277 / 57,277 (100%)** | Every declaration of Lean 4's foundational library verified in 34 seconds on one thread (Apple M3; Lean v4.32.0-rc1 export, 0.1.4 tree) |
-| **Mutation Testing vs Lean's Kernel** | **59,710 mutants / 0 disagreements** | Each theorem's proof checked against another theorem's statement, by OxiLean and by Lean's own kernel: the same 430 accepted, the same 59,118 rejected, 162 declined as `unsupported` — zero false accepts (0.1.4 tree) |
+| **Lean proof of RH / GRH, compact edition** ([lsernau/grh-lean](https://github.com/lsernau/grh-lean) `72fead10`) | **204,583 verified** (`0 unsupported`, `0 rejected`) | Confirmed with 0.1.8 on 2026-12-31, first run with 0.1.6 on 2026-11-27, each over every declaration of the export — the proof and the Mathlib and Lean core beneath it. `--compare` reported that the five theorems prove exactly the challenge statements, from `propext`, `Classical.choice` and `Quot.sound` only. 0.1.6 has soundness faults that 0.1.8 repairs; the repaired kernel gives the same answer |
+| **Lean 4 Core Library (`Init`)** | **57,277 / 57,277 (100%)** | Every declaration of Lean 4's foundational library verified in about 54 s of CPU time (user time) on one thread (Apple M3; Lean v4.32.0-rc1 export, 0.1.8, 2026-12-31) |
+| **Mutation Testing vs Lean's Kernel** | **63,409 pairs / no verdict contradicted** | Each theorem's proof checked against another theorem's statement, by OxiLean and by Lean's own kernel (Lean 4.37.0-rc1's `Init` and a Mathlib slice, 2026-12-31; 3,046 pairs stand in both): the same 468 accepted; 62,915 rejected, of which Lean rejects 62,900 and gave no answer on 15; 26 declined as `unsupported`, of which Lean rejects 17 and gave no answer on 9. This is the result of one experiment with real proofs under exchanged statements. It is not a property of the checker, and it did not find the faults repaired in 0.1.8: 0.1.7 gives the same verdicts on these pairs, so the run does not tell the repaired version from the faulty one |
 | **TCB Footprint** | **0 external runtime crates** | Pure Rust (`oxilean-kernel` + `oxilean-export`), `#![forbid(unsafe_code)]` — zero FFI, zero C/C++ |
-| **Deployment Target** | **Native CLI · Rust Crate · WebAssembly** | Embed directly in RL workers, serverless functions, or a browser tab |
+| **Deployment Target** | **Native CLI · Rust Crate · WebAssembly** | Runs in a terminal, as a CI step, inside a Rust program, or in a browser tab |
 
-The RH / GRH check adds a seventh, independent kernel to the six that Andrew Sutherland reports accepting the same export (Lean's default and paranoid kernels, nanoda, lean4lean, con-leche and con-ron; exports and logs at [math.mit.edu/~drew/shortgrh](https://math.mit.edu/~drew/shortgrh/)). Verification report — environment, timings, reproduction: [riemann_verified.en.md](riemann_verified.en.md) · 日本語: [riemann_verified.md](riemann_verified.md)
+The RH / GRH check was run with a seventh, independent kernel, beside the six that Andrew Sutherland reports accepting the same export (Lean's default and paranoid kernels, nanoda, lean4lean, con-leche and con-ron; exports and logs at [math.mit.edu/~drew/shortgrh](https://math.mit.edu/~drew/shortgrh/)). Verification report — environment, timings, reproduction: [riemann_verified.en.md](riemann_verified.en.md) · 日本語: [riemann_verified.md](riemann_verified.md)
 
 ---
 
-### Why OxiLean Instead of Legacy Toolchains?
+### Why a Second Checker Beside Lean's Toolchain?
 
-Legacy proof assistants were built for interactive human authoring. OxiLean is built for **automated verification at machine scale**:
+Proof assistants are built for writing proofs. OxiLean's checker is built for **auditing finished ones**, separately from the toolchain that produced them:
 
-* **Built for RLVR & Agent Loops:** Embed directly as a lightweight Rust library (`oxilean_verify::verify_stream`) or subprocess (`--json` report, exit codes) without heavyweight C++ runtimes or gigabyte toolchain caches — start-up takes about 5 ms, where Lean's `leanchecker` takes about 200 ms (Apple M3). Its input is the kernel-level export a Lean toolchain writes (lean4export NDJSON): elaboration and export still happen in Lean, wherever that runs, and the check needs no Lean binary.
-* **Never Hangs Your Cluster:** Every declaration runs under a deterministic, work-based **fuel budget** and, with `--decl-timeout` (30 s in the `corpus` preset), a wall-clock deadline. A pathological AI-generated term that exhausts either is reported `unsupported` by name — never `verified`, never `rejected` — and the run moves on to the next declaration.
-* **Honest Three-Bucket Semantics:** Every check resolves explicitly to `verified`, `unsupported` (with strict dependency cascading), or `rejected`. Unimplemented features are quarantined—never silently accepted.
-* **Zero-Install Browser Verification:** Compile the exact same Pure Rust kernel to WASM (~165 KB gzipped) and verify exported proofs client-side, with 0 bytes uploaded; under node it replays all of Lean core `Init` of v4.32.0-rc1 in 54 s with the native binary's verdicts ([details](#kernel-in-a-tab-wasm-165-kb-gzip)).
+* **Built for Audits and CI:** Use it as a Rust library (`oxilean_verify::verify_stream`) or as a subprocess (`--json` report, exit codes), without a C++ runtime or a gigabyte toolchain cache — start-up takes about 5 ms, where Lean's `leanchecker` takes about 200 ms (Apple M3, 0.1.4 tree, 2026-11-11). Its input is the kernel-level export a Lean toolchain writes (lean4export NDJSON): elaboration and export still happen in Lean, wherever that runs, and the check needs no Lean binary.
+* **Offline and Air-Gapped:** `oxilean-verify` reads local files and opens no network connection. Carry the binary and the export to the machine; nothing else is needed there.
+* **Bounded and Reproducible:** The command line bounds the work on every declaration by a deterministic **fuel budget** (in the library: `VerifyOptions::per_decl_fuel`), so the same file, version and budget give the same verdicts on another machine. `--decl-timeout` (30 s in the `corpus` preset) adds a wall-clock deadline, which depends on the machine: for reproducible verdicts leave it off (`--limits default`, or `--decl-timeout none`). A declaration that exhausts either is not accepted: the report lists it by name, as a rule under `unsupported`, and the run moves on to the next one.
+* **Three Buckets, Counted Apart:** Every check resolves to `verified`, `unsupported` (as does whatever depends on the declaration), or `rejected`. A feature that is not implemented is `unsupported`, by name. What a `verified` is worth depends on the kernel behind it: see [Three-bucket semantics](#three-bucket-semantics-never-a-guess).
+* **Zero-Install Browser Verification:** Compile the exact same Pure Rust kernel to WASM (~225 KB gzipped) and verify exported proofs client-side, with 0 bytes uploaded; under node it replayed all of Lean core `Init` (v4.32.0-rc1) in 54 s with the native binary's verdicts (0.1.4 tree, 2026-11-11; [details](#kernel-in-a-tab-wasm-225-kb-gzip)).
 
 ---
 
@@ -46,22 +53,21 @@ Legacy proof assistants were built for interactive human authoring. OxiLean is b
 Unlike legacy ecosystems that reject AI-assisted engineering, **OxiLean is Verification-Gated Open Source**. Patches, benchmarks, and formalizations authored with LLMs or autonomous agents are explicitly welcome.
 
 We enforce a strict boundary:
-* **Peripheral layers** (tooling, integrations, the surface parser and elaborator, agent interfaces) move at AI speed.
-* **The TCB (`oxilean-kernel` / `oxilean-export`)** is protected by the same gates for human and machine contributors alike — the kernel test suite with its negative fixtures (wrong proofs that Lean's kernel rejects and that must stay rejected), zero clippy warnings, and the zero-dependency, `forbid(unsafe_code)` and allow-list gates (`scripts/gate-*.sh`), all run before each release — and is measured beyond them: cargo-fuzz targets on the export reader and replay, a differential run against lean4lean (0 disagreements), and the 59,710-mutant run against Lean's own kernel.
+* **Peripheral layers** (tooling, integrations, the surface parser and elaborator) can change quickly: no verdict of `oxilean-verify` rests on them.
+* **The TCB (`oxilean-kernel` / `oxilean-export`)** is protected by the same gates for human and machine contributors alike — the kernel test suite with its negative fixtures (wrong proofs that Lean's kernel rejects and that must stay rejected), zero clippy warnings, and the zero-dependency, `forbid(unsafe_code)` and allow-list gates (`scripts/gate-*.sh`), all run before each release — and is measured beyond them: cargo-fuzz targets on the export reader and replay, a differential run against lean4lean (0 disagreements), and the 63,409-mutant run against Lean's own kernel. None of these found the faults repaired in 0.1.8: they are evidence, not a proof that the kernel is sound.
 
 ## Overview
 
 OxiLean is also a **memory-safe, high-performance Interactive Theorem Prover (ITP)** written entirely in Rust with zero C/Fortran dependencies. Inspired by Lean 4, it brings formal verification to the Rust ecosystem with:
 
 - **Zero-dependency kernel** -- Trusted Computing Base with zero external crate dependencies
-- **1.59M+ lines of Rust** in the repository (6,920 source files; 1.53M in the 21 crates of the table below)
-- **35,811 tests passing** -- comprehensive test suite with zero warnings (152 ignored)
+- **1.63M+ lines of Rust** in the repository (7,007 source files; 1.60M in the 21 crates of the table below)
+- **36,378 tests passing** -- comprehensive test suite with zero warnings (171 ignored)
 - **WASM support** -- Runs in the browser with no server required; on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean) ([usage](#wasm--npm))
 - **Tactics** -- `oxilean check`, `oxilean lsp` and `oxilean-tui` run `intro`, `apply`, `exact`, `cases`, `induction`, `rw` and the other tactics listed in [What OxiLean elaborates today](#what-oxilean-elaborates-today); every other tactic is the named outcome `unsupported tactic: X`. Tactics build no proof terms yet: a tactic proof that runs to the end is admitted (as Lean admits `sorry`), and `oxilean check`, the build and `oxilake check` fail on it with "unverified proof", while the user's own `sorry` only warns, as in Lean
 - **Terminal infoview** -- [`oxilean-tui`](crates/oxilean-tui/README.md) shows the proof under the cursor (every tactic step with its goals before and after, the step that failed and why) beside any editor, standalone or following `oxilean lsp`; its protocol crate is [`oxilean-infoview`](crates/oxilean-infoview/README.md)
 - **Interactive REPL** -- Theorem proving from the command line
-- **oxilean-verify** -- Independent Lean 4 proof checker over lean4export files ("Kernel in a Tab"); it has re-checked the Lean proof of the Riemann Hypothesis ([report](riemann_verified.en.md))
-- **cargo-formal** -- formal verification for Rust crates, [built on OxiLean](#built-on-oxilean-cargo-formal)
+- **oxilean-verify** -- Independent Lean 4 proof checker over lean4export files ("Kernel in a Tab"); its run over the Lean proof of the Riemann Hypothesis, made with 0.1.6 and confirmed with the repaired kernel of 0.1.8 on 2026-12-31, is recorded in a [report](riemann_verified.en.md)
 
 ## What OxiLean elaborates today
 
@@ -195,10 +201,13 @@ and `oxilean check` exits with status 1 on a file with a tactic proof that has n
 
 ## oxilean-verify — Independent Lean 4 Proof Checker
 
-`oxilean-verify` is an **independent re-implementation of the Lean 4 kernel's
-checking rules** that reads Lean's own export format (lean4export NDJSON) and
-re-checks every declaration from scratch — no Lean binary, no olean loading,
-no C++. Its Trusted Computing Base is exactly two crates, **`oxilean-kernel` +
+`oxilean-verify` is a **separate checker for Lean 4's kernel rules, written in
+Rust**, that reads Lean's own export format (lean4export NDJSON) and checks
+every declaration again — no Lean binary, no olean loading, no C++. Its
+construction of inductive types and of the quotient is ported from Lean's C++
+kernel ([`crates/oxilean-kernel/NOTICE`](crates/oxilean-kernel/NOTICE)), so a
+fault in those parts of Lean's kernel can be in this one too. Its Trusted
+Computing Base is exactly two crates, **`oxilean-kernel` +
 `oxilean-export`**, both with **zero external runtime dependencies** and
 **`#![forbid(unsafe_code)]`** (checked by `scripts/gate-zero-deps.sh`,
 `gate-forbid-unsafe.sh` and `gate-allow-list.sh`, run locally as release gates).
@@ -206,6 +215,12 @@ The CLI crate `oxilean-verify` itself is in the same zero-dep, no-unsafe
 regime — argument parsing and JSON reporting are hand-rolled.
 
 ### Result on the Lean proof of RH / GRH (compact edition) — 2026-11-27
+
+> **Note (0.1.8).** The figures below are those of the run of 2026-11-27, made with `oxilean-verify`
+> 0.1.6. That version has the faults listed under *Security* for 0.1.8 in the [changelog](CHANGELOG.md).
+> On 2026-12-31 the same export was checked again with 0.1.8, the repaired kernel, with the same answer:
+> 204,583 verified · 0 unsupported · 0 rejected, `compare verdict: ESTABLISHED`
+> ([report](riemann_verified.en.md), §6.5).
 
 The compact edition of the Lean proof of the Riemann Hypothesis and of the
 Generalized Riemann Hypothesis for Dirichlet L-functions
@@ -229,7 +244,7 @@ compare verdict: ESTABLISHED — the solution proves the 5 challenge statement(s
 - **Command:** `oxilean-verify --limits corpus --decl-fuel 2^30 --decl-timeout 1800 --stack-size 16384 --compare challenge.ndjson compact-solution.ndjson`
 - **Time and memory:** 35 min 38 s on one thread, peak 13.2 GiB (Intel Xeon
   Gold 5315Y, 8 vCPUs, 44 GiB, Ubuntu 22.04, rustc 1.100.0).
-- **Under the default limits** (budget 2^26): 204,425 verified · 158
+- **Under the default limits** (budget 2^26, 30 s per declaration): 204,425 verified · 158
   unsupported · 0 rejected — eight heavy declarations over the budget and the
   ones that depend on them; still no rejection.
 - **What `--compare` checks** (as `lake comparator` does besides the kernel
@@ -259,16 +274,30 @@ Every declaration gets exactly one verdict; nothing is skipped silently:
 
 | Verdict | Meaning | Exit code |
 |---|---|---|
-| `verified` | checked against our independent implementation of the kernel rules and accepted | `0` (when nothing was rejected) |
+| `verified` | checked by OxiLean's kernel and accepted | `0` (when nothing was rejected) |
 | `unsupported` | a **named** missing feature or limit (e.g. a per-declaration resource limit); the checker declines rather than guess | `0` (counted + named in the report) |
 | `rejected` | **the alarm**: we checked it and it is *not* a proof | `1` |
 | — broken input file, bad flag, I/O error | "this file is broken" is a different conversation than "this proof is wrong" | `2` |
 
-A limit or a missing feature is never a verdict. A bug can still be: up to
-0.1.7, three nested-inductive shapes that Lean's kernel accepts were rejected
-(C25, C28 and C29 in `TODO_VERIFY.md`; *Known differences* under 0.1.5 in
+A limit or a missing feature is meant to end as `unsupported`, not as a verdict on the proof. A bug in
+the checker can still give a wrong verdict, in either direction:
+
+- **Wrong accepts.** Versions up to 0.1.7 reported wrong declarations as `verified`, closed proofs of
+  false statements without an axiom among them. 0.1.8 repairs the faults known at its release
+  (*Security* in the [changelog](CHANGELOG.md)). That does not show that none is left.
+- **Wrong rejects.** Some declarations that Lean's kernel accepts are rejected: `partial` or `unsafe` mutual
+  groups, and a proof that needs eta for a proof of a structure like `And` in a recursor step (*Known differences
+  from Lean's kernel* under 0.1.8 in the changelog names more; those on inductive types are gone in 0.2.0).
+  This list is not complete.
+
+So a `verified` is the answer of one kernel. For a file whose source you do not trust, do
+not rest on this checker alone: let a second kernel check the same export, Lean's own (`leanchecker`)
+or another independent one.
+
+Up to 0.1.8, three nested-inductive shapes that Lean's kernel accepts were rejected
+(C25, C28 and C29 in `TODO_VERIFY.md`; *Known differences* under 0.1.5 and 0.1.8 in
 [CHANGELOG.md](CHANGELOG.md)), a completeness gap, not a wrong accept. Since
-0.1.8 (wave E1) inductive blocks go through a port of Lean's `add_inductive`
+0.2.0 inductive blocks go through a port of Lean's `add_inductive`
 instead, and Lean v4.37.0-rc1's own exports of the three shapes verify in full
 at `--sharing equal` and `eqv` (measured 2026-12-15; fixtures
 `tests/fixtures/lean4export/NestedShapes.*`, pinned by `oxilean-export`'s
@@ -296,25 +325,29 @@ Qualifiers that must travel with the number:
 - **What it does not say: that every Lean file verifies.** On a
   28,832-declaration slice of Mathlib the same build reports
   **27,523 verified · 1,309 unsupported · 0 rejected**: four nested inductive
-  types the kernel cannot un-nest yet, and the 1,305 declarations that depend
-  on one of them. The checker still declines rather than guess.
+  types that kernel could not un-nest (the four of this kind in the Lean 4.37
+  slice verify since 0.2.0), and the 1,305 declarations that depend on one of
+  them. The checker still declines rather than guess.
 - **The default limits are enough.** Both corpora get the same verdicts
   without `--limits corpus`. The heaviest declaration of `Init` uses
   40% of the default per-declaration budget.
 - **What changed since 0.1.3.** Nested inductives such as `Lean.Syntax` are
-  supported (not every nested shape yet; the four Mathlib types above are
-  among those that are not), and the
+  supported (not every nested shape at that time; the four Mathlib types above
+  were among those that were not), and the
   per-declaration budget is charged for the work the kernel does, not for the
   size a shared term would have as a tree (see
   [What's New in v0.1.4](#whats-new-in-v014)). In 0.1.3, one
   nested-inductive type (`Lean.Syntax`) and its dependency cascade accounted
   for most of an unsupported bucket of 21,853.
 - **What "0 rejected" means.** *Nothing in Lean core was mis-flagged, and the
-  checker found no incorrect proof.* That it does reject what is wrong is
-  measured separately: 59,710 proofs, each checked against the statement of
-  another theorem, with Lean's own kernel as the reference (see
-  [What's New in v0.1.4](#whats-new-in-v014)).
+  checker found no incorrect proof.* How it treats wrong proofs was measured
+  separately, in one experiment: 63,409 proofs, each checked against the
+  statement of another theorem, with Lean's own kernel as the reference (Lean
+  4.37.0-rc1 exports, 2026-12-31; the first run of this kind is described in
+  [What's New in v0.1.4](#whats-new-in-v014)). That experiment did not find the
+  faults repaired in 0.1.8.
 
+This table is a history of builds and is kept as it was measured.
 All four rows were measured on the same machine: Apple M3, 24 GB, macOS, one
 verification thread. Load average was ≈4–5 during the first two runs, ≈3–4
 during the third and ≈3–6 during the fourth.
@@ -328,7 +361,7 @@ during the third and ≈3–6 during the fourth.
 
 The fourth row's wall time was measured on the build just before its last
 change (the two stack limits described under
-[Kernel in a Tab](#kernel-in-a-tab-wasm-165-kb-gzip)). The final build gives the
+[Kernel in a Tab](#kernel-in-a-tab-wasm-225-kb-gzip)). The final build gives the
 same report, declaration for declaration, and executes 0.3% more
 instructions over the run (536.1 billion against 534.3); by the
 time it was built the machine was busy with other work (load average
@@ -379,20 +412,22 @@ the pre-sharing 0.1.3 run,
 with the follower attribution table and the reproduction command:
 [`docs/reports/2026-07-15-lean-core-init.md`](docs/reports/2026-07-15-lean-core-init.md).
 
-### Kernel in a Tab (WASM, ~165 KB gzip)
+### Kernel in a Tab (WASM, ~225 KB gzip)
 
-The same checker compiles to a **~165 KB gzipped** WASM artifact
+The same checker compiles to a **~225 KB gzipped** WASM artifact
 (`oxilean-verify-wasm`: kernel + export + verify + wasm-bindgen only):
 
 - 0.1.4 tree, measured 2026-11-11: 168,775 B (`gzip -9`), 427,912 B raw.
   Built the way the demo is built (`wasm-pack --release`, then `wasm-opt -Oz`).
   It was 169,956 B before the performance work of that day and 161,375 B
   after its first pass.
-- Committed demo build (`web/verify-demo/pkg/`, built 2026-11-12 for the
-  0.1.4 release): 168,785 B (`gzip -9`), 427,914 B raw.
+- Committed demo build (`web/verify-demo/pkg/`, rebuilt from 0.1.8, 2026-12-31):
+  230,040 B (`gzip -9`), 602,823 B raw. The build committed before it,
+  of 0.1.4, was 168,785 B and 427,914 B raw. It lacks the repairs of 0.1.5 to
+  0.1.8: do not rely on a copy of it.
 - 0.1.3, measured the same way: 147,336 B.
 
-Run under node 26, this build replays all of Lean core `Init` and the Mathlib
+Run under node 26, the build of 2026-11-11 replayed all of Lean core `Init` and the Mathlib
 slice with the verdicts of the native binary, declaration for declaration
 (57,277 · 0 · 0 and 27,523 · 1,309 · 0), in 1.3× and 1.6× the native binary's
 time measured beside it (54 s and 20 s, on a busy
@@ -413,7 +448,7 @@ watch the verdicts stream in, and **0 bytes are uploaded**.
 
 ```bash
 cd web/verify-demo
-./build.sh            # optional: rebuild pkg/ (the committed pkg/ is the 0.1.4 build)
+./build.sh            # optional: rebuild pkg/ (the committed pkg/ is the 0.1.8 build)
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
@@ -458,6 +493,7 @@ nine runs; start-up is the same command on a module with no declarations.
 | oxilean-verify, after the first performance pass | 208 ms | ~5 ms | ~203 ms |
 | oxilean-verify, 0.1.4 tree | **159 ms** | ~5 ms | **~154 ms** |
 
+This table is a measurement of that day and is kept as it was.
 The first four rows were measured together; the last was measured later the
 same day with the other two checkers run again beside it (`leanchecker`
 256 ms with 207 ms of start-up, lean4lean 553 ms with
@@ -488,12 +524,14 @@ report format, and the unsupported-feature list: [`docs/VERIFY.md`](docs/VERIFY.
 
 ## Built on OxiLean: cargo-formal
 
+> **A separate downstream product, under BUSL-1.1.** cargo-formal is not part of OxiLean. It depends on
+> OxiLean; no OxiLean crate depends on it.
+
 **[cargo-formal](https://crates.io/crates/cargo-formal)** — the `cargo formal`
 subcommand (alias `cargo keisiki`) — is formal verification for Rust crates
 with the ergonomics of `cargo test`, and it is **built on OxiLean**: its
-theorem layer runs on `oxilean-kernel` + `oxilean-export`, the same kernel
-that checked the Lean proof of the Riemann Hypothesis described above, linked
-in process next to the Pure-Rust SMT solver [OxiZ](https://github.com/cool-japan/oxiz).
+theorem layer runs on `oxilean-kernel` + `oxilean-export`, linked in process
+next to the Pure-Rust SMT solver [OxiZ](https://github.com/cool-japan/oxiz).
 It reports one verdict per layer — L0 hygiene, L1 bounded safety, L2 function
 contracts, L3 theorems, L4 audit — never folds one layer's verdict into
 another's, and says as precisely what it could not check as what it could.
@@ -506,17 +544,15 @@ cargo formal setup
 cargo formal check
 ```
 
-- **Released** on crates.io at 0.1.0 on 2026-11-14 (0.1.x series).
+- **Released** on crates.io: 0.1.0 on 2026-11-14, 0.1.1 on 2026-12-14.
 - **License: BUSL-1.1** (source-available, not open source). Evaluation and
   other non-production use are free; production use needs an active
   sponsorship that covers the tool; the license becomes Apache-2.0 on
   2030-01-01. OxiLean itself is, and stays, Apache-2.0.
-- cargo-formal 0.1.0 pins `oxilean-kernel` / `oxilean-export` 0.1.5. Once its
-  pin moves to 0.1.6 it gains this release's kernel: Lean's lazy δ reduction,
-  bounded term rendering, and the rule that a safe declaration may use no
-  `unsafe` or `partial` constant — which closes one of the cases its 0.1.0
-  README lists under *Known limits* (a theorem accepted on a declaration that
-  is a safe one using an unsafe or partial one).
+- cargo-formal 0.1.0 and 0.1.1 pin `oxilean-kernel` and `oxilean-export` to
+  exactly 0.1.5, a version with the faults that 0.1.8 repairs (*Security* in
+  the [changelog](CHANGELOG.md)). An exact pin does not take up 0.1.8: that
+  needs a release of cargo-formal.
 
 ## Architecture
 
@@ -565,17 +601,17 @@ cargo formal check
 
 | Crate | SLOC | Tests | Description |
 |-------|-----:|------:|-------------|
-| `oxilean-kernel` | 144,413 | 3,878 | Trusted Computing Base -- type checking core (zero external deps, `#![forbid(unsafe_code)]`) |
-| `oxilean-export` | 11,428 | 154 | lean4export NDJSON v3.1.0 reader, record store, writer + replay (TCB, zero external deps) |
-| `oxilean-verify` | 4,707 | 82 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
-| `oxilean-library` | 18,584 | 87 | Lean 4.37's `Init` and `Std` as dumped by real Lean: cross-checked, replayed through the kernel and cached per module under a SHA-256 pin (`Std`'s cache layered over `Init`'s), with a loader that follows Lean's header processing |
-| `oxilean-verify-wasm` | 456 | 6 | "Kernel in a Tab" WASM bindings (~165 KB gzip) |
+| `oxilean-kernel` | 151,074 | 3,978 | Trusted Computing Base -- type checking core (zero external deps, `#![forbid(unsafe_code)]`) |
+| `oxilean-export` | 13,126 | 176 | lean4export NDJSON v3.1.0 reader, record store, writer + replay (TCB, zero external deps) |
+| `oxilean-verify` | 6,636 | 105 | Independent Lean 4 proof checker CLI (three-bucket verdicts) |
+| `oxilean-library` | 18,819 | 87 | Lean 4.37's `Init` and `Std` as dumped by real Lean: cross-checked, replayed through the kernel and cached per module under a SHA-256 pin (`Std`'s cache layered over `Init`'s), with a loader that follows Lean's header processing |
+| `oxilean-verify-wasm` | 509 | 7 | "Kernel in a Tab" WASM bindings (~225 KB gzip) |
 | `oxilean-meta` | 163,140 | 5,426 | Metavar-aware WHNF, unification, type class synthesis, tactics |
 | `oxilean-parse` | 83,690 | 2,580 | Concrete syntax to abstract syntax parser |
-| `oxilean-syntax` | 87,758 | 563 | Port of Lean 4's parser engine, run on grammar data taken from real Lean (in progress: all 443,238 commands of Mathlib and its packages parse to the tree real Lean builds, with Lean's messages; a whole `.lean` file is read from its text alone when its imports are toolchain modules; a file with other imports is read on top of the summaries of its imports: of those 443,238 commands, 3,558 are so far read from text alone in a known state, each with Lean's tree, and the rest are behind named gaps (mostly user code in force); no other crate uses it, apart from the tests of `oxilean-parse`) |
-| `oxilean-elab` | 130,251 | 3,688 | Surface syntax to kernel terms elaborator |
+| `oxilean-syntax` | 144,400 | 919 | Port of Lean 4's parser engine, run on grammar data taken from real Lean (in progress: all 443,238 commands of Mathlib and its packages parse to the tree real Lean builds, with Lean's messages; a whole `.lean` file is read from its text alone when its imports are toolchain modules; a file with other imports is read on top of the summaries of its imports: of those 443,238 commands, 3,558 are so far read from text alone in a known state, each with Lean's tree, and the rest are behind named gaps (mostly user code in force); no other crate uses it, apart from the tests of `oxilean-parse`) |
+| `oxilean-elab` | 130,390 | 3,692 | Surface syntax to kernel terms elaborator |
 | `oxilean-infoview` | 12,018 | 90 | Infoview protocol and snapshots shared by `oxilean lsp` and `oxilean-tui`: wire messages, the proof DAG and data-flow DAG at a cursor, the side-channel transport |
-| `oxilean-cli` | 72,142 | 2,253 | Command-line interface with REPL and language server (`oxilean lsp`) |
+| `oxilean-cli` | 72,186 | 2,255 | Command-line interface with REPL and language server (`oxilean lsp`) |
 | `oxilean-std` | 442,730 | 7,977 | Standard library (mathematics, logic, data structures) |
 | `oxilean-codegen` | 248,329 | 4,755 | LCNF-based compilation and optimization code generator |
 | `oxilean-runtime` | 35,716 | 1,187 | Memory management, closures, I/O, task scheduling |
@@ -587,8 +623,8 @@ cargo formal check
 | `oxilean-wasm` | 2,210 | 67 | WebAssembly bindings (browser support) |
 | `oxilean` (umbrella) | 22 | 0 | Facade crate re-exporting the workspace |
 | workspace `tests/` | — | 1,364 | Root integration suites (incl. Mathlib compat harness) |
-| doc tests (`cargo test --doc`) | — | 152 | Doctests across the workspace (120 run + 32 ignored) |
-| **Total** | **1,533,042** | **35,963** | **21 crates** (35,811 run + 152 ignored; the sums of the rows above). The repository holds 6,920 Rust files with 1,596,850 lines of Rust code, `tools/` and the root tests included (tokei) |
+| doc tests (`cargo test --doc`) | — | 230 | Doctests across the workspace (198 run + 32 ignored) |
+| **Total** | **1,600,443** | **36,549** | **21 crates** (36,378 run + 171 ignored; the sums of the rows above). The repository holds 7,007 Rust files with 1,638,074 lines of Rust code, `tools/` and the root tests included (tokei) |
 
 > Fun fact: The COCOMO cost estimate for this codebase is **$66M+**.
 
@@ -647,7 +683,7 @@ cargo test --test mathlib_theorems_test
 Published on npm as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean)
 (the `oxilean-wasm` crate): the OxiLean parser and elaborator for JavaScript and
 TypeScript, with no server. It is not the
-[Kernel in a Tab](#kernel-in-a-tab-wasm-165-kb-gzip) checker, which is built from source.
+[Kernel in a Tab](#kernel-in-a-tab-wasm-225-kb-gzip) checker, which is built from source.
 
 ```bash
 npm install @cooljapan/oxilean
@@ -689,7 +725,9 @@ targets from source. See [oxilean-wasm README](crates/oxilean-wasm/README.md) fo
   `Classical.choice` and `Quot.sound` only. See
   [Result on the Lean proof of RH / GRH](#result-on-the-lean-proof-of-rh--grh-compact-edition--2026-11-27)
   and the full report, [riemann_verified.en.md](riemann_verified.en.md)
-  (日本語: [riemann_verified.md](riemann_verified.md)).
+  (日本語: [riemann_verified.md](riemann_verified.md)). *(Note, 0.1.8: 0.1.6
+  has faults that 0.1.8 repairs; the same export, checked again with 0.1.8 on
+  2026-12-31, gives the same answer.)*
 - **`--compare <CHALLENGE.ndjson>`** (with `--theorems`, `--axioms`): what
   `lake comparator` checks besides the kernel replay — each target is a
   theorem of the input with the challenge's statement, every other
@@ -781,7 +819,7 @@ targets from source. See [oxilean-wasm README](crates/oxilean-wasm/README.md) fo
     second needs the new `term-depth` feature to cover terms built during
     checking). What is over one is `unsupported`, by name — the new
     `resource limit exceeded: term depth` among them — never a verdict. The
-    wasm build sets both; see [Kernel in a Tab](#kernel-in-a-tab-wasm-165-kb-gzip).
+    wasm build sets both; see [Kernel in a Tab](#kernel-in-a-tab-wasm-225-kb-gzip).
   - **Public API.** `expr::REBUILD_COST_MAX` (new): `rebuild_cost` saturates
     at 2^29 − 1, the word being shared with three flags (contains a free
     variable, a universe parameter, a universe metavariable).
@@ -892,6 +930,9 @@ targets from source. See [oxilean-wasm README](crates/oxilean-wasm/README.md) fo
 
 ## Quick Start
 
+The latest release is **0.1.8** (on crates.io; tag `v0.1.8`). This branch is the development of 0.2.0,
+which is not released; the steps below build it from source.
+
 ```bash
 # Clone the repository
 git clone https://github.com/cool-japan/oxilean
@@ -923,7 +964,7 @@ From JavaScript or TypeScript, without a Rust toolchain: `npm install @cooljapan
 ### Running Tests
 
 ```bash
-# All tests (35,811 tests; 152 ignored)
+# All tests (36,378 tests; 171 ignored)
 cargo test --workspace
 
 # With cargo-nextest (recommended; about 6 minutes, 354 s measured for the 0.1.7 workspace)
@@ -977,8 +1018,7 @@ Your sponsorship helps us:
 - Provide long-term support and security updates
 
 **Supporting OxiLean through the products built on it.** OxiLean is
-Apache-2.0 and will stay so. To keep developing it — the kernel that
-re-checked the Lean proof of the Riemann Hypothesis included — we rely on
+Apache-2.0 and will stay so. To keep developing it we rely on
 support for the products built on it,
 [cargo-formal](https://crates.io/crates/cargo-formal) first among them. We
 would be delighted if more individuals and companies became supporters
@@ -1007,4 +1047,4 @@ Copyright (c) COOLJAPAN OU (Team KitaSan). Licensed under [Apache-2.0](LICENSE).
 
 ---
 
-**v0.1.8** (unreleased) | Under active development
+**v0.2.0** (unreleased) | Under active development

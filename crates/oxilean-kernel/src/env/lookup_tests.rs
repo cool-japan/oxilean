@@ -5,7 +5,7 @@
 use super::lookup::{unknown_constant, Checked, Extending, KernelEnv, KernelEnvMut};
 use super::types::{EnvError, Environment};
 use crate::declaration::{AxiomVal, ConstantInfo, ConstantVal};
-use crate::{Expr, KernelError, Level, Name, TypeChecker};
+use crate::{Expr, KernelError, Level, LiteralFacts, Name, TypeChecker};
 
 fn axiom(name: &str, ty: Expr) -> ConstantInfo {
     ConstantInfo::Axiom(AxiomVal {
@@ -32,6 +32,9 @@ impl KernelEnv for FailingEnv {
     }
     fn quot_initialized(&self) -> bool {
         false
+    }
+    fn literal_facts(&self) -> &LiteralFacts {
+        LiteralFacts::none()
     }
     fn storage_failure(&self) -> Option<String> {
         Some("module Init.Core part 2: pool index 7 out of range".to_string())
@@ -78,15 +81,15 @@ fn environment_answers_through_the_trait() {
     assert!(dyn_env.contains(&Name::str("p")));
     assert_eq!(dyn_env.get_type(&Name::str("p")), Some(&prop()));
     assert!(!dyn_env.quot_initialized());
-    assert!(!dyn_env.has_literal_primitives());
+    assert!(!env.has_literal_primitives());
+    assert!(dyn_env.literal_facts().check_natural_numbers().is_err());
     assert!(dyn_env.storage_failure().is_none());
-    // The builtin environment's literal flag survives the trait (it is not the
-    // trait's default `false`).
+    // The builtin environment's facts survive the trait.
     let mut builtin = Environment::new();
     assert!(crate::builtin::init_builtin_env(&mut builtin).is_ok());
     assert!(builtin.has_literal_primitives());
     let dyn_builtin: &dyn KernelEnv = &builtin;
-    assert!(dyn_builtin.has_literal_primitives());
+    assert!(dyn_builtin.literal_facts().check_natural_numbers().is_ok());
 }
 
 #[test]

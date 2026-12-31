@@ -33,7 +33,7 @@ use oxilean_kernel::{ConstantInfo, Name};
 
 use crate::cache::format::{c_decl, decl_rec, CDecl, CName};
 use crate::cache::index::ModuleFileEntry;
-use crate::cache::module::{CComp, ModuleFile, VisEntry};
+use crate::cache::module::{CComp, ConstEntry, ModuleFile, VisEntry};
 use crate::closure::DataPart;
 use crate::compare::{split_decl, DeclPart};
 use crate::dump::DumpLevel;
@@ -122,6 +122,9 @@ pub struct ModulePart {
     filled: AtomicUsize,
     bodies_loaded: AtomicU64,
     decls_decoded: AtomicU64,
+    /// At the exported part, every included row of the module by its name,
+    /// made when a constant is asked for as the module declares it.
+    all_rows: OnceLock<HashMap<Name, SlotRow>>,
 }
 
 impl std::fmt::Debug for ModulePart {
@@ -158,6 +161,16 @@ fn pool_name(names: &[CName], idx: u32) -> Option<Name> {
         };
     }
     Some(out)
+}
+
+/// Where the own record of a constant row is: a row whose record a base
+/// library holds is served from its own copy.
+fn row_source(c: &ConstEntry, env_idx: u32) -> Option<PartSource> {
+    match (c.copy, c.holder.record()) {
+        (Some(i), _) => Some(PartSource::Copy(i)),
+        (None, Some(h)) if h.env_idx == env_idx => Some(PartSource::Record(h.slot)),
+        _ => None,
+    }
 }
 
 impl ModulePart {
@@ -208,6 +221,7 @@ impl ModulePart {
             filled: AtomicUsize::new(0),
             bodies_loaded: AtomicU64::new(0),
             decls_decoded: AtomicU64::new(0),
+            all_rows: OnceLock::new(),
         };
         if kind == DataPart::IrOnly {
             // no `.olean` data is loaded: nothing to read, nothing to validate
@@ -247,12 +261,7 @@ impl ModulePart {
                 .get(c.name as usize)
                 .cloned()
                 .ok_or_else(|| LibraryError::Invalid(format!("{}: name {}", file.label, c.name)))?;
-            // a row whose record a base library holds is served from its own copy
-            let source = match (c.copy, c.holder.record()) {
-                (Some(i), _) => Some(PartSource::Copy(i)),
-                (None, Some(h)) if h.env_idx == head.env_idx => Some(PartSource::Record(h.slot)),
-                _ => None,
-            };
+            let source = row_source(c, head.env_idx);
             let slot = u32::try_from(rows.len())
                 .map_err(|_| LibraryError::Invalid(format!("{}: too many rows", file.label)))?;
             if let Some(PartSource::Record(ds)) = source {
@@ -498,6 +507,17 @@ impl ModulePart {
         slot: u32,
     ) -> LibraryResult<(CDecl, PartSource, DeclPart)> {
         let (row, name) = self.row(slot)?;
+        self.own_part_of(dec, &row, name)
+    }
+
+    /// [`ModulePart::own_part`] of a row, whether the part has a slot for it
+    /// or not.
+    fn own_part_of(
+        &self,
+        dec: &mut PartDecoder,
+        row: &SlotRow,
+        name: &Name,
+    ) -> LibraryResult<(CDecl, PartSource, DeclPart)> {
         let file = self.file(dec)?;
         let (decl, source) = match row.source {
             Some(PartSource::Copy(k)) => (file.copy_record(k)?, PartSource::Copy(k)),
@@ -514,6 +534,67 @@ impl ModulePart {
                 LibraryError::Invalid(format!("{name}: not in its record in {}", self.text))
             })?;
         Ok((decl, source, part))
+    }
+
+    /// Every included row of the module, by name.
+    fn all_rows(&self, dec: &mut PartDecoder) -> LibraryResult<&HashMap<Name, SlotRow>> {
+        if let Some(rows) = self.all_rows.get() {
+            return Ok(rows);
+        }
+        let file = self.file(dec)?;
+        let pool = kernel_names(&file.head.names)?;
+        let mut rows = HashMap::new();
+        for (k, c) in file.head.consts.iter().enumerate() {
+            if c.holder.is_excluded() {
+                continue;
+            }
+            let name = pool
+                .get(c.name as usize)
+                .cloned()
+                .ok_or_else(|| LibraryError::Invalid(format!("{}: name {}", file.label, c.name)))?;
+            rows.insert(
+                name,
+                SlotRow {
+                    row: k as u32,
+                    name_idx: c.name,
+                    source: row_source(c, file.head.env_idx),
+                    vis: c.vis,
+                },
+            );
+        }
+        Ok(self.all_rows.get_or_init(|| rows))
+    }
+
+    /// The constant `name` as the module declares it, whatever this part
+    /// makes of it: with its value where the exported part hides it, and also
+    /// when the exported part has no such constant. `None`: the module does
+    /// not declare it, or it is unsafe or partial (the dump leaves those out).
+    ///
+    /// The constant is not kept: this is for a judgement made once
+    /// ([`super::HeaderBase::literal_facts`]).
+    ///
+    /// # Errors
+    /// An unreadable file or a malformed record.
+    pub fn private_form(&self, name: &Name) -> LibraryResult<Option<ConstantInfo>> {
+        if self.key.1 == DataPart::IrOnly {
+            return Ok(None);
+        }
+        let mut dec = self.lock()?;
+        let Some(row) = self.all_rows(&mut dec)?.get(name).copied() else {
+            return Ok(None);
+        };
+        let (decl, source, _) = self.own_part_of(&mut dec, &row, name)?;
+        let file = self.file(&mut dec)?;
+        let constants = match source {
+            PartSource::Record(ds) => file.decode_decl(ds, &self.meta)?,
+            PartSource::Copy(_) => file.materialize_record(&decl, &self.meta)?,
+        };
+        self.settle(&mut dec);
+        constants
+            .into_iter()
+            .find(|c| c.name() == name)
+            .map(Some)
+            .ok_or_else(|| LibraryError::Invalid(format!("{name}: not in its own record")))
     }
 
     /// The form the part kind gives a row's own constant (Lean's

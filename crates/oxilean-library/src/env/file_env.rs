@@ -10,11 +10,16 @@
 //! output, so its iteration order is not Lean's `PersistentHashMap`'s and
 //! need not be.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use oxilean_kernel::{Checked, ConstantInfo, EnvError, KernelEnv, KernelEnvMut, Name};
+use oxilean_kernel::literals::{concerns, Declarations};
+use oxilean_kernel::{
+    Checked, ConstantInfo, EnvError, KernelEnv, KernelEnvMut, LiteralFacts, Name,
+};
 
 use super::base::{EnvPlant, HeaderBase};
+use super::literals::PrivateForms;
 
 /// One file's environment: the constants of its header and its own.
 ///
@@ -25,6 +30,26 @@ pub struct FileEnv {
     base: Arc<HeaderBase>,
     overlay: imbl::HashMap<Name, Arc<ConstantInfo>>,
     quot_initialized: bool,
+    /// What the literals stand on, once the file itself has declared a
+    /// constant they can stand on or an operation on them (`Init`'s first
+    /// modules do); the header's until then.
+    literal_facts: Option<Arc<LiteralFacts>>,
+}
+
+/// The constants the judgement on literals reads: the file's own, then those
+/// of the header as their modules declare them.
+struct OwnThenHeader<'e> {
+    overlay: &'e imbl::HashMap<Name, Arc<ConstantInfo>>,
+    header: PrivateForms<'e>,
+}
+
+impl Declarations for OwnThenHeader<'_> {
+    fn constant(&self, name: &Name) -> Option<Cow<'_, ConstantInfo>> {
+        match self.overlay.get(name) {
+            Some(ci) => Some(Cow::Borrowed(&**ci)),
+            None => self.header.constant(name),
+        }
+    }
 }
 
 // A file's environment moves between the threads of a language server.
@@ -43,6 +68,7 @@ impl FileEnv {
             base,
             overlay: imbl::HashMap::new(),
             quot_initialized,
+            literal_facts: None,
         }
     }
 
@@ -85,6 +111,7 @@ impl FileEnv {
             base: Arc::clone(&self.base),
             overlay,
             quot_initialized: self.quot_initialized,
+            literal_facts: self.literal_facts.clone(),
         }
     }
 }
@@ -113,6 +140,13 @@ impl KernelEnv for FileEnv {
         self.base.storage_failure().map(str::to_string)
     }
 
+    fn literal_facts(&self) -> &LiteralFacts {
+        match &self.literal_facts {
+            Some(own) => own,
+            None => self.base.literal_facts(),
+        }
+    }
+
     /// Whether `name` is declared, without decoding it.
     fn contains(&self, name: &Name) -> bool {
         self.overlay.contains_key(name) || self.base.contains(name)
@@ -138,8 +172,25 @@ impl KernelEnvMut for FileEnv {
                 return Err(EnvError::DuplicateDeclaration(name.clone()));
             }
         }
+        let concerned: Vec<Name> = constants
+            .iter()
+            .map(ConstantInfo::name)
+            .filter(|name| concerns(name))
+            .cloned()
+            .collect();
         for ci in constants {
             self.overlay.insert(ci.name().clone(), Arc::new(ci));
+        }
+        if !concerned.is_empty() {
+            let mut facts = self.literal_facts().clone();
+            facts.declared(
+                &concerned,
+                &OwnThenHeader {
+                    overlay: &self.overlay,
+                    header: PrivateForms::new(&self.base),
+                },
+            );
+            self.literal_facts = Some(Arc::new(facts));
         }
         Ok(())
     }

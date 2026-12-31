@@ -1460,17 +1460,16 @@ impl Reducer {
                         Expr::Const(name, levels) => {
                             // 1. Literal folding (Nat/String kernel
                             //    extension), before delta — the Lean order.
-                            let primitives = env.has_literal_primitives();
-                            if let Some(arity) = lit_op_arity(&name.to_string(), primitives) {
-                                if args.len() == arity {
+                            let facts = env.literal_facts();
+                            if let Some(op) = facts.operation(name) {
+                                if args.len() == op.arity() {
                                     let args_whnf: Vec<Expr> = args
                                         .iter()
                                         .map(|a| self.whnf_env_depth(a, env, depth + 1))
                                         .collect();
                                     if let Some(reduced) =
-                                        try_reduce_nat_app(head_ref, &args_whnf, primitives)
+                                        try_reduce_literal_op(op, &args_whnf, facts)
                                     {
-                                        let reduced = respell_bool_const_for_env(reduced, env);
                                         return StepOutcome::Continue(reduced);
                                     }
                                 }
@@ -1587,7 +1586,7 @@ impl Reducer {
         // lean4lean's `inductiveReduceRec`.
         match &major {
             Expr::Lit(Literal::Nat(n)) => {
-                if let Some(e) = super::iota::nat_lit_to_ctor(n, rec_val) {
+                if let Some(e) = super::iota::nat_lit_to_ctor(n, rec_val, env) {
                     major = e;
                 }
             }

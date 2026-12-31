@@ -19,7 +19,7 @@ use crate::reader::{read_streaming, Limits, ReadStats};
 
 /// Resource limits for a streaming replay.
 ///
-/// The default is the untrusted-input configuration: the reader's default
+/// The default is the small configuration: the reader's default
 /// materialization budget, no time budget, and the [`DEFAULT_DECL_FUEL`]
 /// per-declaration resource budget.
 #[derive(Debug, Clone, Copy)]
@@ -38,7 +38,7 @@ pub struct ReplayLimits {
     pub per_decl_fuel: Option<u64>,
 }
 
-/// The default per-declaration budget for untrusted input
+/// The default per-declaration budget
 /// (`ReplayLimits::default()`): 2^24 ≈ 16.8M units of kernel work (see
 /// `oxilean_kernel::fuel`) — about half a second on a 2023 laptop core.
 ///
@@ -65,7 +65,7 @@ pub const DEFAULT_DECL_FUEL: u64 = 1 << 24;
 pub const CORPUS_DECL_FUEL: u64 = 1 << 26;
 
 impl Default for ReplayLimits {
-    /// The untrusted-input configuration: default reader budget, no time
+    /// The small configuration: default reader budget, no time
     /// budget, [`DEFAULT_DECL_FUEL`] as the per-declaration resource budget.
     fn default() -> Self {
         Self {
@@ -78,7 +78,7 @@ impl Default for ReplayLimits {
 
 impl ReplayLimits {
     /// The documented whole-corpus preset: [`Limits::corpus`] for the node
-    /// budget (large trusted exports like `Init.ndjson`), no time budget,
+    /// budget (large exports like `Init.ndjson`), no time budget,
     /// [`CORPUS_DECL_FUEL`] as the per-declaration resource budget.
     #[must_use]
     pub fn corpus() -> Self {

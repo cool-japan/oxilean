@@ -22,6 +22,10 @@ unsupported · 0 rejected, `compare verdict: ESTABLISHED`**, 35 min 38 s, peak
 13.2 GiB. Report: [`riemann_verified.en.md`](riemann_verified.en.md)
 (日本語: [`riemann_verified.md`](riemann_verified.md)).
 
+*(Note, 0.1.8: the figures are those of that run. 0.1.6 has the faults listed under
+Security for 0.1.8 in `CHANGELOG.md`. The same export, checked again with the
+published 0.1.8 on 2026-12-31 with the same options, gives the same answer; report, §6.5.)*
+
 - [x] **G1. Rendering a term was unbounded.** `check_type`'s context string and
   the replay's `{:?}` rejection reason wrote a shared proof term as a tree:
   24 GB on `g₂_g₃_eq_eisenstein`. `RENDER_NODE_LIMIT` (2,048 subterms).
@@ -76,14 +80,14 @@ unsupported · 0 rejected, `compare verdict: ESTABLISHED`**, 35 min 38 s, peak
   Mathlib slice and its name list are byte-identical to the files measured
   above (sha256 `1830f7b1…` and `47d7458a…`), so its row is the script's
   output. The `Init` 4.37 row was measured on the library dump's
-  `Init.ndjson` (wave E0 part 1b, every safe constant with `mdata`), not on
+  `Init.ndjson` (every safe constant with `mdata`), not on
   the script's: the script writes LeanExport's default selection,
   `Init.ndjson` 6,888,849 lines and `Init.mdata.ndjson` 6,906,037 lines,
   each **61,002 · 0 · 0** (112 s / 878 MB and 148 s / 910 MB, release
   `oxilean-verify`). The five small corpus files equal the pins of
   `regen-test/MANIFEST.tsv`.*
 - [x] **G11. The kernel's derived recursors differ from Lean's as terms.**
-  *Closed by wave E1 (2026-12-08): the kernel ports Lean's `add_inductive`
+  *Closed in 0.2.0 (2026-12-08): the kernel ports Lean's `add_inductive`
   (`src/kernel/inductive.cpp:1-1340`, `oxilean_kernel::inductive::lean`) and
   `add_quot` (`quot.cpp`, `env::quot_lean`), with `normalizes_to_zero` for
   `isProp`; the replay (`oxilean_export::Replayer`, generic over
@@ -91,15 +95,15 @@ unsupported · 0 rejected, `compare verdict: ESTABLISHED`**, 35 min 38 s, peak
   every record against the constant made (`Sharing::Equal`, the replay's
   default and `--sharing equal`, by `Expr.equal`, for library dumps;
   `Sharing::Eqv` up to binder names and infos for LeanExport files, the
-  strength of Lean's own replay and the default of `oxilean-verify` since the
-  landing) and installs the kernel's constants. Measured on the library dumps,
+  strength of Lean's own replay and the default of `oxilean-verify`)
+  and installs the kernel's constants. Measured on the library dumps,
   one environment, `Init` then `Std` (gate `g11_terms`): `Init` 67,292 ·
   0 · 0, its 616 recursor and 4 quot records 0 differing, `isProp` 197;
   `Std` 51,084 · 0 · 0, 461 recursors 0 differing, `isProp` 69 (both per name
   equal to Lean's rule and to the gates' expected name lists). The cache build
   has 0 overrides (`--expected-overrides none`), `FORMAT_VERSION` 6 stores
-  `isProp` per inductive type, pin `739e23f1…` when wave E1 built it as 0.1.7
-  (`5e90b26d…` when built by 0.1.8: the module files are the same, the index
+  `isProp` per inductive type, pin `739e23f1…` when first built, as 0.1.7
+  (`5e90b26d…` when this line, then called 0.1.8, built it: the module files are the same, the index
   names the crate version in its producer string). A recursor rule equal to the
   kernel's only up to proof irrelevance is now refused, as Lean's replay
   refuses it.* The entry as it stood:
@@ -137,7 +141,7 @@ unsupported · 0 rejected, `compare verdict: ESTABLISHED`**, 35 min 38 s, peak
   the cache pin, the checked-in closure pack and its golden digest are
   measured again. First item of wave E1's kernel track, with G12; its gate is
   0 overrides in the cache build.
-- [x] **G12. Nested inductives with parameters** *Closed by wave E1
+- [x] **G12. Nested inductives with parameters** *Closed in 0.2.0
   (2026-12-08): the port's `elim_nested_inductive` (`inductive.cpp:915-1340`)
   adds them; the Mathlib slice 4.37 replays **28,524 · 0 · 0** at `--sharing
   eqv`, the verifier's default (at `--sharing equal`, which a LeanExport file
@@ -172,7 +176,7 @@ before.
 - [x] **The reader keeps every record** (`read_records`,
   `read_streaming_records` → `RecordStore`), including `mdata` and `letE`'s
   `nondep`; the kernel conversion erases both in one function
-  (`materialize::kernel_shape`, until wave E1 adds them to the kernel `Expr`).
+  (`materialize::kernel_shape`; the kernel `Expr` has neither yet).
 - [x] **The export writer** (`write_export`, `leanexport_order`): LeanExport's
   order (`dumpConstant`, `dumpDeps` with `getUsedConstants`'s order,
   `dumpUparams`, `dumpNatDeps`/`dumpStrDeps`, `Json.compress` escaping). The
@@ -189,9 +193,9 @@ before.
   rejected under the mutated declaration's name. Three release runs on the
   exactly shared dump (2026-12-06): 44.8-88.8 s wall (the machine's load
   varies), peak RSS 958-968 MiB.
-- [ ] **The Std replay** (wave E1's measurement; round 2 of the E0 fixes dumped
-  Std as a layered dump over Init, `RECORDS.md` section 3 of
-  `tools/lean-library-dump`, and pinned the replay without running it): the
+- [ ] **The Std replay** (Std was dumped as a layered dump over Init,
+  `RECORDS.md` section 3 of `tools/lean-library-dump`, and the replay pinned
+  before it was run): the
   export of Std's 52,456 own constants replayed over Init's replayed
   environment must give **51,084 events** (0 unsupported, 0 deferred) and the
   chain Init + Std **118,376** (67,292 + 51,084), every event equal to the
@@ -209,8 +213,7 @@ before.
   (68,747 checked), and refuses that re-export with one universe parameter
   dropped. It cannot read a file with `mdata` ("Expr.mdata not supported"),
   and it refuses the re-export written from the kernel's terms (G11).
-- [x] **The `Init` library cache** (`crates/oxilean-library`, new; wave E0 of
-  the elaborator-core plan): the library dump of `tools/lean-library-dump` is
+- [x] **The `Init` library cache** (`crates/oxilean-library`, new): the library dump of `tools/lean-library-dump` is
   cross-checked, replayed (67,292 verified before anything is written) and
   cached per module, `FORMAT_VERSION` 5, 678 module files and a global file,
   60,685,268 bytes, pin `729d22b5…` (the SHA-256 of `library.idx`). Gates:
@@ -222,17 +225,17 @@ before.
   faults, and code mutations of the crate that must turn them red
   (`tools/elab-core-gates/gate/mutations/mutate_library.py`).
 - [x] **Gate scripts in the repository** (2026-12-07): the corpus-side scripts
-  of wave E0 (the corpus lists, the split, the simulation, the replay
+  (the corpus lists, the split, the simulation, the replay
   expectation, the drivers of the replay gate, the cache build, G8, the
   hash vectors and the independent checker, the mutation driver) are in
   `tools/elab-core-gates/`, without data and without the salt of the split;
   no script holds a location (`corpus/check_no_paths.py`, run by
   `corpus/run_gates.sh`).
-- [x] **The Std cache** (wave E1, step S7a, 2026-12-08; landed 2026-12-15): one cache per library, format 6; Std's index
+- [x] **The Std cache** (step S7a, 2026-12-08): one cache per library, format 6; Std's index
   carries Init's pin in a layer record, Init's cache is unchanged. 51,084 events verified over Init's
-  67,292, 0 kernel overrides, 504 module files, 41,539,939 bytes, pin f8459ee3... when wave E1 built it as 0.1.7 over
+  67,292, 0 kernel overrides, 504 module files, 41,539,939 bytes, pin f8459ee3... when built as 0.1.7 over
   Init's 739e23f1... (an index names the crate version in its producer string and a layered index its base's pin, so
-  a build by 0.1.8 has other pins; no Std cache was built on the landing tree). Layered G-1: 121,204 constants, 1
+  a build by another version has other pins; no Std cache was built by a later version yet). Layered G-1: 121,204 constants, 1
   replaced by a copy of a Std module (Nat.repeat.eq_def, value). The loader gate with hashes passes on Std's 9 headers
   and Init's 19 over the two caches; 39 rows (24 names) of base constants are served from the module's own copy.
   *The item as it stood:* `FORMAT_VERSION` 6 (the record
@@ -1036,12 +1039,20 @@ TERM_DEPTH_TRACKED}`, the feature `term-depth` on `oxilean-kernel`,
   checked by `Eq.refl`. Lean's kernel computes none of the six by name.
   *(`lit_op_arity(name, primitives)`: the six fire only when
   `Environment::has_literal_primitives()`, which `init_builtin_env` sets.
-  SHARED LIMIT, not closed: the operations of Lean's own extension —
+  Shared limit up to 0.1.7, closed in 0.1.8 (see the end of this entry):
+  the operations of Lean's own extension —
   `Nat.add`, `sub`, `mul`, `div`, `mod`, `gcd`, `beq`, `ble`, `land`, `lor`,
   `xor`, `shiftLeft`, `shiftRight`, `pow`, `Nat.succ` on a literal, a string
   literal against `String.ofList` — are computed by name in every
   environment, here as in Lean's kernel (measured with each declared as an
   axiom): both believe an environment about them.)*
+  *(0.1.8: of an environment it has not declared itself, a replayed file for
+  example, the kernel believes neither. A literal has a type only where `Nat`,
+  or `String` and what it is written out with, is what Lean's library declares;
+  `Nat.succ` is the constructor of that `Nat`; each of the 14 other operations
+  is computed only where the kernel has checked a proof that the declaration is
+  that operation (`oxilean_kernel::literals`). Here OxiLean is stricter than
+  Lean's kernel.)*
 - [x] **S20. A second `quot` record verified** (P2; found 2026-11-12) — *(the
   replayer keeps the primitives a `quot` record has declared and rejects a
   second record of one.)*
@@ -1159,42 +1170,42 @@ TERM_DEPTH_TRACKED}`, the feature `term-depth` on `oxilean-kernel`,
   repository.)*
 ## P0 — Completeness bugs (kernel rejects real proofs → false `rejected` alarms)
 
-- *Note (2026-12-15, landing of wave E1; measured 2026-12-15): C25, C28 and C29 below describe the legacy
-  nested path (`inductive::nested`, `verify_nested_bundle`). Since E1 the export replay, and so
+- *Note (2026-12-15): C25, C28 and C29 below describe the legacy
+  nested path (`inductive::nested`, `verify_nested_bundle`). Since 0.2.0 the export replay, and so
   `oxilean-verify`, adds every inductive block through the port of Lean's `add_inductive`
   (`inductive::lean`) and no longer reaches that path. Lean v4.37.0-rc1's own exports of the three shapes
   (`tests/fixtures/lean4export/NestedShapes.{C25T,NU,C29T}.ndjson`, source `NestedShapes.lean` beside
   them) verify in full through the replay at `--sharing equal` and `eqv` (3 · 0 · 0, 2 · 0 · 0,
-  3 · 0 · 0; `oxilean-export`'s `tests/replay_nested_shapes.rs`), where the replay before E1 (commit
+  3 · 0 · 0; `oxilean-export`'s `tests/replay_nested_shapes.rs`), where the replay before the port (commit
   7c0553b1) rejected each with the error the item names. So the three items are closed for the replay
-  and `oxilean-verify`. The legacy path is unchanged and still rejects them; it is public API of
+  and `oxilean-verify`. The legacy path still rejects them; it is public API of
   `oxilean-kernel` (`verify_nested_bundle`, `check_and_derive_family_nested`), and in this workspace only
   the kernel's own tests call it (`add_inductive_family` takes no nested inductive).*
 - [x] **C25. A container nested twice gets two auxiliary types** (wrong REJECT
-  of honest Lean; found 2026-11-12; present in 0.1.4 through 0.1.7) *Closed for
-  the replay and `oxilean-verify` by wave E1 (measured 2026-12-15:
-  `NestedShapes.C25T` 3 · 0 · 0 at `equal` and `eqv`); the legacy path below is
-  unchanged.* —
+  of honest Lean; found 2026-11-12; present in 0.1.4 through 0.1.8) *Closed for
+  the replay and `oxilean-verify` in 0.2.0 (measured 2026-12-15:
+  `NestedShapes.C25T` 3 · 0 · 0 at `equal` and `eqv`); the legacy path below still
+  rejects it.* —
   `inductive T | mk : List T → Arr T → T` with `Arr α | mk : List α → Arr α`:
   Lean makes ONE auxiliary type for `List T`; `inductive::nested::specialize`
   makes a second one when it meets `List T` again inside the auxiliary copy
   of `Arr`, derives four recursors where the export has three, and the
   bundle is rejected.
 - [x] **C28. A universe-polymorphic nested inductive is rejected** (wrong
-  REJECT of honest Lean; found 2026-11-13; present in 0.1.4 through 0.1.7)
-  *Closed for the replay and `oxilean-verify` by wave E1 (measured 2026-12-15:
-  `NestedShapes.NU` 2 · 0 · 0 at `equal` and `eqv`); the legacy path below is
-  unchanged.* —
+  REJECT of honest Lean; found 2026-11-13; present in 0.1.4 through 0.1.8)
+  *Closed for the replay and `oxilean-verify` in 0.2.0 (measured 2026-12-15:
+  `NestedShapes.NU` 2 · 0 · 0 at `equal` and `eqv`); the legacy path below still
+  rejects it.* —
   `NU.{u} : Type u | mk : LU.{u} NU.{u} → NU.{u}`: `specialize` refers to
   the auxiliary type with no universe arguments while the staged auxiliary
   constant carries the family's universe parameters (`universe parameter
   count mismatch for NU._nested_0: expected 1, got 0`). The fix changes how
   the auxiliary constant takes universe parameters.
 - [x] **C29. The order of nested occurrences matters** (wrong REJECT of
-  honest Lean; found 2026-11-13; present in 0.1.4 through 0.1.7) *Closed for
-  the replay and `oxilean-verify` by wave E1 (measured 2026-12-15:
-  `NestedShapes.C29T` 3 · 0 · 0 at `equal` and `eqv`); the legacy path below is
-  unchanged.* — `T | mk : List T →
+  honest Lean; found 2026-11-13; present in 0.1.4 through 0.1.8) *Closed for
+  the replay and `oxilean-verify` in 0.2.0 (measured 2026-12-15:
+  `NestedShapes.C29T` 3 · 0 · 0 at `equal` and `eqv`); the legacy path below still
+  rejects it.* — `T | mk : List T →
   Option (List T) → T` is rejected, `Option (List T) → List T → T` and
   `Option (List T) → T` verify. With `List T` specialized first, the
   auxiliary type of `Option (List T)` is recorded with its argument already
@@ -1541,6 +1552,7 @@ TERM_DEPTH_TRACKED}`, the feature `term-depth` on `oxilean-kernel`,
   `N verified · U unsupported · R rejected` with the rejected count visibly
   standing out when non-zero (the alarm), then the closing line
   *"Nothing left your machine. This kernel has never seen Lean's source code."*
+  (second sentence taken out: not true)
   Plain module script + `requestAnimationFrame` batching keeps the UI live; no
   editor/REPL/tactics (brief §6.1 non-goals honored). No CDN/framework/worker;
   runs under `python3 -m http.server` (no COOP/COEP/SharedArrayBuffer) — proven

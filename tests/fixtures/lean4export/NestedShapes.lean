@@ -5,9 +5,9 @@ Each declaration below is ordinary Lean: the elaborator wrote it and Lean's
 kernel checked it (nothing is added with `debug.skipKernelTC`). The exports
 are POSITIVE fixtures: every declaration must verify.
 
-Through 0.1.7 the legacy nested path of `oxilean-kernel`
+Through 0.1.8 the legacy nested path of `oxilean-kernel`
 (`inductive::nested`, `verify_nested_bundle`) rejected all three; since
-wave E1 the export replay adds every inductive block through the port of
+0.2.0 the export replay adds every inductive block through the port of
 Lean's `add_inductive` (`inductive::lean`) and verifies them.
 -/
 set_option autoImplicit false

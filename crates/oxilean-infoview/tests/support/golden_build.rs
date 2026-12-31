@@ -23,7 +23,7 @@ pub const EXAMPLE_SOURCE: &str = "theorem t (p q : Prop) (hp : p) (hq : q) : p â
 pub const EXAMPLE_URI: &str = "file:///work/Example.lean";
 
 fn server() -> ServerInfo {
-    ServerInfo::new("oxilean-lsp".to_string(), "0.1.7".to_string())
+    ServerInfo::new("oxilean-lsp".to_string(), "0.2.0".to_string())
 }
 
 /// One example of every message, in the order of `PROTOCOL.md`.
@@ -67,13 +67,13 @@ pub fn example_messages() -> Vec<(String, Box<dyn Fn() -> String>)> {
     let client_messages: Vec<ClientMessage> = vec![
         ClientMessage::Ready {
             protocol_version: Some(oxilean_infoview::PROTOCOL_VERSION),
-            client: Some("oxilean-tui 0.1.7".to_string()),
+            client: Some("oxilean-tui 0.2.0".to_string()),
             secret: None,
         },
         // On a TCP endpoint: the secret of the discovery record (an example value).
         ClientMessage::Ready {
             protocol_version: Some(oxilean_infoview::PROTOCOL_VERSION),
-            client: Some("oxilean-tui 0.1.7".to_string()),
+            client: Some("oxilean-tui 0.2.0".to_string()),
             secret: Some(oxilean_infoview::protocol::Secret::from_value(
                 "6f78696c65616e2d696e666f766965772d6578616d706c652d7365637265742e".to_string(),
             )),

@@ -9,6 +9,13 @@ English: [riemann_verified.en.md](riemann_verified.en.md)
 > 相当の比較で、5 つの定理が challenge ファイルの命題とまったく同じ命題を、Lean の標準 3 公理
 > `propext`・`Classical.choice`・`Quot.sound` だけから証明していることを確認した（**`compare verdict: ESTABLISHED`**）。
 
+> **OxiLean 0.1.8 での注記.** ここに記した実行は実際に行ったもので、数値はその実行の記録としてそのまま残す。
+> ただし使ったのは `oxilean-verify` 0.1.6 で、この版には、あとから見つかり 0.1.8 で修正した健全性の不具合が
+> ある。誤った宣言を verified と報告することがあった（[CHANGELOG.md](CHANGELOG.md) の 0.1.8、*Security*）。
+> 2026-12-31 に、同じエクスポートを公開版の 0.1.8 で、同じオプションのままもう一度検査し、同じ答えを得た:
+> 204,583 verified · 0 unsupported · 0 rejected、`ESTABLISHED`（§6.5）。本書のほかの箇所で「この実行」「本実行」
+> というのは、2026-11-27 の 0.1.6 による実行を指す。
+
 Andrew Sutherland 氏が同じエクスポートについて受理を報告している 6 つの kernel（Lean の既定・paranoid、
 nanoda、lean4lean、con-leche、con-ron）に、Rust で独立に実装された 7 つ目の kernel が加わったことになる。
 
@@ -67,7 +74,7 @@ Lean core）が、完全に elaborate された kernel の項として入って�
 - **すべての宣言**を、**空の環境**から順に再生する。定義・定理・opaque 定数は型検査し、帰納型は検査したうえで
   再帰子を **kernel 自身が導出**する（エクスポート中の再帰子は導出結果と比較するだけで、信用しない）。商の
   組み込み定数は kernel 自身のものと比較し、公理は記録する。各宣言の判定は必ず 1 つ:
-  `verified`、`unsupported`（名前付きの未対応機能か資源上限。推測はしない）、`rejected`（証明ではない）。
+  `verified`、`unsupported`（名前付きの未対応機能か資源上限。0.1.6 の上限に関する不具合は §5 を参照）、`rejected`（証明ではない）。
 - **`--compare <challenge>`** は、同じ実行で verified になった宣言について、`lake comparator` が kernel の再生
   以外に確かめることを検査する:
   1. 各 **target**（challenge が `sorry` で「証明」している定理。自動検出。今回は上の 5 つ）が、solution 中で
@@ -103,15 +110,18 @@ oxilean-verify --limits corpus --decl-fuel 2^30 --decl-timeout 1800 --stack-size
 
 | オプション | 意味 |
 |---|---|
-| `--limits corpus` | 信頼できるコーパス全体向けのプリセット（reader の予算が大きい） |
+| `--limits corpus` | コーパス全体向けのプリセット（reader の予算が大きい）。プリセット自身の予算 2^26 と締切 30 秒は、次の 2 つのオプションで置き換えている |
 | `--decl-fuel 2^30` | 宣言ごとの資源予算（kernel の仕事量の単位）。プリセットの 2^26 の 16 倍 |
 | `--decl-timeout 1800` | 宣言ごとの壁時計の締切（30 分） |
 | `--stack-size 16384` | 検査スレッドに 16 GiB のスタックを予約（実際に触ったページだけがメモリを使う） |
 | `--json full.json --json-full` | 全宣言の判定と時間を含む機械可読レポート |
 | `--compare challenge.ndjson` | §3 の comparator 相当の検査 |
 
-予算・締切・スタックは資源であって論理の一部ではない。使い切った宣言は名前付きの **unsupported** になる
-だけで、verified にも rejected にもならない。この実行では一度も使い切っていない（unsupported 0）。
+予算・締切・スタックは資源であって論理の一部ではない。予算か締切を使い切った宣言は、名前付きの
+**unsupported** になるはずのものである。0.1.6 では、締切についてこれが守られないことがあった。検査中の
+ある問いの途中で締切が来ると、宣言が通ってしまうことがあった（0.1.8 で修正）。この実行では締切は一度も
+来ていない。最も遅い宣言でも、1,800 秒のうち 46.1 秒である（§6.2）。予算超過と報告された宣言もない
+（unsupported 0）。
 
 ## 6. 結果
 
@@ -197,7 +207,9 @@ compare verdict: ESTABLISHED — the solution proves the 5 challenge statement(s
 結果は **204,425 verified · 158 unsupported · 0 rejected**、終了コード 3、compare は
 NOT ESTABLISHED、32 分 12 秒、ピーク 13.1 GiB。unsupported の内訳は、既定の予算を超えた
 8 宣言（`IsCutBessel.norm_floorForm_le._proof_1_35`, `Filling.amplitudeAbs_lt_top_and_cut_le._proof_1_52`, `Filling.eq_one_of_reduceAt_eq_one._proof_1_4`, `Filling.energy_sub_cut_le._proof_1_12`, `Filling.IsNear.le_classSize_and_cellMass_le._proof_1_15`, `IsSplitPrimeToDisc.exists_place_above_ne._proof_1_19`, `exists_analyticFamily_positiveBall`, `SplitPlaces.card_trivialised_of_isHigmanProjective`）と、それらに依存する 150 宣言で、いずれも本実行では verified である。
-**どちらの実行でも rejected は 0。** 結論は本実行（§5）に基づく。既定の予算でこのエクスポートの全宣言が
+**どちらの実行でも rejected は 0。** この実行にはプリセットの締切 30 秒があり、これは 0.1.6 に §5 の不具合がある
+上限である。この実行の宣言ごとの時間は、本書には記録していない。本実行では、この 8 宣言のほかに 21.6 秒を超えた
+宣言はない。結論は本実行（§5）に基づく。既定の予算でこのエクスポートの全宣言が
 通らないことは性能上の制約であって、健全性の問題ではない。
 
 ### 6.4 出力ファイル
@@ -209,6 +221,34 @@ NOT ESTABLISHED、32 分 12 秒、ピーク 13.1 GiB。unsupported の内訳は�
 
 `full.out` の判定行にも宣言ごとの時間が入るので、ハッシュは実行ごとに変わる。再現で一致を確かめるべきは、
 `grep -c '^✓' full.out`（204,583）と、末尾の要約と compare の行（§6.1）である。
+
+### 6.5 同じエクスポートを 0.1.8 で検査した結果（2026-12-31）
+
+0.1.6 には、0.1.8 で修正した健全性の不具合がある（冒頭の注記）。そこで、同じ 2 つのファイルを、公開版の 0.1.8 と
+§5 のオプションでもう一度検査した。修正した kernel の答えは同じだった。
+
+| 項目 | 値 |
+|---|---|
+| 検証器 | crates.io の `oxilean-verify` 0.1.8（`cargo install --version 0.1.8 --locked`）。使われた `oxilean-kernel`・`oxilean-export`・`oxilean-verify` のパッケージの SHA-256 は公開されているものと一致 |
+| 入力 | §2 のファイル: `compact-solution.ndjson`（SHA-256 `ab7b4223b9bd748a1aa68bdb63afb6d6264121fc834aadba7ba3d3796c32115b`）、`challenge.ndjson`（SHA-256 `20eb99a04b40f6afe1b44931e7ee82b15208542517dc588ace9634acffc41694`） |
+| オプション | §5 と同じ: `--limits corpus --decl-fuel 2^30 --decl-timeout 1800 --stack-size 16384 --no-color --json full.json --json-full --compare challenge.ndjson` |
+| 答え | 終了コード 0、**204,583 verified · 0 unsupported · 0 rejected**（名前は 204,583 個すべて異なる）、**`compare verdict: ESTABLISHED`** |
+| 種類 | 定理 165,589、定義 36,489、帰納型 2,419、opaque 79、`Quot` の定数 4、公理 3（`propext`・`Quot.sound`・`Classical.choice`。Lean の命題どおり） |
+| 比較 | 5 つの対象すべてが challenge と同じ命題で、証明は verified。challenge の 52,173 レコード中 52,172 が同一（`sorryAx` は除外）、差異 0・欠落 0。対象の依存閉包は 204,579 レコード、未検証 0、`unsafe`/`partial` 0。認識できなかった数の演算はなし |
+| 開始 / 終了（UTC） | 2026-12-31T05:14:17Z / 2026-12-31T05:34:50Z（20 分 33 秒） |
+| 検証器自身の計時 / kernel 時間 | 1,199.2 秒 / 1,114.8 秒（宣言ごとの時間の合計） |
+| 最も遅い宣言 | `Filling.eq_one_of_reduceAt_eq_one._proof_1_4`、26.7 秒（締切は 1,800 秒） |
+| 100 ms / 1 秒 / 10 秒を超えた宣言 | 1,876 / 46 / 6（204,583 中） |
+| 常駐メモリのピーク | 11.7 GiB（12,310,948 kB）。このプロセスのスワップは最大 48,464 kB |
+| 計算機 | Intel Core i7-1270P、16 スレッド、メモリ 14.3 GiB（15,001,308 kB）とスワップ。Ubuntu 26.04.1、Linux 7.0.0-56 x86_64、rustc 1.101.0 |
+| 対照ファイル（実行の前に同じ計算機で） | 10 件: 誤った宣言を含む 6 件は拒否（終了コード 1）、正しい 4 件は受理（終了コード 0） |
+| challenge だけの検査（同じ計算機） | 52,173 verified · 0 unsupported · 0 rejected（49.5 秒） |
+| `full.out` | 13,816,010 バイト、SHA-256 `ba8a23a8a15e4410517046e1c3da566b8a99a1ff2ec65a88d13a41a5ef4c5587` |
+| `full.json` | 33,233,782 バイト、SHA-256 `fb65b22086b8703bc2e1727e08a5837fcb9db13bd3ace211e857658e572341fb` |
+
+2 つの実行は別の計算機で行ったので、時間から 2 つの版について言えることはない。2 回目の実行が対象にしたのはこの
+エクスポートだけで、kernel の正しさを証明するものでもない。1 回目と同じく 1 つの kernel の答えであり、今回は、
+0.1.8 のリリース時に知られていた不具合を修正した kernel の答えである。
 
 ## 7. 他の検証器との比較（同じ solution エクスポート）
 
@@ -229,10 +269,12 @@ lean4lean の 204,580 は、`Quot` の 4 つの組み込み定数を 1 つと数
 
 ### 8.1 必要なもの
 
-- x86-64 か arm64 の Linux または macOS。**メモリは最低 16 GiB、推奨 32 GiB**（この実行のピークは 13.2 GiB）、入力用の空きディスク約 12 GB。
+- x86-64 か arm64 の Linux または macOS。**メモリは 16 GiB、推奨 32 GiB**
+  （常駐メモリのピークは、この実行で 13.2 GiB、§6.5 の実行で 11.7 GiB。後者の計算機はメモリ 14.3 GiB と
+  スワップを持つ）、入力用の空きディスク約 12 GB。
 - Rust 1.89 以上（https://rustup.rs の `rustup`）。
 - `zstd` コマンド（`zstd -d`）、または Python 3 と `zstandard` パッケージ。
-- 検査に約 40 分。
+- 検査に約 40 分（計算機による）。
 
 ### 8.2 入力の取得と確認
 
@@ -257,17 +299,20 @@ done
 
 ### 8.3 検証器の入手
 
+次の手順は、§6.5 の実行に使った 0.1.8 を入れる。0.1.8 以降を使ってほしい。この実行の版 0.1.6 には、冒頭の注記の
+不具合がある。要約と compare の行は §6.1 と同じになる。時間とメモリは計算機による。
+
 crates.io から:
 
 ```bash
-cargo install oxilean-verify --version 0.1.6 --locked
+cargo install oxilean-verify --version 0.1.8 --locked
 ```
 
 または、ソースから:
 
 ```bash
 git clone https://github.com/cool-japan/oxilean && cd oxilean
-git checkout v0.1.6        # 0.1.6 リリース
+git checkout v0.1.8        # 0.1.8 リリース
 cargo build --release -p oxilean-verify
 # バイナリは target/release/oxilean-verify
 ```
@@ -298,11 +343,11 @@ echo "exit status: $?"
 
 ### 8.6 変形
 
-- **既定の予算**: `--decl-fuel`、`--decl-timeout`、`--stack-size` を外す。§6.3 のとおり 204,425 · 158 · 0、
-  終了コード 3 になる。
+- **既定の予算**: `--decl-fuel`、`--decl-timeout`、`--stack-size` を外す。0.1.6 では 204,425 · 158 · 0、
+  終了コード 3 だった（§6.3）。0.1.8 では走らせていない。
 - **比較なし**: `--compare challenge.ndjson` を外す。要約行は同じ。
 - **challenge だけ**: `oxilean-verify --limits corpus challenge.ndjson` で、challenge の 52,173 レコード（命題と、それが依存するすべて）を検査する
-  （約 2 分。こちらでは 52,173 verified · 0 · 0）。
+  （約 2 分。こちらでは 0.1.6 で、また 0.1.8 では §5 のオプションを付けて、52,173 verified · 0 · 0）。
 
 ### 8.7 エクスポートを自分で作る（任意）
 
@@ -324,8 +369,10 @@ lake env leanexport Main -- riemannHypothesis riemannZeta_eq_zero_re \
 
 ## 9. この検証のために OxiLean に加えた変更
 
-この検証で、OxiLean 0.1.5 の不足が 5 つ見つかった。すべて 0.1.6 で直してあり、どの修正も、正しくない証明を
-verified にする方向には働かない。
+この検証で、OxiLean 0.1.5 の不足が 5 つ見つかった。すべて 0.1.6 で直してある。冒頭の注記の不具合は、1 つを除いて、
+これらの修正より前からあったものである。例外は 0.1.6 で新しく入れた `--compare`（変更 4）で、許可する公理を名前だけで
+判断していた。このエクスポートの 3 つの公理は、文を調べる 0.1.8 でもう一度比べてある（§6.5）。ほかの 4 つの修正のために
+正しくない証明が通る例は知られていない。
 
 1. **定義等価判定を Lean と同じアルゴリズムにした（kernel）。** 以前は、比較のたびに両辺を（頭部の定義を
    すべて展開した）完全な弱頭部正規形にしてから比べていた。このエクスポートでは `2000000 • x`（ℝ）を
@@ -373,15 +420,19 @@ lazy δ テスト 3 件を含み、うち 2 件は旧アルゴリズムでは失
 
 ## 11. 注意事項
 
-- 確立されたのは、**Lean が elaborate した 5 つの命題**が、エクスポート中の証明項によって、許可された 3 公理から
-  証明されていることである。それらの命題が RH・Dirichlet L 関数の GRH として意図どおりかどうかは、
+- この実行に使った 0.1.6 には健全性の不具合がある（冒頭の注記）。ここでの verified はその版の答えである。
+  リリース時に知られていた不具合を修正した 0.1.8 も、このエクスポートについて同じ答えを出した（§6.5）。
+  どちらの実行も、kernel そのものの正しさを証明するものではない。
+- このような実行が確立するのは、kernel が正しければ、**Lean が elaborate した 5 つの命題**が、エクスポート中の
+  証明項によって、許可された 3 公理から証明されていることである。それらの命題が RH・Dirichlet L 関数の GRH として意図どおりかどうかは、
   `Statements.lean` と Mathlib の `riemannZeta`・`DirichletCharacter.LFunction`・`RiemannHypothesis` の定義を読んで
   判断すべき事柄である（Sutherland 氏のページに、`pp.all` で完全に展開した 5 つの命題がある）。
 - エクスポートは Sutherland 氏の作成したもので、こちらでは SHA-256 で同一性を確かめただけで、再生成はしていない
   （方法は §8.7）。
 - OxiLean の reader が想定する版は lean4export 3.1.0 / Lean v4.32.0-rc1 だが、ファイルは Lean v4.35.0 が書いた
-  lean4export format 3.1.0 で、形式は同じである。v4.32 以降に kernel の規則が加わっていれば、unsupported か
-  rejected の宣言として現れたはずだが、1 件もなかった。
+  lean4export format 3.1.0 で、形式は同じである。v4.32 以降に Lean の kernel が受理する範囲が広がっていれば、
+  unsupported か rejected の宣言として現れた可能性があるが、1 件もなかった。逆に、拒否する範囲が広がっていても、
+  この実行には現れない。
 - これは機械による検査であり、議論を数学者が読んで理解したかどうかについては何も言わない。
 
 ## 12. 参考

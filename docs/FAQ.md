@@ -7,7 +7,7 @@ Answers to common questions about OxiLean.
 1. [General Questions](#general-questions)
 2. [Lean 4 Compatibility](#lean-4-compatibility)
 3. [Performance Characteristics](#performance-characteristics)
-4. [Kernel Soundness Guarantees](#kernel-soundness-guarantees)
+4. [Kernel Soundness](#kernel-soundness)
 5. [Comparison with Other Provers](#comparison-with-other-provers)
 6. [WASM Support](#wasm-support)
 7. [IDE Integration](#ide-integration)
@@ -30,16 +30,16 @@ A: OxiLean is a pure Rust implementation of an Interactive Theorem Prover (ITP) 
 
 A: OxiLean fills several niches:
 
-1. **Pure Rust** -- 1,518,517 SLOC across 21 crates, all in Rust with no C/Fortran dependencies
+1. **Pure Rust** -- 1,600,443 SLOC across 21 crates, all in Rust with no C/Fortran dependencies
 2. **Rust integration** -- Proofs as first-class Cargo items
 3. **WASM capability** -- Run proofs in browsers via oxilean-wasm bindings
 4. **Pedagogical** -- Clear, auditable design for learning ITP implementation
 
 ### Q: Is OxiLean production-ready?
 
-A: OxiLean v0.1.8 has all core features complete:
+A: OxiLean (latest release 0.1.8; 0.2.0 is in development) has these parts; what the elaborator does not do yet is listed in the [README](../README.md#what-oxilean-elaborates-today):
 
-- Type checker and kernel (127,951 SLOC in `src/`)
+- Type checker and kernel (134,422 SLOC in `src/`)
 - Lexer and parser (oxilean-parse)
 - Elaborator (oxilean-elab)
 - Tactic framework with 20+ tactics implemented
@@ -69,8 +69,8 @@ OxiLean is NOT a Lean fork. Key differences:
 | Aspect | OxiLean | Lean 4 |
 |--------|---------|--------|
 | Kernel deps | 0 | 200+ |
-| SLOC (kernel) | 128K | 50,000+ |
-| Total SLOC | 1,469,414 | N/A |
+| SLOC (kernel) | 134K | 50,000+ |
+| Total SLOC | 1,600,443 | N/A |
 | Target platforms | WASM, Native | Native |
 | Tactic system | 20+ tactics | Complex |
 | Standard library | 443K SLOC | 10,000+ items |
@@ -80,7 +80,7 @@ OxiLean's design is inspired by Lean 4, but diverges significantly for portabili
 
 ### Q: Is OxiLean a fork of Coq?
 
-A: No. OxiLean is an independent implementation. However, it shares:
+A: No. OxiLean is a separate implementation in Rust, with parts ported from Lean 4. However, it shares:
 
 - **Theory** -- Both implement variants of CiC
 - **Inspiration** -- Both have similar design philosophies
@@ -230,24 +230,28 @@ Optimizations:
 
 ---
 
-## Kernel Soundness Guarantees
+## Kernel Soundness
 
 ### Q: How sound is OxiLean's kernel?
 
-The kernel implements CiC faithfully, making it **sound** in the sense that:
+It is not proved sound, and it has had soundness faults: versions up to 0.1.7 accept wrong declarations, closed
+proofs of false statements without an axiom among them. 0.1.8 repairs the faults known at its release (see
+*Security* in [CHANGELOG.md](../CHANGELOG.md)). What the kernel is built to give:
 
 1. **Type correctness** -- If a term typechecks, it has the declared type
-2. **No false proofs** -- Cannot prove `False` without an axiom
+2. **No false proofs** -- No proof of `False` without an axiom
 3. **No undefined behavior** -- No `unsafe` code in kernel
-4. **Deterministic** -- Same input always produces same output
+4. **Deterministic** -- Same input and same limits, same output, unless a wall-clock deadline is set
 
-**Formal guarantees:**
+**What stands behind it:**
 
-OxiLean does NOT have formal proofs of soundness (unlike some ITPs). Instead, soundness is ensured through:
+OxiLean does NOT have formal proofs of soundness (unlike some ITPs). Points 1 and 2 rest on:
 
-1. **Code review** -- Minimal kernel for auditability
-2. **Testing** -- Extensive test suite (320 hand-adapted Mathlib4 theorems)
+1. **Code review** -- The kernel can be read; it has no external dependency
+2. **Testing** -- The test suite with its wrong proofs that must stay rejected, and comparison runs against Lean's own kernel and lean4lean
 3. **Design** -- Standard CiC implementation
+
+None of these is a proof. If a result matters, let a second kernel check it too.
 
 ### Q: What can break OxiLean's soundness?
 
@@ -325,7 +329,7 @@ This is sound because:
 | Feature | OxiLean | Coq |
 |---------|---------|-----|
 | Logic | CiC | CiC |
-| Kernel SLOC | 128K | 50K |
+| Kernel SLOC | 134K | 50K |
 | Tactics | 20+ | ~200 |
 | Library size | 443K SLOC | 10K+ items |
 | WASM support | Native (oxilean-wasm) | Requires port |
@@ -401,7 +405,7 @@ ox.free();
 
 The package is the wasm-pack `bundler` build (webpack, Vite and other bundlers).
 To check Lean proofs in a browser, see Kernel in a Tab in the
-[README](../README.md#kernel-in-a-tab-wasm-165-kb-gzip).
+[README](../README.md#kernel-in-a-tab-wasm-225-kb-gzip).
 
 ### Q: What does WASM OxiLean enable?
 
@@ -414,7 +418,7 @@ To check Lean proofs in a browser, see Kernel in a Tab in the
 ### Q: What's the WASM binary size?
 
 - **npm package** (`oxilean-wasm`: parser and elaborator) -- about 2 MB, about 0.6 MB gzipped
-- **Kernel in a Tab** (`oxilean-verify-wasm`: kernel, export reader and checker) -- about 430 KB, about 165 KB gzipped
+- **Kernel in a Tab** (`oxilean-verify-wasm`: kernel, export reader and checker) -- about 600 KB, about 225 KB gzipped
 
 ### Q: Can I use OxiLean via a service?
 
@@ -603,7 +607,7 @@ OxiLean is licensed under **Apache 2.0**.
 
 **Yes**, for educational and research purposes. OxiLean provides:
 
-1. **Sound kernel** -- CiC implementation with 128K SLOC
+1. **Kernel** -- CiC implementation with 134K SLOC (see [Kernel Soundness](#kernel-soundness) for what a verdict is worth)
 2. **Tactic framework** -- 20+ tactics for proof construction
 3. **Standard library** -- 443K SLOC of formalized mathematics
 4. **Mathlib4 compatibility** -- 99.4% parse compatibility (271,400/272,981 declarations after normalization; a parse number, not verification)
@@ -712,5 +716,5 @@ OxiLean supports metaprogramming via the oxilean-meta crate:
 ---
 
 **Last updated:** December 2026
-**OxiLean version:** 0.1.8 (unreleased)
+**OxiLean version:** 0.2.0 (unreleased)
 **Status:** All phases complete

@@ -81,7 +81,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxilean-build = "0.1.8"
+oxilean-build = "0.2.0"
 ```
 
 ### Running a Build

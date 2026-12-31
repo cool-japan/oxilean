@@ -5,7 +5,7 @@
 
 ## ✅ Completed
 
-- [x] Module structure (589 files, ~124,336 SLOC total)
+- [x] Module structure (589 files, ~124,326 SLOC total)
 - [x] `MetaVarId` type (u64 wrapper with derive traits)
 - [x] Re-exports in `lib.rs`
 

@@ -1200,6 +1200,9 @@ mod tests {
         fn quot_initialized(&self) -> bool {
             false
         }
+        fn literal_facts(&self) -> &crate::LiteralFacts {
+            crate::LiteralFacts::none()
+        }
         fn storage_failure(&self) -> Option<String> {
             Some("planted".to_string())
         }

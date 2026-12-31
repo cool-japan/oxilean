@@ -88,3 +88,53 @@ fn a_warning_is_printed_with_its_place_and_does_not_fail() {
         ]
     );
 }
+
+/// The kernel computes the length of a string literal (its characters, not its bytes) and the
+/// string that two of them make.
+#[test]
+fn equations_of_string_literals_are_checked() {
+    let (ok, stdout, _) = check(
+        "strings",
+        "theorem ascii : String.length \"ab\" = 2 := Eq.refl 2\n\n\
+         theorem empty : String.length \"\" = 0 := Eq.refl 0\n\n\
+         theorem characters : String.length \"日本\" = 2 := Eq.refl 2\n\n\
+         theorem both : String.append \"a\" \"b\" = \"ab\" := Eq.refl \"ab\"\n",
+    );
+    assert!(ok, "{stdout}");
+    for (stem, wrong) in [
+        ("three", "String.length \"ab\" = 3 := Eq.refl 3"),
+        ("bytes", "String.length \"日本\" = 6 := Eq.refl 6"),
+        (
+            "order",
+            "String.append \"a\" \"b\" = \"ba\" := Eq.refl \"ba\"",
+        ),
+    ] {
+        let (ok, stdout, _) = check(stem, &format!("theorem wrong : {wrong}\n"));
+        assert!(!ok, "{stem}: {stdout}");
+    }
+}
+
+/// A `String` of the file's own is not elaborated (no `structure` and no `inductive` is), and
+/// the strings of the prelude are as they were after it.
+#[test]
+fn a_string_type_of_the_files_own_leaves_the_literals_alone() {
+    let after = "\n\ntheorem two : String.length \"ab\" = 2 := Eq.refl 2\n\n#check two\n";
+    for (stem, own) in [
+        ("structure", "structure String where\n  data : List Char"),
+        (
+            "inductive",
+            "inductive String : Type where\n  | mk : List Char → String",
+        ),
+    ] {
+        let (ok, stdout, path) = check(&format!("own_{stem}"), &format!("{own}{after}"));
+        assert!(!ok, "{stdout}");
+        let lines: Vec<&str> = stdout.lines().collect();
+        assert_eq!(lines.len(), 2, "{stdout}");
+        let refused = format!(
+            "{path}:1:10: error: not elaborated: OxiLean does not elaborate `{stem}` declarations \
+             yet"
+        );
+        assert!(lines[0].starts_with(&refused), "{stdout}");
+        assert_eq!(lines[1], "two : String.length \"ab\" = 2");
+    }
+}

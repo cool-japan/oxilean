@@ -46,7 +46,7 @@ kernel.
   - It is encoded with `oxicode` under an explicit configuration (`cache::format::CACHE_CONFIG`:
     little endian, variable-length integers, no limit) and compressed with `oxiarc-zstd`. A
     format-version field comes after the magic (`FORMAT_VERSION`, now 6: version 5 added each
-    module's own copies, `ModuleBody::copies`; version 6 (wave E1, G11) the `isProp` bit of every
+    module's own copies, `ModuleBody::copies`; version 6 (G11) the `isProp` bit of every
     inductive type, `DeclEntry::props`, an `OverrideRec` without `is_prop`, and an optional
     `deprecated_syntax_replacement.declName`).
   - **Rule:** any change of what the builder writes for the same dump (a field, the order of two
@@ -67,14 +67,14 @@ kernel.
   - The SHA-256 of the index file is the pin, and the index pins every module file. Every file is
     checked against its pin before anything is decompressed, and then against the format version.
 - **Kernel overrides**: the replay installs the constants Lean's kernel makes (the kernel's port
-  of Lean's `add_inductive` and `add_quot`, wave E1, `TODO_VERIFY.md` G11) and holds every record
+  of Lean's `add_inductive` and `add_quot`, `TODO_VERIFY.md` G11) and holds every record
   of them to the installed constant first; the build compares again on Lean's fields, and a
   constant that differs would be an override (the cache keeps Lean's record and the installed
   form). On `Init` there is none of any kind (gate G11-OVERRIDES, `--expected-overrides none`;
-  before wave E1: 197 inductive types differing in `isProp`, 316 recursors, 4 quotient
+  before the port: 197 inductive types differing in `isProp`, 316 recursors, 4 quotient
   primitives). `isProp` is not one of Lean's fields: the kernel computes it, the cache stores the
   installed bit per inductive type, and the decoder sets it.
-- **A library over its bases** (`build::build_layered_here`, `cache::index::LayerInfo`; wave E1 step
+- **A library over its bases** (`build::build_layered_here`, `cache::index::LayerInfo`; step
   S7a): one cache per library. `library build <dump> <cache> --base <base-dump> --base-cache
   <base-cache>` replays the bases' private exports and then the library's into one environment
   (nothing is written unless every event of both verifies) and writes the library's modules only.
@@ -105,7 +105,7 @@ kernel.
     loads for a non-`module` file importing the library equals the replayed environment's, except
     the base constants the library's environment resolves to a copy in one of its own modules; they
     are listed (`Std` over `Init`: `Nat.repeat.eq_def: value`, one name) and anything else fails.
-- **Layered environment** (`env`, wave E1 decision K2): `env::ModulePart` is one module at one part
+- **Layered environment** (`env`): `env::ModulePart` is one module at one part
   (private, exported or server), decoded on demand and shared by every header that loads that
   (module, part); `env::HeaderBase` is what one header loads, validated when it is built, with
   Lean's resolution of the names several loaded modules declare (`resolve`); `env::FileEnv` is a
@@ -158,7 +158,7 @@ kernel.
   - The loader returns one map per load, Lean's `env.constants` (the kernel environment, the
     private scope), with each loaded module's level in `effective_modules`. The scope views a
     `module` file sees (its public and private scopes over the same constants) belong to the
-    module-system unit E39 (wave E9 of the elaborator-core plan).
+    module-system unit E39 of the elaborator port.
   - Every file is read through a `CacheSource`: `Library::open(dir, pin)` uses a `DirSource`;
     `Library::open_source(Box::new(MemorySource), pin)` opens a cache whose files are already in
     memory (a wasm32 host fetches them and `insert`s each by name; `MemorySource::from_dir` reads a
@@ -186,18 +186,18 @@ kernel.
 |---|---|
 | G-1 round trip | the environment loaded for the dump's private header (a non-`module` file importing `Init`): 68,748 constants compared with the replayed environment, 0 differing, by lookup and by `to_environment` |
 | G-2 exported view | per module: 678/678 modules' exported parts equal their dumped constant rows; 54,254 derived constants equal the dumped exported declarations and 261 derived copies equal the dump's exported `constant_copy` rows by `Expr.equal` (binder names and binder infos compared: the dump shares exactly); the loader, for the dump's exported header, serves 54,366 constants, all equal to the dumped exported declarations by value, 112 names resolved among copies. Planted faults: a hidden value recorded as exposed (`--plant-exposed`) and a module's own copy recorded as exposed (`--plant-exposed-copy`) each turn it red |
-| LOADER (GK-6 (4)) | 19 headers (`tools/lean-library-dump/gates/headers/headers.tsv` and the dump's own exported header at `.exported` and `.server`): the loaded modules, their order and flags, and every constant's full structural hash equal real Lean's header processing (`libraryprobe header`); `find` equals the served record everywhere (on Lean's fields; 0 kernel overrides since wave E1, 517 before). E.g. `module` + `import Init`: 678 modules (674 with data), 54,873 Lean constants = 54,351 served + 522 excluded, 111 names resolved among copies; a non-`module` `import Init`: 69,422 = 68,748 + 674. Planted faults: private imports followed (11 of 19 headers fail), a binder name changed (19 of 19) |
+| LOADER (GK-6 (4)) | 19 headers (`tools/lean-library-dump/gates/headers/headers.tsv` and the dump's own exported header at `.exported` and `.server`): the loaded modules, their order and flags, and every constant's full structural hash equal real Lean's header processing (`libraryprobe header`); `find` equals the served record everywhere (on Lean's fields; 0 kernel overrides since the port of `add_inductive`, 517 before). E.g. `module` + `import Init`: 678 modules (674 with data), 54,873 Lean constants = 54,351 served + 522 excluded, 111 names resolved among copies; a non-`module` `import Init`: 69,422 = 68,748 + 674. Planted faults: private imports followed (11 of 19 headers fail), a binder name changed (19 of 19) |
 | G-3 lookup budget | release build, three runs: index load 0.49-0.57 s, lookup of the 1,813-constant demand closure 0.28-0.35 s, peak RSS 185 MB (2026-12-07, three streams on the machine) (budget 2 s / 400 MB) |
 | TABLES (GK-5) | for every module and the global file, at the three levels, `ModuleFile::tables` equals the dump's rows of that module record by record and in order (names compared by structural hash, expressions by full hash): private 262,380 records, exported 201,009, server 246,277 (the 69,587 `visibility` rows are folded into the constant entries and compared by G-2), 0 differing; 16.3 s, 473 MB |
 | RESERIALIZE (GK-4) | the cross-check serializes every table record it read again and compares it with its source line as JSON: private 262,380 (81 tables), exported 270,596 (82), server 246,277 (81) records, 0 differing |
 | HASH (GK-2) | the structural hash of every constant, computed from the cache's records, equals the hash real Lean computed: private level 68,748 compared, 0 differing (the 674 probe constants not in the cache are the excluded ones); the loader's exported view 54,366 compared, 0 differing (526 excluded) |
 | VERIFY | the cache replayed again: 67,292 records verified, 0 failed, 68,748 constants equal to what it loads; the table digests of the 679 files at the three levels equal the index's; a wrong pin is refused (exit 2) |
 
-### `Std` over `Init` (wave E1 step S7a, measured 2026-12-08)
+### `Std` over `Init` (step S7a, measured 2026-12-08)
 
 | Gate | Result |
 |---|---|
-| Build | `Init`'s export replayed first (67,292 events verified, 68,748 constants), then `Std`'s: 51,084 events verified, 0 unsupported, 0 rejected, 52,456 constants, 0 kernel overrides; the environment has 121,204 constants. 504 module files and the global file, 41,539,939 bytes, pin `f8459ee3…` over `Init`'s `739e23f1…` (wave E1's build as 0.1.7, 2026-12-08); a second build gives the same pin. A build by another crate version has other pins (the index names the producer, and a layered index its base's pin); no `Std` cache was built by 0.1.8 yet. 39 constant rows (24 names) have their record in `Init` and are served from the module's own copy; 9 process tables are stored as `Init`'s |
+| Build | `Init`'s export replayed first (67,292 events verified, 68,748 constants), then `Std`'s: 51,084 events verified, 0 unsupported, 0 rejected, 52,456 constants, 0 kernel overrides; the environment has 121,204 constants. 504 module files and the global file, 41,539,939 bytes, pin `f8459ee3…` over `Init`'s `739e23f1…` (the build as 0.1.7, 2026-12-08); a second build gives the same pin. A build by another crate version has other pins (the index names the producer, and a layered index its base's pin); no `Std` cache was built by a later version yet. 39 constant rows (24 names) have their record in `Init` and are served from the module's own copy; 9 process tables are stored as `Init`'s |
 | G-1 layered | a non-`module` file importing `Std`: 121,204 constants loaded (68,748 of them `Init`'s), all compared with the replayed environment, 121,203 equal, 1 replaced by a copy in a module of `Std` (`Nat.repeat.eq_def: value`), 0 unexplained, 0 missing, 0 extra |
 | TABLES | every module of `Std` and the global file at the three levels against the dump's rows: private 198,827 records, exported 150,532, server 187,994, 0 differing; the 9 tables stored as the base's equal `Init`'s cache |
 | LOADER | 9 headers over the two caches (`tools/lean-library-dump/gates/headers-std/headers.tsv` and `Std`'s dump's own exported header at `.exported` and `.server`): modules, order, flags and every constant's full structural hash equal real Lean's header processing; e.g. a non-`module` `import Std`: 1,182 modules, 122,321 Lean constants = 121,204 served + 1,117 excluded, 170 names resolved among copies; `module` + `import Std`: 98,040 = 97,154 + 886, 161 names. `Init`'s 19 headers pass over the two caches as on `Init`'s alone |
@@ -215,7 +215,7 @@ the loader lost them.
 The whole cache is 60.9 MB (60,902,708 bytes in 678 module files and the global file), pin
 `739e23f1…` (format 6, 2026-12-08; format 5 was 60,685,268 bytes, pin `729d22b5…`) for the dump
 of 2026-12-06. The pin covers the index, which names the producer (`oxilean-library` and its crate
-version): built by 0.1.8 (2026-12-14) the same dump gives the same 678 module files byte for byte and
+version): built by this line when it was called 0.1.8 (2026-12-14) the same dump gives the same 678 module files byte for byte and
 pin `5e90b26d…`, the index differing only in the producer string. A build with `--g1` takes 390-420 s (replay 301 s)
 with a peak RSS of 2.74 GB (it keeps the replayed environment); a full decode of the 68,748
 constants takes 4.8-5.1 s with a peak RSS of 822-958 MB (two runs, 2026-12-06/07).
@@ -294,7 +294,7 @@ red, and the mutation `closure_private_imports_layered` of
 - The tables are cached and read back, but nothing consumes them yet: the environment extensions
   come with the elaborator port. That they are read back unchanged is gate TABLES above
   (`src/table_gate.rs`).
-- The public and private scope views of a `module` file (E39, wave E9) are not here; see the loader
+- The public and private scope views of a `module` file (E39) are not here; see the loader
   above.
 - `verify`, `g2`, `hash` and `measure` on the cache of a library over bases (see the commands).
 

@@ -21,7 +21,7 @@ use oxilean_kernel::declaration::{
 use oxilean_kernel::env::quot_lean::quot_constants;
 use oxilean_kernel::inductive::lean::{add_inductive, Constructor, InductiveDecl, InductiveType};
 use oxilean_kernel::{
-    fuel, BinderInfo, Environment, Expr, KernelEnv, KernelError, Level, Name, Node,
+    fuel, BinderInfo, Environment, Expr, KernelEnv, KernelError, Level, LiteralFacts, Name, Node,
     ReducibilityHint,
 };
 
@@ -132,6 +132,9 @@ impl KernelEnv for Failing<'_> {
     }
     fn quot_initialized(&self) -> bool {
         self.inner.quot_initialized()
+    }
+    fn literal_facts(&self) -> &LiteralFacts {
+        self.inner.literal_facts()
     }
     fn storage_failure(&self) -> Option<String> {
         self.cause.borrow().clone()

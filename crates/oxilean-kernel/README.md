@@ -5,20 +5,24 @@
 
 > **The Trusted Computing Base (TCB) of OxiLean**
 
-The kernel is the core responsible for type checking in the Calculus of Inductive Constructions (CiC). Only code in this crate needs to be trusted for logical soundness.
+The kernel is the core responsible for type checking in the Calculus of Inductive Constructions (CiC). Only code in this crate needs to be trusted for logical soundness; what checks an export file also trusts its reader, `oxilean-export`.
+
+> **Security.** Versions up to 0.1.7 accept wrong declarations. Use 0.1.8 or later; the faults are
+> listed under *Security* for 0.1.8 in the
+> [changelog](https://github.com/cool-japan/oxilean/blob/master/CHANGELOG.md).
 
 ## Design Principles
 
 - **Zero external dependencies** -- only `std` is used
 - **No `unsafe` code** -- enforced by `#![forbid(unsafe_code)]`
-- **131,731 SLOC** -- comprehensive implementation (993 source files under `src/`; tokei, 2026-12-14)
-- **3,876 tests passing** -- comprehensive coverage (2 more, ignored: the hash-vector gates `g_hash_prim` and `g_hash_ids` against values Lean computed, `tests/lean_hash_vectors.rs`)
+- **134,422 SLOC** -- comprehensive implementation (1,000 source files under `src/`; tokei, 2026-12-31)
+- **3,976 tests passing** -- comprehensive coverage (2 more, ignored: the hash-vector gates `g_hash_prim` and `g_hash_ids` against values Lean computed, `tests/lean_hash_vectors.rs`)
 - **WASM-compatible** -- no system calls
 - **MSRV 1.89**
 
 ```toml
 [dependencies]
-oxilean-kernel = "0.1.8"
+oxilean-kernel = "0.2.0"
 ```
 
 ### Cargo features
@@ -91,7 +95,7 @@ The kernel holds two derivations of an inductive declaration's recursors:
   `InductiveSpec`), used by `check_constant_info` / `check_declaration` and the builtin environment
   (`Bool` with Lean's constructor order, `false` first), and so by `oxilean-elab` and the crates above it.
 
-Both are kept; the choice per caller is recorded in the workspace (`CHANGELOG.md`, 0.1.8).
+Both are kept; the choice per caller is recorded in the workspace (`CHANGELOG.md`, 0.2.0).
 
 ## Core Types
 

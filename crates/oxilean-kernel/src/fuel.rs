@@ -172,6 +172,55 @@ pub fn is_metered() -> bool {
     FUEL.with(|f| f.get() != u64::MAX) || crate::deadline::is_armed()
 }
 
+/// Run `work` on a budget of `units` of its own, beside the unit of work the
+/// thread is in: what that one has armed, spent and latched (here and in
+/// [`deadline`](crate::deadline)) is untouched afterwards, also when `work` is
+/// left by unwinding, and a deadline that is armed is put off by the time
+/// `work` takes. For a question of the kernel about the environment that
+/// happens to be asked while a declaration is checked: its answer must not
+/// depend on what is left of the declaration's budget, nor use it up.
+///
+/// The limits of the thread's stack ([`set_reduction_nesting_limit`],
+/// [`set_term_depth_limit`]) hold for `work` too.
+pub(crate) fn aside<T>(units: u64, work: impl FnOnce() -> T) -> T {
+    /// What the thread's cells held; put back when dropped.
+    struct Held {
+        fuel: u64,
+        exhausted: bool,
+        used: u64,
+        reduction_limit_hit: bool,
+        literal_size_hit: bool,
+        reduction_cap: bool,
+        term_depth_hit: bool,
+        nested: u32,
+        _deadline: crate::deadline::Suspended,
+    }
+    impl Drop for Held {
+        fn drop(&mut self) {
+            FUEL.with(|c| c.set(self.fuel));
+            EXHAUSTED.with(|c| c.set(self.exhausted));
+            USED.with(|c| c.set(self.used));
+            REDUCTION_LIMIT_HIT.with(|c| c.set(self.reduction_limit_hit));
+            LITERAL_SIZE_HIT.with(|c| c.set(self.literal_size_hit));
+            REDUCTION_CAP.with(|c| c.set(self.reduction_cap));
+            TERM_DEPTH_HIT.with(|c| c.set(self.term_depth_hit));
+            NESTING.with(|n| n.current.set(self.nested));
+        }
+    }
+    let _held = Held {
+        fuel: FUEL.with(|c| c.replace(units)),
+        exhausted: EXHAUSTED.with(|c| c.replace(false)),
+        used: USED.with(|c| c.replace(0)),
+        reduction_limit_hit: REDUCTION_LIMIT_HIT.with(|c| c.replace(false)),
+        literal_size_hit: LITERAL_SIZE_HIT.with(|c| c.replace(false)),
+        reduction_cap: REDUCTION_CAP.with(|c| c.replace(true)),
+        term_depth_hit: TERM_DEPTH_HIT.with(|c| c.replace(false)),
+        nested: NESTING.with(|n| n.current.replace(0)),
+        _deadline: crate::deadline::Suspended::new(),
+    };
+    work()
+}
+
 /// Turn the reducer's cap on the length of a head-reduction chain off
 /// (`false`) or back on (`true`, the default; [`set_budget`] restores it).
 ///
@@ -484,6 +533,34 @@ mod tests {
         assert_eq!(used(), 1_000_000);
         set_budget(None);
         assert_eq!(used(), 0);
+    }
+
+    /// The clock is read at every 1,024th question of [`is_exhausted`]; the
+    /// question before an acceptance reads it always, and latches what it saw.
+    #[test]
+    fn is_spent_sees_a_deadline_that_has_passed_at_once() {
+        set_budget(None);
+        crate::deadline::set_deadline(Some(core::time::Duration::ZERO));
+        assert!(!is_exhausted());
+        assert!(is_spent());
+        assert!(is_exhausted(), "the expiry is latched");
+        assert!(refuse_if_spent().is_err());
+        crate::deadline::set_deadline(None);
+        assert!(!is_spent());
+        assert!(refuse_if_spent().is_ok());
+    }
+
+    #[test]
+    fn is_spent_sees_the_fuel_and_not_a_reduction_cut_at_its_cap() {
+        set_budget(Some(2));
+        charge(1);
+        assert!(!is_spent());
+        charge(1);
+        assert!(is_spent());
+        set_budget(None);
+        note_reduction_limit();
+        assert!(!is_spent(), "a chain cut at its cap spends no budget");
+        set_budget(None);
     }
 
     #[test]

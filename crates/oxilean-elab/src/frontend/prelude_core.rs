@@ -22,8 +22,8 @@
 //!   with proofs the kernel checks.
 
 use oxilean_kernel::{
-    add_inductive_family, BinderInfo, Declaration, Environment, Expr, InductiveSpec, Level, Name,
-    Node, ReducibilityHint,
+    add_inductive_family, add_opaque_strings, BinderInfo, Declaration, Environment, Expr,
+    InductiveSpec, Level, Name, Node, ReducibilityHint,
 };
 
 /// The builtins of the kernel that leave the frontend's environment, with the reason.
@@ -204,18 +204,10 @@ pub(super) fn add_replacements(env: &mut Environment) -> Result<(), String> {
         .map_err(|e| format!("prelude: retracting the builtins: {e}"))?;
     // inductive Empty : Type
     inductive(env, &[], 0, "Empty", type0(), vec![])?;
-    // `String` as an opaque type with Lean's statements of its operations.
-    axiom(env, "String", &[], type0())?;
-    let list_char = app(cl("List", vec![Level::zero()]), &[c("Char")]);
-    axiom(env, "String.mk", &[], pi(D, "data", list_char, c("String")))?;
-    axiom(env, "String.length", &[], pi(D, "s", c("String"), c("Nat")))?;
-    axiom(
-        env,
-        "String.append",
-        &[],
-        pi(D, "a", c("String"), pi(D, "b", c("String"), c("String"))),
-    )?;
-    Ok(())
+    // `String` as an opaque type with Lean's statements of its operations. The kernel declares
+    // it: it computes `String.length` and `String.append` on literals, which it does for its
+    // own declarations only.
+    add_opaque_strings(env).map_err(|e| format!("prelude: String: {e}"))
 }
 
 /// Adds Lean's axioms, `Nonempty`, `Decidable`, `DecidableEq` and the equality theorems (see

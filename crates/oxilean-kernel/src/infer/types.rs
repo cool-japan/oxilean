@@ -767,6 +767,9 @@ pub struct TypeChecker<'env> {
 impl<'env> TypeChecker<'env> {
     /// Create a new type checker for the given environment.
     pub fn new(env: &'env dyn KernelEnv) -> Self {
+        // An environment that judges its literals at the first question (a
+        // library read from disk) does so here, not deep in a reduction.
+        let _ = env.literal_facts();
         Self {
             env,
             local_ctx: Vec::new(),
@@ -1064,8 +1067,15 @@ impl<'env> TypeChecker<'env> {
                 let body_inst = instantiate(body, val);
                 self.infer_type(&body_inst)
             }
-            Expr::Lit(Literal::Nat(_)) => Ok(Expr::Const(Name::str("Nat"), vec![])),
-            Expr::Lit(Literal::Str(_)) => Ok(Expr::Const(Name::str("String"), vec![])),
+            // Lean answers with the constant `Nat` or `String`, unseen
+            // (`src/kernel/type_checker.cpp`, `infer_type_core`); here a
+            // literal has a type only where these constants are what the
+            // rules about literals take them for.
+            Expr::Lit(literal) => self
+                .env
+                .literal_facts()
+                .type_of(literal)
+                .map_err(KernelError::Other),
             Expr::Proj(struct_name, idx, struct_expr) => {
                 self.infer_proj(struct_name, *idx, struct_expr)
             }

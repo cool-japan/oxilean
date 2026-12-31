@@ -32,56 +32,19 @@ use std::rc::Rc;
 
 /// Expand a `Nat` literal into a one-layer constructor application so a
 /// `Nat` recursor can consume it: `0 ↦ Nat.zero`,
-/// `n ↦ Nat.succ (NatLit (n-1))` for `n > 0`. Constructor names are taken
-/// from the recursor's own rules (zero-field rule / one-field rule), so
-/// both flat (`"Nat.zero"`) and hierarchical (`Nat.zero`) naming styles
-/// work. Only fires for a recursor that eliminates exactly `Nat`.
-pub(super) fn nat_lit_to_ctor(n: &BigNat, rec_val: &RecursorVal) -> Option<Expr> {
-    if rec_val.all.len() != 1 || rec_val.all[0].to_string() != "Nat" {
+/// `n ↦ Nat.succ (NatLit (n-1))` for `n > 0`. Fires only for a recursor that
+/// eliminates exactly the type of the literals, where that is the natural
+/// numbers ([`crate::literals`]).
+pub(super) fn nat_lit_to_ctor(
+    n: &BigNat,
+    rec_val: &RecursorVal,
+    env: &dyn KernelEnv,
+) -> Option<Expr> {
+    let facts = env.literal_facts();
+    if rec_val.all.len() != 1 || !rec_val.all.first().is_some_and(|ty| facts.is_nat(ty)) {
         return None;
     }
-    if n.is_zero() {
-        let zero_rule = rec_val.rules.iter().find(|r| r.nfields == 0)?;
-        Some(Expr::Const(zero_rule.ctor.clone(), vec![]))
-    } else {
-        let succ_rule = rec_val.rules.iter().find(|r| r.nfields == 1)?;
-        Some(Expr::App(
-            Node::new(Expr::Const(succ_rule.ctor.clone(), vec![])),
-            Node::new(Expr::Lit(Literal::Nat(n.pred()))),
-        ))
-    }
-}
-
-/// Build the `List Char` denotation of a string literal:
-/// `List.cons Char (Char.ofNat <code₀>) (… (List.nil Char))`. Names are
-/// spelled hierarchically (`List` ++ `cons`) or flat (`"List.cons"`)
-/// according to `hierarchical`, so both the builtin environment and
-/// lean4export replays resolve them.
-fn char_list_of_str(s: &str, hierarchical: bool) -> Expr {
-    let name_of = |dotted: &str| {
-        if hierarchical {
-            Name::from_str(dotted)
-        } else {
-            Name::str(dotted)
-        }
-    };
-    let char_ty = Expr::Const(name_of("Char"), vec![]);
-    let mut list = mk_app(
-        Expr::Const(name_of("List.nil"), vec![Level::zero()]),
-        std::slice::from_ref(&char_ty),
-    );
-    for c in s.chars().rev() {
-        let code = Expr::Lit(Literal::Nat(BigNat::from(c as u32)));
-        let ch = Expr::App(
-            Node::new(Expr::Const(name_of("Char.ofNat"), vec![])),
-            Node::new(code),
-        );
-        list = mk_app(
-            Expr::Const(name_of("List.cons"), vec![Level::zero()]),
-            &[char_ty.clone(), ch, list],
-        );
-    }
-    list
+    facts.as_constructor(n)
 }
 
 /// Expand a `String` literal exactly as Lean's `string_lit_to_constructor`
@@ -93,42 +56,18 @@ fn char_list_of_str(s: &str, hierarchical: bool) -> Expr {
 /// which unfolds `ofList l = ⟨List.utf8Encode l, .intro l rfl⟩` into
 /// constructor form.
 ///
-/// Environments in the OLD model (a single one-field constructor
-/// `String.mk : List Char → String`, e.g. the builtin env) have no
-/// `String.ofList`; for exactness *against that model* the literal expands
-/// directly to the constructor application, as Lean's kernel did before the
-/// UTF-8 `String` refactor.
+/// Environments in the OLD model (`String.mk : List Char → String`, e.g. the
+/// builtin env) have no `String.ofList`; there the literal expands to
+/// `String.mk`, as Lean's kernel did before the UTF-8 `String` refactor.
 ///
-/// Returns `None` when the environment declares neither form — the literal
-/// stays stuck (safe incompleteness, never a wrong reduction).
+/// Returns `None` where the literal has no type ([`crate::literals`]): it
+/// then stays stuck, and the declaration it stands in is refused. It stays
+/// stuck too where the strings are opaque
+/// ([`crate::builtin::add_opaque_strings`]).
 pub(crate) fn str_lit_expansion(s: &str, env: &dyn KernelEnv) -> Option<Expr> {
-    // v4.32 model: `String.ofList` (hierarchical spelling in lean4export
-    // replays; flat spelling tolerated for synthetic envs).
-    for (of_list, hierarchical) in [
-        (Name::str("String").append_str("ofList"), true),
-        (Name::str("String.ofList"), false),
-    ] {
-        if env.find(&of_list).is_some() {
-            return Some(Expr::App(
-                Node::new(Expr::Const(of_list, vec![])),
-                Node::new(char_list_of_str(s, hierarchical)),
-            ));
-        }
-    }
-    // Old model: a single one-field constructor (`String.mk : List Char →
-    // String`).
-    if let Some(iv) = env.get_inductive_val(&Name::str("String")) {
-        let ctor_name = iv.ctors.first()?;
-        let cv = env.get_constructor_val(ctor_name)?;
-        if iv.ctors.len() == 1 && cv.num_fields == 1 && cv.num_params == 0 {
-            let hierarchical = ctor_name.depth() > 1;
-            return Some(Expr::App(
-                Node::new(Expr::Const(ctor_name.clone(), vec![])),
-                Node::new(char_list_of_str(s, hierarchical)),
-            ));
-        }
-    }
-    None
+    env.literal_facts()
+        .string_parts()
+        .map(|parts| parts.expand(s))
 }
 
 /// Lean's `to_cnstr_when_K`: for a K-flagged recursor, if the major

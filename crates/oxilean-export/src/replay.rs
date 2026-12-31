@@ -106,7 +106,7 @@ use std::collections::HashSet;
 
 use oxilean_kernel::check::check;
 use oxilean_kernel::env::{refuse_storage_failure, KernelEnv, KernelEnvMut};
-use oxilean_kernel::expr_util::find_mentioned_name;
+use oxilean_kernel::expr_util::find_dependency;
 use oxilean_kernel::{ConstantInfo, EnvError, Environment, Expr, KernelError, Name};
 
 use crate::model::{ExportDecl, InductiveBundle};
@@ -400,6 +400,10 @@ impl<E: KernelEnvMut> Replayer<E> {
     /// treated exactly like a fuel-exhausted one: not added, and reported as
     /// [`RESOURCE_LIMIT`]. Because it is wall-clock based, WHICH declarations
     /// hit it is machine-dependent.
+    ///
+    /// The deadline is the thread's (`oxilean_kernel::deadline`) and stays
+    /// armed after the last declaration: a caller that goes on using the
+    /// kernel on this thread calls `set_deadline(None)` first.
     pub fn set_per_decl_time_budget(&mut self, budget: Option<std::time::Duration>) {
         self.per_decl_time_budget = budget;
     }
@@ -451,7 +455,8 @@ impl<E: KernelEnvMut> Replayer<E> {
     ///   clash; and a file in which a name is declared twice is not the
     ///   export of a Lean environment.
     /// * **Mentioning it** in a type, a value or a recursor rule — as a
-    ///   constant, or as the structure a projection reads. A rejected name
+    ///   constant, as the structure a projection reads, or by a literal,
+    ///   which stands on `Nat` or on `String` and its parts. A rejected name
     ///   makes the record "depends on rejected declaration" (rejected); a
     ///   deferred one, with no rejected name beside it, makes it a
     ///   [`DEFERRED_DEPENDENCY`] (unsupported). This holds **whether or not
@@ -480,7 +485,7 @@ impl<E: KernelEnvMut> Replayer<E> {
         let mut rejected_dep: Option<&Name> = None;
         let mut deferred_dep = false;
         for term in declared_terms(decl) {
-            rejected_dep = find_mentioned_name(term, |n| {
+            rejected_dep = find_dependency(term, |n| {
                 if self.rejected.contains(n) {
                     return true;
                 }
@@ -936,7 +941,7 @@ mod tests {
     use super::*;
     use oxilean_kernel::Checked;
     use oxilean_kernel::{fuel, BinderInfo, DefinitionSafety, DefinitionVal, Level, Literal};
-    use oxilean_kernel::{ConstantVal, Node, ReducibilityHint};
+    use oxilean_kernel::{ConstantVal, LiteralFacts, Node, ReducibilityHint};
     use std::cell::Cell;
     use std::time::Duration;
 
@@ -955,6 +960,9 @@ mod tests {
         }
         fn quot_initialized(&self) -> bool {
             self.env.quot_initialized()
+        }
+        fn literal_facts(&self) -> &LiteralFacts {
+            self.env.literal_facts()
         }
         fn storage_failure(&self) -> Option<String> {
             let before = self.asked.replace(true);

@@ -51,6 +51,7 @@
 //! reduction applies it to the recursor's premises and the constructor's
 //! fields and lets beta do the rest (see `reduce::iota`).
 
+use super::lean::elim_nested::check_no_nested_aux;
 use super::supplied::{derived_under_supplied_names, recursor_matches};
 use crate::declaration::{
     ConstantInfo, ConstantVal, ConstructorVal, InductiveVal, RecursorRule, RecursorVal,
@@ -381,6 +382,13 @@ fn collect_expr_level_params(e: &Expr, out: &mut Vec<Name>) {
     }
 }
 
+/// The first universe parameter `e` uses that is not one of `lparams`.
+pub(super) fn undeclared_level_param(e: &Expr, lparams: &[Name]) -> Option<Name> {
+    let mut used = Vec::new();
+    collect_expr_level_params(e, &mut used);
+    used.into_iter().find(|u| !lparams.contains(u))
+}
+
 #[allow(clippy::result_large_err)]
 fn check_level_params_declared(
     e: &Expr,
@@ -388,17 +396,13 @@ fn check_level_params_declared(
     what: &str,
     name: &Name,
 ) -> Result<(), KernelError> {
-    let mut used = Vec::new();
-    collect_expr_level_params(e, &mut used);
-    for u in used {
-        if !lparams.contains(&u) {
-            return Err(KernelError::InvalidInductive(format!(
-                "{} '{}' uses undeclared universe parameter '{}'",
-                what, name, u
-            )));
-        }
+    match undeclared_level_param(e, lparams) {
+        Some(u) => Err(KernelError::InvalidInductive(format!(
+            "{} '{}' uses undeclared universe parameter '{}'",
+            what, name, u
+        ))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -754,6 +758,79 @@ fn classify_rec_field(
     })
 }
 
+/// Every occurrence of a type of the block `names` in the constructor type
+/// `cty`, **as it is written**, is applied to the declaration's own
+/// parameters and universe levels: at a depth of `d` binders its first
+/// `num_params` arguments are the variables `#(d-1) … #(d-num_params)`, and
+/// its levels are `levels`. Arguments beyond the parameters (indices) are
+/// looked at in turn. That those binders are the parameters is what
+/// [`peel_against_params`] checks.
+///
+/// This is Lean's `check_uniform_ind_occs`. The other checks of a
+/// constructor look at its fields after reduction, and reduction can drop an
+/// occurrence: `(fun _ => Unit) (N Bool)`. It never makes one, since no
+/// constant that is declared already mentions the block; so the occurrences
+/// as written are all there are.
+///
+/// A part of the type that is shared is looked at once for each depth it
+/// stands at.
+#[allow(clippy::result_large_err)]
+pub(super) fn check_uniform_occurrences(
+    names: &[Name],
+    num_params: usize,
+    levels: &[Level],
+    cname: &Name,
+    cty: &Expr,
+) -> Result<(), KernelError> {
+    let mut seen: std::collections::HashSet<(*const Expr, usize)> =
+        std::collections::HashSet::new();
+    let mut pending: Vec<(&Expr, usize)> = vec![(cty, 0)];
+    while let Some((e, depth)) = pending.pop() {
+        if !seen.insert((e as *const Expr, depth)) {
+            continue;
+        }
+        match e {
+            Expr::App(..) | Expr::Const(..) => {
+                let (head, args) = get_app_fn_args(e);
+                let mut rest = 0;
+                match head {
+                    Expr::Const(c, ls) if names.contains(c) => {
+                        let uniform = args.len() >= num_params
+                            && depth >= num_params
+                            && ls.as_slice() == levels
+                            && args.iter().take(num_params).enumerate().all(|(i, arg)| {
+                                matches!(arg, Expr::BVar(v) if *v as usize == depth - 1 - i)
+                            });
+                        if !uniform {
+                            return Err(KernelError::InvalidInductive(format!(
+                                "invalid occurrence of '{c}' in constructor '{cname}': a type \
+                                 being declared must be applied to the parameters and universe \
+                                 levels of the declaration"
+                            )));
+                        }
+                        rest = num_params;
+                    }
+                    Expr::Const(..) => {}
+                    head => pending.push((head, depth)),
+                }
+                pending.extend(args.into_iter().skip(rest).map(|arg| (arg, depth)));
+            }
+            Expr::Lam(_, _, ty, body) | Expr::Pi(_, _, ty, body) => {
+                pending.push((&**ty, depth));
+                pending.push((&**body, depth + 1));
+            }
+            Expr::Let(_, ty, val, body) => {
+                pending.push((&**ty, depth));
+                pending.push((&**val, depth));
+                pending.push((&**body, depth + 1));
+            }
+            Expr::Proj(_, _, inner) => pending.push((&**inner, depth)),
+            Expr::BVar(_) | Expr::FVar(_) | Expr::Sort(_) | Expr::Lit(_) => {}
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::result_large_err)]
 fn check_ctor(
     ctx: &mut DeriveCtx<'_>,
@@ -766,6 +843,8 @@ fn check_ctor(
     if ctx.is_checked() {
         // Fully typecheck the constructor type (it must be a type).
         ctx.ensure_sort(cty)?;
+        // Before any of it is reduced.
+        check_uniform_occurrences(&pre.names, pre.np, &pre.ind_levels, cname, cty)?;
     }
     let decl_name = &pre.names[type_idx];
     let rest = peel_against_params(ctx, cty, &pre.params, "constructor", cname)?;
@@ -1171,15 +1250,18 @@ fn derive_family_core(
 /// constructor types — must be a closed term: no free variable, no loose
 /// bound variable (see `check::check_closed_term`). And none may be deeper
 /// than this thread's term-depth limit, where it has one (see
-/// `check::check_term_depth`).
+/// `check::check_term_depth`). It names nothing below the reserved prefix
+/// `_nested` ([`check_no_nested_aux`]).
 #[allow(clippy::result_large_err)]
 pub(crate) fn check_specs_closed(specs: &[InductiveSpec]) -> Result<(), KernelError> {
     for spec in specs {
         crate::check::check_term_depth(&spec.name, &spec.ty)?;
         crate::check::check_closed_term(&spec.name, &spec.ty)?;
+        check_no_nested_aux(&spec.name, &spec.ty)?;
         for (ctor_name, ctor_ty) in &spec.ctors {
             crate::check::check_term_depth(ctor_name, ctor_ty)?;
             crate::check::check_closed_term(ctor_name, ctor_ty)?;
+            check_no_nested_aux(ctor_name, ctor_ty)?;
         }
     }
     Ok(())
@@ -1742,6 +1824,31 @@ pub(crate) fn verify_recursor_val(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The walk over the occurrences takes a shared part once: a tower of 64
+    /// applications that each use the one below twice has 2^64 paths.
+    #[test]
+    fn the_occurrences_of_a_shared_type_are_looked_at_once() {
+        let (send, answer) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let cnst = |s: &str| Expr::Const(Name::str(s), vec![]);
+            // `(α : Type) → P (P … (N arg) …) …`, `α` is `#0`.
+            let verdict = |arg: Expr| {
+                let mut x = Node::new(Expr::App(Node::new(cnst("N")), Node::new(arg)));
+                for _ in 0..64 {
+                    let half = Node::new(Expr::App(Node::new(cnst("P")), x.clone()));
+                    x = Node::new(Expr::App(half, x));
+                }
+                let type0 = Node::new(Expr::Sort(Level::succ(Level::zero())));
+                let ty = Expr::Pi(BinderInfo::Default, Name::str("α"), type0, x);
+                check_uniform_occurrences(&[Name::str("N")], 1, &[], &Name::str("N.mk"), &ty)
+                    .is_ok()
+            };
+            let _ = send.send((verdict(Expr::BVar(0)), verdict(cnst("B"))));
+        });
+        let got = answer.recv_timeout(std::time::Duration::from_secs(60));
+        assert_eq!(got, Ok((true, false)), "no answer within a minute");
+    }
 
     fn nat_spec() -> InductiveSpec {
         let nat = Expr::Const(Name::str("Nat"), vec![]);

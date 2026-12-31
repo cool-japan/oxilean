@@ -21,25 +21,32 @@ use crate::declaration::{
     instantiate_level_params, ConstantInfo, ConstructorVal, InductiveVal, QuotVal, RecursorVal,
 };
 use crate::error::KernelError;
+use crate::literals::LiteralFacts;
 use crate::reduce::ReducibilityHint;
 use crate::{Expr, Level, Name};
 
 /// What Lean's kernel asks of its environment (`src/kernel/environment.h:59-103`).
 ///
-/// Only [`KernelEnv::find`] and [`KernelEnv::quot_initialized`] are
-/// required; every other lookup is provided on top of `find`, so all
-/// implementations answer them alike.
+/// [`KernelEnv::find`], [`KernelEnv::quot_initialized`] and
+/// [`KernelEnv::literal_facts`] are required; every other lookup is provided
+/// on top of `find`, so all implementations answer them alike.
 pub trait KernelEnv {
     /// Lean `environment::find` (`src/kernel/environment.cpp:73`).
     fn find(&self, name: &Name) -> Option<&ConstantInfo>;
     /// Lean `environment::is_quot_initialized` (`src/kernel/environment.cpp:65`).
     fn quot_initialized(&self) -> bool;
-    /// OxiLean only: whether this environment declares the kernel's own
-    /// literal primitives (the builtin environment, plan D8). `false` for
-    /// every library environment; see [`Environment::has_literal_primitives`].
-    fn has_literal_primitives(&self) -> bool {
-        false
-    }
+    /// OxiLean only: what the literals stand on in this environment, and
+    /// which of its operations are computed on them. Lean's kernel goes by the
+    /// names (`src/kernel/type_checker.cpp`, `reduce_nat`); this one by the
+    /// declarations, and only by this answer.
+    ///
+    /// It has no default, and no value says more than the declarations it was
+    /// made from: [`LiteralFacts::none`] for an environment that does not
+    /// look, a value an environment keeps and tells of every constant it adds
+    /// ([`LiteralFacts::declared`]), or [`LiteralFacts::judge`] of constants
+    /// that are all there. It must be the facts of THIS environment, as `find`
+    /// must find its constants.
+    fn literal_facts(&self) -> &LiteralFacts;
     /// OxiLean only: the first storage failure this environment met while
     /// serving a [`KernelEnv::find`] (a lazily decoded body that failed after
     /// validation, `oxilean-library`'s `FileEnv`). `None` for every in-memory
@@ -219,8 +226,8 @@ impl KernelEnv for Environment {
     fn quot_initialized(&self) -> bool {
         Environment::quot_initialized(self)
     }
-    fn has_literal_primitives(&self) -> bool {
-        Environment::has_literal_primitives(self)
+    fn literal_facts(&self) -> &LiteralFacts {
+        Environment::literal_facts(self)
     }
     fn contains(&self, name: &Name) -> bool {
         Environment::contains(self, name)
@@ -300,8 +307,10 @@ impl KernelEnv for Extending<'_> {
     fn quot_initialized(&self) -> bool {
         self.quot_initialized || self.base.quot_initialized()
     }
-    fn has_literal_primitives(&self) -> bool {
-        self.base.has_literal_primitives()
+    /// The base's: a literal, or an operation on literals, that a constant of
+    /// this very overlay would have to carry does not stand yet.
+    fn literal_facts(&self) -> &LiteralFacts {
+        self.base.literal_facts()
     }
     fn storage_failure(&self) -> Option<String> {
         self.base.storage_failure()

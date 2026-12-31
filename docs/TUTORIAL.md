@@ -1149,7 +1149,7 @@ You've learned:
 
 ### Next Steps:
 
-OxiLean is a fully implemented proof assistant with 19 crates and 1.46M total SLOC. All development phases are complete, including the kernel, elaborator, parser, standard library, build system, linter, code generation, runtime, and WASM support.
+OxiLean (latest release 0.1.8; 0.2.0 is in development) has 21 crates and 1.60M SLOC: kernel, elaborator, parser, standard library, build system, linter, code generation, runtime, and WASM support. What the elaborator does not do yet is listed in the [README](../README.md#what-oxilean-elaborates-today).
 
 1. **Explore the Standard Library** — Browse modules in `crates/oxilean-std/src/` for built-in lemmas, tactics, and data structures
 2. **Prove Your Own Theorems** — Try proving properties of data structures or formalizing mathematical results

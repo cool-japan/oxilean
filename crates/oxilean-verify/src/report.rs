@@ -5,7 +5,7 @@
 //! stable; the same run always produces byte-identical bytes. See [`crate::jsonw`]
 //! for the writer.
 
-use crate::engine::{DeclEvent, Summary, Verdict};
+use crate::engine::{DeclEvent, Summary, UnrecognisedOperation, Verdict};
 use crate::jsonw::JsonWriter;
 use crate::pins::EnvironmentPins;
 
@@ -75,6 +75,10 @@ pub struct ReportAccumulator {
     /// Populated only when `keep_decls` is set.
     accepted_at_limit: Vec<AcceptedAtLimit>,
     keep_decls: bool,
+    /// `None` until a caller says what it knows.
+    unrecognised_operations: Option<Vec<UnrecognisedOperation>>,
+    /// `None` until a caller says what it knows.
+    axioms_unlike_lean: Option<Vec<crate::compare::AxiomUnlikeLean>>,
 }
 
 impl ReportAccumulator {
@@ -138,6 +142,18 @@ impl ReportAccumulator {
         }
     }
 
+    /// Take note of the declarations of one file that bear the name of an
+    /// operation on literals and are not computed as one; also when there is
+    /// none: the report then says so.
+    pub fn record_unrecognised_operations(
+        &mut self,
+        operations: impl IntoIterator<Item = UnrecognisedOperation>,
+    ) {
+        self.unrecognised_operations
+            .get_or_insert_with(Vec::new)
+            .extend(operations);
+    }
+
     fn push_unsupported(&mut self, feature: &str, name: &str) {
         if let Some(group) = self.unsupported.iter_mut().find(|g| g.feature == feature) {
             group.count += 1;
@@ -154,6 +170,13 @@ impl ReportAccumulator {
                 decls_capped: false,
             });
         }
+    }
+
+    /// Say which permitted axioms the challenge states otherwise than Lean
+    /// ([`crate::Auditor::axioms_unlike_lean`]): the `compare` member of the
+    /// report then has the member `axioms_unlike_lean`.
+    pub fn record_axioms_unlike_lean(&mut self, axioms: Vec<crate::compare::AxiomUnlikeLean>) {
+        self.axioms_unlike_lean = Some(axioms);
     }
 
     /// The accumulated unsupported groups (in first-seen order).
@@ -192,7 +215,9 @@ pub struct InputMeta {
 ///
 /// Field order (stable, documented in `docs/VERIFY.md`):
 /// `tool`, `pins`, `input`, `totals`, `unsupported_features`, `rejected`,
-/// and — only when the accumulator kept them — `accepted_at_limit` and `decls`.
+/// `unrecognised_operations` (when the accumulator was told of them,
+/// [`ReportAccumulator::record_unrecognised_operations`]) and — only when the
+/// accumulator kept them — `accepted_at_limit` and `decls`.
 #[must_use]
 pub fn render_report(
     pins: &EnvironmentPins,
@@ -215,7 +240,7 @@ pub struct CompareSection<'a> {
     pub challenge_sha256: &'a str,
 }
 
-/// [`render_report`], with a `compare` member after `rejected` when a
+/// [`render_report`], with a `compare` member after these when a
 /// comparison was made (and before the optional `decls`).
 #[must_use]
 pub fn render_report_with_compare(
@@ -310,10 +335,24 @@ pub fn render_report_with_compare(
             }
         }
 
+        // unrecognised_operations
+        if let Some(operations) = &acc.unrecognised_operations {
+            let mut arr = root.key("unrecognised_operations").array();
+            for op in operations {
+                let mut obj = arr.element().object();
+                obj.str_field("name", &op.name);
+                obj.str_field("reason", &op.reason);
+            }
+        }
+
         // compare (only with --compare)
         if let Some(c) = compare {
-            c.outcome
-                .write_json(root.key("compare"), c.challenge_path, c.challenge_sha256);
+            c.outcome.write_json_with(
+                root.key("compare"),
+                c.challenge_path,
+                c.challenge_sha256,
+                acc.axioms_unlike_lean.as_deref(),
+            );
         }
 
         // accepted_at_limit and decls (optional)

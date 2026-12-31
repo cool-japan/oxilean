@@ -12,7 +12,7 @@
     "file_lean_githash": "b4812ae53eea93439ad5dce5a5c26591c31cb697"
   },
   "input": {
-    "path": "/home/kitasan/work/oxilean-corpus/Init.ndjson",
+    "path": "Init.ndjson",
     "sha256": "9e824677f2cb5c8504e4a8c2c2ee72eeca5ad874fd5f2f7f2138400770b2744a",
     "size_bytes": 345683034,
     "format_version": "3.1.0"

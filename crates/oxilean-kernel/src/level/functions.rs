@@ -396,6 +396,74 @@ mod tests {
         assert!(l_param.is_param());
         assert!(!l_max.is_zero());
     }
+    /// `normalizes_to_zero` against the meaning of a level: zero under every
+    /// assignment of its variables. Every level of up to three connectives
+    /// over `0`, `u` and `v`, under every assignment from `{0, 1, 2}` (a level
+    /// that is not zero is so under one of them already: `max` and `imax` are
+    /// zero or not by which of their parts are).
+    #[test]
+    fn normalizes_to_zero_is_zero_under_every_assignment() {
+        fn value(l: &Level, u: u32, v: u32) -> u32 {
+            match l.view() {
+                LevelView::Zero => 0,
+                LevelView::Succ(l) => value(l, u, v) + 1,
+                LevelView::Max(a, b) => value(a, u, v).max(value(b, u, v)),
+                LevelView::IMax(a, b) => match value(b, u, v) {
+                    0 => 0,
+                    y => value(a, u, v).max(y),
+                },
+                LevelView::Param(p) if *p == Name::str("u") => u,
+                LevelView::Param(_) => v,
+                LevelView::MVar(_) => panic!("no metavariable here"),
+            }
+        }
+        // by_size[k]: the levels of exactly `k` connectives
+        let mut by_size: Vec<Vec<Level>> = vec![vec![
+            Level::zero(),
+            Level::param(Name::str("u")),
+            Level::param(Name::str("v")),
+        ]];
+        for size in 1..=3 {
+            let mut made: Vec<Level> = by_size[size - 1]
+                .iter()
+                .map(|l| Level::succ(l.clone()))
+                .collect();
+            for left in 0..size {
+                for a in &by_size[left] {
+                    for b in &by_size[size - 1 - left] {
+                        made.push(Level::max(a.clone(), b.clone()));
+                        made.push(Level::imax(a.clone(), b.clone()));
+                    }
+                }
+            }
+            by_size.push(made);
+        }
+        let mut zeros = 0;
+        for l in by_size.iter().flatten() {
+            let want = (0..9).all(|k| value(l, k / 3, k % 3) == 0);
+            assert_eq!(normalizes_to_zero(l), want, "{l}");
+            assert_eq!(is_equivalent(l, &Level::zero()), want, "{l}");
+            zeros += usize::from(want);
+        }
+        assert!(zeros > 10, "{zeros} levels are zero");
+    }
+
+    /// More than 64 parts, shared and not: past that number each part is
+    /// looked at once.
+    #[test]
+    fn normalizes_to_zero_on_long_and_on_shared_levels() {
+        let one = Level::succ(Level::zero());
+        let row = |last: Level| {
+            (0..200).fold(last, |x, _| {
+                Level::max(Level::imax(Level::param(Name::str("u")), Level::zero()), x)
+            })
+        };
+        assert!(normalizes_to_zero(&row(Level::zero())));
+        assert!(!normalizes_to_zero(&row(one.clone())));
+        let tower = |base: Level| (0..200).fold(base, |x, _| Level::max(x.clone(), x));
+        assert!(normalizes_to_zero(&tower(Level::zero())));
+        assert!(!normalizes_to_zero(&tower(one)));
+    }
     #[test]
     fn test_level_display() {
         let l0 = Level::zero();

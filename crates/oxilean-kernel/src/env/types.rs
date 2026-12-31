@@ -3,6 +3,7 @@
 //! 🤖 Generated with [SplitRS](https://github.com/cool-japan/splitrs)
 
 use crate::declaration::{ConstantInfo, ConstantVal, DefinitionSafety, DefinitionVal};
+use crate::literals::{self, LiteralFacts};
 use crate::reduce::ReducibilityHint;
 use crate::{Expr, Level, Name};
 use std::collections::HashMap;
@@ -235,9 +236,9 @@ pub struct Environment {
     /// [`Environment::add_quot`]. Quotient constants may only be added through
     /// that once-only entry point (mirroring Lean's `environment::quot_initialized`).
     quot_initialized: bool,
-    /// Whether this environment declares the kernel's own literal
-    /// primitives (see [`Environment::has_literal_primitives`]).
-    literal_primitives: bool,
+    /// What the literals stand on here (see [`crate::literals`]), kept in step with
+    /// `constants` by every method that adds to it or takes from it.
+    literal_facts: LiteralFacts,
 }
 impl Environment {
     /// Create a new empty environment.
@@ -246,8 +247,35 @@ impl Environment {
             declarations: HashMap::new(),
             constants: HashMap::new(),
             quot_initialized: false,
-            literal_primitives: false,
+            literal_facts: LiteralFacts::default(),
         }
+    }
+    /// An environment of constants that were checked in another one, with the
+    /// facts `literal_facts` and no judgement of its own: where
+    /// [`crate::literals`] checks its proofs.
+    pub(crate) fn foundation(constants: Vec<ConstantInfo>, literal_facts: LiteralFacts) -> Self {
+        Self {
+            declarations: HashMap::new(),
+            quot_initialized: constants.iter().any(ConstantInfo::is_quotient),
+            constants: constants
+                .into_iter()
+                .map(|ci| (ci.name().clone(), ci))
+                .collect(),
+            literal_facts,
+        }
+    }
+    /// Take note of constants just inserted: those the literals can stand on,
+    /// and the operations on literals.
+    fn note_declared(&mut self, names: &[Name]) {
+        if !names.is_empty() {
+            self.literal_facts.declared(names, &self.constants);
+        }
+    }
+    /// What the literals stand on in this environment, and which of its
+    /// operations are computed on them (see [`crate::literals`]).
+    #[must_use]
+    pub fn literal_facts(&self) -> &LiteralFacts {
+        &self.literal_facts
     }
     /// Add a legacy declaration to the environment.
     ///
@@ -268,6 +296,7 @@ impl Environment {
             return Err(EnvError::DuplicateDeclaration(name));
         }
         self.constants.insert(name.clone(), ci);
+        self.note_declared(&noted([&name]));
         self.declarations.insert(name, decl);
         Ok(())
     }
@@ -288,7 +317,9 @@ impl Environment {
         if self.declarations.contains_key(&name) || self.constants.contains_key(&name) {
             return Err(EnvError::DuplicateDeclaration(name));
         }
+        let noted = noted([&name]);
         self.constants.insert(name, ci);
+        self.note_declared(&noted);
         Ok(())
     }
     /// Add a group of constants as a unit: every one of them, or none.
@@ -313,9 +344,11 @@ impl Environment {
                 return Err(EnvError::DuplicateDeclaration(name.clone()));
             }
         }
+        let noted = noted(cis.iter().map(ConstantInfo::name));
         for ci in cis {
             self.constants.insert(ci.name().clone(), ci);
         }
+        self.note_declared(&noted);
         Ok(())
     }
     /// Take constants out again. Only for undoing, within one kernel call,
@@ -328,6 +361,7 @@ impl Environment {
         for name in names {
             self.constants.remove(name);
         }
+        self.literal_facts.withdrawn(names, &self.constants);
     }
     /// Take constants out of an environment that is being assembled (a prelude built from the
     /// builtins, whose builder replaces a builtin by another statement or leaves it out).
@@ -354,7 +388,7 @@ impl Environment {
             if gone.contains(name) {
                 continue;
             }
-            if let Some(used) = retracted_reference(ci, &gone) {
+            if let Some(used) = retracted_reference(ci, &gone, &self.literal_facts) {
                 return Err(EnvError::StillReferenced {
                     name: used,
                     by: name.clone(),
@@ -365,6 +399,7 @@ impl Environment {
             self.constants.remove(name);
             self.declarations.remove(name);
         }
+        self.literal_facts.withdrawn(names, &self.constants);
         Ok(())
     }
     /// Insert constants the kernel checked or constructed itself
@@ -383,9 +418,11 @@ impl Environment {
                 return Err(EnvError::DuplicateDeclaration(name.clone()));
             }
         }
+        let noted = noted(cis.iter().map(ConstantInfo::name));
         for ci in cis {
             self.constants.insert(ci.name().clone(), ci);
         }
+        self.note_declared(&noted);
         Ok(())
     }
     /// Whether the four `#QUOT` primitives have been installed.
@@ -400,19 +437,26 @@ impl Environment {
     /// `false` for an empty environment, and so for every environment
     /// replayed from an export: there a constant of one of these names is
     /// whatever the file declared, and it reduces by that declaration. Lean
-    /// 4's kernel computes none of the six by name; only the operations it
-    /// does compute by name (`Nat.add`, `Nat.sub`, ...) are computed
-    /// regardless of this flag. See `reduce::lit_op_arity`.
+    /// 4's kernel computes none of the six by name. The operations it does
+    /// compute (`Nat.add`, `Nat.sub`, ...) are computed where their
+    /// declaration was found to be them; [`Environment::literal_facts`] tells
+    /// which.
     pub fn has_literal_primitives(&self) -> bool {
-        self.literal_primitives
+        self.literal_facts.is_of_the_builtins()
     }
-    /// Say that this environment declares the kernel's own literal
-    /// primitives (see [`Environment::has_literal_primitives`]). Called by
-    /// the builtin environment, which declares them without a definition;
-    /// it is not public, so that an environment built from declarations of
-    /// someone else's cannot turn the reduction rules on for them.
-    pub(crate) fn declare_literal_primitives(&mut self) {
-        self.literal_primitives = true;
+    /// Say that the constants of this environment are the kernel's builtins
+    /// ([`LiteralFacts::of_the_builtins`]). Called by the function that has just
+    /// declared them; it is not public, so that an environment built from
+    /// declarations of someone else's cannot turn the reduction rules on for
+    /// them.
+    pub(crate) fn declare_builtin_literals(&mut self) {
+        self.literal_facts = LiteralFacts::of_the_builtins(&self.constants);
+    }
+    /// Say that the strings of this environment are the kernel's opaque ones
+    /// ([`crate::builtin::add_opaque_strings`], which has just declared them).
+    /// Not public, for the reason the method above is not.
+    pub(crate) fn note_opaque_strings(&mut self) -> Result<(), String> {
+        self.literal_facts.note_opaque_strings()
     }
     /// Insert a pre-validated quotient constant.
     ///
@@ -1870,12 +1914,33 @@ impl<T: Copy> WriteOnce<T> {
         self.value.get().is_some()
     }
 }
+/// The names among `names` that [`Environment::note_declared`] is told of.
+fn noted<'n>(names: impl IntoIterator<Item = &'n Name>) -> Vec<Name> {
+    names
+        .into_iter()
+        .filter(|name| literals::concerns(name))
+        .cloned()
+        .collect()
+}
 
 /// The first constant of `gone` that `ci` refers to, if any (see [`Environment::retract`]).
-fn retracted_reference(ci: &ConstantInfo, gone: &std::collections::HashSet<&Name>) -> Option<Name> {
-    fn in_expr(e: &Expr, gone: &std::collections::HashSet<&Name>) -> Option<Name> {
+fn retracted_reference(
+    ci: &ConstantInfo,
+    gone: &std::collections::HashSet<&Name>,
+    facts: &LiteralFacts,
+) -> Option<Name> {
+    fn in_expr(
+        e: &Expr,
+        gone: &std::collections::HashSet<&Name>,
+        facts: &LiteralFacts,
+    ) -> Option<Name> {
+        let in_expr = |e: &Expr, gone| in_expr(e, gone, facts);
         match e {
             Expr::Const(n, _) if gone.contains(n) => Some(n.clone()),
+            Expr::Lit(literal) => facts
+                .constants_behind(literal)
+                .into_iter()
+                .find(|n| gone.contains(n)),
             Expr::App(f, a) => in_expr(f, gone).or_else(|| in_expr(a, gone)),
             Expr::Lam(_, _, t, b) | Expr::Pi(_, _, t, b) => {
                 in_expr(t, gone).or_else(|| in_expr(b, gone))
@@ -1888,6 +1953,7 @@ fn retracted_reference(ci: &ConstantInfo, gone: &std::collections::HashSet<&Name
             _ => None,
         }
     }
+    let in_expr = |e: &Expr, gone| in_expr(e, gone, facts);
     let named = |names: &[Name]| names.iter().find(|n| gone.contains(n)).cloned();
     in_expr(ci.ty(), gone)
         .or_else(|| ci.value().and_then(|v| in_expr(v, gone)))

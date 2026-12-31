@@ -148,11 +148,17 @@ fn arm_expired_deadline(asked: u32) {
 /// `N : Type`, and the structure `S : Sort (imax 1 0)` — a proposition whose
 /// level is not the literal `0` — with the data field `S.mk : N → S`.
 fn env_with_a_proof_of_data() -> Environment {
+    env_with_a_proof_of_data_at(Level::imax(one(), Level::zero()))
+}
+
+/// The same with `S : Sort level`; `level` is `0` for every assignment, and not
+/// written `0`.
+fn env_with_a_proof_of_data_at(level: Level) -> Environment {
     let mut env = Environment::new();
     for ci in [
         axiom("N", type0()),
         ConstantInfo::Inductive(InductiveVal {
-            common: common("S", Expr::Sort(Level::imax(one(), Level::zero()))),
+            common: common("S", Expr::Sort(level)),
             num_params: 0,
             num_indices: 0,
             all: vec![n("S")],
@@ -263,8 +269,8 @@ fn far_recursive_block(steps: u64, is_unsafe: bool) -> InductiveDecl {
 fn minor_binders(made: &[ConstantInfo]) -> usize {
     let rec = made
         .iter()
-        .find(|c| *c.name() == Name::mk_str(n("I"), "rec"))
-        .unwrap_or_else(|| panic!("no I.rec"));
+        .find(|c| matches!(c, ConstantInfo::Recursor(_)))
+        .unwrap_or_else(|| panic!("no recursor"));
     let Expr::Pi(_, _, _motive, rest) = rec.ty() else {
         panic!("I.rec: {}", rec.ty());
     };
@@ -312,6 +318,46 @@ fn f2_a_field_cut_at_the_chain_cap_is_not_taken_for_a_plain_one() {
                 .find(|c| *c.name() == Name::mk_str(n("I"), "rec"))
                 .map(|c| c.ty().to_string())
                 .unwrap_or_default()
+        ),
+        Err(e) => assert!(cut, "the limit that cut the answer is recorded: {e:?}"),
+    }
+}
+
+/// [`far_recursive_block`], for the derivation of the builtin environment and the
+/// elaborator.
+fn far_recursive_spec(steps: u64) -> InductiveSpec {
+    InductiveSpec::new(
+        n("I"),
+        type0(),
+        vec![(n("I.mk"), pi("x", far_i(steps), cnst("I")))],
+    )
+}
+
+/// A field whose type stands stuck at the reducer's own cap on the length of
+/// a chain (10,000 steps) is not taken for one that is not recursive. The cap
+/// spends no budget, so the last question of a check does not see it: the
+/// positivity check, which asks the same question first, refuses the field.
+#[test]
+fn a_field_cut_at_the_chain_cap_is_not_taken_for_a_plain_one() {
+    disarm();
+    let env = builtin_env();
+    // Under the cap: recursive, with its induction hypothesis.
+    fuel::set_budget(None);
+    let near = check_and_derive_family(&env, &[], 0, &[far_recursive_spec(1_000)])
+        .unwrap_or_else(|e| panic!("under the cap: {e:?}"))
+        .into_constant_infos();
+    assert_eq!(minor_binders(&near), 2);
+    assert!(!fuel::reduction_limit_hit());
+
+    fuel::set_budget(None);
+    let far = check_and_derive_family(&env, &[], 0, &[far_recursive_spec(20_000)]);
+    let cut = fuel::reduction_limit_hit();
+    disarm();
+    match far {
+        Ok(made) => panic!(
+            "accepted, with {} binder(s) in the minor premise of the recursive constructor (2 \
+             with the induction hypothesis)",
+            minor_binders(&made.into_constant_infos())
         ),
         Err(e) => assert!(cut, "the limit that cut the answer is recorded: {e:?}"),
     }
@@ -469,6 +515,43 @@ fn within_a_minute<T: Send + 'static>(what: &str, f: impl FnOnce() -> T + Send +
     answer
         .recv_timeout(Duration::from_secs(60))
         .unwrap_or_else(|e| panic!("{what}: no answer within a minute ({e})"))
+}
+
+/// The question "is `S` a proposition?" is answered in the number of the
+/// distinct parts of the level, not of its paths: with a tower of 64 shared
+/// `max x x` over `0` (2^64 paths) the projection is refused, and refused for
+/// what it is. No limit ends this question, so it has to end by itself.
+#[test]
+fn data_out_of_a_proof_over_a_shared_tower_is_refused() {
+    let refusal = within_a_minute("fun (h : S) => h.0", || {
+        let tower = (0..64).fold(Level::zero(), |x, _| Level::max(x.clone(), x));
+        let mut env = env_with_a_proof_of_data_at(tower);
+        check_constant_info(&mut env, data_out_of_a_proof())
+            .map_err(|e| format!("{e:?}"))
+            .err()
+    });
+    let refusal = refusal.unwrap_or_else(|| panic!("accepted"));
+    assert!(
+        refusal.contains("data cannot be projected out of a proof"),
+        "{refusal}"
+    );
+}
+
+/// The same level under a short deadline: the question then outlasts the
+/// deadline by itself, wherever the check stands. (With a longer tower than
+/// any deadline there is no counting of questions behind an acceptance.)
+#[test]
+fn data_out_of_a_proof_over_a_shared_tower_is_refused_under_a_deadline() {
+    let accepted = within_a_minute("fun (h : S) => h.0, 50 ms", || {
+        let tower = (0..64).fold(Level::zero(), |x, _| Level::max(x.clone(), x));
+        let mut env = env_with_a_proof_of_data_at(tower);
+        fuel::set_budget(None);
+        deadline::set_deadline(Some(Duration::from_millis(50)));
+        let verdict = check_constant_info(&mut env, data_out_of_a_proof());
+        disarm();
+        verdict.is_ok() || env.contains(&n("f"))
+    });
+    assert!(!accepted, "the witness was read out of a proof");
 }
 
 /// `P : Sort t` with `t` a tower of 64 shared `max x x` over `0` (2^64

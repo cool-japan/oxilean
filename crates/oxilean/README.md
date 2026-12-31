@@ -48,14 +48,14 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxilean = "0.1.8"
+oxilean = "0.2.0"
 ```
 
 Or with all library components:
 
 ```toml
 [dependencies]
-oxilean = { version = "0.1.8", features = ["full"] }
+oxilean = { version = "0.2.0", features = ["full"] }
 ```
 
 ## Feature Flags
@@ -89,7 +89,7 @@ use oxilean::meta::{MetaContext, TacticState, InstanceSynthesizer, DiscrTree};
 
 ```toml
 # Cargo.toml
-oxilean = { version = "0.1.8", features = ["full"] }
+oxilean = { version = "0.2.0", features = ["full"] }
 ```
 
 ```rust
@@ -110,7 +110,7 @@ Include only what you need to minimize compile times:
 
 ```toml
 # Cargo.toml -- kernel + standard library only
-oxilean = { version = "0.1.8", default-features = false, features = ["kernel", "std-lib"] }
+oxilean = { version = "0.2.0", default-features = false, features = ["kernel", "std-lib"] }
 ```
 
 ```rust

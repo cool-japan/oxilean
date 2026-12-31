@@ -3,6 +3,11 @@
 Independent Lean 4 proof checker — streaming three-bucket verdict engine and
 product CLI.
 
+> **Security.** Versions up to 0.1.7 can report a wrong declaration as `verified`. Use 0.1.8 or later;
+> the faults are listed under *Security* for 0.1.8 in the
+> [changelog](https://github.com/cool-japan/oxilean/blob/master/CHANGELOG.md). For a file whose source
+> you do not trust, let a second kernel check the same export as well.
+
 ## Purpose
 
 `oxilean-verify` reads a lean4export `.ndjson` file and classifies each
@@ -19,7 +24,7 @@ A non-zero exit on any `rejected` verdict makes the checker CI-friendly.
 
 `unsupported` always carries a named reason (e.g.,
 `"resource limit exceeded: term depth"`) so that the gap can be tracked and
-closed. (Since 0.1.8, wave E1, every inductive block goes through the kernel's
+closed. (Since 0.2.0 every inductive block goes through the kernel's
 port of Lean's `add_inductive`, nested inductives with parameters included, so
 `"nested inductives"` is no longer reported.)
 
@@ -38,13 +43,23 @@ default: the library and its caches read only library dumps.)
 
 ## Result: the Lean proof of the Riemann Hypothesis (0.1.6)
 
+*(Note, 0.1.8: the figures are those of the run of 2026-11-27 with 0.1.6, which has
+faults that 0.1.8 repairs. The same export, checked again with 0.1.8 on 2026-12-31,
+gives the same answer.)*
+
 On the export of the compact edition of the Lean proof of RH and of GRH for
 Dirichlet L-functions (github.com/lsernau/grh-lean, commit `72fead10`, Lean
 v4.35.0): **204,583 verified · 0 unsupported · 0 rejected**, and `--compare`
-confirms that the five theorems prove exactly the challenge's statements from
+reported that the five theorems prove exactly the challenge's statements from
 `propext`, `Classical.choice` and `Quot.sound` only
 (`compare verdict: ESTABLISHED`). Environment, timings and reproduction steps:
 [riemann_verified.en.md](https://github.com/cool-japan/oxilean/blob/master/riemann_verified.en.md).
+
+Literals and arithmetic are not taken on trust: `5 : Nat` needs the file's `Nat` to be the natural numbers, and the
+operations the kernel computes on literals (`Nat.add`, `Nat.mul`, `Nat.gcd`, …) are computed only where it has proved,
+against the definition in the file, that the constant is that operation. One that is not shows up as
+`not computed` before the summary and under `unrecognised_operations` in the JSON report; it is reduced by its own
+definition. An export of Lean's library has none.
 
 ## TCB story
 
@@ -109,13 +124,13 @@ Mathlib slice (the 13,005 non-internal declarations of Mathlib's `Order`,
 `Mathlib.GroupTheory.Congruence.Defs`, with dependencies: 28,524 records)
 **27,744 · 780 · 0** in 45 s — the 780 are four nested inductives with
 parameters (`Lean.PersistentHashMap.Node`, `Lean.PersistentArrayNode`,
-`Lean.ConstTrie`, `Lean.PrefixTreeNode`) and their dependents. Since wave E1
-(0.1.8) the slice verifies in full at the default strength (`--sharing eqv`):
-**28,524 · 0 · 0** (re-measured on the landing tree, 2026-12-15); held at
+`Lean.ConstTrie`, `Lean.PrefixTreeNode`) and their dependents. Since 0.2.0
+the slice verifies in full at the default strength (`--sharing eqv`):
+**28,524 · 0 · 0** (measured again on 2026-12-15); held at
 `--sharing equal` it gives 2,648 · 0 · 25,876 (exit 1): 125 records refused
 for a binder name or info (124 recursor records, in a rule or the type, and
 the `Quot` record), and 25,751 declarations that depend on them. The `Init`
-export above is a library dump of this workspace's dump tool; since 0.1.8 it
+export above is a library dump of this workspace's dump tool; since 0.2.0 it
 is checked at `--sharing equal`.
 
 ## Library API
@@ -130,7 +145,7 @@ use oxilean_verify::{verify_stream, Verdict, VerifyOptions, VERSION};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let reader = BufReader::new(File::open("export.ndjson")?);
     let options = VerifyOptions {
-        // The CLI's default (untrusted-input) per-declaration budget.
+        // The CLI's default per-declaration budget.
         per_decl_fuel: LimitsPreset::Default.decl_fuel(),
         ..VerifyOptions::default()
     };
@@ -177,10 +192,10 @@ rebuilt), not a cloned tree node.
 
 ```toml
 [dependencies]
-oxilean-verify = "0.1.8"
+oxilean-verify = "0.2.0"
 ```
 
-- Size: 3,360 SLOC in 9 source files under `src/` (tokei, 2026-12-15); 77 tests (5 more, ignored, form the replay gate: `tests/replay_gate.rs`, the replay and its four planted mutations)
+- Size: 3,686 SLOC in 9 source files under `src/` (tokei, 2026-12-31); 100 tests (5 more, ignored, form the replay gate: `tests/replay_gate.rs`, the replay and its four planted mutations)
 - License: Apache-2.0
 - Edition: 2021
 - Rust version: 1.89+

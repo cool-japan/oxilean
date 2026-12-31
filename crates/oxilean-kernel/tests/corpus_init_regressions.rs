@@ -87,8 +87,8 @@ fn axiom(env: &mut Environment, name: Name, ty: Expr) {
 /// A minimal environment in the HIERARCHICAL naming style of a lean4export
 /// replay: `Nat`, `Bool`, `Bool.true`, `Bool.false` (as stand-in axioms) and
 /// a *defined* `Nat.ble` whose body is deliberately NOT the real structural
-/// recursion (a constant `Bool.false`), so any observation of `Bool.true`
-/// proves the literal extension fired instead of the definition unfolding.
+/// recursion (a constant `Bool.false`): any observation of `Bool.true` would
+/// mean that the literal extension fired for a definition that is not Lean's.
 fn hierarchical_env_with_defined_ble() -> Environment {
     let mut env = Environment::new();
     let nat = Name::str("Nat");
@@ -133,23 +133,92 @@ fn hierarchical_env_with_defined_ble() -> Environment {
     env
 }
 
+/// `Nat` and `Bool` as Lean declares them, and `Nat.ble` as a definition by
+/// recursion on both numbers.
+fn hierarchical_env_with_leans_ble() -> Environment {
+    let mut env = Environment::new();
+    let name = |namespace: &str, leaf: &str| Name::str(namespace).append_str(leaf);
+    let nat = || cnst(Name::str("Nat"));
+    let boolean = || cnst(Name::str("Bool"));
+    let type0 = || Expr::Sort(Level::succ(Level::zero()));
+    let v = Expr::BVar;
+    let mut family = |ty: &str, ctors: Vec<(Name, Expr)>| {
+        let spec = InductiveSpec::new(Name::str(ty), type0(), ctors);
+        add_inductive_family(&mut env, vec![], 0, vec![spec])
+            .unwrap_or_else(|e| panic!("{ty}: {e:?}"));
+    };
+    family(
+        "Nat",
+        vec![
+            (name("Nat", "zero"), nat()),
+            (name("Nat", "succ"), pi("n", nat(), nat())),
+        ],
+    );
+    family(
+        "Bool",
+        vec![
+            (name("Bool", "false"), boolean()),
+            (name("Bool", "true"), boolean()),
+        ],
+    );
+    let by_recursion = |ty: Expr, zero: Expr, succ: Expr, on: Expr| {
+        let level = Level::succ(Level::zero());
+        let motive = lam("_", nat(), ty);
+        apps(
+            Expr::Const(name("Nat", "rec"), vec![level]),
+            vec![motive, zero, succ, on],
+        )
+    };
+    let truth = |leaf: &str| cnst(name("Bool", leaf));
+    // fun a => rec (fun _ => true) (fun _ below b => rec false (fun b _ => below b) b) a
+    let below_b = lam("b", nat(), lam("_", boolean(), apps(v(3), vec![v(1)])));
+    let at_succ = lam(
+        "b",
+        nat(),
+        by_recursion(boolean(), truth("false"), below_b, v(0)),
+    );
+    let to_bool = || pi("b", nat(), boolean());
+    let value = lam(
+        "a",
+        nat(),
+        by_recursion(
+            to_bool(),
+            lam("_", nat(), truth("true")),
+            lam("_", nat(), lam("below", to_bool(), at_succ)),
+            v(0),
+        ),
+    );
+    let ble = name("Nat", "ble");
+    let ci = ConstantInfo::Definition(DefinitionVal {
+        common: ConstantVal {
+            name: ble.clone(),
+            level_params: vec![],
+            ty: pi("a", nat(), to_bool()),
+        },
+        value,
+        hints: ReducibilityHint::Regular(1),
+        safety: DefinitionSafety::Safe,
+        all: vec![ble],
+    });
+    check_constant_info(&mut env, ci).unwrap_or_else(|e| panic!("Nat.ble: {e:?}"));
+    env
+}
+
 // ---------------------------------------------------------------------------
 // 1 + 2. Acceleration ordering and result spelling.
 // ---------------------------------------------------------------------------
 
 #[test]
 fn lit_acceleration_fires_before_definition_unfold() {
-    // `Nat.ble 2 3` where `Nat.ble` is a DEFINED constant returning
-    // `Bool.false`: the extension must decide `true` before the definition
-    // is unfolded — exactly what the Lean 4 kernel does. (The extension's
-    // semantics are the real `Nat.ble` semantics; a mismatching definition
-    // in the env cannot override the kernel extension there either.)
-    let env = hierarchical_env_with_defined_ble();
+    // `Nat.ble` is a DEFINED constant. The extension must decide the
+    // comparison before the definition is unfolded, as the Lean 4 kernel
+    // does: by the definition it would take 2^60 steps.
+    let env = hierarchical_env_with_leans_ble();
     let ble = cnst(Name::str("Nat").append_str("ble"));
-    let e = apps(ble, vec![lit(2), lit(3)]);
+    let e = apps(ble, vec![lit(1 << 60), lit((1 << 60) + 1)]);
     let result = Reducer::new().whnf_env(&e, &env);
     let Expr::Const(name, _) = &result else {
-        panic!("Nat.ble 2 3 must fold to a Bool constant, got {result:?}");
+        panic!("Nat.ble must fold to a Bool constant, got {result:?}");
     };
     assert_eq!(
         name.to_string(),
@@ -163,7 +232,7 @@ fn folded_bool_result_uses_env_spelling() {
     // In the hierarchical env the folded result must be the hierarchical
     // `Bool.true` (`Bool` ++ `true`), NOT the flat single-atom `"Bool.true"`,
     // so `Bool.rec`-style iota downstream can resolve the constructor.
-    let env = hierarchical_env_with_defined_ble();
+    let env = hierarchical_env_with_leans_ble();
     let ble = cnst(Name::str("Nat").append_str("ble"));
     let e = apps(ble, vec![lit(0), lit(0)]);
     let result = Reducer::new().whnf_env(&e, &env);
@@ -171,6 +240,19 @@ fn folded_bool_result_uses_env_spelling() {
         result,
         cnst(Name::str("Bool").append_str("true")),
         "folded Bool result must use the env's hierarchical spelling"
+    );
+}
+
+#[test]
+fn lit_acceleration_declines_on_another_definition() {
+    // A `Nat.ble` that is not Lean's reduces by its own definition. (Lean's
+    // kernel goes by the name here; this one checks what the name stands for.)
+    let env = hierarchical_env_with_defined_ble();
+    let ble = cnst(Name::str("Nat").append_str("ble"));
+    let e = apps(ble, vec![lit(2), lit(3)]);
+    assert_eq!(
+        Reducer::new().whnf_env(&e, &env),
+        cnst(Name::str("Bool").append_str("false"))
     );
 }
 

@@ -16,7 +16,7 @@ use oxilean_kernel::env::{canonical_quot_sound_type, quot_sound_name};
 use oxilean_kernel::inductive::lean::{add_inductive, Constructor, InductiveDecl, InductiveType};
 use oxilean_kernel::{
     fuel, BinderInfo, Checked, ConstantInfo, ConstantVal, EnvError, Environment, Expr, KernelEnv,
-    KernelEnvMut, Level, Name, Node, ReducibilityHint,
+    KernelEnvMut, Level, LiteralFacts, Name, Node, ReducibilityHint,
 };
 
 fn n(s: &str) -> Name {
@@ -149,6 +149,9 @@ impl KernelEnv for Failing {
     }
     fn quot_initialized(&self) -> bool {
         self.inner.quot_initialized()
+    }
+    fn literal_facts(&self) -> &LiteralFacts {
+        self.inner.literal_facts()
     }
     fn storage_failure(&self) -> Option<String> {
         self.fault.cause.borrow().clone()

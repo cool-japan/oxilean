@@ -12,11 +12,13 @@ use std::io::{BufReader, Read, Write};
 use std::process::ExitCode;
 
 use oxilean_verify::cli::{
-    help_text, parse_args, render_decl_line, render_summary_line, version_text, Command, RunConfig,
-    UsageError,
+    help_text, parse_args, render_decl_line, render_summary_line, render_unrecognised_line,
+    version_text, Command, RunConfig, UsageError,
 };
 use oxilean_verify::compare::{Auditor, ChallengeFile, CompareOutcome};
-use oxilean_verify::engine::{verify_stream_inspect_with, VerifyError, VerifyOptions};
+use oxilean_verify::engine::{
+    verify_stream_with_literals, UnrecognisedOperation, VerifyError, VerifyOptions,
+};
 use oxilean_verify::report::{
     render_report_with_compare, CompareSection, InputMeta, ReportAccumulator,
 };
@@ -273,7 +275,7 @@ fn run(cfg: RunConfig) -> ExitCode {
         let result = {
             let mut human = human_writer(&stdout, &stderr, human_to_stderr);
             let auditor = &mut auditor;
-            verify_stream_inspect_with(
+            verify_stream_with_literals(
                 reader,
                 VERSION,
                 VerifyOptions {
@@ -297,7 +299,7 @@ fn run(cfg: RunConfig) -> ExitCode {
             )
         };
 
-        let report = match result {
+        let (report, literals) = match result {
             Ok(r) => r,
             Err(e) => {
                 // Malformed / reader-unsupported / IO: exit 2, with a message
@@ -318,10 +320,16 @@ fn run(cfg: RunConfig) -> ExitCode {
             }
         };
 
+        let unrecognised = UnrecognisedOperation::of(&literals);
+
         // The per-file summary line is printed even in --quiet mode: quiet
-        // suppresses the per-declaration stream, not the summary.
+        // suppresses the per-declaration stream, not the summary, nor the
+        // operations that are not computed.
         {
             let mut h = human_writer(&stdout, &stderr, human_to_stderr);
+            for operation in &unrecognised {
+                let _ = writeln!(h, "{}", render_unrecognised_line(operation, cfg.color));
+            }
             let _ = writeln!(h, "{}", render_summary_line(&report.summary, cfg.color));
         }
 
@@ -331,6 +339,7 @@ fn run(cfg: RunConfig) -> ExitCode {
 
         // Fold into the run-wide JSON state.
         if cfg.json_path.is_some() {
+            json_accumulator.record_unrecognised_operations(unrecognised);
             json_summary.verified += report.summary.verified;
             json_summary.unsupported += report.summary.unsupported;
             json_summary.rejected += report.summary.rejected;
@@ -357,10 +366,16 @@ fn run(cfg: RunConfig) -> ExitCode {
     }
 
     // Finish the comparison, if one was asked for.
+    let unlike_lean = auditor.as_ref().map(Auditor::axioms_unlike_lean);
     let compare_outcome: Option<CompareOutcome> = auditor.map(Auditor::finish);
     if let (Some(outcome), Some(cc)) = (&compare_outcome, &cfg.compare) {
         let mut h = human_writer(&stdout, &stderr, human_to_stderr);
-        let _ = write!(h, "{}", outcome.render(&cc.challenge_path, &challenge_sha));
+        let unlike = unlike_lean.as_deref().unwrap_or_default();
+        let text = outcome.render_with(&cc.challenge_path, &challenge_sha, unlike);
+        let _ = write!(h, "{text}");
+    }
+    if let Some(unlike) = unlike_lean {
+        json_accumulator.record_axioms_unlike_lean(unlike);
     }
 
     // Write the JSON report, if requested.

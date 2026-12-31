@@ -3,6 +3,10 @@
 lean4export NDJSON v3.1.0 reader, writer and replay engine, feeding the
 oxilean-verify trusted computing base (TCB).
 
+> **Security.** Versions up to 0.1.7 can replay a wrong declaration as accepted. Use 0.1.8 or later; the faults are
+> listed under *Security* for 0.1.8 in the
+> [changelog](https://github.com/cool-japan/oxilean/blob/master/CHANGELOG.md).
+
 ## Purpose
 
 `oxilean-export` parses the NDJSON output of Lean's exporter — since Lean
@@ -19,13 +23,11 @@ byte for byte (checked on the full Lean 4.37 `Init` export, 7,129,530 lines).
 `KernelRecords` turns kernel declarations — for instance the constants a
 replay installed — into records, so OxiLean can write its own export for an
 external checker, and `compare_stores` compares two stores constant by
-constant. The kernel's `Expr` has no `mdata` and no `nondep` yet: they are
-erased in one function, `materialize::kernel_shape`, until wave E1 of the
-elaborator-core plan adds them. An `mdata` value is kept as LeanExport's text
+constant. The kernel's `Expr` has no `mdata` and no `nondep` yet: one
+function, `materialize::kernel_shape`, erases them. An `mdata` value is kept as LeanExport's text
 (Lean's `repr` of the `DataValue`, not decoded): the source positions inside a
 `Syntax` value (`ofSyntax`: `_recApp`, `_patWithRef`, whose `SourceInfo`
-`Expr.equal` ignores) stay inside that text, and nothing reads them yet; they
-are decoded with the syntax values in a later wave of the plan.
+`Expr.equal` ignores) stay inside that text, and nothing reads them yet.
 
 ## TCB story
 
@@ -94,7 +96,7 @@ nested-to-mutual elaboration) and counts the per-declaration budget in subterms
 reached by a term builder; new fixtures live under the workspace's
 `tests/fixtures/lean4export/`.
 
-Since wave E1 (0.1.8) the replay adds every inductive block through the
+Since 0.2.0 the replay adds every inductive block through the
 kernel's port of Lean's `add_inductive` (`oxilean_kernel::inductive::lean`,
 nested inductives with parameters included) and the quotient primitives
 through the port of `add_quot` (`oxilean_kernel::env::quot_lean`); every
@@ -132,10 +134,10 @@ list.
 
 ```toml
 [dependencies]
-oxilean-export = "0.1.8"
+oxilean-export = "0.2.0"
 ```
 
-- Size: 5,523 SLOC in 18 source files under `src/` (tokei, 2026-12-14); 151 tests (3 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`; G11 on `Init` and `Std`, `tests/g11_terms.rs`; G-HASH-KERNEL, `tests/lean_hash_kernel.rs`)
+- Size: 5,694 SLOC in 18 source files under `src/` (tokei, 2026-12-31); 173 tests (3 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`; G11 on `Init` and `Std`, `tests/g11_terms.rs`; G-HASH-KERNEL, `tests/lean_hash_kernel.rs`)
 - License: Apache-2.0
 - Edition: 2021
 - Rust version: 1.89+
