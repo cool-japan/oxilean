@@ -22,6 +22,7 @@
 //! "this proof is wrong" are different conversations and never share a channel.
 
 use oxilean_kernel::wall_clock::Instant;
+use oxilean_kernel::{escaped_name, LiteralFacts};
 use std::io::BufRead;
 
 use oxilean_export::{
@@ -126,11 +127,41 @@ pub struct FileReport {
     pub summary: Summary,
 }
 
+/// A declaration that bears the name of an operation the kernel computes on
+/// literal numbers (`Nat.add`, `Nat.gcd`, ...) and was not shown to be that
+/// operation. The kernel reduces it by its own definition, like any other
+/// constant: every verdict stands, and a proof that computes with it on large
+/// numbers can run into the limits of a declaration. A file written by Lean
+/// has none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UnrecognisedOperation {
+    /// The declaration's name.
+    pub name: String,
+    /// Why it is not taken for the operation.
+    pub reason: String,
+}
+
+impl UnrecognisedOperation {
+    /// Those of an environment, by its facts about literals.
+    #[must_use]
+    pub fn of(facts: &LiteralFacts) -> Vec<Self> {
+        facts
+            .unrecognised()
+            .iter()
+            .map(|u| Self {
+                name: escaped_name(&u.operation.name()),
+                reason: u.reason.clone(),
+            })
+            .collect()
+    }
+}
+
 /// Options controlling a verify run.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct VerifyOptions {
     /// Reader resource limits (materialization budget). `Limits::default()` is
-    /// the small, untrusted-input budget.
+    /// the small budget.
     pub limits: Limits,
     /// Stop at the first [`Verdict::Rejected`] declaration.
     pub fail_fast: bool,
@@ -144,8 +175,9 @@ pub struct VerifyOptions {
     /// reduction/def-eq loops that make no *metered* progress and so never
     /// exhaust the deterministic fuel; an over-time declaration is degraded like
     /// a fuel-exhausted one and reported as [`oxilean_export::RESOURCE_LIMIT`],
-    /// never a hang. Machine-dependent, so it only bounds an otherwise-unbounded
-    /// declaration — it never changes a verdict.
+    /// never a hang. Machine-dependent: a declaration that is verified on one
+    /// machine can be unsupported on a slower one. Since 0.1.8 nothing is
+    /// accepted whose time is over when its check ends.
     pub per_decl_time_budget: Option<std::time::Duration>,
 }
 
@@ -256,8 +288,30 @@ pub fn verify_stream_inspect<R, F>(
     reader: R,
     tool_version: &'static str,
     options: VerifyOptions,
-    mut on_event: F,
+    on_event: F,
 ) -> Result<FileReport, VerifyError>
+where
+    R: BufRead,
+    F: FnMut(&ExportDecl, &DeclEvent),
+{
+    verify_stream_with_literals(reader, tool_version, options, on_event).map(|(report, _)| report)
+}
+
+/// [`verify_stream_inspect`], with what the kernel found out about the
+/// literals of the file: which declarations it computes as operations on them
+/// ([`LiteralFacts::operations`]) and which it does not take for the operation
+/// whose name they bear ([`UnrecognisedOperation::of`]). A run that stopped at
+/// a rejection ([`VerifyOptions::fail_fast`]) knows of the declarations before
+/// it.
+///
+/// # Errors
+/// As [`verify_stream`].
+pub fn verify_stream_with_literals<R, F>(
+    reader: R,
+    tool_version: &'static str,
+    options: VerifyOptions,
+    mut on_event: F,
+) -> Result<(FileReport, LiteralFacts), VerifyError>
 where
     R: BufRead,
     F: FnMut(&ExportDecl, &DeclEvent),
@@ -328,7 +382,8 @@ where
     // armed, and there is no next one.
     oxilean_kernel::profile::report_and_reset(oxilean_kernel::fuel::used());
 
-    match read_result {
+    let literals = replayer.env().literal_facts().clone();
+    let report = match read_result {
         Ok((meta, stats)) => {
             let pins = EnvironmentPins::from_meta(tool_version, &meta);
             Ok(FileReport {
@@ -351,5 +406,6 @@ where
             })
         }
         Err(e) => Err(VerifyError::from_export(e)),
-    }
+    };
+    report.map(|report| (report, literals))
 }

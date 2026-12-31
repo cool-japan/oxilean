@@ -10,6 +10,12 @@
 > theorems prove exactly the statements of the challenge file, from Lean's three standard axioms
 > `propext`, `Classical.choice` and `Quot.sound` only: **`compare verdict: ESTABLISHED`**.
 
+> **Note added with OxiLean 0.1.8.** The run described here took place, and its figures stand as the figures
+> of that run. It was made with `oxilean-verify` 0.1.6, which has soundness faults that were found later and
+> are repaired in 0.1.8: a wrong declaration could be reported as verified (*Security* under 0.1.8 in
+> [CHANGELOG.md](CHANGELOG.md)). What this run proves is being re-confirmed with the repaired kernel. Until
+> that is reported here, read "verified" and "confirmed" in this report as what version 0.1.6 answered.
+
 This adds a seventh kernel — an independent implementation in Rust — to the six that Andrew
 Sutherland reports accepting the same export (Lean's default and paranoid kernels, nanoda,
 lean4lean, con-leche and con-ron).
@@ -71,7 +77,7 @@ What it checks:
   **derived by the kernel** (an exported recursor is compared with the derived one, never trusted);
   the quotient primitives are compared with the kernel's own; axioms are recorded. Each
   declaration gets exactly one verdict — `verified`, `unsupported` (a named missing feature or
-  resource limit; never a guess) or `rejected` (it is not a proof).
+  resource limit; for a fault of 0.1.6 at one limit see §5) or `rejected` (it is not a proof).
 - **`--compare <challenge>`** then checks, over the declarations verified in the same run, what
   `lake comparator` checks besides the kernel replay:
   1. each **target** — a theorem the challenge proves with `sorry` (found automatically; here the
@@ -111,7 +117,7 @@ oxilean-verify --limits corpus --decl-fuel 2^30 --decl-timeout 1800 --stack-size
 
 | Option | Meaning |
 |---|---|
-| `--limits corpus` | the preset for trusted whole-corpus exports (large reader budget) |
+| `--limits corpus` | the preset for whole-corpus exports (large reader budget); its own budget of 2^26 and deadline of 30 s are replaced by the next two options |
 | `--decl-fuel 2^30` | per-declaration resource budget, in units of kernel work: 16 × the preset's 2^26 |
 | `--decl-timeout 1800` | per-declaration wall-clock deadline: 30 minutes |
 | `--stack-size 16384` | 16 GiB of stack reserved for the verification thread (only pages touched use memory) |
@@ -119,8 +125,10 @@ oxilean-verify --limits corpus --decl-fuel 2^30 --decl-timeout 1800 --stack-size
 | `--compare challenge.ndjson` | the comparator checks of §3 |
 
 The budget, the deadline and the stack are resources, not part of the logic: a declaration that
-exhausts one is reported as **unsupported**, by name — never verified, never rejected. In this run
-none was exhausted (0 unsupported).
+exhausts the budget or the deadline is meant to be reported as **unsupported**, by name. In 0.1.6 this
+did not always hold for the deadline: one that ran out during a certain question of the check could let
+a declaration through (repaired in 0.1.8). In this run no deadline ran out: the slowest declaration took
+46.1 s of the 1,800 s allowed (§6.2). No declaration was reported over its budget (0 unsupported).
 
 ## 6. Results
 
@@ -207,7 +215,9 @@ Run beside the main run with the default `--limits corpus` (budget 2^26, deadlin
 status 3, compare verdict NOT ESTABLISHED, 32 min 12 s, peak 13.1 GiB. The
 unsupported ones are 8 declarations over the default budget — `IsCutBessel.norm_floorForm_le._proof_1_35`, `Filling.amplitudeAbs_lt_top_and_cut_le._proof_1_52`, `Filling.eq_one_of_reduceAt_eq_one._proof_1_4`, `Filling.energy_sub_cut_le._proof_1_12`, `Filling.IsNear.le_classSize_and_cellMass_le._proof_1_15`, `IsSplitPrimeToDisc.exists_place_above_ne._proof_1_19`, `exists_analyticFamily_positiveBall`, `SplitPlaces.card_trivialised_of_isHigmanProjective` — and
 150 that depend on them. All of them are verified in the main run. **No run rejected
-anything.** The conclusion rests on the main run (§5); that the default budget is not enough for
+anything.** This run had the preset's deadline of 30 s, the limit at which 0.1.6 has the fault named in
+§5, and this report does not record its time for each declaration. In the main run no declaration but
+these eight took more than 21.6 s. The conclusion rests on the main run (§5); that the default budget is not enough for
 every declaration of this export is a performance limitation, not a soundness one.
 
 ### 6.4 Output files
@@ -269,6 +279,10 @@ done
 ```
 
 ### 8.3 Get the checker
+
+The commands below install 0.1.6, the version of this run, to repeat the run as it was. 0.1.6 has the
+faults named in the note at the top. To check the export for yourself, use 0.1.8 or later; the times and
+the memory may then differ from §6.
 
 From crates.io:
 
@@ -341,8 +355,8 @@ published file.
 
 ## 9. What changed in OxiLean to make this verification possible
 
-The verification found five gaps in OxiLean 0.1.5. All are fixed in 0.1.6; none of the fixes can turn
-an invalid proof into a verified one.
+The verification found five gaps in OxiLean 0.1.5. All are fixed in 0.1.6. We know of no invalid proof
+that one of these fixes lets through; the faults named in the note at the top are older than they are.
 
 1. **Definitional equality follows Lean's algorithm (kernel).** The kernel used to bring both sides
    of every comparison to full weak head normal form, unfolding every definition at the head, before
@@ -398,8 +412,10 @@ All times UTC, 2026-11-27, on the machine of §4.
 
 ## 11. Caveats
 
-- What is established is that **the five statements as Lean elaborates them** are proved, by the
-  proof terms of the export, from the three permitted axioms. Whether those statements say what the
+- The run was made with 0.1.6, a version with soundness faults (see the note at the top). A `verified`
+  here is the answer of that version, and it is being re-confirmed.
+- What such a run establishes, if the kernel is right, is that **the five statements as Lean elaborates
+  them** are proved, by the proof terms of the export, from the three permitted axioms. Whether those statements say what the
   Riemann Hypothesis and the Generalized Riemann Hypothesis for Dirichlet L-functions are understood
   to say is a matter of reading `Statements.lean` and Mathlib's definitions of `riemannZeta`,
   `DirichletCharacter.LFunction` and `RiemannHypothesis` (Sutherland's page shows the five
@@ -407,9 +423,9 @@ All times UTC, 2026-11-27, on the machine of §4.
 - The exports were made by Sutherland; here they were identified by their SHA-256 and not
   regenerated (§8.7 shows how).
 - OxiLean's reader names lean4export 3.1.0 / Lean v4.32.0-rc1 as the version it was written
-  against; the file is lean4export format 3.1.0 written by Lean v4.35.0. The format is the same. A
-  kernel rule introduced after v4.32 would have shown up as unsupported or rejected declarations;
-  there were none.
+  against; the file is lean4export format 3.1.0 written by Lean v4.35.0. The format is the same. If
+  Lean's kernel accepts more since v4.32, that could have shown up as unsupported or rejected
+  declarations; there were none. If it refuses more since then, this run would not have shown it.
 - This is a machine check. It says nothing about whether the argument has been read or understood by
   a mathematician.
 

@@ -11,6 +11,7 @@ use crate::infer::proj_prop::{is_prop_sort, structure_type_sort};
 use crate::infer::proj_target::{proj_target, proj_type_params};
 use crate::instantiate::instantiate_type_lparams;
 use crate::level;
+use crate::literals::Strings;
 use crate::reduce::{Reducer, ReducibilityHint, TransparencyMode};
 use crate::subst::instantiate;
 use crate::Node;
@@ -895,10 +896,12 @@ impl<'env> DefEqChecker<'env> {
             return true;
         }
         // Resource-fuel degradation (C16): with the budget exhausted only
-        // syntactic equality (above) is decided — `false` here is always
-        // conservative (never a wrong accept), and it breaks the
-        // unfold/whnf/compare loops that would otherwise keep growing
-        // terms. The caller reports the failure as a named resource limit.
+        // syntactic equality (above) is decided. `false` here means "not
+        // shown equal", never "different": a caller may refuse on it, or
+        // leave a rule unapplied, and must not grant anything on it. It
+        // breaks the unfold/whnf/compare loops that would otherwise keep
+        // growing terms. The declaration is not accepted after it: the
+        // checks end in `fuel::refuse_if_spent`.
         if crate::fuel::is_exhausted() {
             return false;
         }
@@ -1273,43 +1276,36 @@ impl<'env> DefEqChecker<'env> {
     /// WHNF and is *not* a `Nat` literal (that case is decided structurally).
     fn nat_lit_eq_term(&mut self, n: &crate::bignat::BigNat, term: &Expr) -> Option<bool> {
         let head = get_app_fn(term);
-        let head_name = match head {
-            Expr::Const(name, _) => name.to_string(),
+        let facts = self.env.literal_facts();
+        let (is_zero, is_succ) = match head {
+            Expr::Const(name, _) => (facts.is_zero(name), facts.is_succ(name)),
             // Non-constructor head (FVar, Sort, …): the bridge cannot decide;
             // defer to lazy delta (which ultimately fails / stays stuck) so a
             // mismatch is never reported as equal.
             _ => return None,
         };
-        if n.is_zero() {
-            // `NatLit 0`: equal iff the term is `Nat.zero`; a `Nat.succ …`
-            // head is a definite mismatch.
-            if head_name == "Nat.zero" {
-                Some(true)
-            } else if head_name == "Nat.succ" {
-                Some(false)
-            } else {
-                None
+        if is_zero {
+            // Equal iff the literal is `0`.
+            Some(n.is_zero())
+        } else if is_succ {
+            if n.is_zero() {
+                return Some(false);
             }
-        } else {
             // `NatLit (n>0)`: equal iff the term is `Nat.succ e` with
-            // `NatLit (n-1) ≡ e`; a `Nat.zero` head is a definite mismatch.
-            match head_name.as_str() {
-                "Nat.succ" => {
-                    let args = get_app_args(term);
-                    // `Nat.succ` must be applied to exactly one argument.
-                    if args.len() != 1 {
-                        return None;
-                    }
-                    let pred_lit = Expr::Lit(crate::Literal::Nat(n.pred()));
-                    // Recurse through `is_def_eq`: the argument is re-WHNF'd
-                    // (idempotent, cheap) and the both-literal fast path or a
-                    // further succ-peel applies. Each step strictly decrements
-                    // the literal, bounding the recursion by the succ depth.
-                    Some(self.is_def_eq(&pred_lit, args[0]))
-                }
-                "Nat.zero" => Some(false),
-                _ => None,
+            // `NatLit (n-1) ≡ e`.
+            let args = get_app_args(term);
+            // `Nat.succ` must be applied to exactly one argument.
+            if args.len() != 1 {
+                return None;
             }
+            let pred_lit = Expr::Lit(crate::Literal::Nat(n.pred()));
+            // Recurse through `is_def_eq`: the argument is re-WHNF'd
+            // (idempotent, cheap) and the both-literal fast path or a
+            // further succ-peel applies. Each step strictly decrements
+            // the literal, bounding the recursion by the succ depth.
+            Some(self.is_def_eq(&pred_lit, args[0]))
+        } else {
+            None
         }
     }
     /// Decide `StrLit s ≡ term` via Lean's `try_string_lit_expansion`
@@ -1323,88 +1319,69 @@ impl<'env> DefEqChecker<'env> {
     ///   `String.ofList <chars>` (`string_lit_to_constructor`), is WHNF'd,
     ///   and the two sides go through full definitional equality.
     /// * **Old model** (a one-field `String.mk : List Char → String`, e.g.
-    ///   the builtin env): the constructor-form list is peeled one
+    ///   the builtin env): where a literal is written out with that
+    ///   constructor itself, the constructor-form list is peeled one
     ///   `List.cons` layer at a time against `s.chars()` — bounded by the
     ///   string length, never eagerly materialising the whole list on a
-    ///   length mismatch. Gated on `String.mk` really being the sole
-    ///   one-field constructor of `String` in this environment, so an
-    ///   unrelated definition of that name can never bridge.
+    ///   length mismatch.
+    ///
+    /// What a literal is written out with is the environment's answer
+    /// ([`crate::literals`]). A one-field constructor of `String` beside a
+    /// declared `String.ofList` is another function than that, whatever its
+    /// name: the literal is then written out and reduced like any term.
     fn str_lit_eq_term(&mut self, s: &str, term: &Expr) -> Option<bool> {
+        let env = self.env;
+        let parts = env.literal_facts().string_parts()?;
         let (head, args) = crate::expr_util::get_app_fn_args(term);
-        let head_name = match head {
-            Expr::Const(name, _) => name.to_string(),
-            _ => return None,
+        let Expr::Const(head_name, _) = head else {
+            return None;
         };
-        if head_name == "String.ofList" && args.len() == 1 {
-            let expansion = crate::reduce::iota::str_lit_expansion(s, self.env)?;
-            let expansion_whnf = self.reducer.whnf_env(&expansion, self.env);
-            // Re-entry guard: with the real `String.ofList` the WHNF is a
-            // constructor application (or a stuck `ofList` application, when
-            // `ofList` is opaque in a synthetic env), never a literal. If an
-            // adversarial environment defines `ofList` so the expansion
-            // WHNF-folds back to a string literal, deciding here would
-            // recurse into this same bridge forever — decline instead and
-            // let lazy delta take over (safe incompleteness).
-            if matches!(expansion_whnf, Expr::Lit(crate::Literal::Str(_))) {
-                return None;
-            }
-            return Some(self.is_def_eq(&expansion_whnf, term));
+        if args.len() != 1 {
+            return None;
         }
-        if head_name == "String.mk" && args.len() == 1 {
-            let cv = self.env.get_constructor_val(match head {
-                Expr::Const(name, _) => name,
-                _ => return None,
-            })?;
-            if cv.induct.to_string() != "String" || cv.num_fields != 1 || cv.num_params != 0 {
-                return None;
-            }
-            return Some(self.char_list_eq_str(&s.chars().collect::<Vec<char>>(), args[0]));
+        let is_constructor = env
+            .get_constructor_val(head_name)
+            .is_some_and(|cv| cv.induct == parts.ty && cv.num_fields == 1 && cv.num_params == 0);
+        let is_make = *head_name == parts.make;
+        if is_make && is_constructor {
+            return Some(self.char_list_eq_str(parts, &s.chars().collect::<Vec<char>>(), args[0]));
         }
-        None
+        if !is_make && !is_constructor {
+            return None;
+        }
+        let expansion_whnf = self.reducer.whnf_env(&parts.expand(s), env);
+        // Re-entry guard: with the real `String.ofList` the WHNF is a
+        // constructor application (or a stuck `ofList` application, when
+        // `ofList` is opaque in a synthetic env), never a literal. If an
+        // adversarial environment defines `ofList` so the expansion
+        // WHNF-folds back to a string literal, deciding here would
+        // recurse into this same bridge forever — decline instead and
+        // let lazy delta take over (safe incompleteness).
+        if matches!(expansion_whnf, Expr::Lit(crate::Literal::Str(_))) {
+            return None;
+        }
+        Some(self.is_def_eq(&expansion_whnf, term))
     }
     /// Decide whether the `List Char` expression `list` denotes exactly the
     /// characters `chars` (in order). Peels one `List.cons` per character; a
     /// `List.nil` head must coincide with the end of `chars`. Bounded by
-    /// `chars.len()`.
-    ///
-    /// Constructor names are matched by their full dotted string
-    /// (`List.nil` / `List.cons` / `Char.ofNat`), which is identical for both
-    /// the flat and hierarchical naming styles a `String` literal can expand to
-    /// (see `reduce::iota::str_lit_to_ctor`), so the bridge is naming-style
-    /// agnostic without risking a collision with an unrelated `Foo.cons`.
-    fn char_list_eq_str(&mut self, chars: &[char], list: &Expr) -> bool {
+    /// `chars.len()`. The constructors are those `parts` names.
+    fn char_list_eq_str(&mut self, parts: &Strings, chars: &[char], list: &Expr) -> bool {
         let list_whnf = self.reducer.whnf_env(list, self.env);
         let (head, args) = crate::expr_util::get_app_fn_args(&list_whnf);
-        let head_name = match head {
-            Expr::Const(name, _) => name.to_string(),
-            _ => return false,
+        let Expr::Const(head_name, _) = head else {
+            return false;
         };
-        match head_name.as_str() {
+        match chars.split_first() {
             // `List.nil Char`: matches iff there are no characters left.
-            "List.nil" => chars.is_empty(),
+            None => *head_name == parts.nil,
             // `List.cons Char c rest`: `Char` type arg, head char, tail list.
-            "List.cons" => {
-                if chars.is_empty() || args.len() != 3 {
-                    return false;
-                }
-                self.char_eq(chars[0], args[1]) && self.char_list_eq_str(&chars[1..], args[2])
+            Some((c, rest)) => {
+                *head_name == parts.cons
+                    && args.len() == 3
+                    && self.is_def_eq(&parts.character(*c), args[1])
+                    && self.char_list_eq_str(parts, rest, args[2])
             }
-            _ => false,
-        }
-    }
-    /// Decide whether the WHNF'd expression `ch` denotes the character `c`,
-    /// i.e. `ch` is `Char.ofNat <code>` with `<code>` the Unicode scalar value
-    /// of `c`. The code is compared as a `Nat` literal via `is_def_eq`, so any
-    /// def-eq encoding of the same scalar value is accepted.
-    fn char_eq(&mut self, c: char, ch: &Expr) -> bool {
-        let ch_whnf = self.reducer.whnf_env(ch, self.env);
-        let (head, args) = crate::expr_util::get_app_fn_args(&ch_whnf);
-        match head {
-            Expr::Const(name, _) if name.to_string() == "Char.ofNat" && args.len() == 1 => {
-                let code = Expr::Lit(crate::Literal::Nat(crate::bignat::BigNat::from(c as u32)));
-                self.is_def_eq(&code, args[0])
-            }
-            _ => false,
         }
     }
     /// Get the reducibility hint for an expression head.
@@ -1488,10 +1465,7 @@ impl<'env> DefEqChecker<'env> {
     fn quick_infer_type_uncached(&mut self, expr: &Expr) -> Option<Expr> {
         match expr {
             Expr::Sort(l) => Some(Expr::Sort(crate::level::Level::succ(l.clone()))),
-            Expr::Lit(crate::Literal::Nat(_)) => Some(Expr::Const(crate::Name::str("Nat"), vec![])),
-            Expr::Lit(crate::Literal::Str(_)) => {
-                Some(Expr::Const(crate::Name::str("String"), vec![]))
-            }
+            Expr::Lit(literal) => self.env.literal_facts().type_of(literal).ok(),
             Expr::Const(name, levels) => {
                 let ci = self.env.find(name)?;
                 let raw_ty = ci.ty().clone();

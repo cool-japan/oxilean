@@ -17,7 +17,7 @@
 │                                                                                                                                          │
 │                        ╭ Awaiting the cursor ───────────────────────────────────────────────────────────────────╮                        │
 │                        │                                                                                        │                        │
-│                        │ Connected to oxilean-lsp 0.1.7 (Proofs.lean) in vscode.                                │                        │
+│                        │ Connected to oxilean-lsp 0.1.8 (Proofs.lean) in vscode.                                │                        │
 │                        │ Waiting for the cursor.                                                                │                        │
 │                        │                                                                                        │                        │
 │                        │ VS Code: the OxiLean extension reports the cursor with the `oxilean/cursorMoved`       │                        │

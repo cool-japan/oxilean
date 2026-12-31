@@ -38,7 +38,7 @@ const FILE: &str = "file:///work/A.lean";
 
 fn hub(fault: Option<TransportFault>) -> (Hub, Receiver<Incoming>) {
     let mut config = HubConfig::new(
-        ServerInfo::new("oxilean-test".to_string(), "0.1.7".to_string()),
+        ServerInfo::new("oxilean-test".to_string(), "0.1.8".to_string()),
         Mode::Lsp,
     );
     config.file_uri = Some(FILE.to_string());

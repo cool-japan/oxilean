@@ -136,7 +136,7 @@ the latest state by `ready`).
 The first message of every connection.
 
 ```json
-{"type":"connected","protocol_version":1,"server":{"name":"oxilean-lsp","version":"0.1.7"},"file_uri":"file:///work/Example.lean","editor":"vscode","mode":"lsp","instance":{"pid":4242,"started_at_ms":1796000000000},"workspace_folders":["file:///work"]}
+{"type":"connected","protocol_version":1,"server":{"name":"oxilean-lsp","version":"0.1.8"},"file_uri":"file:///work/Example.lean","editor":"vscode","mode":"lsp","instance":{"pid":4242,"started_at_ms":1796000000000},"workspace_folders":["file:///work"]}
 ```
 
 - `server`: the program (`name`, `version`);
@@ -547,13 +547,13 @@ server forgets them). `oxilean lsp` sends it on `textDocument/didClose` of the f
 ### `ready`
 
 ```json
-{"type":"ready","protocol_version":1,"client":"oxilean-tui 0.1.7"}
+{"type":"ready","protocol_version":1,"client":"oxilean-tui 0.1.8"}
 ```
 
 On a TCP endpoint, with the secret of the discovery record:
 
 ```json
-{"type":"ready","protocol_version":1,"client":"oxilean-tui 0.1.7","secret":"6f78696c65616e2d696e666f766965772d6578616d706c652d7365637265742e"}
+{"type":"ready","protocol_version":1,"client":"oxilean-tui 0.1.8","secret":"6f78696c65616e2d696e666f766965772d6578616d706c652d7365637265742e"}
 ```
 
 Every field is optional: `{"type":"ready"}` is a valid message (on the Unix socket). `secret` is
@@ -598,7 +598,7 @@ if the record still names that process. Content:
   "protocol_version": 1,
   "pid": 4242,
   "started_at_ms": 1796000000000,
-  "server": {"name": "oxilean-lsp", "version": "0.1.7"},
+  "server": {"name": "oxilean-lsp", "version": "0.1.8"},
   "workspace_folders": ["file:///home/me/proofs"],
   "endpoint": {"transport": "unix", "path": "/run/user/1000/oxilean/infoview-4242.sock"}
 }

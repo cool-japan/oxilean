@@ -9,6 +9,61 @@ Copyright (c) COOLJAPAN OU (Team KitaSan)
 
 ---
 
+## [0.1.8] — 2026-12-31
+
+This release repairs soundness faults of the kernel and corrects what the documents say about it.
+
+### Security
+
+Every version up to 0.1.7 is affected: it can report a wrong declaration as `verified`. Update to 0.1.8, whichever
+options you use. If an older version verified a file whose source you do not trust, check that file again.
+
+- **Literals of numbers and strings, and the built-in operations on numbers, were trusted by name.** A literal had the
+  type `Nat` or `String`, and an operation such as `Nat.add` was computed, whatever the file declares under these
+  names, so false statements could be proved. Now a literal has a type only over the right declarations, and an
+  operation is computed only when the kernel has checked a proof, against the file's own declarations, that it equals
+  the kernel's operation for all arguments; otherwise it is unfolded by its declaration, and the report names it.
+- **A check that ran past its wall-clock limit could accept a proof of a false statement.** The limit is set by
+  `--decl-timeout`, and by `--limits corpus` on its own (30 s); when it ran out at the wrong moment, the rule that no
+  data comes out of a proof was skipped. Now that rule asks no limit, and a declaration whose time or budget is over
+  is never accepted; as a rule it is reported as `unsupported`.
+- **Two checks were missing in the construction of inductive types.** What the kernel puts back into a nested type was
+  not type-checked, and an occurrence of the declared type without its own parameters went unnoticed where reduction
+  removes it. Both are refused now, as Lean's kernel refuses them. No false statement is known to follow from them in
+  OxiLean; from a similar gap in Lean's own kernel one once did, by way of a second weakness.
+- **`--compare` permitted an axiom by its name.** A file whose axiom `propext` states something else than Lean's
+  was reported as ESTABLISHED by 0.1.6 and 0.1.7. Now a permitted axiom counts only with the statement the
+  challenge gives it, or with Lean's own for the three standard ones. A challenge whose statement names a constant
+  it does not declare is refused. What stands behind a literal counts among what a target rests on.
+- **Two records that Lean's kernel refuses are refused:** an inductive declaration that mentions a constant below the
+  reserved prefix `_nested`, and a mutual definition without a definition. No false statement is known to follow from
+  either.
+
+### Known differences from Lean's kernel
+
+- Refused here: a number or string literal over a `Nat` or `String` that is not declared as Lean's library declares it. Lean's kernel relies on its library for these names.
+- Not computed here: an operation on literal numbers that a file declares and that is not shown to be that operation. It is reduced by its own definition, if it has one; of an axiom named `Nat.add` nothing is computed, and a proof that needs the computation is refused. Lean's kernel computes its operations by name.
+- Refused here, accepted by Lean: `partial` or `unsafe` mutual groups; an inductive type whose level only equals 0, like `Sort (imax 1 0)`; eta for a proof of a structure like `And` in a recursor step; a nested inductive type with a universe parameter; a nested type that uses a container first by itself and then inside another one, like `List T → Option (List T) → T` (C28 and C29 in `TODO_VERIFY.md`, C25 there is a third shape).
+
+### Added
+
+- `oxilean-kernel`: `literals::{LiteralFacts, LiteralOp, Declarations, Unrecognised}` and `Environment::literal_facts`: what the literals of an environment stand on, which operations on them are computed, and why another is not. `oxilean-verify`: the line `not computed` for an operation that is not recognised, the member `unrecognised_operations` of the JSON report, `engine::verify_stream_with_literals`
+- `oxilean_kernel::standard_axioms`: Lean's statements of `propext`, `Classical.choice` and `Quot.sound`, and the check of an axiom against them.
+- `oxilean-verify`: where a challenge itself states one of these three otherwise than Lean, `--compare` says so on a line of its own and in the JSON member `compare.axioms_unlike_lean` (`Auditor::axioms_unlike_lean`, `CompareOutcome::render_with` and `write_json_with`). The verdict is not changed by it.
+- `oxilean_kernel::add_opaque_strings`: `String` and its operations without the inductive structure of the builtins, for an environment like the frontend's prelude, where `String.length` and `String.append` are computed on literals as before.
+
+### Changed
+
+- A declaration whose check ended after its deadline is not accepted (as a rule it is `unsupported`); it could be `verified` before. Runs with a
+  deadline may differ from one machine to another; `--decl-timeout none` leaves only the budget, which counts work.
+- `oxilean-verify` names in its report the operations on numbers that it does not compute.
+- `oxilean-kernel`: a literal in an environment that does not declare `Nat` as Lean's library does (for a string, also `String` and what it is written out with) is an error; before, it had the type anyway.
+- Every crate of this release that uses `oxilean-kernel` requires version 0.1.8 of it.
+- `README.md`, `MANIFEST.md`: OxiLean is presented as a tool for independent proof auditing; harnesses for training
+  models or raising their capabilities are out of its scope. The documents no longer suggest that a file from an
+  untrusted source is safely checked, and the record of the RH / GRH run is marked as being re-confirmed.
+- The browser demo in `web/verify-demo/pkg` is rebuilt from 0.1.8 (before: 0.1.4): 230,040 B gzip, 602,823 B raw.
+
 ## [0.1.7] — 2026-12-09
 
 ### Added
@@ -525,7 +580,8 @@ implemented in pure Rust. 1,221,710 SLOC across 11 crates and 5,380 files.
 
 ---
 
-[Unreleased]: https://github.com/cool-japan/oxilean/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/cool-japan/oxilean/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/cool-japan/oxilean/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/cool-japan/oxilean/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/cool-japan/oxilean/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/cool-japan/oxilean/compare/v0.1.4...v0.1.5

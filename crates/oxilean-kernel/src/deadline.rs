@@ -10,21 +10,29 @@
 //!
 //! This module adds a thread-local **wall-clock** deadline as a backstop.
 //! [`is_expired`](crate::deadline::is_expired) is OR-ed into [`fuel::is_exhausted`],
-//! so every place the kernel already degrades on fuel exhaustion — `whnf`
-//! returns its input, `is_def_eq` decides syntactically (a conservative
-//! `false`), `infer_type` aborts — now ALSO honours the deadline, and the caller
-//! reports the declaration as a NAMED resource limit. It never changes a
-//! positive or negative verdict; it only moves an otherwise-unbounded
-//! declaration into the resource-limit bucket instead of hanging.
+//! so every place where the kernel stops on fuel exhaustion — `whnf`
+//! returns its input, `is_def_eq` decides syntactically, `infer_type` aborts —
+//! ALSO honours the deadline, and so does the comparison of universe levels,
+//! which answers `false`. Those are cut answers, not verdicts: no check is
+//! accepted after the deadline has passed ([`fuel::is_spent`]), and the caller
+//! reports the declaration as a NAMED resource limit instead of hanging.
 //!
 //! ## Determinism caveat
 //!
 //! Unlike fuel (a node count), a wall-clock deadline is machine- and
 //! load-dependent: WHICH declarations hit it varies with hardware. That is the
 //! price of bounding computations the deterministic meter cannot see, and it is
-//! disclosed wherever the time budget is set. Soundness is unaffected — an
-//! expired declaration is degraded exactly like a fuel-exhausted one, so it is
-//! always a named `unsupported`, never a wrong accept or reject.
+//! disclosed wherever the time budget is set. The replay reports a
+//! declaration whose time was over when its check ended as a named
+//! `unsupported` and does not accept it, whether the kernel had looked at the
+//! clock or not. (From 0.1.5 through 0.1.7 this was not so: a cut comparison
+//! of levels could let data out of a proof, and the declaration was reported
+//! checked.)
+//!
+//! A deadline belongs to the thread and stays armed after the unit of work it
+//! was set for. Whoever uses the kernel on that thread afterwards sets a new
+//! one or none ([`set_deadline`](crate::deadline::set_deadline)); under an old
+//! one everything is refused.
 //!
 //! The default is *no deadline* ([`set_deadline`](crate::deadline::set_deadline)`(None)`): plain kernel users
 //! (tests, embedders) are unaffected unless they opt in.
@@ -66,6 +74,38 @@ pub fn set_deadline(budget: Option<Duration>) {
     TICK.with(|t| t.set(0));
 }
 
+/// The thread's deadline, set aside until this is dropped: no deadline is
+/// armed in the meantime, and the one that was gets the time back that has
+/// passed ([`fuel::aside`](crate::fuel)).
+pub(crate) struct Suspended {
+    /// The start of the deadline, if one is armed, and the moment it was set
+    /// aside. Without one the clock is not read.
+    start: Option<(Instant, Instant)>,
+    expired: bool,
+    tick: u32,
+}
+
+impl Suspended {
+    pub(crate) fn new() -> Self {
+        Self {
+            start: START
+                .with(|s| s.replace(None))
+                .map(|start| (start, Instant::now())),
+            expired: EXPIRED.with(|e| e.replace(false)),
+            tick: TICK.with(|t| t.replace(0)),
+        }
+    }
+}
+
+impl Drop for Suspended {
+    fn drop(&mut self) {
+        let start = self.start.map(|(start, since)| start + since.elapsed());
+        START.with(|s| s.set(start));
+        EXPIRED.with(|e| e.set(self.expired));
+        TICK.with(|t| t.set(self.tick));
+    }
+}
+
 /// Whether the current thread's wall-clock budget has been exceeded since the
 /// last [`set_deadline`]. Latches on the first observed expiry. The clock is
 /// sampled only periodically (see `CHECK_MASK`) to keep hot-loop cost
@@ -93,6 +133,24 @@ pub fn is_expired() -> bool {
         }
         false
     })
+}
+
+/// Read the clock now, whatever the sampling of [`is_expired`] would do, and
+/// latch an expiry. For a question asked a few times per unit of work: the
+/// last one before a declaration is accepted
+/// ([`is_spent`](crate::fuel::is_spent)).
+#[must_use]
+pub(crate) fn expire_if_due() -> bool {
+    if EXPIRED.with(|e| e.get()) {
+        return true;
+    }
+    let due = START
+        .with(|s| s.get())
+        .is_some_and(|start| start.elapsed() >= BUDGET.with(|d| d.get()));
+    if due {
+        EXPIRED.with(|e| e.set(true));
+    }
+    due
 }
 
 /// Whether a wall-clock budget is armed for the current unit of work (whether

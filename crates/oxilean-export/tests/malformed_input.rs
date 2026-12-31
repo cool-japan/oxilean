@@ -1,7 +1,7 @@
 //! Malformed-input suite: every broken input must produce a precise,
 //! three-bucket [`ExportError`] — never a panic, never a stack overflow.
 
-use oxilean_export::{json, read_str, ExportError};
+use oxilean_export::{json, read_str, replay_file, ExportError};
 
 const META: &str = r#"{"meta":{"exporter":{"name":"lean4export","version":"3.1.0"},"format":{"version":"3.1.0"},"lean":{"githash":"x","version":"4.32.0-rc1"}}}"#;
 
@@ -525,4 +525,30 @@ fn budget_is_configurable_via_limits() {
     // builds 4 distinct nodes — the app, the one shared sort, and its two level
     // nodes (succ, zero) — rather than the 7-node exploded tree.
     assert_eq!(f.stats.materialized_nodes, 4);
+}
+
+// --- Records that declare nothing -----------------------------------------
+
+/// Lean's kernel refuses a mutual definition without a definition
+/// (`src/kernel/environment.cpp:233` of Lean 4.37); a theorem or an opaque
+/// constant that is none cannot be put to it.
+#[test]
+fn an_empty_group_is_malformed() {
+    for key in ["def", "thm", "opaque"] {
+        let e = expect_malformed(&with_meta(&[&format!("{{\"{key}\":[]}}")]));
+        assert_eq!(e.position().line, 2, "{key}");
+        let expected = format!("invalid empty mutual group: '{key}' declares nothing");
+        assert!(e.to_string().contains(&expected), "{e}");
+    }
+}
+
+/// An inductive declaration without a type is read, and refused where it is
+/// replayed (`src/kernel/inductive.cpp:1141`).
+#[test]
+fn an_inductive_declaration_without_a_type_is_rejected() {
+    let empty = r#"{"inductive":{"types":[],"ctors":[],"recs":[]}}"#;
+    let file = read_str(&with_meta(&[empty])).unwrap_or_else(|e| panic!("{e}"));
+    let report = replay_file(&file);
+    let counts = (report.checked(), report.unsupported(), report.rejected());
+    assert_eq!(counts, (0, 0, 1));
 }

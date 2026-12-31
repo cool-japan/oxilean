@@ -31,56 +31,19 @@ use std::rc::Rc;
 
 /// Expand a `Nat` literal into a one-layer constructor application so a
 /// `Nat` recursor can consume it: `0 ↦ Nat.zero`,
-/// `n ↦ Nat.succ (NatLit (n-1))` for `n > 0`. Constructor names are taken
-/// from the recursor's own rules (zero-field rule / one-field rule), so
-/// both flat (`"Nat.zero"`) and hierarchical (`Nat.zero`) naming styles
-/// work. Only fires for a recursor that eliminates exactly `Nat`.
-pub(super) fn nat_lit_to_ctor(n: &BigNat, rec_val: &RecursorVal) -> Option<Expr> {
-    if rec_val.all.len() != 1 || rec_val.all[0].to_string() != "Nat" {
+/// `n ↦ Nat.succ (NatLit (n-1))` for `n > 0`. Fires only for a recursor that
+/// eliminates exactly the type of the literals, where that is the natural
+/// numbers ([`crate::literals`]).
+pub(super) fn nat_lit_to_ctor(
+    n: &BigNat,
+    rec_val: &RecursorVal,
+    env: &Environment,
+) -> Option<Expr> {
+    let facts = env.literal_facts();
+    if rec_val.all.len() != 1 || !rec_val.all.first().is_some_and(|ty| facts.is_nat(ty)) {
         return None;
     }
-    if n.is_zero() {
-        let zero_rule = rec_val.rules.iter().find(|r| r.nfields == 0)?;
-        Some(Expr::Const(zero_rule.ctor.clone(), vec![]))
-    } else {
-        let succ_rule = rec_val.rules.iter().find(|r| r.nfields == 1)?;
-        Some(Expr::App(
-            Node::new(Expr::Const(succ_rule.ctor.clone(), vec![])),
-            Node::new(Expr::Lit(Literal::Nat(n.pred()))),
-        ))
-    }
-}
-
-/// Build the `List Char` denotation of a string literal:
-/// `List.cons Char (Char.ofNat <code₀>) (… (List.nil Char))`. Names are
-/// spelled hierarchically (`List` ++ `cons`) or flat (`"List.cons"`)
-/// according to `hierarchical`, so both the builtin environment and
-/// lean4export replays resolve them.
-fn char_list_of_str(s: &str, hierarchical: bool) -> Expr {
-    let name_of = |dotted: &str| {
-        if hierarchical {
-            Name::from_str(dotted)
-        } else {
-            Name::str(dotted)
-        }
-    };
-    let char_ty = Expr::Const(name_of("Char"), vec![]);
-    let mut list = mk_app(
-        Expr::Const(name_of("List.nil"), vec![Level::zero()]),
-        std::slice::from_ref(&char_ty),
-    );
-    for c in s.chars().rev() {
-        let code = Expr::Lit(Literal::Nat(BigNat::from(c as u32)));
-        let ch = Expr::App(
-            Node::new(Expr::Const(name_of("Char.ofNat"), vec![])),
-            Node::new(code),
-        );
-        list = mk_app(
-            Expr::Const(name_of("List.cons"), vec![Level::zero()]),
-            &[char_ty.clone(), ch, list],
-        );
-    }
-    list
+    facts.as_constructor(n)
 }
 
 /// Expand a `String` literal exactly as Lean's `string_lit_to_constructor`
@@ -92,42 +55,18 @@ fn char_list_of_str(s: &str, hierarchical: bool) -> Expr {
 /// which unfolds `ofList l = ⟨List.utf8Encode l, .intro l rfl⟩` into
 /// constructor form.
 ///
-/// Environments in the OLD model (a single one-field constructor
-/// `String.mk : List Char → String`, e.g. the builtin env) have no
-/// `String.ofList`; for exactness *against that model* the literal expands
-/// directly to the constructor application, as Lean's kernel did before the
-/// UTF-8 `String` refactor.
+/// Environments in the OLD model (`String.mk : List Char → String`, e.g. the
+/// builtin env) have no `String.ofList`; there the literal expands to
+/// `String.mk`, as Lean's kernel did before the UTF-8 `String` refactor.
 ///
-/// Returns `None` when the environment declares neither form — the literal
-/// stays stuck (safe incompleteness, never a wrong reduction).
+/// Returns `None` where the literal has no type ([`crate::literals`]): it
+/// then stays stuck, and the declaration it stands in is refused. It stays
+/// stuck too where the strings are opaque
+/// ([`crate::builtin::add_opaque_strings`]).
 pub(crate) fn str_lit_expansion(s: &str, env: &Environment) -> Option<Expr> {
-    // v4.32 model: `String.ofList` (hierarchical spelling in lean4export
-    // replays; flat spelling tolerated for synthetic envs).
-    for (of_list, hierarchical) in [
-        (Name::str("String").append_str("ofList"), true),
-        (Name::str("String.ofList"), false),
-    ] {
-        if env.find(&of_list).is_some() {
-            return Some(Expr::App(
-                Node::new(Expr::Const(of_list, vec![])),
-                Node::new(char_list_of_str(s, hierarchical)),
-            ));
-        }
-    }
-    // Old model: a single one-field constructor (`String.mk : List Char →
-    // String`).
-    if let Some(iv) = env.get_inductive_val(&Name::str("String")) {
-        let ctor_name = iv.ctors.first()?;
-        let cv = env.get_constructor_val(ctor_name)?;
-        if iv.ctors.len() == 1 && cv.num_fields == 1 && cv.num_params == 0 {
-            let hierarchical = ctor_name.depth() > 1;
-            return Some(Expr::App(
-                Node::new(Expr::Const(ctor_name.clone(), vec![])),
-                Node::new(char_list_of_str(s, hierarchical)),
-            ));
-        }
-    }
-    None
+    env.literal_facts()
+        .string_parts()
+        .map(|parts| parts.expand(s))
 }
 
 /// Lean's `to_cnstr_when_K`: for a K-flagged recursor, if the major
@@ -222,9 +161,11 @@ pub(super) fn to_ctor_when_struct(
     }
     // Do not eta-expand proofs: `(← whnf (← inferType eType)) == .sort .zero`.
     let e_ty_sort = tc.infer_type(&e_ty).ok()?;
-    let e_ty_sort = tc.whnf(&e_ty_sort);
-    if matches!(&e_ty_sort, Expr::Sort(l) if l.is_zero()) {
-        return None;
+    // A sort whose reduction was cut short says nothing: the major may be a
+    // proof, and it is left stuck like every other undecided case here.
+    match tc.whnf(&e_ty_sort) {
+        Expr::Sort(l) if !l.is_zero() => {}
+        _ => return None,
     }
     let iv = env.get_inductive_val(ind_name)?;
     // Structure-like has no indices, so the type's arguments are exactly the
@@ -288,4 +229,118 @@ pub(super) fn apply_recursor_rule(
     // Never drop over-application: re-apply everything past the major.
     r = mk_app_nodes(r, &rec_args[major_idx + 1..]);
     Some(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::declaration::{
+        AxiomVal, ConstantInfo, ConstantVal, ConstructorVal, DefinitionSafety, DefinitionVal,
+        InductiveVal,
+    };
+    use crate::{deadline, BinderInfo, Environment, ReducibilityHint};
+    use core::time::Duration;
+
+    fn common(name: &str, ty: Expr) -> ConstantVal {
+        ConstantVal {
+            name: Name::str(name),
+            level_params: vec![],
+            ty,
+        }
+    }
+
+    fn cnst(name: &str) -> Expr {
+        Expr::Const(Name::str(name), vec![])
+    }
+
+    /// A proof whose type has a sort that reduces to the literal `Sort 0` is
+    /// not eta-expanded, wherever a deadline cuts the question
+    /// "is this type a proposition?" short: a sort that was not reduced to a
+    /// `Sort` is no answer, and the major is left stuck.
+    #[test]
+    fn a_proof_is_not_eta_expanded_on_a_cut_sort() {
+        // def D : Type := Prop; A : Prop; structure S : D := (a : A); h : S
+        let type0 = Expr::Sort(Level::succ(Level::zero()));
+        let mut env = Environment::new();
+        for ci in [
+            ConstantInfo::Definition(DefinitionVal {
+                common: common("D", type0),
+                value: Expr::Sort(Level::zero()),
+                hints: ReducibilityHint::Abbrev,
+                safety: DefinitionSafety::Safe,
+                all: vec![Name::str("D")],
+            }),
+            ConstantInfo::Axiom(AxiomVal {
+                common: common("A", Expr::Sort(Level::zero())),
+                is_unsafe: false,
+            }),
+            ConstantInfo::Inductive(InductiveVal {
+                common: common("S", cnst("D")),
+                num_params: 0,
+                num_indices: 0,
+                all: vec![Name::str("S")],
+                ctors: vec![Name::str("S.mk")],
+                num_nested: 0,
+                is_rec: false,
+                is_unsafe: false,
+                is_reflexive: false,
+                is_prop: true,
+            }),
+            ConstantInfo::Constructor(ConstructorVal {
+                common: common(
+                    "S.mk",
+                    Expr::Pi(
+                        BinderInfo::Default,
+                        Name::str("a"),
+                        Node::new(cnst("A")),
+                        Node::new(cnst("S")),
+                    ),
+                ),
+                induct: Name::str("S"),
+                cidx: 0,
+                num_params: 0,
+                num_fields: 1,
+                is_unsafe: false,
+            }),
+            ConstantInfo::Axiom(AxiomVal {
+                common: common("h", cnst("S")),
+                is_unsafe: false,
+            }),
+        ] {
+            env.add_constant(ci).unwrap_or_else(|e| panic!("env: {e}"));
+        }
+        let rec_val = RecursorVal {
+            common: common("S.rec", Expr::Sort(Level::zero())),
+            all: vec![Name::str("S")],
+            num_params: 0,
+            num_indices: 0,
+            num_motives: 1,
+            num_minors: 1,
+            rules: vec![],
+            k: false,
+            is_unsafe: false,
+        };
+        let locals = crate::local_types::LocalTypes::new();
+        assert!(env.is_structure_like(&Name::str("S")));
+        assert_eq!(
+            to_ctor_when_struct(&rec_val, &cnst("h"), &env, &locals),
+            None
+        );
+        let mut expanded = Vec::new();
+        for asked in 0..1024 {
+            deadline::set_deadline(Some(Duration::ZERO));
+            for _ in 0..asked {
+                let _ = deadline::is_expired();
+            }
+            let made = to_ctor_when_struct(&rec_val, &cnst("h"), &env, &locals);
+            deadline::set_deadline(None);
+            if made.is_some() {
+                expanded.push(1024 - asked);
+            }
+        }
+        assert!(
+            expanded.is_empty(),
+            "the proof `h` was eta-expanded with the deadline expiring at question {expanded:?}"
+        );
+    }
 }

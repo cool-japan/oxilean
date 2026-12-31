@@ -102,16 +102,16 @@ const _: () = assert!(oxilean_kernel::fuel::TERM_DEPTH_TRACKED);
 
 /// Which resource-limit preset a [`VerifySession`] runs with.
 ///
-/// Presets map to [`oxilean_export::Limits`]. The default is the small,
-/// untrusted-input budget — correct for a browser eating a dropped file. The
-/// corpus preset raises the materialization budget for large, trusted exports.
+/// Presets map to [`oxilean_export::Limits`]. The default is the small budget.
+/// The corpus preset raises the materialization budget for large exports. A
+/// preset bounds the resources a file can take; it does not make a verdict more
+/// certain.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitsPreset {
-    /// The small untrusted-input budget ([`Limits::default`]): the right default
-    /// for a file a stranger dropped into the page.
+    /// The small budget ([`Limits::default`]).
     Default = 0,
-    /// The whole-corpus budget ([`Limits::corpus`]) for large trusted exports.
+    /// The whole-corpus budget ([`Limits::corpus`]) for large exports.
     Corpus = 1,
 }
 

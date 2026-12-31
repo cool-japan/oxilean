@@ -54,7 +54,11 @@ pub fn check_declaration(env: &mut Environment, decl: Declaration) -> Result<(),
             tc.check_type(val, &val_ty, ty)?;
         }
     }
-    env.add(decl).map_err(|e| match e {
+    // The constant's terms are cloned before the budget is asked: nothing is
+    // charged between that question and the environment.
+    let ci = decl.to_constant_info();
+    crate::fuel::refuse_if_spent()?;
+    env.add_with_info(decl, ci).map_err(|e| match e {
         EnvError::DuplicateDeclaration(_) => {
             KernelError::Other(format!("duplicate declaration: {}", name))
         }
@@ -404,6 +408,7 @@ pub fn check_constant_info(env: &mut Environment, ci: ConstantInfo) -> Result<()
         Some(derived) => ConstantInfo::Recursor(derived),
         None => ci,
     };
+    crate::fuel::refuse_if_spent()?;
     env.add_constant(ci).map_err(|e| match e {
         crate::env::EnvError::DuplicateDeclaration(_) => {
             KernelError::Other(format!("duplicate declaration: {}", name))
@@ -549,6 +554,10 @@ pub fn check_constant_infos_atomic(
             &installed,
             crate::inductive::installed::DerivedTerms::Recursors,
         )
+        // Each member was refused by `check_constant_info` if the budget was
+        // spent by then; this is for a deadline that passed during the guard,
+        // and for an empty group.
+        .and_then(|()| crate::fuel::refuse_if_spent())
     };
     if let Err(e) = guarded {
         env.remove_constants(&added);
@@ -877,7 +886,7 @@ mod tests {
     #[test]
     fn test_check_definition() {
         let mut env = Environment::new();
-        env.add(mk_nat_axiom()).expect("value should be present");
+        crate::init_builtin_env(&mut env).expect("the builtin environment should be there");
         let nat_ty = mk_nat_const();
         let val = Expr::Lit(Literal::nat(42));
         let def = Declaration::Definition {
@@ -893,19 +902,7 @@ mod tests {
     #[test]
     fn test_type_mismatch() {
         let mut env = Environment::new();
-        let type0 = mk_type0();
-        env.add(Declaration::Axiom {
-            name: Name::str("String"),
-            univ_params: vec![],
-            ty: type0.clone(),
-        })
-        .expect("value should be present");
-        env.add(Declaration::Axiom {
-            name: Name::str("Nat"),
-            univ_params: vec![],
-            ty: type0,
-        })
-        .expect("value should be present");
+        crate::init_builtin_env(&mut env).expect("the builtin environment should be there");
         let string_ty = Expr::Const(Name::str("String"), vec![]);
         let val = Expr::Lit(Literal::nat(42));
         let def = Declaration::Definition {
@@ -916,7 +913,10 @@ mod tests {
             hint: ReducibilityHint::Regular(1),
         };
         let result = check_declaration(&mut env, def);
-        assert!(result.is_err());
+        assert!(
+            matches!(result, Err(KernelError::TypeMismatch { .. })),
+            "{result:?}"
+        );
     }
     #[test]
     fn test_check_declarations_sequence() {

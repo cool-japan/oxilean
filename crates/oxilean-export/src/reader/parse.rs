@@ -463,10 +463,17 @@ impl Reader {
     }
 
     /// `def`/`thm`/`opaque` payloads are either a single object (v3.1.0) or a
-    /// single/multi element array (v3.0.0 mutual group).
+    /// single/multi element array (v3.0.0 mutual group). An array without an
+    /// element declares nothing and is refused: Lean's kernel refuses a mutual
+    /// definition without a definition (`src/kernel/environment.cpp:233` of Lean
+    /// 4.37), and has no theorem and no opaque constant that is none.
     fn decl_members<'a>(obj: &Obj<'a>, key: &str, pos: Position) -> ExportResult<Vec<Obj<'a>>> {
         let payload = obj.get(key)?;
         match payload {
+            JsonValue::Array(items) if items.is_empty() => Err(ExportError::malformed(
+                pos,
+                format!("invalid empty mutual group: '{key}' declares nothing"),
+            )),
             JsonValue::Array(items) => items.iter().map(|v| Obj::new(v, pos)).collect(),
             JsonValue::Object(_) => Ok(vec![Obj::new(payload, pos)?]),
             _ => Err(ExportError::malformed(

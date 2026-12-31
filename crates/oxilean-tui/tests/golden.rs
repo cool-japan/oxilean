@@ -454,7 +454,7 @@ fn attach_model() -> Model {
 fn connected(mode: Mode, editor: Option<&str>) -> ServerMessage {
     ServerMessage::Connected {
         protocol_version: oxilean_infoview::PROTOCOL_VERSION,
-        server: ServerInfo::new("oxilean-lsp".to_string(), "0.1.7".to_string()),
+        server: ServerInfo::new("oxilean-lsp".to_string(), "0.1.8".to_string()),
         file_uri: Some("file:///work/Proofs.lean".to_string()),
         editor: editor.map(str::to_string),
         mode,

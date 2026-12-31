@@ -7,10 +7,12 @@
 //!
 //! ## Philosophy
 //!
-//! - **Minimal TCB**: Only ~3,500 SLOC need to be trusted for soundness
+//! - **Trusted core**: a verdict is worth as much as this crate is right. For a Lean export the reader
+//!   `oxilean-export` belongs to the trusted core too
 //! - **Zero dependencies**: Uses only `std` (and is `no_std`-compatible where feasible)
 //! - **No unsafe**: `#![forbid(unsafe_code)]` ensures memory safety via Rust's guarantees
-//! - **Layered trust**: Bugs in the parser or elaborator cannot produce unsound proofs
+//! - **Layered trust**: The parser and the elaborator are outside the trusted core; the kernel checks what they
+//!   produce
 //! - **Arena-based memory**: All expressions allocated in typed arenas for O(1) equality
 //! - **WASM-first**: Compiles to `wasm32-unknown-unknown` with no system calls or FFI
 //!
@@ -83,7 +85,8 @@
 //! - **Dependent types**: `Π (x : A), B x` (types can depend on values)
 //! - **Universe polymorphism**: Definitions can abstract over type universe levels
 //! - **Inductive types**: Type families with auto-generated recursion principles
-//! - **Impredicativity**: `Prop : Prop` (proofs of propositions are proof-irrelevant)
+//! - **Impredicativity**: `Π (x : A), P x` is in `Prop` when `P x` is, whatever the universe of `A` (`Prop` itself
+//!   is in `Type 0`); two proofs of one proposition are definitionally equal
 //! - **Quotient types**: Extensional equality for abstract types\
 //!
 //! ### Trust Boundary
@@ -93,14 +96,16 @@
 //! 2. **Elaborator** → converts AST to kernel terms (can produce invalid proofs)
 //! 3. **Kernel** → validates every declaration independently (soundness gate)
 //!
-//! If parser or elaborator is compromised, users get proof failures, never unsoundness.
+//! A fault of the parser or the elaborator does not make the kernel accept a wrong proof. A fault of the kernel can:
+//! see *Security* in the repository's `CHANGELOG.md` for those that were found.
 //!
-//! ### Soundness Properties
+//! ### What Is Checked
 //!
-//! - Every type-checkable declaration is sound by construction
+//! - `check_declaration` and `check_constant_info` type-check a declaration before they add it. `Environment::add`
+//!   adds it without a check
 //! - No `unsafe` code means memory safety is Rust's responsibility
-//! - Axiom tracking prevents unsound axioms from polluting proofs
-//! - Universe polymorphism respects level constraints
+//! - Axioms are accepted as they are declared; the module `axiom` lists those a term depends on
+//! - Universe levels are compared for every assignment of their parameters
 //!
 //! ### Memory Layout
 //!
@@ -230,20 +235,21 @@
 //! The elaborator (`oxilean-elab`) uses the kernel for:
 //! - **Type checking**: Validates elaborated proofs via `TypeChecker`
 //! - **Definitional equality**: Checks `is_def_eq` during elaboration
-//! - **Declaration checking**: Ensures all definitions are sound
+//! - **Declaration checking**: Type-checks a declaration before it is added
 //!
 //! ### With `oxilean-parse`
 //!
 //! The parser provides surface syntax (`Expr` types) that the elaborator converts to kernel `Expr`.
 //!
-//! ## Soundness Guarantees
+//! ## Aims of the Checks
 //!
-//! OxiLean provides the following soundness invariants:
+//! These are the rules the kernel is written to enforce. They are not proved of this code, and versions up to 0.1.7
+//! broke the first one:
 //!
-//! 1. **Type Safety**: No expression can be assigned a type that doesn't logically follow
-//! 2. **Axiom Tracking**: All uses of axioms are recorded; proofs can be reviewed for axiomatic assumptions
-//! 3. **Termination**: Recursive definitions are proven terminating before acceptance
-//! 4. **Universe Consistency**: No universe cycles or level violations
+//! 1. **Typing**: An expression gets only a type that follows by the rules
+//! 2. **Axioms**: The axioms a proof rests on can be listed and reviewed
+//! 3. **Termination**: A definition cannot refer to itself; recursion goes through recursors
+//! 4. **Universes**: No universe cycles or level violations
 //! 5. **Proof Irrelevance**: All proofs of the same `Prop` are definitionally equal
 //!
 //! ## Performance Characteristics
@@ -256,8 +262,6 @@
 //!
 //! ## Further Reading
 //!
-//! - [ARCHITECTURE.md](../../ARCHITECTURE.md) — System architecture
-//! - [BLUEPRINT.md](../../BLUEPRINT.md) — Formal CiC specification
 //! - Module documentation for specific subcomponents
 
 #![forbid(unsafe_code)]
@@ -301,9 +305,15 @@ pub mod subst;
 
 pub use subst::{abstract_expr, instantiate};
 pub mod env;
+/// What the literals stand on in an environment, and which declared
+/// operations are computed on them: the one judgement every rule of the
+/// kernel about a literal goes by.
+pub mod literals;
 pub mod reduce;
+pub mod standard_axioms;
 
 pub use env::{Declaration, EnvError, Environment};
+pub use literals::{LiteralFacts, LiteralOp};
 pub use reduce::{reduce_nat_op, Reducer, ReducibilityHint};
 pub mod error;
 pub mod infer;
@@ -391,7 +401,9 @@ pub use axiom::{
     AxiomValidator,
 };
 pub use beta::{beta_normalize, beta_step, beta_under_binder, is_beta_normal, mk_beta_redex};
-pub use builtin::{init_builtin_env, is_nat_op, is_string_op};
+pub use builtin::{
+    add_opaque_strings, init_builtin_env, is_nat_op, is_string_op, OpaqueStringsError,
+};
 pub use check::{
     check_constant_info, check_constant_infos, check_constant_infos_atomic, check_declaration,
     check_declarations, check_reference_safety, safety_of,

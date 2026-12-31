@@ -474,10 +474,32 @@ pub fn occurs_const(e: &Expr, name: &Name) -> bool {
 /// seen — sound for the duration of this walk, during which `e` is borrowed
 /// and none of its subterms can be freed), so the cost is the number of
 /// distinct subterms, not the size of the tree they unfold to.
-pub fn find_mentioned_name<'a>(
-    e: &'a Expr,
-    mut wanted: impl FnMut(&Name) -> bool,
-) -> Option<&'a Name> {
+///
+/// A literal mentions nothing: it names no constant, though it stands on some
+/// ([`find_dependency`] counts those).
+pub fn find_mentioned_name(e: &Expr, mut wanted: impl FnMut(&Name) -> bool) -> Option<&Name> {
+    find_in_walk(e, |sub| match sub {
+        Expr::Const(n, _) | Expr::Proj(n, _, _) => wanted(n).then_some(n),
+        _ => None,
+    })
+}
+/// The first declaration name `e` depends on for which `wanted` holds:
+/// [`find_mentioned_name`], and the names of the constants a literal stands on
+/// ([`crate::literals::names_behind`]). `5` is a term of type `Nat` and `"a"` is
+/// `String.ofList [Char.ofNat 97]`, without a `Const` that says so.
+pub fn find_dependency(e: &Expr, mut wanted: impl FnMut(&Name) -> bool) -> Option<Name> {
+    find_in_walk(e, |sub| match sub {
+        Expr::Const(n, _) | Expr::Proj(n, _, _) => wanted(n).then(|| n.clone()),
+        Expr::Lit(literal) => crate::literals::names_behind(literal)
+            .iter()
+            .find(|n| wanted(n))
+            .cloned(),
+        _ => None,
+    })
+}
+/// The first answer `ask` gives for a subterm of `e`, in a left-to-right walk
+/// that looks at every shared subterm once.
+fn find_in_walk<'a, T>(e: &'a Expr, mut ask: impl FnMut(&'a Expr) -> Option<T>) -> Option<T> {
     let mut seen: std::collections::HashSet<*const Expr, crate::node_memo::WordBuildHasher> =
         std::collections::HashSet::default();
     let mut pending: Vec<&'a Node> = Vec::new();
@@ -493,12 +515,10 @@ pub fn find_mentioned_name<'a>(
                 node
             }
         };
+        if let Some(answer) = ask(cur) {
+            return Some(answer);
+        }
         match cur {
-            Expr::Const(n, _) => {
-                if wanted(n) {
-                    return Some(n);
-                }
-            }
             Expr::App(f, a) => {
                 pending.push(a);
                 pending.push(f);
@@ -512,13 +532,8 @@ pub fn find_mentioned_name<'a>(
                 pending.push(val);
                 pending.push(ty);
             }
-            Expr::Proj(n, _, inner) => {
-                if wanted(n) {
-                    return Some(n);
-                }
-                pending.push(inner);
-            }
-            Expr::BVar(_) | Expr::FVar(_) | Expr::Sort(_) | Expr::Lit(_) => {}
+            Expr::Proj(_, _, inner) => pending.push(inner),
+            Expr::Const(..) | Expr::BVar(_) | Expr::FVar(_) | Expr::Sort(_) | Expr::Lit(_) => {}
         }
     }
 }

@@ -144,10 +144,11 @@ pub(super) fn is_leq_core(l1: &Level, l2: &Level, diff: i64) -> bool {
     // has them) can make this recursion blow up exponentially WITHOUT
     // constructing any `Expr`, so the deterministic fuel never catches it and
     // the declaration hangs. The wall-clock deadline is the backstop: once it
-    // latches, return the conservative `false` ("cannot prove `l1 <= l2`"),
-    // which unwinds the recursion and lets the caller report the declaration as
-    // a resource limit — never a wrong accept (a spurious `false` only ever
-    // fails an equality/validity check, moving the decl to `unsupported`).
+    // latches, return `false` ("`l1 <= l2` not shown"), which unwinds the
+    // recursion and lets the caller report the declaration as a resource limit.
+    // This `false` is NOT the answer "no": a caller may only refuse on it. A
+    // question whose "no" grants something is not asked here — "is this sort
+    // `Prop`?" is `normalizes_to_zero`.
     if crate::deadline::is_expired() {
         return false;
     }

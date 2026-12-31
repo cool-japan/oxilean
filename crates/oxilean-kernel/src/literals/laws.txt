@@ -1,0 +1,691 @@
+-- Laws of the literal operations: the kernel's own functions, and proofs that a
+-- declared operation agrees with them.
+--
+-- Language: `def %n : T := v;` and `thm %n : T := p;` declare a constant; a name
+-- that begins with `%` is the kernel's own, every other name is the file's.
+-- `λ (x y : T), b`, `Π (x : T), b`, `A → B`, application by juxtaposition, universe
+-- levels as numerals in `.{…}`. `p | q` gives candidates for one proof, tried in
+-- this order. `take %n := i of H in C under k;` names an argument: the value of the
+-- file's constant `C`, below its first `k` binders, is an application of the constant
+-- `H`, and `%n` is its argument number `i` (from 0) as a function of those binders.
+--
+-- NOTHING HERE IS TRUSTED BUT THE FUNCTIONS. A proof is checked by the kernel before it
+-- counts; a wrong one, or one that does not fit the file's declarations, means that
+-- the operation is not recognised.
+
+-- ===== Equality of natural numbers and of truth values ===========================
+-- Equal is what no property tells apart. No constant of the file is used for it.
+
+def %E : Nat → Nat → Prop := λ (a b : Nat), Π (P : Nat → Prop), P a → P b;
+def %B : Bool → Bool → Prop := λ (a b : Bool), Π (P : Bool → Prop), P a → P b;
+
+-- ===== The kernel's functions =====================================================
+
+-- These are trusted to be the functions of the kernel's arithmetic (`src/bignat`). Below
+-- each stands why, for the numerals: `n` is `Nat.succ` applied `n` times to `Nat.zero`,
+-- and `Nat.rec` with the step `s` from `a` at the numeral `n` is `s (n-1) (… (s 0 a))`.
+-- `x`, `y` are any numerals; an induction is on the argument that the recursion is on.
+
+-- %pred 0 = 0, %pred (n+1) = n. %if true t e = t, %if false t e = e.
+def %one : Nat := Nat.succ Nat.zero;
+def %two : Nat := Nat.succ (Nat.succ Nat.zero);
+def %pred : Nat → Nat := λ (x : Nat), Nat.rec.{1} (λ (z : Nat), Nat) Nat.zero (λ (z r : Nat), z) x;
+def %if : Bool → Nat → Nat → Nat := λ (c : Bool) (t e : Nat), Bool.rec.{1} (λ (z : Bool), Nat) e t c;
+
+-- x + 0 = x, x + (y+1) = (x+y) + 1.
+def %add : Nat → Nat → Nat := λ (x y : Nat), Nat.rec.{1} (λ (z : Nat), Nat) x (λ (z r : Nat), Nat.succ r) y;
+-- x - 0 = x, x - (y+1) = (x-y) - 1, with 0 - 1 = 0: cut off at 0, as `BigNat::sub`.
+def %sub : Nat → Nat → Nat := λ (x y : Nat), Nat.rec.{1} (λ (z : Nat), Nat) x (λ (z r : Nat), %pred r) y;
+-- x * 0 = 0, x * (y+1) = x*y + x.
+def %mul : Nat → Nat → Nat := λ (x y : Nat), Nat.rec.{1} (λ (z : Nat), Nat) Nat.zero (λ (z r : Nat), %add r x) y;
+-- x ^ 0 = 1 (also 0 ^ 0), x ^ (y+1) = x^y * x.
+def %pow : Nat → Nat → Nat := λ (x y : Nat), Nat.rec.{1} (λ (z : Nat), Nat) %one (λ (z r : Nat), %mul r x) y;
+
+-- 0 ≤ y; not x+1 ≤ 0; x+1 ≤ y+1 exactly when x ≤ y.
+def %ble : Nat → Nat → Bool := λ (x : Nat), Nat.rec.{1} (λ (z : Nat), Nat → Bool)
+  (λ (y : Nat), Bool.true)
+  (λ (z : Nat) (r : Nat → Bool) (y : Nat), Nat.rec.{1} (λ (w : Nat), Bool) Bool.false (λ (w : Nat) (q : Bool), r w) y) x;
+-- 0 = 0; not 0 = y+1, not x+1 = 0; x+1 = y+1 exactly when x = y.
+def %beq : Nat → Nat → Bool := λ (x : Nat), Nat.rec.{1} (λ (z : Nat), Nat → Bool)
+  (λ (y : Nat), Nat.rec.{1} (λ (w : Nat), Bool) Bool.true (λ (w : Nat) (q : Bool), Bool.false) y)
+  (λ (z : Nat) (r : Nat → Bool) (y : Nat), Nat.rec.{1} (λ (w : Nat), Bool) Bool.false (λ (w : Nat) (q : Bool), r w) y) x;
+
+-- For y ≥ 1 and more fuel than x, %divF y f x = ⌊x/y⌋, by induction on the fuel: when x < y it is
+-- 0; else ⌊x/y⌋ = ⌊(x-y)/y⌋ + 1, and x-y < x leaves one unit of fuel less than before and still
+-- more than x-y. %div gives x+1 units, and x / 0 = 0, as `BigNat::div`.
+def %divF : Nat → Nat → Nat → Nat := λ (y f : Nat), Nat.rec.{1} (λ (z : Nat), Nat → Nat)
+  (λ (x : Nat), Nat.zero)
+  (λ (z : Nat) (r : Nat → Nat) (x : Nat), %if (%ble y x) (Nat.succ (r (%sub x y))) Nat.zero) f;
+def %div : Nat → Nat → Nat := λ (x y : Nat), %if (%ble %one y) (%divF y (Nat.succ x) x) Nat.zero;
+
+-- In the same way %modF y f x = x mod y for y ≥ 1 and more fuel than x: x mod y = x when x < y,
+-- else (x-y) mod y. %mod gives x+1 units, and x mod 0 = x, as `BigNat::rem`.
+def %modF : Nat → Nat → Nat → Nat := λ (y f : Nat), Nat.rec.{1} (λ (z : Nat), Nat → Nat)
+  (λ (x : Nat), x)
+  (λ (z : Nat) (r : Nat → Nat) (x : Nat), %if (%ble y x) (r (%sub x y)) x) f;
+def %mod : Nat → Nat → Nat := λ (x y : Nat), %if (%ble %one y) (%modF y (Nat.succ x) x) x;
+
+-- With more fuel than m, %gcdF f m n is the greatest common divisor, by induction on the fuel:
+-- gcd 0 n = n, else gcd m n = gcd (n mod m) m, and n mod m < m. %gcd gives m+1 units.
+def %gcdF : Nat → Nat → Nat → Nat := λ (f : Nat), Nat.rec.{1} (λ (z : Nat), Nat → Nat → Nat)
+  (λ (m n : Nat), Nat.zero)
+  (λ (z : Nat) (r : Nat → Nat → Nat) (m n : Nat), %if (%beq m Nat.zero) n (r (%mod n m) m)) f;
+def %gcd : Nat → Nat → Nat := λ (m n : Nat), %gcdF (Nat.succ m) m n;
+
+-- %odd n is the lowest bit of n, %bit b r = 2r + b. With more fuel than n, %bitF g f n m is
+-- the number whose bit at each place is g of the bits of n and of m there, for a g with
+-- g false false = false, by induction on the fuel: for n = 0 the bits are g false (bit of m), so
+-- all of m or none; for m = 0 alike; else the lowest bit is g of the lowest ones and the rest is
+-- the number of ⌊n/2⌋ and ⌊m/2⌋, and ⌊n/2⌋ < n. %bitwise gives n+1 units.
+def %odd : Nat → Bool := λ (n : Nat), %beq (%mod n %two) %one;
+def %bit : Bool → Nat → Nat := λ (b : Bool) (r : Nat), %if b (Nat.succ (%add r r)) (%add r r);
+def %bitF : (Bool → Bool → Bool) → Nat → Nat → Nat → Nat := λ (g : Bool → Bool → Bool) (f : Nat),
+  Nat.rec.{1} (λ (z : Nat), Nat → Nat → Nat)
+  (λ (n m : Nat), Nat.zero)
+  (λ (z : Nat) (r : Nat → Nat → Nat) (n m : Nat),
+    %if (%beq n Nat.zero) (%if (g Bool.false Bool.true) m Nat.zero)
+      (%if (%beq m Nat.zero) (%if (g Bool.true Bool.false) n Nat.zero)
+        (%bit (g (%odd n) (%odd m)) (r (%div n %two) (%div m %two))))) f;
+def %bitwise : (Bool → Bool → Bool) → Nat → Nat → Nat :=
+  λ (g : Bool → Bool → Bool) (n m : Nat), %bitF g (Nat.succ n) n m;
+-- The tables of `and`, `or` and `xor`; each has g false false = false.
+def %and : Bool → Bool → Bool := λ (a b : Bool), Bool.rec.{1} (λ (z : Bool), Bool) Bool.false b a;
+def %or : Bool → Bool → Bool := λ (a b : Bool), Bool.rec.{1} (λ (z : Bool), Bool) b Bool.true a;
+def %not : Bool → Bool := λ (a : Bool), Bool.rec.{1} (λ (z : Bool), Bool) Bool.true Bool.false a;
+def %exclusive : Bool → Bool → Bool := λ (a b : Bool), Bool.rec.{1} (λ (z : Bool), Bool) b (%not b) a;
+def %land : Nat → Nat → Nat := %bitwise %and;
+def %lor : Nat → Nat → Nat := %bitwise %or;
+def %xor : Nat → Nat → Nat := %bitwise %exclusive;
+
+-- Shifting x by y+1 is shifting 2x by y: x * 2^y.
+def %shiftLeft : Nat → Nat → Nat := λ (x y : Nat), Nat.rec.{1} (λ (z : Nat), Nat → Nat)
+  (λ (x : Nat), x) (λ (z : Nat) (r : Nat → Nat) (x : Nat), r (%mul %two x)) y x;
+-- Shifting x by y+1 is halving x shifted by y, and ⌊⌊x/2^y⌋/2⌋ = ⌊x/2^(y+1)⌋.
+def %shiftRight : Nat → Nat → Nat := λ (x y : Nat), Nat.rec.{1} (λ (z : Nat), Nat)
+  x (λ (z r : Nat), %div r %two) y;
+
+-- ===== Equality: what the proofs use ==============================================
+
+thm %refl : Π (a : Nat), %E a a := λ (a : Nat) (P : Nat → Prop) (p : P a), p;
+thm %symm : Π (a b : Nat), %E a b → %E b a :=
+  λ (a b : Nat) (h : %E a b), h (λ (z : Nat), %E z a) (%refl a);
+thm %trans : Π (a b c : Nat), %E a b → %E b c → %E a c :=
+  λ (a b c : Nat) (h : %E a b) (k : %E b c) (P : Nat → Prop) (p : P a), k P (h P p);
+thm %congr : Π (f : Nat → Nat) (a b : Nat), %E a b → %E (f a) (f b) :=
+  λ (f : Nat → Nat) (a b : Nat) (h : %E a b) (P : Nat → Prop) (p : P (f a)), h (λ (z : Nat), P (f z)) p;
+thm %brefl : Π (a : Bool), %B a a := λ (a : Bool) (P : Bool → Prop) (p : P a), p;
+thm %bsymm : Π (a b : Bool), %B a b → %B b a :=
+  λ (a b : Bool) (h : %B a b), h (λ (z : Bool), %B z a) (%brefl a);
+thm %btrans : Π (a b c : Bool), %B a b → %B b c → %B a c :=
+  λ (a b c : Bool) (h : %B a b) (k : %B b c) (P : Bool → Prop) (p : P a), k P (h P p);
+
+-- Two truth values that differ prove anything.
+thm %no : %B Bool.false Bool.true → Π (G : Prop), G :=
+  λ (h : %B Bool.false Bool.true) (G : Prop),
+    h (λ (b : Bool), Bool.rec.{1} (λ (z : Bool), Prop) (Π (p : Prop), p → p) G b) (λ (p : Prop) (q : p), q);
+thm %on : %B Bool.true Bool.false → Π (G : Prop), G :=
+  λ (h : %B Bool.true Bool.false), %no (%bsymm Bool.true Bool.false h);
+
+-- ===== add, sub, mul, pow =========================================================
+
+thm %add_eq : Π (x y : Nat), %E (Nat.add x y) (%add x y) :=
+  λ (x y : Nat), Nat.rec.{0} (λ (y : Nat), %E (Nat.add x y) (%add x y)) (%refl x)
+    (λ (y : Nat) (ih : %E (Nat.add x y) (%add x y)), %congr Nat.succ (Nat.add x y) (%add x y) ih) y;
+
+thm %pred_eq : Π (x : Nat), %E (Nat.pred x) (%pred x) :=
+  λ (x : Nat), Nat.rec.{0} (λ (x : Nat), %E (Nat.pred x) (%pred x)) (%refl Nat.zero)
+    (λ (x : Nat) (ih : %E (Nat.pred x) (%pred x)), %refl x) x;
+
+thm %sub_eq : Π (x y : Nat), %E (Nat.sub x y) (%sub x y) :=
+  λ (x y : Nat), Nat.rec.{0} (λ (y : Nat), %E (Nat.sub x y) (%sub x y)) (%refl x)
+    (λ (y : Nat) (ih : %E (Nat.sub x y) (%sub x y)),
+      %trans (Nat.pred (Nat.sub x y)) (%pred (Nat.sub x y)) (%pred (%sub x y))
+        (%pred_eq (Nat.sub x y)) (%congr %pred (Nat.sub x y) (%sub x y) ih)) y;
+
+thm %mul_eq : Π (x y : Nat), %E (Nat.mul x y) (%mul x y) :=
+  λ (x y : Nat), Nat.rec.{0} (λ (y : Nat), %E (Nat.mul x y) (%mul x y)) (%refl Nat.zero)
+    (λ (y : Nat) (ih : %E (Nat.mul x y) (%mul x y)),
+      %trans (Nat.add (Nat.mul x y) x) (%add (Nat.mul x y) x) (%add (%mul x y) x)
+        (%add_eq (Nat.mul x y) x) (%congr (λ (z : Nat), %add z x) (Nat.mul x y) (%mul x y) ih)) y;
+
+thm %pow_eq : Π (x y : Nat), %E (Nat.pow x y) (%pow x y) :=
+  λ (x y : Nat), Nat.rec.{0} (λ (y : Nat), %E (Nat.pow x y) (%pow x y)) (%refl %one)
+    (λ (y : Nat) (ih : %E (Nat.pow x y) (%pow x y)),
+      %trans (Nat.mul (Nat.pow x y) x) (%mul (Nat.pow x y) x) (%mul (%pow x y) x)
+        (%mul_eq (Nat.pow x y) x) (%congr (λ (z : Nat), %mul z x) (Nat.pow x y) (%pow x y) ih)) y;
+
+-- ===== ble, beq ===================================================================
+
+thm %ble_eq : Π (x y : Nat), %B (Nat.ble x y) (%ble x y) :=
+  λ (x : Nat), Nat.rec.{0} (λ (x : Nat), Π (y : Nat), %B (Nat.ble x y) (%ble x y))
+    (λ (y : Nat), Nat.rec.{0} (λ (y : Nat), %B (Nat.ble Nat.zero y) (%ble Nat.zero y))
+      (%brefl Bool.true) (λ (y : Nat) (q : %B (Nat.ble Nat.zero y) (%ble Nat.zero y)), %brefl Bool.true) y)
+    (λ (x : Nat) (ih : Π (y : Nat), %B (Nat.ble x y) (%ble x y)) (y : Nat),
+      Nat.rec.{0} (λ (y : Nat), %B (Nat.ble (Nat.succ x) y) (%ble (Nat.succ x) y))
+        (%brefl Bool.false) (λ (y : Nat) (q : %B (Nat.ble (Nat.succ x) y) (%ble (Nat.succ x) y)), ih y) y) x;
+
+thm %beq_eq : Π (x y : Nat), %B (Nat.beq x y) (%beq x y) :=
+  λ (x : Nat), Nat.rec.{0} (λ (x : Nat), Π (y : Nat), %B (Nat.beq x y) (%beq x y))
+    (λ (y : Nat), Nat.rec.{0} (λ (y : Nat), %B (Nat.beq Nat.zero y) (%beq Nat.zero y))
+      (%brefl Bool.true) (λ (y : Nat) (q : %B (Nat.beq Nat.zero y) (%beq Nat.zero y)), %brefl Bool.false) y)
+    (λ (x : Nat) (ih : Π (y : Nat), %B (Nat.beq x y) (%beq x y)) (y : Nat),
+      Nat.rec.{0} (λ (y : Nat), %B (Nat.beq (Nat.succ x) y) (%beq (Nat.succ x) y))
+        (%brefl Bool.false) (λ (y : Nat) (q : %B (Nat.beq (Nat.succ x) y) (%beq (Nat.succ x) y)), ih y) y) x;
+
+-- ===== The order ==================================================================
+
+thm %zle : Π (m : Nat), Nat.le Nat.zero m :=
+  λ (m : Nat), Nat.rec.{0} (λ (m : Nat), Nat.le Nat.zero m) (Nat.le.refl Nat.zero)
+    (λ (m : Nat) (ih : Nat.le Nat.zero m), Nat.le.step Nat.zero m ih) m;
+thm %sle : Π (n m : Nat), Nat.le n m → Nat.le (Nat.succ n) (Nat.succ m) :=
+  λ (n m : Nat) (h : Nat.le n m),
+    Nat.le.rec n (λ (m : Nat) (q : Nat.le n m), Nat.le (Nat.succ n) (Nat.succ m)) (Nat.le.refl (Nat.succ n))
+      (λ (m : Nat) (q : Nat.le n m) (ih : Nat.le (Nat.succ n) (Nat.succ m)), Nat.le.step (Nat.succ n) (Nat.succ m) ih) m h;
+thm %tle : Π (a b c : Nat), Nat.le a b → Nat.le b c → Nat.le a c :=
+  λ (a b c : Nat) (h : Nat.le a b) (k : Nat.le b c),
+    Nat.le.rec b (λ (c : Nat) (q : Nat.le b c), Nat.le a c) h
+      (λ (c : Nat) (q : Nat.le b c) (ih : Nat.le a c), Nat.le.step a c ih) c k;
+
+thm %bleS : Π (n : Nat), %B (%ble n n) Bool.true :=
+  λ (n : Nat), Nat.rec.{0} (λ (n : Nat), %B (%ble n n) Bool.true) (%brefl Bool.true)
+    (λ (n : Nat) (ih : %B (%ble n n) Bool.true), ih) n;
+thm %bleN : Π (n m : Nat), %B (%ble n m) Bool.true → %B (%ble n (Nat.succ m)) Bool.true :=
+  λ (n : Nat), Nat.rec.{0} (λ (n : Nat), Π (m : Nat), %B (%ble n m) Bool.true → %B (%ble n (Nat.succ m)) Bool.true)
+    (λ (m : Nat) (h : %B (%ble Nat.zero m) Bool.true), %brefl Bool.true)
+    (λ (n : Nat) (ih : Π (m : Nat), %B (%ble n m) Bool.true → %B (%ble n (Nat.succ m)) Bool.true) (m : Nat),
+      Nat.rec.{0} (λ (m : Nat), %B (%ble (Nat.succ n) m) Bool.true → %B (%ble (Nat.succ n) (Nat.succ m)) Bool.true)
+        (λ (h : %B (%ble (Nat.succ n) Nat.zero) Bool.true), %no h (%B (%ble (Nat.succ n) (Nat.succ Nat.zero)) Bool.true))
+        (λ (m : Nat) (q : %B (%ble (Nat.succ n) m) Bool.true → %B (%ble (Nat.succ n) (Nat.succ m)) Bool.true)
+          (h : %B (%ble (Nat.succ n) (Nat.succ m)) Bool.true), ih m h) m) n;
+-- `n ≤ m` in the file's sense gives `%ble n m`, and back.
+thm %bleL : Π (n m : Nat), Nat.le n m → %B (%ble n m) Bool.true :=
+  λ (n m : Nat) (h : Nat.le n m),
+    Nat.le.rec n (λ (m : Nat) (q : Nat.le n m), %B (%ble n m) Bool.true) (%bleS n)
+      (λ (m : Nat) (q : Nat.le n m) (ih : %B (%ble n m) Bool.true), %bleN n m ih) m h;
+thm %leB : Π (n m : Nat), %B (%ble n m) Bool.true → Nat.le n m :=
+  λ (n : Nat), Nat.rec.{0} (λ (n : Nat), Π (m : Nat), %B (%ble n m) Bool.true → Nat.le n m)
+    (λ (m : Nat) (h : %B (%ble Nat.zero m) Bool.true), %zle m)
+    (λ (n : Nat) (ih : Π (m : Nat), %B (%ble n m) Bool.true → Nat.le n m) (m : Nat),
+      Nat.rec.{0} (λ (m : Nat), %B (%ble (Nat.succ n) m) Bool.true → Nat.le (Nat.succ n) m)
+        (λ (h : %B (%ble (Nat.succ n) Nat.zero) Bool.true), %no h (Nat.le (Nat.succ n) Nat.zero))
+        (λ (m : Nat) (q : %B (%ble (Nat.succ n) m) Bool.true → Nat.le (Nat.succ n) m)
+          (h : %B (%ble (Nat.succ n) (Nat.succ m)) Bool.true), %sle n m (ih m h)) m) n;
+thm %ltB : Π (n m : Nat), %B (%ble n m) Bool.false → Nat.le (Nat.succ m) n :=
+  λ (n : Nat), Nat.rec.{0} (λ (n : Nat), Π (m : Nat), %B (%ble n m) Bool.false → Nat.le (Nat.succ m) n)
+    (λ (m : Nat) (h : %B (%ble Nat.zero m) Bool.false), %on h (Nat.le (Nat.succ m) Nat.zero))
+    (λ (n : Nat) (ih : Π (m : Nat), %B (%ble n m) Bool.false → Nat.le (Nat.succ m) n) (m : Nat),
+      Nat.rec.{0} (λ (m : Nat), %B (%ble (Nat.succ n) m) Bool.false → Nat.le (Nat.succ m) (Nat.succ n))
+        (λ (h : %B (%ble (Nat.succ n) Nat.zero) Bool.false), %sle Nat.zero n (%zle n))
+        (λ (m : Nat) (q : %B (%ble (Nat.succ n) m) Bool.false → Nat.le (Nat.succ m) (Nat.succ n))
+          (h : %B (%ble (Nat.succ n) (Nat.succ m)) Bool.false), %sle (Nat.succ m) n (ih m h)) m) n;
+thm %leS : Π (a b : Nat), Nat.le (Nat.succ a) (Nat.succ b) → Nat.le a b :=
+  λ (a b : Nat) (h : Nat.le (Nat.succ a) (Nat.succ b)), %leB a b (%bleL (Nat.succ a) (Nat.succ b) h);
+thm %nlz : Π (a : Nat), Nat.le (Nat.succ a) Nat.zero → Π (G : Prop), G :=
+  λ (a : Nat) (h : Nat.le (Nat.succ a) Nat.zero), %no (%bleL (Nat.succ a) Nat.zero h);
+
+-- Subtraction of something positive from something positive makes it smaller.
+thm %predL : Π (x : Nat), Nat.le (%pred x) x :=
+  λ (x : Nat), Nat.rec.{0} (λ (x : Nat), Nat.le (%pred x) x) (Nat.le.refl Nat.zero)
+    (λ (x : Nat) (q : Nat.le (%pred x) x), Nat.le.step x x (Nat.le.refl x)) x;
+thm %subL : Π (x y : Nat), Nat.le (%sub x y) x :=
+  λ (x y : Nat), Nat.rec.{0} (λ (y : Nat), Nat.le (%sub x y) x) (Nat.le.refl x)
+    (λ (y : Nat) (ih : Nat.le (%sub x y) x), %tle (%pred (%sub x y)) (%sub x y) x (%predL (%sub x y)) ih) y;
+thm %subSS : Π (x y : Nat), %E (%sub (Nat.succ x) (Nat.succ y)) (%sub x y) :=
+  λ (x y : Nat), Nat.rec.{0} (λ (y : Nat), %E (%sub (Nat.succ x) (Nat.succ y)) (%sub x y)) (%refl x)
+    (λ (y : Nat) (ih : %E (%sub (Nat.succ x) (Nat.succ y)) (%sub x y)),
+      %congr %pred (%sub (Nat.succ x) (Nat.succ y)) (%sub x y) ih) y;
+thm %subLt : Π (x y : Nat), Nat.le %one y → Nat.le %one x → Nat.le (Nat.succ (%sub x y)) x :=
+  λ (x : Nat), Nat.rec.{0} (λ (x : Nat), Π (y : Nat), Nat.le %one y → Nat.le %one x → Nat.le (Nat.succ (%sub x y)) x)
+    (λ (y : Nat) (hy : Nat.le %one y) (hx : Nat.le %one Nat.zero), %nlz Nat.zero hx (Nat.le (Nat.succ (%sub Nat.zero y)) Nat.zero))
+    (λ (x : Nat) (q : Π (y : Nat), Nat.le %one y → Nat.le %one x → Nat.le (Nat.succ (%sub x y)) x) (y : Nat),
+      Nat.rec.{0} (λ (y : Nat), Nat.le %one y → Nat.le %one (Nat.succ x) → Nat.le (Nat.succ (%sub (Nat.succ x) y)) (Nat.succ x))
+        (λ (hy : Nat.le %one Nat.zero) (hx : Nat.le %one (Nat.succ x)),
+          %nlz Nat.zero hy (Nat.le (Nat.succ (%sub (Nat.succ x) Nat.zero)) (Nat.succ x)))
+        (λ (y : Nat) (p : Nat.le %one y → Nat.le %one (Nat.succ x) → Nat.le (Nat.succ (%sub (Nat.succ x) y)) (Nat.succ x))
+          (hy : Nat.le %one (Nat.succ y)) (hx : Nat.le %one (Nat.succ x)),
+          %symm (%sub (Nat.succ x) (Nat.succ y)) (%sub x y) (%subSS x y)
+            (λ (z : Nat), Nat.le (Nat.succ z) (Nat.succ x)) (%sle (%sub x y) x (%subL x y))) y) x;
+-- The step of a division with fuel: `x - y` fits the smaller fuel.
+thm %step : Π (x y f : Nat), Nat.le %one y → %B (%ble y x) Bool.true → Nat.le (Nat.succ x) (Nat.succ f) →
+    Nat.le (Nat.succ (%sub x y)) f :=
+  λ (x y f : Nat) (hy : Nat.le %one y) (k : %B (%ble y x) Bool.true) (h : Nat.le (Nat.succ x) (Nat.succ f)),
+    %tle (Nat.succ (%sub x y)) x f (%subLt x y hy (%tle %one y x hy (%leB y x k))) (%leS x f h);
+thm %pos : Π (m : Nat), Not (Eq.{1} Nat m Nat.zero) → Nat.le %one m :=
+  λ (m : Nat), Nat.rec.{0} (λ (m : Nat), Not (Eq.{1} Nat m Nat.zero) → Nat.le %one m)
+    (λ (l : Not (Eq.{1} Nat Nat.zero Nat.zero)), False.rec.{0} (λ (z : False), Nat.le %one Nat.zero) (l (Eq.refl.{1} Nat Nat.zero)))
+    (λ (m : Nat) (q : Not (Eq.{1} Nat m Nat.zero) → Nat.le %one m) (l : Not (Eq.{1} Nat (Nat.succ m) Nat.zero)),
+      %sle Nat.zero m (%zle m)) m;
+
+-- ===== Decisions ==================================================================
+-- `Decidable` has had two forms: with the constructors `isFalse` and `isTrue`, and
+-- with one constructor that holds a truth value. There is a candidate for each.
+
+thm %diteY : Π (c : Prop) (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (h : c), %E (dite.{1} Nat c d t e) (t h) :=
+  λ (c : Prop) (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (h : c),
+    Decidable.rec.{0} c (λ (d : Decidable c), %E (dite.{1} Nat c d t e) (t h))
+      (λ (b : Bool) (r : Bool.Reflects b c),
+        Bool.rec.{0} (λ (b : Bool), Π (r : Bool.Reflects b c), %E (dite.{1} Nat c (Decidable.intro c b r) t e) (t h))
+          (λ (r : Bool.Reflects Bool.false c),
+            False.rec.{0} (λ (z : False), %E (dite.{1} Nat c (Decidable.intro c Bool.false r) t e) (t h)) (r h))
+          (λ (r : Bool.Reflects Bool.true c), %refl (t h)) b r) d
+| λ (c : Prop) (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (h : c),
+    Decidable.rec.{0} c (λ (d : Decidable c), %E (dite.{1} Nat c d t e) (t h))
+      (λ (n : Not c), False.rec.{0} (λ (z : False), %E (dite.{1} Nat c (Decidable.isFalse c n) t e) (t h)) (n h))
+      (λ (y : c), %refl (t h)) d;
+thm %diteN : Π (c : Prop) (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (h : Not c), %E (dite.{1} Nat c d t e) (e h) :=
+  λ (c : Prop) (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (h : Not c),
+    Decidable.rec.{0} c (λ (d : Decidable c), %E (dite.{1} Nat c d t e) (e h))
+      (λ (b : Bool) (r : Bool.Reflects b c),
+        Bool.rec.{0} (λ (b : Bool), Π (r : Bool.Reflects b c), %E (dite.{1} Nat c (Decidable.intro c b r) t e) (e h))
+          (λ (r : Bool.Reflects Bool.false c), %refl (e h))
+          (λ (r : Bool.Reflects Bool.true c),
+            False.rec.{0} (λ (z : False), %E (dite.{1} Nat c (Decidable.intro c Bool.true r) t e) (e h)) (h r)) b r) d
+| λ (c : Prop) (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (h : Not c),
+    Decidable.rec.{0} c (λ (d : Decidable c), %E (dite.{1} Nat c d t e) (e h))
+      (λ (n : Not c), %refl (e h))
+      (λ (y : c), False.rec.{0} (λ (z : False), %E (dite.{1} Nat c (Decidable.isTrue c y) t e) (e h)) (h y)) d;
+thm %decideY : Π (c : Prop) (d : Decidable c) (h : c), %B (Decidable.decide c d) Bool.true :=
+  λ (c : Prop) (d : Decidable c) (h : c),
+    Decidable.rec.{0} c (λ (d : Decidable c), %B (Decidable.decide c d) Bool.true)
+      (λ (b : Bool) (r : Bool.Reflects b c),
+        Bool.rec.{0} (λ (b : Bool), Π (r : Bool.Reflects b c), %B b Bool.true)
+          (λ (r : Bool.Reflects Bool.false c), False.rec.{0} (λ (z : False), %B Bool.false Bool.true) (r h))
+          (λ (r : Bool.Reflects Bool.true c), %brefl Bool.true) b r) d
+| λ (c : Prop) (d : Decidable c) (h : c),
+    Decidable.rec.{0} c (λ (d : Decidable c), %B (Decidable.decide c d) Bool.true)
+      (λ (n : Not c), False.rec.{0} (λ (z : False), %B (Decidable.decide c (Decidable.isFalse c n)) Bool.true) (n h))
+      (λ (y : c), %brefl Bool.true) d;
+thm %decideN : Π (c : Prop) (d : Decidable c) (h : Not c), %B (Decidable.decide c d) Bool.false :=
+  λ (c : Prop) (d : Decidable c) (h : Not c),
+    Decidable.rec.{0} c (λ (d : Decidable c), %B (Decidable.decide c d) Bool.false)
+      (λ (b : Bool) (r : Bool.Reflects b c),
+        Bool.rec.{0} (λ (b : Bool), Π (r : Bool.Reflects b c), %B b Bool.false)
+          (λ (r : Bool.Reflects Bool.false c), %brefl Bool.false)
+          (λ (r : Bool.Reflects Bool.true c), False.rec.{0} (λ (z : False), %B Bool.true Bool.false) (h r)) b r) d
+| λ (c : Prop) (d : Decidable c) (h : Not c),
+    Decidable.rec.{0} c (λ (d : Decidable c), %B (Decidable.decide c d) Bool.false)
+      (λ (n : Not c), %brefl Bool.false)
+      (λ (y : c), False.rec.{0} (λ (z : False), %B (Decidable.decide c (Decidable.isTrue c y)) Bool.false) (h y)) d;
+
+-- A decision whose answer is the truth value `b` chooses as `%if b` does.
+thm %diteB : Π (c : Prop) (b : Bool), (%B b Bool.true → c) → (%B b Bool.false → Not c) →
+    Π (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (u v : Nat),
+    (Π (h : c), %E (t h) u) → (Π (h : Not c), %E (e h) v) → %E (dite.{1} Nat c d t e) (%if b u v) :=
+  λ (c : Prop) (b : Bool), Bool.rec.{0} (λ (b : Bool), (%B b Bool.true → c) → (%B b Bool.false → Not c) →
+      Π (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (u v : Nat),
+      (Π (h : c), %E (t h) u) → (Π (h : Not c), %E (e h) v) → %E (dite.{1} Nat c d t e) (%if b u v))
+    (λ (y : %B Bool.false Bool.true → c) (n : %B Bool.false Bool.false → Not c)
+      (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (u v : Nat)
+      (hu : Π (h : c), %E (t h) u) (hv : Π (h : Not c), %E (e h) v),
+      %trans (dite.{1} Nat c d t e) (e (n (%brefl Bool.false))) v
+        (%diteN c d t e (n (%brefl Bool.false))) (hv (n (%brefl Bool.false))))
+    (λ (y : %B Bool.true Bool.true → c) (n : %B Bool.true Bool.false → Not c)
+      (d : Decidable c) (t : c → Nat) (e : Not c → Nat) (u v : Nat)
+      (hu : Π (h : c), %E (t h) u) (hv : Π (h : Not c), %E (e h) v),
+      %trans (dite.{1} Nat c d t e) (t (y (%brefl Bool.true))) u
+        (%diteY c d t e (y (%brefl Bool.true))) (hu (y (%brefl Bool.true)))) b;
+
+-- `n ≤ m`
+thm %nleB : Π (n m : Nat), %B (%ble n m) Bool.false → Not (Nat.le n m) :=
+  λ (n m : Nat) (h : %B (%ble n m) Bool.false) (l : Nat.le n m),
+    %no (%btrans Bool.false (%ble n m) Bool.true (%bsymm (%ble n m) Bool.false h) (%bleL n m l)) False;
+thm %diteL : Π (n m : Nat) (d : Decidable (Nat.le n m)) (t : Nat.le n m → Nat) (e : Not (Nat.le n m) → Nat) (u v : Nat),
+    (Π (h : Nat.le n m), %E (t h) u) → (Π (h : Not (Nat.le n m)), %E (e h) v) →
+    %E (dite.{1} Nat (Nat.le n m) d t e) (%if (%ble n m) u v) :=
+  λ (n m : Nat), %diteB (Nat.le n m) (%ble n m) (%leB n m) (%nleB n m);
+
+-- `n = m`, natural numbers
+thm %beqS : Π (n : Nat), %B (%beq n n) Bool.true :=
+  λ (n : Nat), Nat.rec.{0} (λ (n : Nat), %B (%beq n n) Bool.true) (%brefl Bool.true)
+    (λ (n : Nat) (ih : %B (%beq n n) Bool.true), ih) n;
+thm %beqL : Π (n m : Nat), Eq.{1} Nat n m → %B (%beq n m) Bool.true :=
+  λ (n m : Nat) (h : Eq.{1} Nat n m),
+    Eq.rec.{0,1} Nat n (λ (m : Nat) (q : Eq.{1} Nat n m), %B (%beq n m) Bool.true) (%beqS n) m h;
+thm %eqE : Π (n m : Nat), %B (%beq n m) Bool.true → %E n m :=
+  λ (n : Nat), Nat.rec.{0} (λ (n : Nat), Π (m : Nat), %B (%beq n m) Bool.true → %E n m)
+    (λ (m : Nat), Nat.rec.{0} (λ (m : Nat), %B (%beq Nat.zero m) Bool.true → %E Nat.zero m)
+      (λ (h : %B (%beq Nat.zero Nat.zero) Bool.true), %refl Nat.zero)
+      (λ (m : Nat) (q : %B (%beq Nat.zero m) Bool.true → %E Nat.zero m) (h : %B (%beq Nat.zero (Nat.succ m)) Bool.true),
+        %no h (%E Nat.zero (Nat.succ m))) m)
+    (λ (n : Nat) (ih : Π (m : Nat), %B (%beq n m) Bool.true → %E n m) (m : Nat),
+      Nat.rec.{0} (λ (m : Nat), %B (%beq (Nat.succ n) m) Bool.true → %E (Nat.succ n) m)
+        (λ (h : %B (%beq (Nat.succ n) Nat.zero) Bool.true), %no h (%E (Nat.succ n) Nat.zero))
+        (λ (m : Nat) (q : %B (%beq (Nat.succ n) m) Bool.true → %E (Nat.succ n) m)
+          (h : %B (%beq (Nat.succ n) (Nat.succ m)) Bool.true), %congr Nat.succ n m (ih m h)) m) n;
+thm %eqB : Π (n m : Nat), %B (%beq n m) Bool.true → Eq.{1} Nat n m :=
+  λ (n m : Nat) (h : %B (%beq n m) Bool.true), %eqE n m h (λ (z : Nat), Eq.{1} Nat n z) (Eq.refl.{1} Nat n);
+thm %neB : Π (n m : Nat), %B (%beq n m) Bool.false → Not (Eq.{1} Nat n m) :=
+  λ (n m : Nat) (h : %B (%beq n m) Bool.false) (l : Eq.{1} Nat n m),
+    %no (%btrans Bool.false (%beq n m) Bool.true (%bsymm (%beq n m) Bool.false h) (%beqL n m l)) False;
+thm %diteE : Π (n m : Nat) (d : Decidable (Eq.{1} Nat n m)) (t : Eq.{1} Nat n m → Nat) (e : Not (Eq.{1} Nat n m) → Nat) (u v : Nat),
+    (Π (h : Eq.{1} Nat n m), %E (t h) u) → (Π (h : Not (Eq.{1} Nat n m)), %E (e h) v) →
+    %E (dite.{1} Nat (Eq.{1} Nat n m) d t e) (%if (%beq n m) u v) :=
+  λ (n m : Nat), %diteB (Eq.{1} Nat n m) (%beq n m) (%eqB n m) (%neB n m);
+thm %decideE : Π (n m : Nat) (d : Decidable (Eq.{1} Nat n m)), %B (Decidable.decide (Eq.{1} Nat n m) d) (%beq n m) :=
+  λ (n m : Nat) (d : Decidable (Eq.{1} Nat n m)),
+    Bool.rec.{0} (λ (z : Bool), %B (%beq n m) z → %B (Decidable.decide (Eq.{1} Nat n m) d) z)
+      (λ (h : %B (%beq n m) Bool.false), %decideN (Eq.{1} Nat n m) d (%neB n m h))
+      (λ (h : %B (%beq n m) Bool.true), %decideY (Eq.{1} Nat n m) d (%eqB n m h))
+      (%beq n m) (%brefl (%beq n m));
+
+-- `b = true`, truth values
+thm %trueB : Π (b : Bool), %B b Bool.true → Eq.{1} Bool b Bool.true :=
+  λ (b : Bool) (h : %B b Bool.true), h (λ (z : Bool), Eq.{1} Bool b z) (Eq.refl.{1} Bool b);
+thm %ntrueB : Π (b : Bool), %B b Bool.false → Not (Eq.{1} Bool b Bool.true) :=
+  λ (b : Bool) (h : %B b Bool.false) (l : Eq.{1} Bool b Bool.true),
+    %no (h (λ (z : Bool), %B z Bool.true)
+      (Eq.rec.{0,1} Bool b (λ (z : Bool) (q : Eq.{1} Bool b z), %B b z) (%brefl b) Bool.true l)) False;
+thm %iteT : Π (b : Bool) (d : Decidable (Eq.{1} Bool b Bool.true)) (u v : Nat),
+    %E (ite.{1} Nat (Eq.{1} Bool b Bool.true) d u v) (%if b u v) :=
+  λ (b : Bool) (d : Decidable (Eq.{1} Bool b Bool.true)) (u v : Nat),
+    %diteB (Eq.{1} Bool b Bool.true) b (%trueB b) (%ntrueB b) d
+      (λ (h : Eq.{1} Bool b Bool.true), u) (λ (h : Not (Eq.{1} Bool b Bool.true)), v) u v
+      (λ (h : Eq.{1} Bool b Bool.true), %refl u) (λ (h : Not (Eq.{1} Bool b Bool.true)), %refl v);
+
+-- ===== div ========================================================================
+
+thm %divP : Π (x y f : Nat), Nat.le %one y → Nat.le y x → Nat.le (Nat.succ x) (Nat.succ f) → Nat.le (Nat.succ (Nat.sub x y)) f :=
+  λ (x y f : Nat) (hy : Nat.le %one y) (l : Nat.le y x) (h : Nat.le (Nat.succ x) (Nat.succ f)),
+    %symm (Nat.sub x y) (%sub x y) (%sub_eq x y) (λ (z : Nat), Nat.le (Nat.succ z) f) (%step x y f hy (%bleL y x l) h);
+thm %divG : Π (y : Nat) (hy : Nat.le %one y) (f x : Nat) (h : Nat.le (Nat.succ x) f),
+    %E (Nat.div.go y hy f x h) (%divF y f x) :=
+  λ (y : Nat) (hy : Nat.le %one y) (f : Nat),
+    Nat.rec.{0} (λ (f : Nat), Π (x : Nat) (h : Nat.le (Nat.succ x) f), %E (Nat.div.go y hy f x h) (%divF y f x))
+      (λ (x : Nat) (h : Nat.le (Nat.succ x) Nat.zero), %nlz x h (%E (Nat.div.go y hy Nat.zero x h) (%divF y Nat.zero x)))
+      (λ (f : Nat) (ih : Π (x : Nat) (h : Nat.le (Nat.succ x) f), %E (Nat.div.go y hy f x h) (%divF y f x))
+        (x : Nat) (h : Nat.le (Nat.succ x) (Nat.succ f)),
+        %diteL y x (Nat.decLe y x)
+          (λ (l : Nat.le y x), Nat.succ (Nat.div.go y hy f (Nat.sub x y) (%divP x y f hy l h)))
+          (λ (l : Not (Nat.le y x)), Nat.zero)
+          (Nat.succ (%divF y f (%sub x y))) Nat.zero
+          (λ (l : Nat.le y x), %congr Nat.succ (Nat.div.go y hy f (Nat.sub x y) (%divP x y f hy l h)) (%divF y f (%sub x y))
+            (%trans (Nat.div.go y hy f (Nat.sub x y) (%divP x y f hy l h)) (%divF y f (Nat.sub x y)) (%divF y f (%sub x y))
+              (ih (Nat.sub x y) (%divP x y f hy l h)) (%congr (%divF y f) (Nat.sub x y) (%sub x y) (%sub_eq x y))))
+          (λ (l : Not (Nat.le y x)), %refl Nat.zero)) f;
+thm %div_eq : Π (x y : Nat), %E (Nat.div x y) (%div x y) :=
+  λ (x y : Nat), %diteL %one y (Nat.decLt Nat.zero y)
+    (λ (hy : Nat.le %one y), Nat.div.go y hy (Nat.succ x) x (Nat.le.refl (Nat.succ x)))
+    (λ (l : Not (Nat.le %one y)), Nat.zero)
+    (%divF y (Nat.succ x) x) Nat.zero
+    (λ (hy : Nat.le %one y), %divG y hy (Nat.succ x) x (Nat.le.refl (Nat.succ x)))
+    (λ (l : Not (Nat.le %one y)), %refl Nat.zero);
+
+-- ===== mod ========================================================================
+
+thm %modG : Π (y : Nat) (hy : Nat.le %one y) (f x : Nat) (h : Nat.le (Nat.succ x) f),
+    %E (Nat.modCore.go y hy f x h) (%modF y f x) :=
+  λ (y : Nat) (hy : Nat.le %one y) (f : Nat),
+    Nat.rec.{0} (λ (f : Nat), Π (x : Nat) (h : Nat.le (Nat.succ x) f), %E (Nat.modCore.go y hy f x h) (%modF y f x))
+      (λ (x : Nat) (h : Nat.le (Nat.succ x) Nat.zero), %nlz x h (%E (Nat.modCore.go y hy Nat.zero x h) (%modF y Nat.zero x)))
+      (λ (f : Nat) (ih : Π (x : Nat) (h : Nat.le (Nat.succ x) f), %E (Nat.modCore.go y hy f x h) (%modF y f x))
+        (x : Nat) (h : Nat.le (Nat.succ x) (Nat.succ f)),
+        %diteL y x (Nat.decLe y x)
+          (λ (l : Nat.le y x), Nat.modCore.go y hy f (Nat.sub x y) (%divP x y f hy l h))
+          (λ (l : Not (Nat.le y x)), x)
+          (%modF y f (%sub x y)) x
+          (λ (l : Nat.le y x),
+            %trans (Nat.modCore.go y hy f (Nat.sub x y) (%divP x y f hy l h)) (%modF y f (Nat.sub x y)) (%modF y f (%sub x y))
+              (ih (Nat.sub x y) (%divP x y f hy l h)) (%congr (%modF y f) (Nat.sub x y) (%sub x y) (%sub_eq x y)))
+          (λ (l : Not (Nat.le y x)), %refl x)) f;
+thm %modC : Π (x y : Nat), %E (Nat.modCore x y) (%mod x y) :=
+  λ (x y : Nat), %diteL %one y (Nat.decLt Nat.zero y)
+    (λ (hy : Nat.le %one y), Nat.modCore.go y hy (Nat.succ x) x (Nat.le.refl (Nat.succ x)))
+    (λ (l : Not (Nat.le %one y)), x)
+    (%modF y (Nat.succ x) x) x
+    (λ (hy : Nat.le %one y), %modG y hy (Nat.succ x) x (Nat.le.refl (Nat.succ x)))
+    (λ (l : Not (Nat.le %one y)), %refl x);
+thm %modN : Π (x y : Nat), %B (%ble y x) Bool.false → %E (%mod x y) x :=
+  λ (x y : Nat) (h : %B (%ble y x) Bool.false),
+    Bool.rec.{0} (λ (z : Bool), %E (%if z (%modF y (Nat.succ x) x) x) x) (%refl x)
+      (%bsymm (%ble y x) Bool.false h (λ (z : Bool), %E (%if z (%modF y x (%sub x y)) x) x) (%refl x)) (%ble %one y);
+thm %modI : Π (x y : Nat), %E (%if (%ble y x) (%mod x y) x) (%mod x y) :=
+  λ (x y : Nat), Bool.rec.{0} (λ (z : Bool), %B (%ble y x) z → %E (%if z (%mod x y) x) (%mod x y))
+    (λ (h : %B (%ble y x) Bool.false), %symm (%mod x y) x (%modN x y h))
+    (λ (h : %B (%ble y x) Bool.true), %refl (%mod x y)) (%ble y x) (%brefl (%ble y x));
+-- `Nat.mod` has looked at `m ≤ n` before it divides, and has not.
+thm %mod_eq : Π (x y : Nat), %E (Nat.mod x y) (%mod x y) :=
+  λ (x y : Nat), Nat.rec.{0} (λ (x : Nat), %E (Nat.mod x y) (%mod x y))
+    (Nat.rec.{0} (λ (y : Nat), %E (Nat.mod Nat.zero y) (%mod Nat.zero y)) (%refl Nat.zero)
+      (λ (y : Nat) (q : %E (Nat.mod Nat.zero y) (%mod Nat.zero y)), %refl Nat.zero) y)
+    (λ (x : Nat) (q : %E (Nat.mod x y) (%mod x y)),
+      %trans (Nat.mod (Nat.succ x) y) (%if (%ble y (Nat.succ x)) (%mod (Nat.succ x) y) (Nat.succ x)) (%mod (Nat.succ x) y)
+        (%diteL y (Nat.succ x) (Nat.decLe y (Nat.succ x))
+          (λ (l : Nat.le y (Nat.succ x)), Nat.modCore (Nat.succ x) y) (λ (l : Not (Nat.le y (Nat.succ x))), Nat.succ x)
+          (%mod (Nat.succ x) y) (Nat.succ x)
+          (λ (l : Nat.le y (Nat.succ x)), %modC (Nat.succ x) y) (λ (l : Not (Nat.le y (Nat.succ x))), %refl (Nat.succ x)))
+        (%modI (Nat.succ x) y)) x
+| λ (x y : Nat), Nat.rec.{0} (λ (x : Nat), %E (Nat.mod x y) (%mod x y))
+    (Nat.rec.{0} (λ (y : Nat), %E (Nat.mod Nat.zero y) (%mod Nat.zero y)) (%refl Nat.zero)
+      (λ (y : Nat) (q : %E (Nat.mod Nat.zero y) (%mod Nat.zero y)), %refl Nat.zero) y)
+    (λ (x : Nat) (q : %E (Nat.mod x y) (%mod x y)), %modC (Nat.succ x) y) x;
+
+-- A remainder is smaller than its divisor.
+thm %modGL : Π (y : Nat), Nat.le %one y → Π (f x : Nat), Nat.le (Nat.succ x) f → Nat.le (Nat.succ (%modF y f x)) y :=
+  λ (y : Nat) (hy : Nat.le %one y) (f : Nat),
+    Nat.rec.{0} (λ (f : Nat), Π (x : Nat), Nat.le (Nat.succ x) f → Nat.le (Nat.succ (%modF y f x)) y)
+      (λ (x : Nat) (h : Nat.le (Nat.succ x) Nat.zero), %nlz x h (Nat.le (Nat.succ (%modF y Nat.zero x)) y))
+      (λ (f : Nat) (ih : Π (x : Nat), Nat.le (Nat.succ x) f → Nat.le (Nat.succ (%modF y f x)) y)
+        (x : Nat) (h : Nat.le (Nat.succ x) (Nat.succ f)),
+        Bool.rec.{0} (λ (z : Bool), %B (%ble y x) z → Nat.le (Nat.succ (%if z (%modF y f (%sub x y)) x)) y)
+          (λ (k : %B (%ble y x) Bool.false), %ltB y x k)
+          (λ (k : %B (%ble y x) Bool.true), ih (%sub x y) (%step x y f hy k h)) (%ble y x) (%brefl (%ble y x))) f;
+thm %modL : Π (n m : Nat), Nat.le %one m → Nat.le (Nat.succ (Nat.mod n m)) m :=
+  λ (n m : Nat) (h : Nat.le %one m),
+    %symm (Nat.mod n m) (%mod n m) (%mod_eq n m) (λ (z : Nat), Nat.le (Nat.succ z) m)
+      (%bsymm (%ble %one m) Bool.true (%bleL %one m h) (λ (z : Bool), Nat.le (Nat.succ (%if z (%modF m (Nat.succ n) n) n)) m)
+        (%modGL m h (Nat.succ n) n (Nat.le.refl (Nat.succ n))));
+
+-- ===== Recursion on a measure =====================================================
+-- `WellFounded.Nat.fix` runs on a fuel of one more than the measure. If a step at `f + 1`
+-- is what the kernel's function does at `f + 1`, given that the calls are at `f`, then the
+-- whole recursion is the kernel's function at that fuel.
+
+thm %fuel : Π (n : Nat), %E (WellFounded.Nat.eager n) n :=
+  λ (n : Nat), %trans (WellFounded.Nat.eager n) (%if (Nat.beq n n) n n) n
+    (%iteT (Nat.beq n n) (instDecidableEqBool (Nat.beq n n) Bool.true) n n)
+    (Bool.rec.{0} (λ (z : Bool), %E (%if z n n) n) (%refl n) (%refl n) (Nat.beq n n));
+thm %fixG : Π (A : Type) (h : A → Nat) (F : Π (x : A), (Π (y : A), Nat.le (Nat.succ (h y)) (h x) → Nat) → Nat) (r : Nat → A → Nat),
+    (Π (f : Nat) (x : A) (i : Π (y : A), Nat.le (Nat.succ (h y)) (h x) → Nat),
+      (Π (y : A) (p : Nat.le (Nat.succ (h y)) (h x)), %E (i y p) (r f y)) → %E (F x i) (r (Nat.succ f) x)) →
+    Π (f : Nat) (x : A) (p : Nat.le (Nat.succ (h x)) f),
+      %E (WellFounded.Nat.fix.go.{1,1} A (λ (x : A), Nat) h F f x p) (r f x) :=
+  λ (A : Type) (h : A → Nat) (F : Π (x : A), (Π (y : A), Nat.le (Nat.succ (h y)) (h x) → Nat) → Nat) (r : Nat → A → Nat)
+    (H : Π (f : Nat) (x : A) (i : Π (y : A), Nat.le (Nat.succ (h y)) (h x) → Nat),
+      (Π (y : A) (p : Nat.le (Nat.succ (h y)) (h x)), %E (i y p) (r f y)) → %E (F x i) (r (Nat.succ f) x))
+    (f : Nat),
+    Nat.rec.{0} (λ (f : Nat), Π (x : A) (p : Nat.le (Nat.succ (h x)) f),
+        %E (WellFounded.Nat.fix.go.{1,1} A (λ (x : A), Nat) h F f x p) (r f x))
+      (λ (x : A) (p : Nat.le (Nat.succ (h x)) Nat.zero),
+        %nlz (h x) p (%E (WellFounded.Nat.fix.go.{1,1} A (λ (x : A), Nat) h F Nat.zero x p) (r Nat.zero x)))
+      (λ (f : Nat) (ih : Π (x : A) (p : Nat.le (Nat.succ (h x)) f),
+          %E (WellFounded.Nat.fix.go.{1,1} A (λ (x : A), Nat) h F f x p) (r f x))
+        (x : A) (p : Nat.le (Nat.succ (h x)) (Nat.succ f)),
+        H f x
+          (λ (y : A) (q : Nat.le (Nat.succ (h y)) (h x)),
+            WellFounded.Nat.fix.go.{1,1} A (λ (x : A), Nat) h F f y (%tle (Nat.succ (h y)) (h x) f q (%leS (h x) f p)))
+          (λ (y : A) (q : Nat.le (Nat.succ (h y)) (h x)), ih y (%tle (Nat.succ (h y)) (h x) f q (%leS (h x) f p)))) f;
+thm %fixE : Π (A : Type) (h : A → Nat) (F : Π (x : A), (Π (y : A), Nat.le (Nat.succ (h y)) (h x) → Nat) → Nat) (r : Nat → A → Nat),
+    (Π (f : Nat) (x : A) (i : Π (y : A), Nat.le (Nat.succ (h y)) (h x) → Nat),
+      (Π (y : A) (p : Nat.le (Nat.succ (h y)) (h x)), %E (i y p) (r f y)) → %E (F x i) (r (Nat.succ f) x)) →
+    Π (x : A), %E (WellFounded.Nat.fix.{1,1} A (λ (x : A), Nat) h F x) (r (Nat.succ (h x)) x) :=
+  λ (A : Type) (h : A → Nat) (F : Π (x : A), (Π (y : A), Nat.le (Nat.succ (h y)) (h x) → Nat) → Nat) (r : Nat → A → Nat)
+    (H : Π (f : Nat) (x : A) (i : Π (y : A), Nat.le (Nat.succ (h y)) (h x) → Nat),
+      (Π (y : A) (p : Nat.le (Nat.succ (h y)) (h x)), %E (i y p) (r f y)) → %E (F x i) (r (Nat.succ f) x))
+    (x : A),
+    (λ (p : Nat.le (Nat.succ (h x)) (WellFounded.Nat.eager (Nat.succ (h x)))),
+      %trans (WellFounded.Nat.fix.go.{1,1} A (λ (x : A), Nat) h F (WellFounded.Nat.eager (Nat.succ (h x))) x p)
+        (r (WellFounded.Nat.eager (Nat.succ (h x))) x) (r (Nat.succ (h x)) x)
+        (%fixG A h F r H (WellFounded.Nat.eager (Nat.succ (h x))) x p)
+        (%congr (λ (z : Nat), r z x) (WellFounded.Nat.eager (Nat.succ (h x))) (Nat.succ (h x)) (%fuel (Nat.succ (h x)))))
+    (%symm (WellFounded.Nat.eager (Nat.succ (h x))) (Nat.succ (h x)) (%fuel (Nat.succ (h x)))
+      (λ (z : Nat), Nat.le (Nat.succ (h x)) z) (Nat.le.refl (Nat.succ (h x))));
+
+def %A : Type := PSigma.{1,1} Nat (λ (x : Nat), Nat);
+def %pair : Nat → Nat → %A := λ (m n : Nat), PSigma.mk.{1,1} Nat (λ (x : Nat), Nat) m n;
+
+-- ===== gcd ========================================================================
+
+take %gh := 2 of WellFounded.Nat.fix in Nat.gcd._unary under 0;
+take %gF := 3 of WellFounded.Nat.fix in Nat.gcd._unary under 0;
+def %gr : Nat → %A → Nat := λ (f : Nat) (x : %A),
+  PSigma.rec.{1,1,1} Nat (λ (x : Nat), Nat) (λ (x : %A), Nat) (λ (m n : Nat), %gcdF f m n) x;
+thm %gcdH : Π (f : Nat) (x : %A) (i : Π (y : %A), Nat.le (Nat.succ (%gh y)) (%gh x) → Nat),
+    (Π (y : %A) (p : Nat.le (Nat.succ (%gh y)) (%gh x)), %E (i y p) (%gr f y)) → %E (%gF x i) (%gr (Nat.succ f) x) :=
+  λ (f : Nat) (x : %A), PSigma.rec.{0,1,1} Nat (λ (x : Nat), Nat)
+    (λ (x : %A), Π (i : Π (y : %A), Nat.le (Nat.succ (%gh y)) (%gh x) → Nat),
+      (Π (y : %A) (p : Nat.le (Nat.succ (%gh y)) (%gh x)), %E (i y p) (%gr f y)) → %E (%gF x i) (%gr (Nat.succ f) x))
+    (λ (m n : Nat) (i : Π (y : %A), Nat.le (Nat.succ (%gh y)) (%gh (%pair m n)) → Nat)
+      (K : Π (y : %A) (p : Nat.le (Nat.succ (%gh y)) (%gh (%pair m n))), %E (i y p) (%gr f y)),
+      %diteE m Nat.zero (Nat.decEq m Nat.zero)
+        (λ (l : Eq.{1} Nat m Nat.zero), n)
+        (λ (l : Not (Eq.{1} Nat m Nat.zero)), i (%pair (Nat.mod n m) m) (%modL n m (%pos m l)))
+        n (%gcdF f (%mod n m) m)
+        (λ (l : Eq.{1} Nat m Nat.zero), %refl n)
+        (λ (l : Not (Eq.{1} Nat m Nat.zero)),
+          %trans (i (%pair (Nat.mod n m) m) (%modL n m (%pos m l))) (%gcdF f (Nat.mod n m) m) (%gcdF f (%mod n m) m)
+            (K (%pair (Nat.mod n m) m) (%modL n m (%pos m l)))
+            (%congr (λ (z : Nat), %gcdF f z m) (Nat.mod n m) (%mod n m) (%mod_eq n m)))) x;
+thm %gcd_eq : Π (x y : Nat), %E (Nat.gcd x y) (%gcd x y) :=
+  λ (x y : Nat), %fixE %A %gh %gF %gr %gcdH (%pair x y);
+
+-- ===== land, lor, xor =============================================================
+
+-- Half of something positive is smaller.
+thm %onetwo : Nat.le %one %two := Nat.le.step %one %one (Nat.le.refl %one);
+thm %halfG : Π (f x : Nat), Nat.le (%divF %two f x) x :=
+  λ (f : Nat), Nat.rec.{0} (λ (f : Nat), Π (x : Nat), Nat.le (%divF %two f x) x) (λ (x : Nat), %zle x)
+    (λ (f : Nat) (ih : Π (x : Nat), Nat.le (%divF %two f x) x) (x : Nat),
+      Bool.rec.{0} (λ (z : Bool), %B (%ble %two x) z → Nat.le (%if z (Nat.succ (%divF %two f (%sub x %two))) Nat.zero) x)
+        (λ (k : %B (%ble %two x) Bool.false), %zle x)
+        (λ (k : %B (%ble %two x) Bool.true),
+          %tle (Nat.succ (%divF %two f (%sub x %two))) (Nat.succ (%sub x %two)) x
+            (%sle (%divF %two f (%sub x %two)) (%sub x %two) (ih (%sub x %two)))
+            (%subLt x %two %onetwo (%tle %one %two x %onetwo (%leB %two x k))))
+        (%ble %two x) (%brefl (%ble %two x))) f;
+thm %halfK : Π (n : Nat), Nat.le %one n → Nat.le (Nat.succ (%div n %two)) n :=
+  λ (n : Nat), Nat.rec.{0} (λ (n : Nat), Nat.le %one n → Nat.le (Nat.succ (%div n %two)) n)
+    (λ (h : Nat.le %one Nat.zero), %nlz Nat.zero h (Nat.le (Nat.succ (%div Nat.zero %two)) Nat.zero))
+    (λ (n : Nat) (q : Nat.le %one n → Nat.le (Nat.succ (%div n %two)) n),
+      Nat.rec.{0} (λ (n : Nat), Nat.le %one (Nat.succ n) → Nat.le (Nat.succ (%div (Nat.succ n) %two)) (Nat.succ n))
+        (λ (h : Nat.le %one (Nat.succ Nat.zero)), Nat.le.refl %one)
+        (λ (n : Nat) (q : Nat.le %one (Nat.succ n) → Nat.le (Nat.succ (%div (Nat.succ n) %two)) (Nat.succ n))
+          (h : Nat.le %one (Nat.succ (Nat.succ n))),
+          %sle (Nat.succ (%divF %two (Nat.succ (Nat.succ n)) n)) (Nat.succ n)
+            (%sle (%divF %two (Nat.succ (Nat.succ n)) n) n (%halfG (Nat.succ (Nat.succ n)) n))) n) n;
+thm %half : Π (n : Nat), Nat.le %one n → Nat.le (Nat.succ (Nat.div n %two)) n :=
+  λ (n : Nat) (h : Nat.le %one n),
+    %symm (Nat.div n %two) (%div n %two) (%div_eq n %two) (λ (z : Nat), Nat.le (Nat.succ z) n) (%halfK n h);
+
+def %isOdd : Nat → Bool := λ (n : Nat),
+  Decidable.decide (Eq.{1} Nat (Nat.mod n %two) %one) (Nat.decEq (Nat.mod n %two) %one);
+thm %oddE : Π (n : Nat), %B (%isOdd n) (%odd n) :=
+  λ (n : Nat), %btrans (%isOdd n) (%beq (Nat.mod n %two) %one) (%odd n)
+    (%decideE (Nat.mod n %two) %one (Nat.decEq (Nat.mod n %two) %one))
+    (λ (P : Bool → Prop) (p : P (%beq (Nat.mod n %two) %one)), %mod_eq n %two (λ (z : Nat), P (%beq z %one)) p);
+-- What the file does with the result `R` of the halves, against what the kernel does with `r`.
+def %join : Bool → Nat → Nat := λ (b : Bool) (R : Nat),
+  ite.{1} Nat (Eq.{1} Bool b Bool.true) (instDecidableEqBool b Bool.true) (Nat.succ (Nat.add R R)) (Nat.add R R);
+thm %joinE : Π (b c : Bool), %B b c → Π (R r : Nat), %E R r → %E (%join b R) (%bit c r) :=
+  λ (b c : Bool) (h : %B b c) (R r : Nat) (k : %E R r),
+    %trans (%join b R) (%if b (Nat.succ (Nat.add R R)) (Nat.add R R)) (%bit c r)
+      (%iteT b (instDecidableEqBool b Bool.true) (Nat.succ (Nat.add R R)) (Nat.add R R))
+      (h (λ (z : Bool), %E (%if b (Nat.succ (Nat.add R R)) (Nat.add R R)) (%bit z r))
+        (%congr (λ (z : Nat), %if b (Nat.succ z) z) (Nat.add R R) (%add r r)
+          (%trans (Nat.add R R) (%add R R) (%add r r) (%add_eq R R)
+            (k (λ (z : Nat), %E (%add R R) (%add z z)) (%refl (%add R R))))));
+
+take %bh := 2 of WellFounded.Nat.fix in Nat.bitwise._unary under 1;
+take %bF := 3 of WellFounded.Nat.fix in Nat.bitwise._unary under 1;
+def %br : (Bool → Bool → Bool) → Nat → %A → Nat := λ (g : Bool → Bool → Bool) (f : Nat) (x : %A),
+  PSigma.rec.{1,1,1} Nat (λ (x : Nat), Nat) (λ (x : %A), Nat) (λ (n m : Nat), %bitF g f n m) x;
+thm %bitH : Π (k g : Bool → Bool → Bool), (Π (a b : Bool), %B (k a b) (g a b)) →
+    Π (f : Nat) (x : %A) (i : Π (y : %A), Nat.le (Nat.succ (%bh k y)) (%bh k x) → Nat),
+    (Π (y : %A) (p : Nat.le (Nat.succ (%bh k y)) (%bh k x)), %E (i y p) (%br g f y)) → %E (%bF k x i) (%br g (Nat.succ f) x) :=
+  λ (k g : Bool → Bool → Bool) (H : Π (a b : Bool), %B (k a b) (g a b)) (f : Nat) (x : %A),
+    PSigma.rec.{0,1,1} Nat (λ (x : Nat), Nat)
+    (λ (x : %A), Π (i : Π (y : %A), Nat.le (Nat.succ (%bh k y)) (%bh k x) → Nat),
+      (Π (y : %A) (p : Nat.le (Nat.succ (%bh k y)) (%bh k x)), %E (i y p) (%br g f y)) → %E (%bF k x i) (%br g (Nat.succ f) x))
+    (λ (n m : Nat) (i : Π (y : %A), Nat.le (Nat.succ (%bh k y)) (%bh k (%pair n m)) → Nat)
+      (K : Π (y : %A) (p : Nat.le (Nat.succ (%bh k y)) (%bh k (%pair n m))), %E (i y p) (%br g f y)),
+      %diteE n Nat.zero (Nat.decEq n Nat.zero)
+        (λ (l : Eq.{1} Nat n Nat.zero),
+          ite.{1} Nat (Eq.{1} Bool (k Bool.false Bool.true) Bool.true) (instDecidableEqBool (k Bool.false Bool.true) Bool.true) m Nat.zero)
+        (λ (l : Not (Eq.{1} Nat n Nat.zero)),
+          dite.{1} Nat (Eq.{1} Nat m Nat.zero) (Nat.decEq m Nat.zero)
+            (λ (l' : Eq.{1} Nat m Nat.zero),
+              ite.{1} Nat (Eq.{1} Bool (k Bool.true Bool.false) Bool.true) (instDecidableEqBool (k Bool.true Bool.false) Bool.true) n Nat.zero)
+            (λ (l' : Not (Eq.{1} Nat m Nat.zero)),
+              %join (k (%isOdd n) (%isOdd m)) (i (%pair (Nat.div n %two) (Nat.div m %two)) (%half n (%pos n l)))))
+        (%if (g Bool.false Bool.true) m Nat.zero)
+        (%if (%beq m Nat.zero) (%if (g Bool.true Bool.false) n Nat.zero)
+          (%bit (g (%odd n) (%odd m)) (%bitF g f (%div n %two) (%div m %two))))
+        (λ (l : Eq.{1} Nat n Nat.zero),
+          H Bool.false Bool.true
+            (λ (z : Bool), %E (ite.{1} Nat (Eq.{1} Bool (k Bool.false Bool.true) Bool.true)
+              (instDecidableEqBool (k Bool.false Bool.true) Bool.true) m Nat.zero) (%if z m Nat.zero))
+            (%iteT (k Bool.false Bool.true) (instDecidableEqBool (k Bool.false Bool.true) Bool.true) m Nat.zero))
+        (λ (l : Not (Eq.{1} Nat n Nat.zero)),
+          %diteE m Nat.zero (Nat.decEq m Nat.zero)
+            (λ (l' : Eq.{1} Nat m Nat.zero),
+              ite.{1} Nat (Eq.{1} Bool (k Bool.true Bool.false) Bool.true) (instDecidableEqBool (k Bool.true Bool.false) Bool.true) n Nat.zero)
+            (λ (l' : Not (Eq.{1} Nat m Nat.zero)),
+              %join (k (%isOdd n) (%isOdd m)) (i (%pair (Nat.div n %two) (Nat.div m %two)) (%half n (%pos n l))))
+            (%if (g Bool.true Bool.false) n Nat.zero)
+            (%bit (g (%odd n) (%odd m)) (%bitF g f (%div n %two) (%div m %two)))
+            (λ (l' : Eq.{1} Nat m Nat.zero),
+              H Bool.true Bool.false
+                (λ (z : Bool), %E (ite.{1} Nat (Eq.{1} Bool (k Bool.true Bool.false) Bool.true)
+                  (instDecidableEqBool (k Bool.true Bool.false) Bool.true) n Nat.zero) (%if z n Nat.zero))
+                (%iteT (k Bool.true Bool.false) (instDecidableEqBool (k Bool.true Bool.false) Bool.true) n Nat.zero))
+            (λ (l' : Not (Eq.{1} Nat m Nat.zero)),
+              %joinE (k (%isOdd n) (%isOdd m)) (g (%odd n) (%odd m))
+                (%btrans (k (%isOdd n) (%isOdd m)) (g (%isOdd n) (%isOdd m)) (g (%odd n) (%odd m))
+                  (H (%isOdd n) (%isOdd m))
+                  (λ (P : Bool → Prop) (p : P (g (%isOdd n) (%isOdd m))),
+                    %oddE m (λ (z : Bool), P (g (%odd n) z)) (%oddE n (λ (z : Bool), P (g z (%isOdd m))) p)))
+                (i (%pair (Nat.div n %two) (Nat.div m %two)) (%half n (%pos n l)))
+                (%bitF g f (%div n %two) (%div m %two))
+                (λ (P : Nat → Prop) (p : P (i (%pair (Nat.div n %two) (Nat.div m %two)) (%half n (%pos n l)))),
+                  %div_eq m %two (λ (z : Nat), P (%bitF g f (%div n %two) z))
+                    (%div_eq n %two (λ (z : Nat), P (%bitF g f z (Nat.div m %two)))
+                      (K (%pair (Nat.div n %two) (Nat.div m %two)) (%half n (%pos n l)) P p)))))) x;
+thm %bitE : Π (k g : Bool → Bool → Bool), (Π (a b : Bool), %B (k a b) (g a b)) →
+    Π (n m : Nat), %E (Nat.bitwise k n m) (%bitwise g n m) :=
+  λ (k g : Bool → Bool → Bool) (H : Π (a b : Bool), %B (k a b) (g a b)) (n m : Nat),
+    %fixE %A (%bh k) (%bF k) (%br g) (%bitH k g H) (%pair n m);
+-- Two functions of truth values that agree on the four pairs agree.
+thm %four : Π (k g : Bool → Bool → Bool), %B (k Bool.false Bool.false) (g Bool.false Bool.false) →
+    %B (k Bool.false Bool.true) (g Bool.false Bool.true) → %B (k Bool.true Bool.false) (g Bool.true Bool.false) →
+    %B (k Bool.true Bool.true) (g Bool.true Bool.true) → Π (a b : Bool), %B (k a b) (g a b) :=
+  λ (k g : Bool → Bool → Bool) (w : %B (k Bool.false Bool.false) (g Bool.false Bool.false))
+    (x : %B (k Bool.false Bool.true) (g Bool.false Bool.true)) (y : %B (k Bool.true Bool.false) (g Bool.true Bool.false))
+    (z : %B (k Bool.true Bool.true) (g Bool.true Bool.true)) (a b : Bool),
+    Bool.rec.{0} (λ (a : Bool), %B (k a b) (g a b))
+      (Bool.rec.{0} (λ (b : Bool), %B (k Bool.false b) (g Bool.false b)) w x b)
+      (Bool.rec.{0} (λ (b : Bool), %B (k Bool.true b) (g Bool.true b)) y z b) a;
+
+take %landK := 0 of Nat.bitwise in Nat.land under 0;
+thm %land_eq : Π (x y : Nat), %E (Nat.land x y) (%land x y) :=
+  %bitE %landK %and (%four %landK %and (%brefl Bool.false) (%brefl Bool.false) (%brefl Bool.false) (%brefl Bool.true));
+take %lorK := 0 of Nat.bitwise in Nat.lor under 0;
+thm %lor_eq : Π (x y : Nat), %E (Nat.lor x y) (%lor x y) :=
+  %bitE %lorK %or (%four %lorK %or (%brefl Bool.false) (%brefl Bool.true) (%brefl Bool.true) (%brefl Bool.true));
+take %xorK := 0 of Nat.bitwise in Nat.xor under 0;
+thm %xor_eq : Π (x y : Nat), %E (Nat.xor x y) (%xor x y) :=
+  %bitE %xorK %exclusive
+    (%four %xorK %exclusive (%brefl Bool.false) (%brefl Bool.true) (%brefl Bool.true) (%brefl Bool.false));
+
+-- ===== shiftLeft, shiftRight ======================================================
+
+thm %shiftLeft_eq : Π (x y : Nat), %E (Nat.shiftLeft x y) (%shiftLeft x y) :=
+  λ (x y : Nat), Nat.rec.{0} (λ (y : Nat), Π (x : Nat), %E (Nat.shiftLeft x y) (%shiftLeft x y)) (λ (x : Nat), %refl x)
+    (λ (y : Nat) (ih : Π (x : Nat), %E (Nat.shiftLeft x y) (%shiftLeft x y)) (x : Nat),
+      %trans (Nat.shiftLeft (Nat.mul %two x) y) (%shiftLeft (Nat.mul %two x) y) (%shiftLeft (%mul %two x) y)
+        (ih (Nat.mul %two x))
+        (%congr (λ (z : Nat), %shiftLeft z y) (Nat.mul %two x) (%mul %two x) (%mul_eq %two x))) y x;
+thm %shiftRight_eq : Π (x y : Nat), %E (Nat.shiftRight x y) (%shiftRight x y) :=
+  λ (x y : Nat), Nat.rec.{0} (λ (y : Nat), %E (Nat.shiftRight x y) (%shiftRight x y)) (%refl x)
+    (λ (y : Nat) (ih : %E (Nat.shiftRight x y) (%shiftRight x y)),
+      %trans (Nat.div (Nat.shiftRight x y) %two) (%div (Nat.shiftRight x y) %two) (%div (%shiftRight x y) %two)
+        (%div_eq (Nat.shiftRight x y) %two)
+        (%congr (λ (z : Nat), %div z %two) (Nat.shiftRight x y) (%shiftRight x y) ih)) y;

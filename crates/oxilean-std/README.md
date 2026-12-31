@@ -71,7 +71,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxilean-std = "0.1.7"
+oxilean-std = "0.1.8"
 ```
 
 Example OxiLean proof using standard library theorems:

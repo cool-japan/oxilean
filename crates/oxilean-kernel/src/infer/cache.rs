@@ -34,8 +34,9 @@ impl TypeChecker<'_> {
     ///
     /// Only successes are kept. A failure is recomputed: it may be the
     /// per-declaration budget running out, which is not a property of the
-    /// term. A success reached while the budget was running out is exact
-    /// (see [`crate::fuel`]) and safe to keep.
+    /// term. A success reached while the budget was running out stays in
+    /// this checker, whose declaration is then not accepted
+    /// (`fuel::refuse_if_spent`); the table dies with the checker.
     #[allow(clippy::result_large_err)]
     pub fn infer_type(&mut self, expr: &Expr) -> Result<Expr, KernelError> {
         // C16b: inference is the third loop (besides `whnf` and `is_def_eq`)
@@ -48,9 +49,7 @@ impl TypeChecker<'_> {
         // error is a typed abort, mapped by callers to the NAMED resource
         // limit — never a rejection, and never a truncated term.
         if crate::fuel::is_exhausted() {
-            return Err(KernelError::Other(
-                "per-declaration resource budget exhausted".to_string(),
-            ));
+            return Err(crate::fuel::budget_spent());
         }
         // A `Sort`, a literal and a loose bound variable are read straight
         // off the term: nothing to look up, nothing to keep.

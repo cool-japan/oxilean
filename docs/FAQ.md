@@ -7,7 +7,7 @@ Answers to common questions about OxiLean.
 1. [General Questions](#general-questions)
 2. [Lean 4 Compatibility](#lean-4-compatibility)
 3. [Performance Characteristics](#performance-characteristics)
-4. [Kernel Soundness Guarantees](#kernel-soundness-guarantees)
+4. [Kernel Soundness](#kernel-soundness)
 5. [Comparison with Other Provers](#comparison-with-other-provers)
 6. [WASM Support](#wasm-support)
 7. [IDE Integration](#ide-integration)
@@ -37,7 +37,7 @@ A: OxiLean fills several niches:
 
 ### Q: Is OxiLean production-ready?
 
-A: OxiLean v0.1.7 has all core features complete:
+A: OxiLean v0.1.8 has all core features complete:
 
 - Type checker and kernel (127,951 SLOC in `src/`)
 - Lexer and parser (oxilean-parse)
@@ -230,24 +230,28 @@ Optimizations:
 
 ---
 
-## Kernel Soundness Guarantees
+## Kernel Soundness
 
 ### Q: How sound is OxiLean's kernel?
 
-The kernel implements CiC faithfully, making it **sound** in the sense that:
+It is not proved sound, and it has had soundness faults: versions up to 0.1.7 accept wrong declarations, closed
+proofs of false statements without an axiom among them. 0.1.8 repairs the faults known at its release (see
+*Security* in [CHANGELOG.md](../CHANGELOG.md)). What the kernel is built to give:
 
 1. **Type correctness** -- If a term typechecks, it has the declared type
-2. **No false proofs** -- Cannot prove `False` without an axiom
+2. **No false proofs** -- No proof of `False` without an axiom
 3. **No undefined behavior** -- No `unsafe` code in kernel
-4. **Deterministic** -- Same input always produces same output
+4. **Deterministic** -- Same input and same limits, same output, unless a wall-clock deadline is set
 
-**Formal guarantees:**
+**What stands behind it:**
 
-OxiLean does NOT have formal proofs of soundness (unlike some ITPs). Instead, soundness is ensured through:
+OxiLean does NOT have formal proofs of soundness (unlike some ITPs). Points 1 and 2 rest on:
 
-1. **Code review** -- Minimal kernel for auditability
-2. **Testing** -- Extensive test suite (320 hand-adapted Mathlib4 theorems)
+1. **Code review** -- The kernel can be read; it has no external dependency
+2. **Testing** -- The test suite with its wrong proofs that must stay rejected, and comparison runs against Lean's own kernel and lean4lean
 3. **Design** -- Standard CiC implementation
+
+None of these is a proof. If a result matters, let a second kernel check it too.
 
 ### Q: What can break OxiLean's soundness?
 
@@ -401,7 +405,7 @@ ox.free();
 
 The package is the wasm-pack `bundler` build (webpack, Vite and other bundlers).
 To check Lean proofs in a browser, see Kernel in a Tab in the
-[README](../README.md#kernel-in-a-tab-wasm-165-kb-gzip).
+[README](../README.md#kernel-in-a-tab-wasm-225-kb-gzip).
 
 ### Q: What does WASM OxiLean enable?
 
@@ -414,7 +418,7 @@ To check Lean proofs in a browser, see Kernel in a Tab in the
 ### Q: What's the WASM binary size?
 
 - **npm package** (`oxilean-wasm`: parser and elaborator) -- about 2 MB, about 0.6 MB gzipped
-- **Kernel in a Tab** (`oxilean-verify-wasm`: kernel, export reader and checker) -- about 430 KB, about 165 KB gzipped
+- **Kernel in a Tab** (`oxilean-verify-wasm`: kernel, export reader and checker) -- about 600 KB, about 225 KB gzipped
 
 ### Q: Can I use OxiLean via a service?
 
@@ -603,7 +607,7 @@ OxiLean is licensed under **Apache 2.0**.
 
 **Yes**, for educational and research purposes. OxiLean provides:
 
-1. **Sound kernel** -- CiC implementation with 128K SLOC
+1. **Kernel** -- CiC implementation with 128K SLOC (see [Kernel Soundness](#kernel-soundness) for what a verdict is worth)
 2. **Tactic framework** -- 20+ tactics for proof construction
 3. **Standard library** -- 443K SLOC of formalized mathematics
 4. **Mathlib4 compatibility** -- 99.4% parse compatibility (271,400/272,981 declarations after normalization; a parse number, not verification)
@@ -712,5 +716,5 @@ OxiLean supports metaprogramming via the oxilean-meta crate:
 ---
 
 **Last updated:** December 2026
-**OxiLean version:** 0.1.7
+**OxiLean version:** 0.1.8
 **Status:** All phases complete

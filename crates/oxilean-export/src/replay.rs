@@ -121,7 +121,7 @@ use oxilean_kernel::env::{
     canonical_quot_level_params, canonical_quot_sound_level_params, canonical_quot_sound_type,
     canonical_quot_type, quot_sound_name,
 };
-use oxilean_kernel::expr_util::find_mentioned_name;
+use oxilean_kernel::expr_util::find_dependency;
 use oxilean_kernel::instantiate::instantiate_type_lparams;
 use oxilean_kernel::{
     check_constant_info, check_constant_infos_atomic, escaped_name, supplied_type_matches,
@@ -309,9 +309,8 @@ pub struct Replayer {
     per_decl_fuel: Option<u64>,
     /// Wall-clock per-declaration deadline (`None` = none). Backstop for
     /// reduction/def-eq loops that make no metered progress; an expired
-    /// declaration is degraded like a fuel-exhausted one and reported as
-    /// [`RESOURCE_LIMIT`]. Machine-dependent, so it never changes a verdict —
-    /// only bounds an otherwise-unbounded declaration.
+    /// declaration is not accepted and is reported as [`RESOURCE_LIMIT`].
+    /// Machine-dependent: which declarations get that verdict varies.
     per_decl_time_budget: Option<std::time::Duration>,
 }
 
@@ -341,11 +340,11 @@ impl Replayer {
     /// kernel work — the subterms the kernel's term builders reach, see
     /// `oxilean_kernel::fuel` (`None` = unlimited, the default).
     ///
-    /// When a declaration exhausts the budget the kernel degrades
-    /// conservatively (stuck reduction, syntactic def-eq only — never a
-    /// wrong accept) and the declaration is reported as *unsupported* with
-    /// the named feature [`RESOURCE_LIMIT`], not as rejected. One
-    /// declaration can therefore never OOM the process.
+    /// When a declaration exhausts the budget the kernel stops reducing and
+    /// comparing, the declaration is not added to the environment, and it is
+    /// reported as *unsupported* with the named feature [`RESOURCE_LIMIT`]:
+    /// neither checked nor rejected. One declaration can therefore never OOM
+    /// the process.
     pub fn set_per_decl_fuel(&mut self, fuel: Option<u64>) {
         self.per_decl_fuel = fuel;
     }
@@ -355,11 +354,13 @@ impl Replayer {
     /// This is a non-deterministic backstop for declarations whose reduction or
     /// def-eq loops make progress without constructing nodes (so the
     /// deterministic fuel never catches them). An over-time declaration is
-    /// degraded exactly like a fuel-exhausted one — a stuck reduction and
-    /// syntactic-only def-eq, never a wrong accept — and reported as
+    /// treated exactly like a fuel-exhausted one: not added, and reported as
     /// [`RESOURCE_LIMIT`]. Because it is wall-clock based, WHICH declarations
-    /// hit it is machine-dependent; it never changes a positive/negative
-    /// verdict.
+    /// hit it is machine-dependent.
+    ///
+    /// The deadline is the thread's (`oxilean_kernel::deadline`) and stays
+    /// armed after the last declaration: a caller that goes on using the
+    /// kernel on this thread calls `set_deadline(None)` first.
     pub fn set_per_decl_time_budget(&mut self, budget: Option<std::time::Duration>) {
         self.per_decl_time_budget = budget;
     }
@@ -405,7 +406,8 @@ impl Replayer {
     ///   clash; and a file in which a name is declared twice is not the
     ///   export of a Lean environment.
     /// * **Mentioning it** in a type, a value or a recursor rule — as a
-    ///   constant, or as the structure a projection reads. A rejected name
+    ///   constant, as the structure a projection reads, or by a literal,
+    ///   which stands on `Nat` or on `String` and its parts. A rejected name
     ///   makes the record "depends on rejected declaration" (rejected); a
     ///   deferred one, with no rejected name beside it, makes it a
     ///   [`DEFERRED_DEPENDENCY`] (unsupported). This holds **whether or not
@@ -431,10 +433,10 @@ impl Replayer {
             self.reject_all(&own);
             return Some(ReplayOutcome::Rejected { reason });
         }
-        let mut rejected_dep: Option<&Name> = None;
+        let mut rejected_dep: Option<Name> = None;
         let mut deferred_dep = false;
         for term in declared_terms(decl) {
-            rejected_dep = find_mentioned_name(term, |n| {
+            rejected_dep = find_dependency(term, |n| {
                 if self.rejected.contains(n) {
                     return true;
                 }
@@ -850,6 +852,14 @@ fn replay_quot_core(env: &mut Environment, qv: &QuotVal) -> Result<(), SeamFailu
         return Err(SeamFailure::Reason(format!(
             "quot record '{}' does not have the canonical type of its primitive",
             qv.common.name
+        )));
+    }
+    // The comparison above is this record's whole check: nothing is accepted
+    // on a spent budget. (The primitives are the kernel's own and may stay;
+    // the record's name is held back like that of any record that failed.)
+    if oxilean_kernel::fuel::is_spent() {
+        return Err(SeamFailure::Kernel(KernelError::Other(
+            "per-declaration resource budget exhausted".to_string(),
         )));
     }
     Ok(())
@@ -1432,7 +1442,7 @@ fn map_inductive_kernel_error(e: KernelError) -> SeamFailure {
 
 /// Resource limits for a streaming replay.
 ///
-/// The default is the untrusted-input configuration: the reader's default
+/// The default is the small configuration: the reader's default
 /// materialization budget, no time budget, and the [`DEFAULT_DECL_FUEL`]
 /// per-declaration resource budget.
 #[derive(Debug, Clone, Copy)]
@@ -1451,7 +1461,7 @@ pub struct ReplayLimits {
     pub per_decl_fuel: Option<u64>,
 }
 
-/// The default per-declaration budget for untrusted input
+/// The default per-declaration budget
 /// (`ReplayLimits::default()`): 2^24 ≈ 16.8M units of kernel work (see
 /// `oxilean_kernel::fuel`) — about half a second on a 2023 laptop core.
 ///
@@ -1478,7 +1488,7 @@ pub const DEFAULT_DECL_FUEL: u64 = 1 << 24;
 pub const CORPUS_DECL_FUEL: u64 = 1 << 26;
 
 impl Default for ReplayLimits {
-    /// The untrusted-input configuration: default reader budget, no time
+    /// The small configuration: default reader budget, no time
     /// budget, [`DEFAULT_DECL_FUEL`] as the per-declaration resource budget.
     fn default() -> Self {
         Self {
@@ -1491,7 +1501,7 @@ impl Default for ReplayLimits {
 
 impl ReplayLimits {
     /// The documented whole-corpus preset: [`Limits::corpus`] for the node
-    /// budget (large trusted exports like `Init.ndjson`), no time budget,
+    /// budget (large exports like `Init.ndjson`), no time budget,
     /// [`CORPUS_DECL_FUEL`] as the per-declaration resource budget.
     #[must_use]
     pub fn corpus() -> Self {

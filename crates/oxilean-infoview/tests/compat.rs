@@ -159,7 +159,7 @@ fn planted_fault_unknown_type_fatal_is_caught() {
 #[test]
 fn newer_client_message_gets_one_error_and_the_connection_stays() {
     let mut config = HubConfig::new(
-        ServerInfo::new("oxilean-test".to_string(), "0.1.7".to_string()),
+        ServerInfo::new("oxilean-test".to_string(), "0.1.8".to_string()),
         Mode::Lsp,
     );
     config.file_uri = Some("file:///work/A.lean".to_string());

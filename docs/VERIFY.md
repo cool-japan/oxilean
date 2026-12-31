@@ -2,8 +2,8 @@
 
 `oxilean-verify` reads [`lean4export`](https://github.com/leanprover/lean4export)
 NDJSON files and checks every declaration in them with the `oxilean-kernel` type
-checker. It is the **product** of the OxiLean verify campaign: a second kernel,
-written by someone else, in a different language, that agrees.
+checker. It is a second kernel, written by someone else, in a different
+language.
 
 Its entire value is that its trusted computing base is small and auditable. The
 dependency closure a reviewer must read is exactly two crates:
@@ -24,11 +24,32 @@ this crate, and the crate is `#![forbid(unsafe_code)]`. There is no `clap` and n
 
 * **The Lean proof of the Riemann Hypothesis and of GRH for Dirichlet
   L-functions, compact edition** (lsernau/grh-lean `72fead10`, Lean v4.35.0):
-  204,583 verified · 0 unsupported · 0 rejected, `--compare` ESTABLISHED.
+  204,583 verified · 0 unsupported · 0 rejected, `--compare` ESTABLISHED
+  (run of 2026-11-27 with 0.1.6). The figures are those of that run; what it
+  proves is being re-confirmed with the repaired kernel of 0.1.8.
   Environment, timings, reproduction: [`riemann_verified.en.md`](../riemann_verified.en.md)
   (日本語: [`riemann_verified.md`](../riemann_verified.md)).
 * **Lean core `Init`** and a **Mathlib slice**: see the
   [README](../README.md#result-on-lean-core-init--re-measured-2026-11-11).
+
+---
+
+## What a verdict is worth
+
+`verified` says that this kernel accepted the declaration. It is worth as much
+as the kernel, and the kernel has had faults: versions up to 0.1.7 report wrong
+declarations as `verified`, closed proofs of false statements without an axiom
+among them (*Security* under 0.1.8 in the [CHANGELOG](../CHANGELOG.md)). 0.1.8
+repairs the faults known at its release. That does not show that none is left.
+
+* **A file whose source you do not trust:** use the current version, and do not
+  rest on this checker alone. Let a second kernel check the same export: Lean's
+  own (`leanchecker`) or another independent one. No option, `--limits default`
+  and `--compare` included, turns this checker into a guarantee.
+* **A verdict that others can reproduce:** state the file's SHA-256, the version
+  and the options. The per-declaration budget counts work and gives the same
+  result on another machine. A wall-clock deadline does not: leave it off with
+  `--limits default` or `--decl-timeout none`.
 
 ---
 
@@ -39,9 +60,9 @@ separately everywhere — CLI, JSON report, and library API — and are never su
 into a single figure. This is how every serious checker in this field reports,
 and it is what makes the numbers usable by someone else.
 
-| Bucket          | Meaning (verbatim-faithful to the engineering brief §7)               |
+| Bucket          | Meaning                                                               |
 |-----------------|-----------------------------------------------------------------------|
-| **verified**    | We checked it. It is a proof.                                          |
+| **verified**    | We checked it, and this kernel accepts it.                            |
 | **unsupported** | We do not implement a feature it needs. We say which one, by name.    |
 | **rejected**    | We checked it and we say it is **not** a proof.                        |
 
@@ -96,7 +117,7 @@ oxilean-verify [OPTIONS] <FILE.ndjson>...
 | `--json-full`     | Include a full per-declaration `decls` array in the JSON report.              |
 | `--quiet`, `-q`   | Suppress the per-declaration stream; print only the summary line.            |
 | `--no-color`      | Disable ANSI colour. The `NO_COLOR` environment variable does the same.      |
-| `--limits <P>`    | Materialization budget preset: `default` (small, for untrusted input) or `corpus` (large, for trusted whole-corpus exports such as Lean core / Mathlib). The preset also sets the **per-declaration resource budget** (see below). |
+| `--limits <P>`    | Materialization budget preset: `default` (small) or `corpus` (large, for whole-corpus exports such as Lean core / Mathlib). The preset also sets the **per-declaration resource budget** and, for `corpus`, a wall-clock deadline (see below). It bounds the resources a file can take; it does not make a verdict more certain. |
 | `--stack-size <MiB>` | Stack size of the verification thread, in MiB (default **512**).           |
 | `--fail-fast`     | Stop at the first rejected declaration.                                      |
 | `--require-pinned-header` | Refuse (exit 2) a file whose header was not written by the pinned exporter of the pinned Lean (`bin/leanexport` of Lean v4.37.0-rc1, `oxilean_export::check_header`), naming each differing field; checked before any declaration. |
@@ -104,7 +125,7 @@ oxilean-verify [OPTIONS] <FILE.ndjson>...
 | `--decl-timeout <S>` | Per-declaration wall-clock deadline in seconds, or `none`, overriding the preset's (none / 30 s). |
 | `--compare <CHALLENGE>` | Also check that the single input proves the statements of a challenge export, from permitted axioms only (see below). |
 | `--theorems <A,B,…>` | With `--compare`: the target theorems (default: the challenge's theorems whose proof mentions `sorryAx`). |
-| `--axioms <A,B,…>` | With `--compare`: the permitted axioms (default: `propext,Classical.choice,Quot.sound`). |
+| `--axioms <A,B,…>` | With `--compare`: the permitted axioms (default: `propext,Classical.choice,Quot.sound`). A name permits only the axiom the challenge declares under it, or one of these three as Lean states it. |
 | `--version`, `-V` | Print the version, the pinned exporter (`lean4export 3.1.0`, bundled with Lean) and its commit / Lean toolchain / NDJSON format. |
 | `--help`, `-h`    | Print help.                                                                   |
 
@@ -135,9 +156,13 @@ The heaviest declaration of Lean core `Init` takes 6.7 million units.
 
 A declaration that exhausts its budget is reported as **unsupported** with the
 named feature `resource limit exceeded: per-declaration clone-fuel budget` —
-never as rejected (the kernel degrades conservatively once the budget runs out:
-reduction goes stuck, definitional equality decides only syntactic equality, so
-no wrong verdict is possible in either direction). The cutoff is deterministic:
+never as verified. In a few places such a declaration can still be reported as
+rejected (see *Wrong rejects* in the
+[README](../README.md#three-bucket-semantics-never-a-guess)); this holds for every
+limit on this page. Once the budget runs out the kernel's answers are cut answers
+(reduction goes stuck, definitional equality decides only syntactic equality), so
+nothing is accepted on them: every check ends by asking whether the budget is
+spent, and then nothing is added to the environment. The cutoff is deterministic:
 the same declaration with the same budget always lands in the same bucket. (The
 feature string keeps the name the unit had through 0.1.3, when it counted cloned
 nodes of terms held as trees.)
@@ -145,9 +170,18 @@ nodes of terms held as trees.)
 The `corpus` preset also arms a wall-clock deadline of 30 seconds per
 declaration, for work that charges nothing (a universe-level comparison can
 take exponential time without building a term). A declaration still running
-then is reported under the same named feature. Unlike the budget this limit
-depends on the machine; no declaration of Lean core `Init` or of the Mathlib
-slice the README reports comes within a factor of a hundred of it.
+then is reported under the same named feature, with the exceptions named above:
+the clock is read once more when the check ends, and nothing is accepted whose
+time is over. (In 0.1.5 to 0.1.7
+this was not so: a check that ran past its wall-clock limit, `--decl-timeout` or
+the 30 seconds of this preset, could accept a proof it should have refused; by
+runs with either, 0.1.7 reported a file with a proof of `False` verified. See
+the CHANGELOG under 0.1.8. Leaving the deadline off closes that fault only; the
+others listed there need no deadline, so no option makes those versions fit for
+a file you do not trust.) Unlike the budget this limit depends on the machine, and
+so two runs of a file may differ in what is `unsupported`; no declaration of
+Lean core `Init` or of the Mathlib slice the README reports comes within a
+factor of a hundred of it.
 
 The reducer has two limits of its own: a cap on the *nesting depth* of
 reduction (a stack guard) and a cap on the *length* of one head-reduction chain
@@ -163,10 +197,14 @@ instead — every head-reduction step charges it — so a long chain of cheap st
 normal form, and the declaration is verified, rejected, or reported as over
 budget on its merits. A declaration that fails after the nesting-depth guard
 fired is reported as **unsupported** with the named feature
-`resource limit exceeded: reduction depth or step limit` — again never as
-rejected, and deterministically. (A library user who arms no budget at all gets
+`resource limit exceeded: reduction depth or step limit`, with the exceptions
+named above, and deterministically. (A library user who arms no budget at all gets
 that verdict for the chain cap too: with no budget nothing else would stop a
 runaway chain, so the check is not repeated without the cap.)
+
+An operation on literal numbers is computed only where the kernel has proved, against the file's own definition, that the
+constant is that operation; any other declaration under such a name is reduced by its definition and named in a line
+`not computed` before the summary.
 
 ### A small stack: two limits the command-line tool does not set
 
@@ -188,9 +226,8 @@ default.
 | nesting of reductions | `oxilean_kernel::fuel::set_reduction_nesting_limit` | a reduction that would nest deeper is not started; its term comes back unreduced | `resource limit exceeded: reduction depth or step limit` |
 | depth of terms | `oxilean_kernel::fuel::set_term_depth_limit` | a declaration with a deeper term is not read into memory; a term that grows deeper while a declaration is checked spends that declaration's budget | `resource limit exceeded: term depth` |
 
-Neither is ever a verdict: a term returned unreduced is still the same term, so
-nothing can be verified that should not be, and a failure that follows a limit
-is reported as that limit, never as `rejected`. Both are deterministic — they
+Neither is meant as a verdict: a failure that follows a limit is reported as that
+limit, with the exceptions named above. Both are deterministic — they
 depend on the terms, not on how much stack happened to be free. The two
 fixtures `NestedReduction` and `DeepTerm` each carry a false theorem that Lean's
 kernel rejects; the tests replay them under every limit from zero up and
@@ -211,8 +248,9 @@ of stack by default, as in Chrome), a level of nested reduction takes 0.80 KB of
 the engine's stack and a level of a term being compared 0.86 KB; the deepest
 combinations the limits allow ran in 312 KB, and Lean core `Init` and the
 Mathlib slice replay with half the engine's stack and half the module's own.
-Under these limits both corpora get, declaration for declaration, the verdicts
-of the native tool (`Init` keeps its verdicts down to a limit of 64 nested
+Under these limits `Init` and a Mathlib slice exported by Lean 4.37 (28,524
+declarations) get, declaration for declaration, the verdicts of the native tool
+(`Init` keeps its verdicts down to a limit of 64 nested
 reductions, and needs terms between 256 and 512 deep). What the limits cost is
 evaluation by structural
 recursion more than about 250 steps deep, and terms more than 512 levels deep —
@@ -233,7 +271,9 @@ declarations the kernel checks in the same run:
 
 * a **challenge** export is the export of a file that states the target
   theorems with `sorry`; apart from the targets and `sorryAx` it holds exactly
-  what the statements depend on;
+  what the statements depend on. One that leaves out a constant below a
+  target's statement is refused (exit code 2): the input could give it any
+  meaning;
 * each **target** must be a *theorem* of the input, verified, with the
   challenge's type and universe parameters;
 * every **other challenge declaration** must occur in the input under the same
@@ -241,9 +281,16 @@ declarations the kernel checks in the same run:
   hints, inductive structure, binder names and annotations — compared exactly
   with `oxilean_kernel::terms_structurally_equal`, never by hash alone;
 * the **dependency closure** of the targets in the input (through types,
-  values, constructors and recursor rules) may contain only permitted axioms,
-  only verified declarations, no constant the input does not declare, and no
-  `unsafe` or `partial` declaration.
+  values, constructors, recursor rules and what a literal stands on) may
+  contain only permitted axioms. A permitted axiom is a statement and not a
+  name: the challenge declares it, identically, or it is `propext`,
+  `Classical.choice` or `Quot.sound` with the statement, and the types below
+  the statement, that Lean's library gives it. An axiom named with `--axioms`
+  that is neither is reported as `statement not compared`. A challenge may
+  state one of the three otherwise than Lean; then a line of the report, and
+  the member `axioms_unlike_lean` of its JSON, say that the axiom is the
+  challenge's own. The closure holds only verified declarations, no constant
+  the input does not declare, and no `unsafe` or `partial` declaration.
 
 The result is printed after the summary line and, with `--json`, written as a
 `compare` member of the report. It ends with `compare verdict: ESTABLISHED` or
@@ -350,6 +397,7 @@ pins.)
 | `unsupported_features[].decls_capped` | boolean   | `true` if the `decls` sample was truncated. |
 | `unsupported_features[].decls`    | string[]      | Up to 32 declaration names (a sample; `count` is always exact). |
 | `rejected[].name` / `.reason`     | string        | Each rejected declaration and the kernel's reason. |
+| `unrecognised_operations[]`       | array         | `{name, reason}` for each declaration that bears the name of an operation the kernel computes on literal numbers and was not shown to be that operation. It is reduced by its own definition; every verdict stands. Empty for an export of Lean's library. |
 | `decls[]`                         | array         | Present only with `--json-full`: `{name, kind, verdict, micros, detail}` per declaration. |
 
 The `null` values in `pins`/`input` appear when the file could not be read to its

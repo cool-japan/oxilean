@@ -58,9 +58,12 @@ mod tests {
     }
     #[test]
     fn test_infer_literal() {
-        let env = Environment::new();
-        let mut tc = TypeChecker::new(&env);
         let nat_lit = Expr::Lit(Literal::nat(42));
+        let empty = Environment::new();
+        assert!(TypeChecker::new(&empty).infer_type(&nat_lit).is_err());
+        let mut env = Environment::new();
+        crate::init_builtin_env(&mut env).expect("the builtin environment should be there");
+        let mut tc = TypeChecker::new(&env);
         let result = tc.infer_type(&nat_lit).expect("result should be present");
         assert_eq!(result, Expr::Const(Name::str("Nat"), vec![]));
     }

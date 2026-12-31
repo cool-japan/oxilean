@@ -1,11 +1,11 @@
 # OxiLean — TODO
 
 > Master task list for the OxiLean project.
-> Last updated: 2026-12-09
+> Last updated: 2026-12-31
 >
-> Current release: 0.1.7 (2026-12-09); previous release: 0.1.6 (2026-11-27) — see CHANGELOG.md.
+> Current release: 0.1.8 (2026-12-31); previous release: 0.1.7 (2026-12-09) — see CHANGELOG.md.
 >
-> **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. v0.1.7 released 2026-12-09. The project has 21 crates and 1.55M+ lines implemented.
+> **Note**: Phases 1-4 are COMPLETE. v0.1.2 released 2026-05-03. v0.1.3 released 2026-07-16 (see `TODO_VERIFY.md`). v0.1.4 released 2026-11-12. v0.1.5 released 2026-11-13. v0.1.6 released 2026-11-27. v0.1.7 released 2026-12-09. v0.1.8 released 2026-12-31. The project has 21 crates and 1.55M+ lines implemented.
 >
 > **Phases 1-5 Status**: The interactive-prover phases (1–5) are complete. The v0.1.3 campaign (Waves 1–4) delivered the independent verify product: oxilean-export, oxilean-verify, oxilean-verify-wasm, plus kernel soundness fixes (BigNat, quotients, struct eta, re-derived recursors, complete level defeq). See TODO_VERIFY.md for full status.
 
@@ -13,7 +13,7 @@
 
 ## ✅ Phase 1: Nano-Kernel — Type Checker (COMPLETE)
 
-See `crates/oxilean-kernel/TODO.md` for detailed status (~113,158 lines implemented).
+See `crates/oxilean-kernel/TODO.md` for detailed status (~145,556 lines implemented).
 
 ### Substitution Engine (`oxilean-kernel/src/subst.rs`)
 - [x] `instantiate(body, arg)` — replace `BVar(0)` with `arg`, shift others down
@@ -111,7 +111,7 @@ See `crates/oxilean-kernel/TODO.md` for detailed status.
 
 ## ✅ Phase 2: Parser (COMPLETE)
 
-See `crates/oxilean-parse/TODO.md` for detailed status (~61,203 lines implemented).
+See `crates/oxilean-parse/TODO.md` for detailed status (~83,690 lines implemented).
 
 ### Lexer (`oxilean-parse/src/lexer_impl.rs` — 1,363 lines)
 - [x] UTF-8 identifier support (α, β, Π, λ, →, ⊢, subscripts)
@@ -159,7 +159,7 @@ See `crates/oxilean-parse/TODO.md` for detailed status (~61,203 lines implemente
 
 ## ✅ Phase 3: Elaborator (COMPLETE)
 
-See `crates/oxilean-elab/TODO.md` for detailed status (~90,982 lines implemented).
+See `crates/oxilean-elab/TODO.md` for detailed status (~130,390 lines implemented).
 
 ### Meta-variables (`oxilean-elab/src/metavar.rs` — 166 lines)
 - [x] `MetaContext` — creation, assignment, status checking
@@ -263,21 +263,21 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 
 ### ✅ Completed Additional Crates
 
-**oxilean-meta** (~152,716 lines) — Metaprogramming infrastructure
+**oxilean-meta** (~163,140 lines) — Metaprogramming infrastructure
 - [x] Expression manipulation and analysis
 - [x] Tactic metaprogramming support
 - [x] AST manipulation utilities
 - [x] SMT solver integration (OxiZ backends)
 - [x] Property-based testing framework
 
-**oxilean-std** (~416,133 lines) — Standard library
+**oxilean-std** (~442,730 lines) — Standard library
 - [x] Core data structures (Nat, Bool, List, Option, Result, Array, HashMap)
 - [x] Mathematical definitions (linear algebra, graph theory, number theory)
 - [x] Proof library foundations (logic, equality, order, algebra)
 - [x] Extended mathematical library: 86 modules covering algebraic geometry,
   cryptography, topology, differential geometry, quantum computing, and more
 
-**oxilean-cli** (~64,848 lines) — Command-line interface
+**oxilean-cli** (~72,186 lines) — Command-line interface
 - [x] REPL implementation with line editing
 - [x] Multi-line input detection
 - [x] Goal display formatting
@@ -286,29 +286,29 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 - [x] Error reporting with source spans
 - [x] Colorized terminal output
 
-**oxilean-codegen** (~243,915 lines) — Code generation
+**oxilean-codegen** (~248,329 lines) — Code generation
 - [x] Rust code generation backend
 - [x] Expression compilation and declaration code generation
 - [x] WASM, LLVM IR, JavaScript, C, GLSL, WGSL, Zig backends
 - [x] Profile-guided optimization
 
-**oxilean-build** (~26,070 lines) — Build system
+**oxilean-build** (~30,627 lines) — Build system
 - [x] Multi-file compilation and dependency resolution
 - [x] Incremental compilation with content-based fingerprinting
 - [x] Distributed builds and remote caching
 
-**oxilean-runtime** (~31,676 lines) — Runtime system
+**oxilean-runtime** (~35,716 lines) — Runtime system
 - [x] Runtime primitives and memory management
 - [x] Reference-counted closures, lazy thunks, tail-call optimization
 - [x] Work-stealing parallel task scheduler
 - [x] Pluggable GC strategies and WASM runtime integration
 
-**oxilean-lint** (~17,600 lines) — Linting system
+**oxilean-lint** (~22,529 lines) — Linting system
 - [x] Code quality checks and style enforcement
 - [x] 15+ built-in lint rules across 8 categories
 - [x] Custom lint plugin system and auto-fix suggestions
 
-**oxilean-wasm** (~510 lines) — WebAssembly bindings
+**oxilean-wasm** (~2,210 lines) — WebAssembly bindings
 - [x] WASM bindings for browser/web integration
 - [x] Full API: check, repl, completions, hoverInfo, format
 
@@ -348,20 +348,20 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 | Phase 4: Tactics | ✅ Complete | ~5,000 | (included in elab) |
 | Phase 5+: Advanced | ✅ Complete | ~120,000+ | ~956,000+ |
 
-**Total Project Lines**: ~1,518,517 lines across 21 crates, 6,677 files
+**Total Project Lines**: ~1,568,107 lines across 21 crates, 6,836 files
 
 ---
 
-## Project Status: Phases 1-5 COMPLETE; v0.1.7 released
+## Project Status: Phases 1-5 COMPLETE; v0.1.8 released
 
-**Phases 1-5 complete as of 2026-05-03. v0.1.3 shipped 2026-07-16. v0.1.4 shipped 2026-11-12. v0.1.5 shipped 2026-11-13. v0.1.6 shipped 2026-11-27. v0.1.7 shipped 2026-12-09.**
-- 21 crates, 6,816 files, 1,559,494 lines implemented
-- 35,735 tests passing (workspace, with doc tests; 137 ignored)
+**Phases 1-5 complete as of 2026-05-03. v0.1.3 shipped 2026-07-16. v0.1.4 shipped 2026-11-12. v0.1.5 shipped 2026-11-13. v0.1.6 shipped 2026-11-27. v0.1.7 shipped 2026-12-09. v0.1.8 shipped 2026-12-31.**
+- 21 crates, 6,836 files, 1,568,107 lines implemented
+- 35,855 tests passing (workspace, with doc tests; 137 ignored)
 - 0 warnings
 - Mathlib4 compatibility: 99.4% parse rate after normalization (271,400/272,981 declarations, Mathlib4 `a855d08be9`)
 - 320 curated theorem tests (parse; 22 also elaborated): 100% pass rate
 - oxilean-verify: independent Lean 4 proof checker, three-bucket verdicts (verified/unsupported/rejected)
-- oxilean-verify-wasm: 165 KB gzip (168,785 B, 427,914 B raw at 0.1.4), 0 external deps, 0 unsafe, 41 exports (0.1.3: 144 KB gzip, 147,132 B, 39 exports)
+- oxilean-verify-wasm: 225 KB gzip (230,040 B, 602,823 B raw at 0.1.8), 0 external deps, 0 unsafe, 41 exports (0.1.3: 144 KB gzip, 147,132 B, 39 exports)
 
 **v0.1.4 (released 2026-11-12)**:
 - Nested inductives in the kernel (nested-to-mutual elaboration, recursors re-verified by def-eq), for a family without parameters (except C25, C28 and C29, rejected where Lean's kernel accepts them); any other nested inductive is still `unsupported`
@@ -392,6 +392,9 @@ See `crates/oxilean-elab/TODO.md` for detailed status.
 - `oxilean-elab`: whole-file frontend with traced tactic steps, a rule for errors (a failure is charged to the user only with a certificate that Lean reports it too), named outcomes for what is not elaborated (`structure`, `class`, `inductive`, `instance`, unsupported tactics); `oxilean lsp` answers `oxilean/plainGoal` and serves the side channel of `oxilean-tui`
 - `oxilean-export` / `oxilean-verify`: the export reader keeps every record and an export writer writes them back byte for byte; the pin moved to the exporter bundled with Lean v4.37.0-rc1 (breaking)
 - Open from this cycle: G11 and G12 in `TODO_VERIFY.md`; tactics build no proof terms yet; the elaborator core of Lean (type classes, `match`, `do`) is not ported
+
+**v0.1.8 (released 2026-12-31)**:
+- Soundness repairs of the kernel, and documents reworded to what is checked; see *Security* and *Changed* in `CHANGELOG.md`
 
 ## Verify Product (0.1.3)
 

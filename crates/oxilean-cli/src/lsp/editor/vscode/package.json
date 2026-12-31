@@ -2,7 +2,7 @@
   "name": "oxilean",
   "displayName": "OxiLean",
   "description": "OxiLean proof assistant for VS Code: diagnostics, hover with tactic states, goals and the oxilean-tui infoview",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "engines": {
     "vscode": "^1.91.0"
   },

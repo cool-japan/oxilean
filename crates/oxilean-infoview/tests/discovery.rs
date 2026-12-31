@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 const SHORT: Duration = Duration::from_millis(400);
 
 fn info() -> ServerInfo {
-    ServerInfo::new("oxilean-test".to_string(), "0.1.7".to_string())
+    ServerInfo::new("oxilean-test".to_string(), "0.1.8".to_string())
 }
 
 fn scratch(name: &str) -> PathBuf {

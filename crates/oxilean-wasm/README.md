@@ -10,6 +10,10 @@
 
 The npm package is published as [`@cooljapan/oxilean`](https://www.npmjs.com/package/@cooljapan/oxilean).
 
+> **Security.** The package contains OxiLean's kernel, which up to 0.1.7 accepts wrong declarations. Use 0.1.8 or
+> later; the faults are listed under *Security* for 0.1.8 in the
+> [changelog](https://github.com/cool-japan/oxilean/blob/master/CHANGELOG.md).
+
 66 tests passing -- full integration with the kernel/parse/elab pipeline.
 
 Part of the [OxiLean](https://github.com/cool-japan/oxilean) project -- a Lean-compatible theorem prover implemented in pure Rust.

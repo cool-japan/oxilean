@@ -22,6 +22,10 @@ unsupported · 0 rejected, `compare verdict: ESTABLISHED`**, 35 min 38 s, peak
 13.2 GiB. Report: [`riemann_verified.en.md`](riemann_verified.en.md)
 (日本語: [`riemann_verified.md`](riemann_verified.md)).
 
+*(Note, 0.1.8: the figures are those of that run. 0.1.6 has the faults listed under
+Security for 0.1.8 in `CHANGELOG.md`; what the run proves is being re-confirmed
+with the repaired kernel.)*
+
 - [x] **G1. Rendering a term was unbounded.** `check_type`'s context string and
   the replay's `{:?}` rejection reason wrote a shared proof term as a tree:
   24 GB on `g₂_g₃_eq_eisenstein`. `RENDER_NODE_LIMIT` (2,048 subterms).
@@ -1000,12 +1004,20 @@ TERM_DEPTH_TRACKED}`, the feature `term-depth` on `oxilean-kernel`,
   checked by `Eq.refl`. Lean's kernel computes none of the six by name.
   *(`lit_op_arity(name, primitives)`: the six fire only when
   `Environment::has_literal_primitives()`, which `init_builtin_env` sets.
-  SHARED LIMIT, not closed: the operations of Lean's own extension —
+  Shared limit up to 0.1.7, closed in 0.1.8 (see the end of this entry):
+  the operations of Lean's own extension —
   `Nat.add`, `sub`, `mul`, `div`, `mod`, `gcd`, `beq`, `ble`, `land`, `lor`,
   `xor`, `shiftLeft`, `shiftRight`, `pow`, `Nat.succ` on a literal, a string
   literal against `String.ofList` — are computed by name in every
   environment, here as in Lean's kernel (measured with each declared as an
   axiom): both believe an environment about them.)*
+  *(0.1.8: of an environment it has not declared itself, a replayed file for
+  example, the kernel believes neither. A literal has a type only where `Nat`,
+  or `String` and what it is written out with, is what Lean's library declares;
+  `Nat.succ` is the constructor of that `Nat`; each of the 14 other operations
+  is computed only where the kernel has checked a proof that the declaration is
+  that operation (`oxilean_kernel::literals`). Here OxiLean is stricter than
+  Lean's kernel.)*
 - [x] **S20. A second `quot` record verified** (P2; found 2026-11-12) — *(the
   replayer keeps the primitives a `quot` record has declared and rejects a
   second record of one.)*

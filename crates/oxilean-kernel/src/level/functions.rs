@@ -256,6 +256,37 @@ pub fn is_geq(l1: &Level, l2: &Level) -> bool {
 pub fn is_leq(l1: &Level, l2: &Level) -> bool {
     super::order::is_leq_core(l1, l2, 0)
 }
+/// Whether `l` is `0` under every assignment of its parameters: the answer of
+/// [`is_equivalent`]`(l, 0)`, read off the level's form.
+///
+/// This is how the kernel asks whether a sort is `Prop` before it lets a
+/// projection out of a proof. No levels are compared, so no limit cuts the
+/// question short and the answer never depends on a deadline. Each distinct
+/// part of `l` is looked at once, however often `l` shares it (from the 65th
+/// part on; a level that small needs no memory).
+#[must_use]
+pub(crate) fn normalizes_to_zero(l: &Level) -> bool {
+    /// Parts looked at before those already seen are remembered.
+    const UNREMEMBERED: usize = 64;
+    let mut seen = std::collections::HashSet::new();
+    let mut pending = vec![l];
+    let mut steps = 0usize;
+    // `l` is zero when every part reached is: a part seen before was, or is
+    // still pending.
+    while let Some(part) = pending.pop() {
+        steps += 1;
+        if steps > UNREMEMBERED && !seen.insert(part.address()) {
+            continue;
+        }
+        match part.view() {
+            LevelView::Zero => {}
+            LevelView::Param(_) | LevelView::MVar(_) | LevelView::Succ(_) => return false,
+            LevelView::Max(l1, l2) => pending.extend([l2, l1]),
+            LevelView::IMax(_, l2) => pending.push(l2),
+        }
+    }
+    true
+}
 /// Instantiate level parameters using a substitution.
 ///
 /// Replaces `Param(name)` with the corresponding level if `name` is found
@@ -356,6 +387,74 @@ mod tests {
         assert!(l0.is_zero());
         assert!(l_param.is_param());
         assert!(!l_max.is_zero());
+    }
+    /// `normalizes_to_zero` against the meaning of a level: zero under every
+    /// assignment of its variables. Every level of up to three connectives
+    /// over `0`, `u` and `v`, under every assignment from `{0, 1, 2}` (a level
+    /// that is not zero is so under one of them already: `max` and `imax` are
+    /// zero or not by which of their parts are).
+    #[test]
+    fn normalizes_to_zero_is_zero_under_every_assignment() {
+        fn value(l: &Level, u: u32, v: u32) -> u32 {
+            match l.view() {
+                LevelView::Zero => 0,
+                LevelView::Succ(l) => value(l, u, v) + 1,
+                LevelView::Max(a, b) => value(a, u, v).max(value(b, u, v)),
+                LevelView::IMax(a, b) => match value(b, u, v) {
+                    0 => 0,
+                    y => value(a, u, v).max(y),
+                },
+                LevelView::Param(p) if *p == Name::str("u") => u,
+                LevelView::Param(_) => v,
+                LevelView::MVar(_) => panic!("no metavariable here"),
+            }
+        }
+        // by_size[k]: the levels of exactly `k` connectives
+        let mut by_size: Vec<Vec<Level>> = vec![vec![
+            Level::zero(),
+            Level::param(Name::str("u")),
+            Level::param(Name::str("v")),
+        ]];
+        for size in 1..=3 {
+            let mut made: Vec<Level> = by_size[size - 1]
+                .iter()
+                .map(|l| Level::succ(l.clone()))
+                .collect();
+            for left in 0..size {
+                for a in &by_size[left] {
+                    for b in &by_size[size - 1 - left] {
+                        made.push(Level::max(a.clone(), b.clone()));
+                        made.push(Level::imax(a.clone(), b.clone()));
+                    }
+                }
+            }
+            by_size.push(made);
+        }
+        let mut zeros = 0;
+        for l in by_size.iter().flatten() {
+            let want = (0..9).all(|k| value(l, k / 3, k % 3) == 0);
+            assert_eq!(normalizes_to_zero(l), want, "{l}");
+            assert_eq!(is_equivalent(l, &Level::zero()), want, "{l}");
+            zeros += usize::from(want);
+        }
+        assert!(zeros > 10, "{zeros} levels are zero");
+    }
+
+    /// More than 64 parts, shared and not: past that number each part is
+    /// looked at once.
+    #[test]
+    fn normalizes_to_zero_on_long_and_on_shared_levels() {
+        let one = Level::succ(Level::zero());
+        let row = |last: Level| {
+            (0..200).fold(last, |x, _| {
+                Level::max(Level::imax(Level::param(Name::str("u")), Level::zero()), x)
+            })
+        };
+        assert!(normalizes_to_zero(&row(Level::zero())));
+        assert!(!normalizes_to_zero(&row(one.clone())));
+        let tower = |base: Level| (0..200).fold(base, |x, _| Level::max(x.clone(), x));
+        assert!(normalizes_to_zero(&tower(Level::zero())));
+        assert!(!normalizes_to_zero(&tower(one)));
     }
     #[test]
     fn test_level_display() {

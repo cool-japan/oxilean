@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn info() -> ServerInfo {
-    ServerInfo::new("oxilean-lsp".to_string(), "0.1.7".to_string())
+    ServerInfo::new("oxilean-lsp".to_string(), "0.1.8".to_string())
 }
 
 fn scratch(name: &str) -> PathBuf {

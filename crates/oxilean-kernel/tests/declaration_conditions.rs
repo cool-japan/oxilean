@@ -36,7 +36,7 @@ use oxilean_kernel::{
     add_inductive_family, check_and_derive_family, check_and_derive_family_nested,
     check_constant_info, check_constant_infos_atomic, check_declaration, init_builtin_env,
     restore_nested, verify_nested_bundle, BinderInfo, Declaration, Environment, Expr,
-    InductiveSpec, KernelError, Level, Literal, Name, ReducibilityHint, TypeChecker,
+    InductiveSpec, KernelError, Level, Literal, LiteralOp, Name, ReducibilityHint, TypeChecker,
 };
 
 // ---------------------------------------------------------------------------
@@ -959,17 +959,22 @@ fn nat_fn(arity: u32, result: Expr) -> Expr {
 }
 
 #[test]
-fn an_operation_leans_kernel_computes_by_name_is_computed_by_name() {
-    // SHARED LIMIT, stated: `Nat.add` is an axiom here, and `Nat.add 7 5 =
-    // 12` checks by `Eq.refl` — in Lean's kernel as well (measured). Both
-    // kernels believe an environment about the operations of Lean's
-    // extension.
+fn an_axiom_named_like_an_operation_of_leans_kernel_is_not_computed() {
+    // `Nat.add` is an axiom here: nothing says what it computes, so
+    // `Nat.add 7 5 = 12` has no proof by `Eq.refl`. Lean's kernel takes one
+    // (measured): it believes an environment about the operations of its
+    // extension, and so did this one through 0.1.7.
     let mut env = replayed_env();
     assert!(!env.has_literal_primitives());
     add(&mut env, axiom("Nat.add", &[], nat_fn(2, cnst("Nat"))));
     let lhs = apps(cnst("Nat.add"), vec![nat_lit(7), nat_lit(5)]);
-    check_constant_info(&mut env, by_refl("t", cnst("Nat"), lhs, nat_lit(12)))
-        .expect("Nat.add on literals, by name");
+    let verdict = check_constant_info(&mut env, by_refl("t", cnst("Nat"), lhs, nat_lit(12)));
+    assert!(verdict.is_err(), "an axiom says nothing about 7 + 5");
+    let known = env.literal_facts().unrecognised();
+    assert!(
+        matches!(known, [one] if one.operation == LiteralOp::Add),
+        "the axiom is named: {known:?}"
+    );
 }
 
 #[test]
@@ -1221,8 +1226,8 @@ fn a_constructor_type_is_read_as_it_is_written() {
     assert!(err.contains("must return 'T'"), "{err}");
 
     // The parameter behind a definition: `T (n : Nat) : Type`, `mk : Pt T`
-    // — Lean, "incorrect number of parameters"; written out,
-    // `mk : (n : Nat) → T n`.
+    // — Lean, "incorrect number of parameters"; here the `T` without its
+    // parameter is what is seen first. Written out, `mk : (n : Nat) → T n`.
     let written = pi(
         BinderInfo::Default,
         "n",
@@ -1232,8 +1237,5 @@ fn a_constructor_type_is_read_as_it_is_written() {
     family_verdict(&env, 1, &one(nat_family.clone(), written)).expect("mk : (n : Nat) → T n");
     let err = family_verdict(&env, 1, &one(nat_family, app(cnst("Pt"), cnst("T"))))
         .expect_err("mk : Pt T");
-    assert!(
-        err.contains("does not bind the 1 family parameter"),
-        "{err}"
-    );
+    assert!(err.contains("invalid occurrence of 'T'"), "{err}");
 }

@@ -110,7 +110,7 @@ systemd-run --user --scope --unit=mathlib-verify \
 ```
 
 Flags:
-- `--limits corpus` — the trusted whole-corpus budgets (large per-decl materialize
+- `--limits corpus` — the whole-corpus budgets (large per-decl materialize
   budget + a 30 s per-decl wall-clock backstop). Required for a Lean-core/Mathlib run.
 - `--stack-size 1024` — 1 GiB **reserved** (not committed) stack for the verify
   thread; deep def-eq recursion on big Mathlib terms needs it. Raise to `2048` if

@@ -44,10 +44,10 @@ pub mod pins;
 pub mod report;
 pub mod sha256;
 
-pub use compare::{Auditor, ChallengeFile, CompareConfig, CompareOutcome};
+pub use compare::{Auditor, AxiomUnlikeLean, ChallengeFile, CompareConfig, CompareOutcome};
 pub use engine::{
-    verify_stream, verify_stream_inspect, DeclEvent, FileReport, Summary, Verdict, VerifyError,
-    VerifyOptions,
+    verify_stream, verify_stream_inspect, verify_stream_with_literals, DeclEvent, FileReport,
+    Summary, UnrecognisedOperation, Verdict, VerifyError, VerifyOptions,
 };
 pub use pins::{EnvironmentPins, TOOL_NAME};
 pub use report::{

@@ -3,6 +3,10 @@
 lean4export NDJSON v3.1.0 reader, writer and replay engine, feeding the
 oxilean-verify trusted computing base (TCB).
 
+> **Security.** Versions up to 0.1.7 can replay a wrong declaration as accepted. Use 0.1.8 or later; the faults are
+> listed under *Security* for 0.1.8 in the
+> [changelog](https://github.com/cool-japan/oxilean/blob/master/CHANGELOG.md).
+
 ## Purpose
 
 `oxilean-export` parses the NDJSON output of Lean's exporter — since Lean
@@ -118,7 +122,7 @@ list.
 
 ```toml
 [dependencies]
-oxilean-export = "0.1.7"
+oxilean-export = "0.1.8"
 ```
 
 - Size: 5,464 SLOC in 14 source files under `src/` (tokei, 2026-12-09); 147 tests (1 more, ignored: the writer round trip on a full export, `tests/writer_round_trip.rs`)

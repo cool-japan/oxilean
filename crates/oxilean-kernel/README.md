@@ -5,7 +5,11 @@
 
 > **The Trusted Computing Base (TCB) of OxiLean**
 
-The kernel is the core responsible for type checking in the Calculus of Inductive Constructions (CiC). Only code in this crate needs to be trusted for logical soundness.
+The kernel is the core responsible for type checking in the Calculus of Inductive Constructions (CiC). Only code in this crate needs to be trusted for logical soundness; what checks an export file also trusts its reader, `oxilean-export`.
+
+> **Security.** Versions up to 0.1.7 accept wrong declarations. Use 0.1.8 or later; the faults are
+> listed under *Security* for 0.1.8 in the
+> [changelog](https://github.com/cool-japan/oxilean/blob/master/CHANGELOG.md).
 
 ## Design Principles
 
@@ -18,7 +22,7 @@ The kernel is the core responsible for type checking in the Calculus of Inductiv
 
 ```toml
 [dependencies]
-oxilean-kernel = "0.1.7"
+oxilean-kernel = "0.1.8"
 ```
 
 ### Cargo features
@@ -33,8 +37,10 @@ oxilean-kernel = "0.1.7"
 `fuel::set_reduction_nesting_limit` / `reduction_nesting_limit` bound how many
 reductions may nest inside one another; `fuel::set_term_depth_limit` /
 `term_depth_limit` / `term_depth_limit_hit` bound term depth (needs the
-`term-depth` feature to be enforced). Over a limit, the check ends as a
-resource limit, never as a type error.
+`term-depth` feature to be enforced). A check that fails after a limit was hit
+ends as a resource limit, not as a type error. `fuel::set_budget` bounds the
+work of one declaration and `deadline::set_deadline` its time; since 0.1.8
+nothing is accepted once the budget is spent or the deadline has passed.
 
 ## Module Overview
 

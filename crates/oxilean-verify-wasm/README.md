@@ -8,6 +8,10 @@ file in slices, streams each slice in, and gets one verdict per declaration back
 engineering brief §7, kept strictly separate). Nothing is uploaded; the bytes
 never leave the page's WebAssembly memory.
 
+> **Security.** A build of a version up to 0.1.7 can report a wrong declaration as verified. Until 0.1.8 the
+> build committed in `web/verify-demo/pkg/` was of 0.1.4: do not rely on a copy of it. Build from 0.1.8 or
+> later. The faults are listed under *Security* for 0.1.8 in the workspace's `CHANGELOG.md`.
+
 ## The dependency closure is the product
 
 The entire runtime dependency closure a reviewer must trust is:
@@ -40,8 +44,9 @@ sets two limits on the kernel:
 | depth of a term | 512 (`term_depth_limit()`) | `resource limit exceeded: term depth` |
 
 Both are deterministic and neither is ever a rejection. Lean core `Init`
-(57,277 declarations) and the Mathlib slice of the top-level README replay
-under them with the verdicts of the native tool, declaration for declaration.
+(57,277 declarations) and a Mathlib slice exported by Lean 4.37 (28,524
+declarations) replay under them with the verdicts of the native tool,
+declaration for declaration.
 What they cost: a proof that evaluates a structural recursion more than about
 250 steps deep, or mentions a term more than 512 levels deep (a list literal
 of more than about 500 elements), is `unsupported` here and checked by the
@@ -52,8 +57,9 @@ compared; the deepest combinations the limits allow ran in 312 KB. See
 
 ## Artifact
 
-The 0.1.4 build (wasm-pack 0.15.0, wasm-bindgen 0.2.130, wasm-opt 126) is
-168,785 B gzip -9 (about 165 KB; 427,914 B raw) with 41 exports. This crate
+The 0.1.8 build in `web/verify-demo/pkg/` is 230,040 B gzip -9
+(602,823 B raw) with 41 exports. The 0.1.4 build (wasm-pack 0.15.0,
+wasm-bindgen 0.2.130, wasm-opt 126) was 168,785 B (427,914 B raw) with 41. This crate
 enables the kernel's `term-depth` feature for `wasm32` only (a native build of
 the workspace does not pick it up through this crate). 387 SLOC in one source
 file; 4 tests. Rust version: 1.89+.

@@ -49,7 +49,7 @@ fn row(pid: u32, folder: &str) -> ServerRow {
     ServerRow {
         instance: ServerInstance::new(pid, u64::from(pid)),
         age_secs: 42,
-        server: "oxilean-lsp 0.1.7".to_string(),
+        server: "oxilean-lsp 0.1.8".to_string(),
         workspace_folders: vec![format!("file://{folder}")],
         file_uri: Some(format!("file://{folder}/Main.lean")),
         editor: Some("neovim".to_string()),
